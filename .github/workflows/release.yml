@@ -2,6 +2,7 @@
 # per platform with `blender --command extension build --split-platforms`, writes the GPL source tarball, installs and
 # renders each zip in Blender on Linux and Windows, and publishes the assets as a GitHub Release. A tag v<version>-dryrun.<n>, or a
 # manual dispatch, runs every job except publish. tools/release.py decides the mode and builds and verifies every asset.
+# T8.2: package also builds the remote-repository index (tools/repo_index.py, artifact site); pages calls static.yml, the only Pages publisher, for a release.
 name: Release
 
 on:
@@ -103,6 +104,22 @@ jobs:
             dist/release-notes.md
           if-no-files-found: error
 
+      # The remote-repository index (T8.2): Blender's server-generate over the three zips, with every archive_url
+      # rewritten to the zip's download URL in the GitHub Release v<version> that publish creates. Built and verified
+      # in every mode; only the pages job, through static.yml, deploys it.
+      - name: Generate and verify the repository index
+        shell: bash
+        run: |
+          python -I tools/repo_index.py generate --blender "$BLENDER_EXE" --assets-dir dist/release \
+            --repository "$GITHUB_REPOSITORY" --out-dir dist/site --work-dir build/repo-index
+
+      - name: Upload the repository index
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist/site/
+          if-no-files-found: error
+
       - name: Summarize
         shell: bash
         run: |
@@ -110,6 +127,13 @@ jobs:
             echo "Dry run ($GITHUB_REF_NAME): every asset was built and verified; no GitHub Release is created." >> "$GITHUB_STEP_SUMMARY"
           fi
           cat dist/release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Summarize the repository index
+        shell: bash
+        run: |
+          index_url=$(python -I tools/repo_index.py pages-url --repository "$GITHUB_REPOSITORY")
+          base_url=$(python -I tools/repo_index.py base-url --repository "$GITHUB_REPOSITORY")
+          echo "Repository index $index_url: archive URLs under $base_url; the pages job, through static.yml, deploys it only for a release (this run: $MODE)." >> "$GITHUB_STEP_SUMMARY"
 
   # Each of INSTALL_PLATFORMS installs the zip that a user of that platform downloads, then renders the built-in
   # reference scene through it. macOS has no leg: D39 allows no macOS CI test job, and the macOS zip is built and
@@ -190,6 +214,12 @@ jobs:
           name: release
           path: dist
 
+      - name: Download the repository index
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist/site
+
       - name: Check the asset checksums
         shell: bash
         working-directory: dist/release
@@ -203,4 +233,56 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Painterly $VERSION" \
-            --notes-file dist/release-notes.md dist/release/*
+            --notes-file dist/release-notes.md dist/release/* dist/site/index.json
+
+  # Only a v<version> tag deploys the site (T8.2), after publish has created the Release whose index the deployment
+  # carries. One-time setup by the owner before the first release: Settings → Pages → Build and deployment →
+  # Source "GitHub Actions"; and, if the github-pages environment limits which refs may deploy (GitHub creates it
+  # allowing only the default branch), a deployment tag rule "v*" under Settings → Environments.
+  pages-check:
+    needs: [plan, package, publish]
+    if: needs.plan.outputs.mode == 'release'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # Blender offers an update whenever the installed version differs from the index's (bl_extension_ui.py,
+      # v5.2.2), so an index for any release but the Latest would offer everyone a downgrade.
+      - name: Check that this release is the Latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          echo "Latest release: $latest"
+          test "$latest" = "v$VERSION"
+
+      - name: Download the repository index
+        uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+
+      # Fetches every archive_url as Blender will (redirects included) and compares its size and SHA-256 with the index.
+      - name: Check the archive URLs against the published Release
+        shell: bash
+        run: python -I tools/repo_index.py check-urls --index site/index.json
+
+  # static.yml is the only Pages publisher (T8.2): it deploys the repository tree plus the latest release's index and
+  # archives, so a release deployment and a branch push never replace each other's files. Called, not copied: the
+  # `pages` job holds no step of its own.
+  pages:
+    needs: [plan, package, publish, pages-check]
+    if: needs.plan.outputs.mode == 'release'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/static.yml

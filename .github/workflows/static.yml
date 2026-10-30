@@ -9,6 +9,10 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
+  # The release workflow (T8.2) calls this workflow: it is the only Pages publisher, so a branch push and a release
+  # never replace each other's files.
+  workflow_call:
+
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
@@ -33,6 +37,17 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      # The site is the repository tree plus the latest release's index and archives, so a branch push and a release
+      # serve the same files. Before the first release there are none, and that is not an error.
+      - name: Fetch the latest release's index and archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download --repo "$GITHUB_REPOSITORY" --dir . --pattern "index.json" --pattern "*.zip" \
+              --pattern "*.tar.gz" --pattern "SHA256SUMS"
+          fi
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

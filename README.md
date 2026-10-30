@@ -6,6 +6,12 @@ Painterly reproduces, and makes controllable, the painterly look of Károly Zsol
 
 pre-alpha; under construction per docs/plan.md
 
+## Install
+
+Painterly runs in Blender 5.2 on Linux x86-64, macOS on Apple silicon and Windows x86-64. Add the remote repository
+`https://m516.github.io/blender-painterly-render-plugin/index.json` in Blender's Preferences, as
+[docs/install.md](docs/install.md) describes.
+
 ## Layout
 
 ```
