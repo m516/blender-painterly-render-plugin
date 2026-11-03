@@ -45,7 +45,7 @@ T3.16's bit-identical parity and T3.17's statistical test are the check that the
 - The CONTRACT headers, read and never edited (`:4` is `CONTRACT: Opus-owned`): `src/painterly/kernel/globals.h`
   (`PainterlyGlobalsCPU` `:40-68`, `using PainterlyGlobals` `:70`, `PainterlyRay` `:72-76`, `PainterlyHitKind`
   `:78-82`, `PainterlyIntersection` `:84-91`) and `src/blender/_painterly.pyi` (`add_mesh` `:76-82`).
-- B1's card, `docs/handoff/drafts/M6b/B1-kernel-globals.md`: step 2 (the private `KernelGlobalsCPU cycles_` and
+- B1's card, `docs/tasks/M6b/B1-kernel-globals.md`: step 2 (the private `KernelGlobalsCPU cycles_` and
   the `#include "kernel/globals.h"` in `device_scene.h`), step 3 (`cycles_.data.max_closures`), `## Interface`
   (`const KernelGlobalsCPU *PainterlyGlobalsCPU::cycles`, `const KernelGlobalsCPU &cycles_globals() const`) and
   Open for Opus 2 (B1 leaves it open whether the CONTRACT header *includes* `kernel/globals.h` or only forward
@@ -694,3 +694,13 @@ ran with its first failing check.
    rounding. No exact claim is made for `Window` on any camera: no step of this card compares it with a closed form.
    The float32 chain is the one step 5 defines. If Opus wants `Window` compared exactly, the chain has to be evaluated
    in double, which `KernelCamera` cannot hold (`third_party/cycles/kernel/types.h:1197-1230`).
+
+### Opus rulings (2026-11-03, at approval)
+- CONTRACT: `src/blender/_painterly.pyi`'s `add_mesh` gains `corner_uvs` and `generated` exactly as `## Interface` gives
+  them, with the method comment it describes. It arrives as a steward commit at the start of this card's branch, because
+  `tests/core/test_api_contract.py` compares the pyi with the module, which binds them only in this card; the two
+  commits land together. Do not edit `_painterly.pyi`.
+- 1: (a). Cycles' own `tri_verts` copy, and the corrected D35 comment.
+- 2, 4, 5 and 6: as the card states.
+- 3: (a). Zero `rastertocamera` and `worldtondc` on a smallpaint-camera scene; the golden tests use Blender cameras.
+- Panel `review B3 design` 0 (queue text): no card change; the worker runs commands with this host's knobs.

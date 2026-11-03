@@ -100,7 +100,7 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
   `ValueError` (`:221-222`).
 - `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
   the scene `build` (`:216-244`), the rule (`:318-337`) and the slow test that drives it (`:338-357`).
-- `docs/handoff/drafts/M6b/B3-shader-data.md` if it is drafted at dispatch: it owns `painterly_svm_shader_setup`
+- `docs/tasks/M6b/B3-shader-data.md` if it is drafted at dispatch: it owns `painterly_svm_shader_setup`
   (`BRIEF.md:139-143`) and the `generated` array this card's `Generated` scene reads. This card calls none of its
   names; it only depends on them being filled.
 - The upstream definitions whose rows this card transcribes, each read in full (before step 3 vendors `MappingNode`'s as `node_define/MappingNode.inc`, `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the same text):

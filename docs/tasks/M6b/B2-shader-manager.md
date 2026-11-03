@@ -209,8 +209,9 @@ and, in `src/painterly/scene/material.h`,
 
      ```python
      """Every number card B2 states, derived from this checkout. Run from the repository root:
-         .venv/bin/python -I .cache/b2-derive.py
+     .venv/bin/python -I .cache/b2-derive.py
      """
+
      import pathlib
      import re
 
@@ -223,25 +224,42 @@ and, in `src/painterly/scene/material.h`,
 
      def hits(path, needle, skip=()):
          """1-based line numbers of `path` whose text contains `needle`, minus comment lines."""
-         return [i for i, line in enumerate(read(path).splitlines(), 1)
-                 if needle in line and not line.lstrip().startswith(("*", "//"))
-                 and not any(k in line for k in skip)]
+         return [
+             i
+             for i, line in enumerate(read(path).splitlines(), 1)
+             if needle in line
+             and not line.lstrip().startswith(("*", "//"))
+             and not any(k in line for k in skip)
+         ]
 
 
      # 1. The lookup-table offsets. LookupTables::add_table places every table at the next free
      # multiple of TABLE_CHUNK_SIZE (fragments/scene/tables_cpp/member/LookupTables.add_table.inc:9,
      # 15-32), in the order ShaderManager::device_update_lookup_tables adds them
      # (src/cycles/shim/scene/shader.cpp:192-205).
-     chunk = int(re.search(r"TABLE_CHUNK_SIZE = (\d+)",
-                           read("third_party/cycles/scene/tables.h")).group(1))
-     thin = int(re.search(r"#define THIN_FILM_TABLE_SIZE (\d+)",
-                          read("third_party/cycles/kernel/types.h")).group(1))
+     chunk = int(
+         re.search(r"TABLE_CHUNK_SIZE = (\d+)", read("third_party/cycles/scene/tables.h")).group(1)
+     )
+     thin = int(
+         re.search(
+             r"#define THIN_FILM_TABLE_SIZE (\d+)", read("third_party/cycles/kernel/types.h")
+         ).group(1)
+     )
      tables = read("third_party/cycles/scene/shader.tables")
      size = {n: int(c) for n, c in re.findall(r"static const float (table_\w+)\[(\d+)\]", tables)}
      size["thin_film_table"] = 6 * thin  # shim shader.cpp:141, resize(6 * THIN_FILM_TABLE_SIZE)
-     order = ["table_ggx_E", "table_ggx_Eavg", "table_ggx_glass_E", "table_ggx_glass_Eavg",
-              "table_ggx_glass_inv_E", "table_ggx_glass_inv_Eavg", "table_sheen_ltc",
-              "table_ggx_gen_schlick_ior_s", "table_ggx_gen_schlick_s", "thin_film_table"]
+     order = [
+         "table_ggx_E",
+         "table_ggx_Eavg",
+         "table_ggx_glass_E",
+         "table_ggx_glass_Eavg",
+         "table_ggx_glass_inv_E",
+         "table_ggx_glass_inv_Eavg",
+         "table_sheen_ltc",
+         "table_ggx_gen_schlick_ior_s",
+         "table_ggx_gen_schlick_s",
+         "thin_film_table",
+     ]
      offset, offsets = 0, []
      for name in order:
          offsets.append(offset)
@@ -259,16 +277,20 @@ and, in `src/painterly/scene/material.h`,
      for path in sorted((root / "src/test").glob("*.cpp")):
          rel = str(path.relative_to(root))
          cases += [(rel, n) for n in re.findall(r'TEST_CASE\(\s*"([^"]*)"', read(rel))]
-     new = ["cycles shader manager: " + s for s in (
-         "a node material gets its shader id and its jump entry",
-         "the lookup tables are uploaded where KernelTables points",
-         "two node materials share one jump table",
-         "a throwing device update leaves the previous device scene bit for bit unchanged",
-         "a scene of constant materials compiles no shader",
-         "a null graph or a wrong shader id is an error, not an assert",
-         "the one entry point runs pre, post and the table upload in order",
-         "KernelData carries the film and closure members the SVM reads",
-         "the closure budget comes from kernel_data.max_closures")]
+     new = [
+         "cycles shader manager: " + s
+         for s in (
+             "a node material gets its shader id and its jump entry",
+             "the lookup tables are uploaded where KernelTables points",
+             "two node materials share one jump table",
+             "a throwing device update leaves the previous device scene bit for bit unchanged",
+             "a scene of constant materials compiles no shader",
+             "a null graph or a wrong shader id is an error, not an assert",
+             "the one entry point runs pre, post and the table upload in order",
+             "KernelData carries the film and closure members the SVM reads",
+             "the closure budget comes from kernel_data.max_closures",
+         )
+     ]
 
 
      def wildcmp(s, w):
@@ -281,16 +303,35 @@ and, in `src/painterly/scene/material.h`,
 
 
      print("3 TEST_CASEs in src/test:", len(cases), "| this card's:", len(new))
-     for pat in ("cycles shader manager:*", "cycles svm*", "painterly scene:*",
-                 "cycles kernel layout*", "cycles kernel globals*"):
-         print("3 %-24s -> %d" % (pat, sum(1 for _, n in cases if wildcmp(n, pat))
-                                   + sum(1 for n in new if wildcmp(n, pat))))
-     print("3 'painterly scene:' names the filter skips:",
-           [(f, n) for f, n in cases
-            if n.startswith("painterly scene") and not wildcmp(n, "painterly scene:*")])
-     print("3 'painterly scene:' per file:",
-           {f: sum(1 for g, n in cases if g == f and n.startswith("painterly scene:"))
-            for f in sorted({f for f, n in cases if n.startswith("painterly scene:")})})
+     for pat in (
+         "cycles shader manager:*",
+         "cycles svm*",
+         "painterly scene:*",
+         "cycles kernel layout*",
+         "cycles kernel globals*",
+     ):
+         print(
+             "3 %-24s -> %d"
+             % (
+                 pat,
+                 sum(1 for _, n in cases if wildcmp(n, pat)) + sum(1 for n in new if wildcmp(n, pat)),
+             )
+         )
+     print(
+         "3 'painterly scene:' names the filter skips:",
+         [
+             (f, n)
+             for f, n in cases
+             if n.startswith("painterly scene") and not wildcmp(n, "painterly scene:*")
+         ],
+     )
+     print(
+         "3 'painterly scene:' per file:",
+         {
+             f: sum(1 for g, n in cases if g == f and n.startswith("painterly scene:"))
+             for f in sorted({f for f, n in cases if n.startswith("painterly scene:")})
+         },
+     )
 
      # 4. The field rename (BRIEF.md:30-34): every reader of the old name.
      field = []
@@ -298,64 +339,125 @@ and, in `src/painterly/scene/material.h`,
          rel = str(path.relative_to(root))
          field += [(rel, i) for i in hits(rel, "svm_offset")]
      print("4 svm_offset:", len(field), "lines in", len({p for p, _ in field}), "files")
-     print("4 per file:", {p: sorted(i for q, i in field if q == p) for p in sorted({p for p, _ in field})})
+     print(
+         "4 per file:", {p: sorted(i for q, i in field if q == p) for p in sorted({p for p, _ in field})}
+     )
 
      # 5. The three manager steps and their call sites, which the entry point replaces.
-     test_sources = [str(p.relative_to(root)) for p in sorted((root / "src/test").iterdir())
-                     if p.suffix in (".h", ".cpp")]
+     test_sources = [
+         str(p.relative_to(root))
+         for p in sorted((root / "src/test").iterdir())
+         if p.suffix in (".h", ".cpp")
+     ]
      steps = []
      for needle in ("device_update_pre(", "device_update_post(", "device_update_lookup_tables("):
          for path in test_sources:
              steps += [(path, i) for i in hits(path, needle, skip=("void ",))]
-     print("5 manager step call sites:", len(steps),
-           {p: sorted(i for q, i in steps if q == p) for p in sorted({p for p, _ in steps})})
+     print(
+         "5 manager step call sites:",
+         len(steps),
+         {p: sorted(i for q, i in steps if q == p) for p in sorted({p for p, _ in steps})},
+     )
 
      # 6. painterly_svm_test_shader_data (BRIEF.md:125-126) and the files that call it.
      helper = []
      for path in test_sources:
-         helper += [(path, i) for i in hits(path, "painterly_svm_test_shader_data(",
-                                            skip=("inline ShaderData",))]
-     print("6 helper call sites:", len(helper), "in", len({p for p, _ in helper}), "files",
-           {p: sum(1 for q, _ in helper if q == p) for p in sorted({p for p, _ in helper})})
+         helper += [
+             (path, i)
+             for i in hits(path, "painterly_svm_test_shader_data(", skip=("inline ShaderData",))
+         ]
+     print(
+         "6 helper call sites:",
+         len(helper),
+         "in",
+         len({p for p, _ in helper}),
+         "files",
+         {p: sum(1 for q, _ in helper if q == p) for p in sorted({p for p, _ in helper})},
+     )
      sources = sorted({p for p, _ in helper if p.endswith(".cpp")})
      decl = []
      for path in sources:
          decl += [(path, i) for i in hits(path, "KernelGlobalsCPU globals;")]
-     print("6 'KernelGlobalsCPU globals;' in those sources:", len(decl), "in", len(sources), "files",
-           {p: sum(1 for q, _ in decl if q == p) for p in sources})
+     print(
+         "6 'KernelGlobalsCPU globals;' in those sources:",
+         len(decl),
+         "in",
+         len(sources),
+         "files",
+         {p: sum(1 for q, _ in decl if q == p) for p in sources},
+     )
      stack = hits("src/test/test_cycles_svm_stack_nodes.cpp", "KernelGlobalsCPU globals;")
      print("6 'KernelGlobalsCPU globals;' in test_cycles_svm_stack_nodes.cpp:", len(stack), stack)
      scene_calls = []
      for path in test_sources:
-         scene_calls += [(path, i) for i in hits(path, "scene.surface(")
-                         + hits(path, "scene.background()")]
-     print("6 PainterlySvmTestScene hit calls:", len(scene_calls),
-           {p: sorted(i for q, i in scene_calls if q == p) for p in sorted({p for p, _ in scene_calls})})
+         scene_calls += [
+             (path, i) for i in hits(path, "scene.surface(") + hits(path, "scene.background()")
+         ]
+     print(
+         "6 PainterlySvmTestScene hit calls:",
+         len(scene_calls),
+         {p: sorted(i for q, i in scene_calls if q == p) for p in sorted({p for p, _ in scene_calls})},
+     )
 
      # 7. The Python files the acceptance counts.
      for name in ("test_oracle_parity.py", "test_triangle_path.py", "test_api_contract.py"):
          text = read("tests/core/" + name)
-         print("7", name, "def test_:", len(re.findall(r"^def (test_\w+)", text, re.M)),
-               "| @pytest.mark.slow:", len(re.findall(r"@pytest\.mark\.slow\s*\ndef ", text)),
-               "| parametrize:", len(re.findall(r"@pytest\.mark\.parametrize", text)))
-     design = len([l for l in re.search(r"DESIGN: tuple\[.*?= \((.*?)\n\)",
-                                        read("tests/core/test_oracle_parity.py"), re.S)
-                   .group(1).splitlines() if l.strip()])
-     configs = len([l for l in re.search(r"CORE_CONFIGS: tuple\[.*?= \((.*?)\n\)",
-                                         read("tests/core/test_oracle_parity.py"), re.S)
-                    .group(1).splitlines() if l.strip()])
+         print(
+             "7",
+             name,
+             "def test_:",
+             len(re.findall(r"^def (test_\w+)", text, re.M)),
+             "| @pytest.mark.slow:",
+             len(re.findall(r"@pytest\.mark\.slow\s*\ndef ", text)),
+             "| parametrize:",
+             len(re.findall(r"@pytest\.mark\.parametrize", text)),
+         )
+     design = len(
+         [
+             l
+             for l in re.search(
+                 r"DESIGN: tuple\[.*?= \((.*?)\n\)", read("tests/core/test_oracle_parity.py"), re.S
+             )
+             .group(1)
+             .splitlines()
+             if l.strip()
+         ]
+     )
+     configs = len(
+         [
+             l
+             for l in re.search(
+                 r"CORE_CONFIGS: tuple\[.*?= \((.*?)\n\)", read("tests/core/test_oracle_parity.py"), re.S
+             )
+             .group(1)
+             .splitlines()
+             if l.strip()
+         ]
+     )
      print("7 DESIGN", design, "x CORE_CONFIGS", configs, "=", design * configs, "parametrized items")
      shim = sorted(p for p in (root / "src/cycles/shim").rglob("*") if p.is_file())
      shim_headers = [p for p in shim if p.suffix == ".h"]
-     print("7 shim files", len(shim), "| shim headers", len(shim_headers),
-           "| test_shims.py items", 2 + 2 * len(shim) + 2 * len(shim_headers),
-           "| span items", 1 + len(re.findall(r'^\s+"[0-9a-f]{64}",$',
-                                              read("tests/core/test_shim_upstream_copies.py"), re.M)))
+     print(
+         "7 shim files",
+         len(shim),
+         "| shim headers",
+         len(shim_headers),
+         "| test_shims.py items",
+         2 + 2 * len(shim) + 2 * len(shim_headers),
+         "| span items",
+         1
+         + len(
+             re.findall(r'^\s+"[0-9a-f]{64}",$', read("tests/core/test_shim_upstream_copies.py"), re.M)
+         ),
+     )
 
      # 8. This card's own path lists, which acceptance 9 expects in git status. The card is the draft
      # until Opus approves it, then docs/tasks/M6b's.
-     card = next(str(p) for p in ("docs/handoff/drafts/M6b/B2-shader-manager.md",
-                                  "docs/tasks/M6b/B2-shader-manager.md") if (root / p).exists())
+     card = next(
+         str(p)
+         for p in ("docs/tasks/M6b/B2-shader-manager.md", "docs/tasks/M6b/B2-shader-manager.md")
+         if (root / p).exists()
+     )
      text = read(card)
      create = re.search(r"## Create\n(.*?)\n## Modify", text, re.S).group(1)
      modify = re.search(r"## Modify\n(.*?)\n## Do not touch", text, re.S).group(1)
@@ -706,7 +808,7 @@ Run every command from the repository root; the queue translates them with BACKL
 4. `build/dev/src/test/painterly_tests --test-case='cycles svm*'` exits 0 and prints
    `test cases: 45 | 45 passed | 0 failed`: T6.3-T6.8's SVM cases after the helper's signature changed at 22 call sites.
    The 45 is the count at HEAD and does not move: this card adds no case whose name starts with `cycles svm`, and B1's
-   two are named `cycles kernel globals: …` (`docs/handoff/drafts/M6b/B1-kernel-globals.md`, step 11), which that filter
+   two are named `cycles kernel globals: …` (`docs/tasks/M6b/B1-kernel-globals.md`, step 11), which that filter
    does not match either. The script's own `cycles kernel globals* -> 0` is the count in this checkout, where B1's cases
    do not exist yet; it is not the count after B1.
 5. `.venv/bin/python -m pytest -q -m slow tests/core/test_oracle_parity.py tests/core/test_triangle_path.py` prints
@@ -795,3 +897,17 @@ its first failing check.
    guarantee (`device_scene.cpp:94-97`), and the scratch is a cache Cycles itself refills (BRIEF.md:40-42), so this card
    does not restore it. If Opus wants the scratch restored too, the manager must write into a local `DeviceScene` and the
    commit must steal from that instead, which is one more local in `device_update`.
+
+### Opus rulings (2026-11-03, at approval)
+- CONTRACT: the `cycles_shader` member of `KernelPainterlyMaterial` (`src/painterly/kernel/types.h`), exactly as
+  `## Interface` gives it, replacing `svm_offset`. It arrives as a steward commit at the start of this card's branch,
+  because the rename breaks the five uses of `svm_offset` until this card's Modify list updates them; CHECK passes only
+  with both commits, and they land together. Do not edit `types.h`.
+- 1: (a). `num_lobes`'s `/* >= 1 */` stays the constant material's rule; `cycles_shader`'s comment carries the node case.
+- 2: (a). `white_xyz` stays zero until a node reads it.
+- 3: (a), `std::runtime_error`, with the doctest matching the message.
+- 4: drop `final`, as the card does, so that the guard is tested.
+- 5: (a). `device_update_lookup_tables` stays public in the shim.
+- 6: copy the four helpers, as the card does; M6a-FIX-TQ4c de-duplicates them later.
+- 7: the strong guarantee covers `ds` only, as decision 4 asks.
+- Panel `review B2 design` 0 (queue text): no card change; the worker runs commands with this host's knobs.
