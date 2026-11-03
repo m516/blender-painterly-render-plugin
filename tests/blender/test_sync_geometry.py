@@ -1,0 +1,634 @@
+"""The Blender-scene geometry sync (T5.2): ``Depsgraph.object_instances`` → core meshes.
+
+These tests need ``bpy`` (``make env-blender``), because everything they check is Blender's own
+data: the instance iteration, the evaluated meshes, and the arrays ``foreach_get`` reads. The
+core scene is a recording stand-in (``_painterly.Scene`` has no getters), except in the two tests
+that hand the exported arrays to the real binding, which is the check that the dtypes and shapes
+are the ones ``add_mesh``/``add_object`` accept (``_painterly.pyi``).
+
+Every expectation is read from Blender, not written down as a number: the triangle count of an
+evaluated mesh, its vertex coordinates, its per-triangle material indices, and its corner normals
+gathered through the triangles' loops. The one number the file states is the grid's size, which
+is the card's 1M triangles.
+
+The scene under test is a fresh scene made by the ``geometry_scene`` fixture, because the add-on
+fixture's session scene holds Blender's default cube and camera; it is removed again afterwards,
+with the datablocks the test made.
+"""
+
+from __future__ import annotations
+
+from types import ModuleType
+
+import _painterly
+import bpy
+import numpy as np
+import pytest
+
+from painterly import sync
+
+# A cube's eight corners and six quads, so a test's mesh is Blender's own data, built without an
+# operator (which would write into the window's active scene and collection).
+CUBE_VERTICES = (
+    (-1.0, -1.0, -1.0),
+    (1.0, -1.0, -1.0),
+    (1.0, 1.0, -1.0),
+    (-1.0, 1.0, -1.0),
+    (-1.0, -1.0, 1.0),
+    (1.0, -1.0, 1.0),
+    (1.0, 1.0, 1.0),
+    (-1.0, 1.0, 1.0),
+)
+CUBE_FACES = (
+    (0, 1, 2, 3),
+    (4, 5, 6, 7),
+    (0, 1, 5, 4),
+    (1, 2, 6, 5),
+    (2, 3, 7, 6),
+    (3, 0, 4, 7),
+)
+
+# The subdivision levels of the modifier test: the evaluated mesh has more triangles than the base
+# plane, and the test compares with the evaluated mesh's own count, not with a number here.
+SUBSURF_LEVELS = 2
+
+# The performance test's grid: GRID_COLUMNS × GRID_ROWS quads, two triangles each, which is the
+# card's 1M triangles (1000 · 500 · 2).
+GRID_COLUMNS = 1000
+GRID_ROWS = 500
+GRID_TRIANGLES = 2 * GRID_COLUMNS * GRID_ROWS
+
+
+class RecordingScene:
+    """A ``_painterly.Scene`` stand-in that records every call and its arguments."""
+
+    def __init__(self) -> None:
+        self.meshes: list[dict[str, object]] = []
+        self.objects: list[dict[str, object]] = []
+        self.materials: list[dict[str, object]] = []
+
+    def add_material(self, lobes, emission=(0.0, 0.0, 0.0)) -> int:
+        self.materials.append({"lobes": lobes, "emission": emission})
+        return len(self.materials) - 1
+
+    def add_mesh(self, vertices, triangles, tri_material, corner_normals=None) -> int:
+        self.meshes.append(
+            {
+                "vertices": vertices,
+                "triangles": triangles,
+                "tri_material": tri_material,
+                "corner_normals": corner_normals,
+            }
+        )
+        return len(self.meshes) - 1
+
+    def add_object(self, mesh, object_to_world, object_id=-1) -> int:
+        self.objects.append(
+            {"mesh": mesh, "object_to_world": object_to_world, "object_id": object_id}
+        )
+        return object_id
+
+
+def _depsgraph():
+    """The evaluated dependency graph of the current frame, after any change to the scene."""
+    bpy.context.view_layer.update()
+    return bpy.context.evaluated_depsgraph_get()
+
+
+def _instance_names(depsgraph) -> list[str]:
+    """The ``Object.name`` of every entry, in ``object_instances`` order."""
+    return [inst.object.name for inst in depsgraph.object_instances]
+
+
+def _evaluated_mesh(obj, depsgraph):
+    """The evaluated mesh of ``obj``, with its loop triangles computed."""
+    mesh = obj.evaluated_get(depsgraph).data
+    mesh.calc_loop_triangles()
+    return mesh
+
+
+@pytest.fixture()
+def geometry_scene(addon: ModuleType):
+    """A fresh scene as the window's scene, with a camera, emptied again after the test.
+
+    ``bpy.context.evaluated_depsgraph_get()`` evaluates the window's scene, so the fixture makes
+    its scene the window's and restores the previous one afterwards. It also removes every
+    datablock the test created, so the session's shared ``bpy.data`` does not grow.
+
+    Yields:
+        A function ``mesh_object(name, mesh=None, material=None) -> Object`` that links a new
+        object into the scene's collection.
+    """
+    window = bpy.context.window
+    previous = window.scene
+    scene = bpy.data.scenes.new("T5.2 geometry")
+    window.scene = scene
+    before = {
+        name: set(getattr(bpy.data, name))
+        for name in ("objects", "meshes", "curves", "materials", "collections")
+    }
+    try:
+        camera_data = bpy.data.cameras.new("T5.2 camera")
+        camera = bpy.data.objects.new("T5.2 camera", camera_data)
+        scene.collection.objects.link(camera)
+        scene.camera = camera
+
+        def new_object(name: str, data=None) -> bpy.types.Object:
+            obj = bpy.data.objects.new(name, data)
+            scene.collection.objects.link(obj)
+            return obj
+
+        yield new_object
+    finally:
+        window.scene = previous
+        bpy.data.scenes.remove(scene)
+        for name, created in before.items():
+            collection = getattr(bpy.data, name)
+            for block in [b for b in collection if b not in created and b.users == 0]:
+                collection.remove(block)
+
+
+def _cube_object(new_object, name: str) -> bpy.types.Object:
+    """A new object of the test cube mesh, named ``name``."""
+    mesh = bpy.data.meshes.new(f"{name} mesh")
+    mesh.from_pydata(CUBE_VERTICES, [], CUBE_FACES)
+    mesh.update()
+    return new_object(name, mesh)
+
+
+def test_every_foreach_get_reads_its_card_dtype(geometry_scene, monkeypatch) -> None:
+    """Each attribute is read with the exact dtype card T5.2 step 4 gives it.
+
+    A wrong dtype takes Blender's slow per-element path without any visible error, so this test
+    records the dtype of every read the sync makes, through the one helper they all go through.
+    The triangle indices must be uint32 read straight into the array that is delivered.
+    """
+    _cube_object(geometry_scene, "T5.2 cube")
+    depsgraph = _depsgraph()
+    recorded: list[tuple[str, np.dtype]] = []
+    original = sync.geometry._foreach_get
+
+    def recording(collection, attribute: str, array: np.ndarray) -> None:
+        recorded.append((attribute, array.dtype))
+        original(collection, attribute, array)
+
+    monkeypatch.setattr(sync.geometry, "_foreach_get", recording)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    expected = {
+        "co": np.float32,
+        "loops": np.uint32,
+        "vertices": np.uint32,
+        "material_index": np.int32,
+        "vector": np.float32,
+    }
+    assert sorted(attribute for attribute, _ in recorded) == sorted(expected)
+    for attribute, dtype in recorded:
+        assert dtype == expected[attribute], attribute
+    (exported,) = scene_core.meshes
+    assert exported["triangles"].dtype == np.uint32
+
+
+def test_a_cube_and_two_linked_duplicates_share_one_mesh(geometry_scene) -> None:
+    """Three objects of one mesh data are 3 objects and 1 ``add_mesh``, ids 0, 1 and 2.
+
+    The ids are the instance order of ``depsgraph.object_instances``, which the test reads from
+    the depsgraph itself.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    first = geometry_scene("T5.2 duplicate 1", cube.data)
+    second = geometry_scene("T5.2 duplicate 2", cube.data)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    assert len(scene_core.meshes) == 1
+    assert len(scene_core.objects) == 3
+    assert stats.objects == 3
+    assert stats.meshes == 1
+    assert stats.triangles == len(_evaluated_mesh(cube, depsgraph).loop_triangles)
+    assert list(stats.object_ids.values()) == [0, 1, 2]
+    assert set(stats.object_ids) == {cube.name, first.name, second.name}
+    # The instance order of the depsgraph, which is the order the ids follow.
+    order = [name for name in _instance_names(depsgraph) if name in stats.object_ids]
+    assert [stats.object_ids[name] for name in order] == [0, 1, 2]
+    # Every object references the one mesh, and every object id is passed explicitly.
+    assert {entry["mesh"] for entry in scene_core.objects} == {0}
+    assert [entry["object_id"] for entry in scene_core.objects] == [0, 1, 2]
+
+
+def test_the_exported_arrays_are_the_core_dtypes_and_shapes(geometry_scene) -> None:
+    """``add_mesh`` receives float32 (V,3), uint32 (T,3), int32 (T,) and float32 (T,3,3).
+
+    The dtypes are the ones ``_painterly.pyi`` states; a different one (even a signed integer
+    where the core wants unsigned) takes Blender's slow per-element ``foreach_get`` path.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    depsgraph = _depsgraph()
+    mesh = _evaluated_mesh(cube, depsgraph)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    vertex_count = len(mesh.vertices)
+    triangle_count = len(mesh.loop_triangles)
+    expected = {
+        "vertices": (np.float32, (vertex_count, 3)),
+        "triangles": (np.uint32, (triangle_count, 3)),
+        "tri_material": (np.int32, (triangle_count,)),
+        "corner_normals": (np.float32, (triangle_count, 3, 3)),
+    }
+    for name, (dtype, shape) in expected.items():
+        array = exported[name]
+        assert array.dtype == dtype, name
+        assert array.shape == shape, name
+        assert array.flags["C_CONTIGUOUS"], name
+
+
+def test_the_exported_vertices_and_triangles_are_the_meshs_own(geometry_scene) -> None:
+    """The arrays are the evaluated mesh's ``co`` and ``loop_triangles``, element for element."""
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    cube.rotation_euler = (0.3, -0.4, 0.5)
+    depsgraph = _depsgraph()
+    mesh = _evaluated_mesh(cube, depsgraph)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    vertices = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", vertices)
+    indices = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
+    mesh.loop_triangles.foreach_get("vertices", indices)
+    assert np.array_equal(exported["vertices"], vertices.reshape(-1, 3))
+    assert np.array_equal(exported["triangles"], indices.astype(np.uint32).reshape(-1, 3))
+
+
+def test_the_corner_normals_are_gathered_through_the_triangles_loops(geometry_scene) -> None:
+    """``corner_normals`` is each triangle corner's per-loop normal, in triangle order."""
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    depsgraph = _depsgraph()
+    mesh = _evaluated_mesh(cube, depsgraph)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    loops = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
+    mesh.loop_triangles.foreach_get("loops", loops)
+    normals = np.empty(len(mesh.corner_normals) * 3, dtype=np.float32)
+    mesh.corner_normals.foreach_get("vector", normals)
+    expected = normals.reshape(-1, 3)[loops].reshape(-1, 3, 3)
+    assert np.array_equal(exported["corner_normals"], expected)
+
+
+def test_the_object_transform_is_the_instances_matrix_world(geometry_scene) -> None:
+    """``add_object`` gets the instance's ``matrix_world`` as float32 (4, 4), row-major."""
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    cube.location = (1.0, 2.0, -3.0)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (entry,) = scene_core.objects
+    transform = entry["object_to_world"]
+    assert transform.dtype == np.float32
+    assert transform.shape == (4, 4)
+    assert transform.flags["C_CONTIGUOUS"]
+    # The translation column is the object's location; the rest is its identity rotation.
+    assert np.array_equal(transform[:3, 3], np.array(cube.location, dtype=np.float32))
+    assert np.array_equal(transform[:3, :3], np.eye(3, dtype=np.float32))
+
+
+def test_a_collection_instanced_twice_gives_two_distinct_instance_keys(geometry_scene) -> None:
+    """Two instancers of one collection give two keys: ``(parent, object, persistent id)``.
+
+    Both instances share the object name, so the parent is what tells them apart, as Cycles'
+    ``ObjectKey`` does (``blender/id_map.h``).
+    """
+    collection = bpy.data.collections.new("T5.2 instanced")
+    instanced = _cube_object(geometry_scene, "T5.2 instanced cube")
+    # The instanced object lives in the instanced collection only, as a collection instance's
+    # content does; the instancers are empty objects in the scene.
+    bpy.context.scene.collection.objects.unlink(instanced)
+    collection.objects.link(instanced)
+    bpy.context.scene.collection.children.link(collection)
+    instancers = []
+    for name in ("T5.2 instancer 1", "T5.2 instancer 2"):
+        instancer = geometry_scene(name, None)
+        instancer.instance_type = "COLLECTION"
+        instancer.instance_collection = collection
+        instancers.append(instancer)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    keys = [key for key in stats.object_ids if isinstance(key, tuple)]
+    assert len(keys) == 2
+    assert keys[0] != keys[1]
+    # The keys are the depsgraph's own instances, in its order: parent, object and persistent id.
+    assert keys == [
+        (instance.parent.name, instanced.name, tuple(instance.persistent_id))
+        for instance in depsgraph.object_instances
+        if instance.is_instance
+    ]
+    assert [key[0] for key in keys] == [instancer.name for instancer in instancers]
+    # Both instances share the instanced object's mesh, so the mesh is exported once.
+    assert stats.meshes == 1
+    assert len(scene_core.meshes) == 1
+
+
+def test_a_modifier_evaluated_mesh_exports_its_evaluated_triangle_count(geometry_scene) -> None:
+    """The sync exports the modifier's mesh, not the original: the count is the evaluated one."""
+    mesh = bpy.data.meshes.new("T5.2 plane mesh")
+    mesh.from_pydata(
+        ((-1.0, -1.0, 0.0), (1.0, -1.0, 0.0), (1.0, 1.0, 0.0), (-1.0, 1.0, 0.0)), [], [(0, 1, 2, 3)]
+    )
+    mesh.update()
+    plane = geometry_scene("T5.2 plane", mesh)
+    modifier = plane.modifiers.new("subdivision", "SUBSURF")
+    modifier.levels = SUBSURF_LEVELS
+    modifier.render_levels = SUBSURF_LEVELS
+    depsgraph = _depsgraph()
+    evaluated = _evaluated_mesh(plane, depsgraph)
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    mesh.calc_loop_triangles()
+    base_triangles = len(mesh.loop_triangles)
+    evaluated_triangles = len(evaluated.loop_triangles)
+    assert evaluated_triangles > base_triangles
+    assert stats.triangles == evaluated_triangles
+    assert scene_core.meshes[0]["vertices"].shape == (len(evaluated.vertices), 3)
+
+
+def test_materials_map_per_slot(geometry_scene) -> None:
+    """Each triangle's slot index becomes that slot's material, through ``material_index_of``."""
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    red = bpy.data.materials.new("T5.2 red")
+    blue = bpy.data.materials.new("T5.2 blue")
+    cube.data.materials.append(red)
+    cube.data.materials.append(blue)
+    # One face on the second slot: the cube's 12 triangles then have both material indices.
+    cube.data.polygons[0].material_index = 1
+    depsgraph = _depsgraph()
+    mesh = _evaluated_mesh(cube, depsgraph)
+    scene_core = RecordingScene()
+    scene_indices = {red.name: 10, blue.name: 20}
+    calls: list[bpy.types.Material] = []
+
+    def material_index_of(material) -> int:
+        calls.append(material)
+        return scene_indices[material.name]
+
+    sync.sync_geometry(scene_core, depsgraph, material_index_of, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    slots = np.empty(len(mesh.loop_triangles), dtype=np.int32)
+    mesh.loop_triangles.foreach_get("material_index", slots)
+    expected = np.array(
+        [scene_indices[slot.material.name] for slot in cube.material_slots], dtype=np.int32
+    )[slots]
+    assert np.array_equal(exported["tri_material"], expected)
+    assert set(np.unique(expected)) == {10, 20}
+    # One call per slot, so a caching mapper (T5.3's MaterialTable) is asked once per material.
+    assert sorted(call.name for call in calls) == sorted([red.name, blue.name])
+
+
+def test_a_curve_is_exported_through_to_mesh(geometry_scene) -> None:
+    """A curve is one object, exported from ``to_mesh``, and its mesh is released again.
+
+    Blender yields the bevel's mesh as a second, ``is_instance`` entry of the same object; that
+    entry is not visible on its own, so the object is exported once, not twice.
+    """
+    curve = bpy.data.curves.new("T5.2 curve", "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = 0.1
+    spline = curve.splines.new("BEZIER")
+    spline.bezier_points.add(1)
+    for index, point in enumerate(spline.bezier_points):
+        point.co = (float(index), 0.0, 0.0)
+        point.handle_left_type = "AUTO"
+        point.handle_right_type = "AUTO"
+    geometry_scene("T5.2 curve", curve)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    assert stats.objects == 1
+    assert stats.meshes == 1
+    assert stats.triangles > 0
+    assert scene_core.meshes[0]["triangles"].shape[0] == stats.triangles
+
+
+def test_an_object_hidden_from_the_render_is_skipped(geometry_scene) -> None:
+    """``hide_render`` and ``hide_viewport`` objects are not exported.
+
+    ``hide_render`` is the render's own switch and is checked explicitly, because
+    ``Object.visible_get`` reports the viewport's visibility, not the render's.
+    """
+    visible = _cube_object(geometry_scene, "T5.2 visible")
+    hidden = _cube_object(geometry_scene, "T5.2 hide render")
+    hidden.hide_render = True
+    hidden_viewport = _cube_object(geometry_scene, "T5.2 hide viewport")
+    hidden_viewport.hide_viewport = True
+    depsgraph = _depsgraph()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(RecordingScene(), depsgraph, lambda material: 0, stats)
+
+    assert set(stats.object_ids) == {visible.name}
+
+
+def test_an_instance_of_a_hidden_instancer_is_skipped(geometry_scene) -> None:
+    """A collection instance of an instancer hidden from the render is not exported.
+
+    The render depsgraph leaves such an instance out itself; a viewport depsgraph does not, so
+    the sync checks the parent's ``hide_render`` as well (Cycles combines the two visibilities,
+    ``blender/object.cpp``).
+    """
+    collection = bpy.data.collections.new("T5.2 instanced")
+    instanced = _cube_object(geometry_scene, "T5.2 instanced cube")
+    bpy.context.scene.collection.objects.unlink(instanced)
+    collection.objects.link(instanced)
+    bpy.context.scene.collection.children.link(collection)
+    visible_instancer = geometry_scene("T5.2 visible instancer", None)
+    visible_instancer.instance_type = "COLLECTION"
+    visible_instancer.instance_collection = collection
+    hidden_instancer = geometry_scene("T5.2 hidden instancer", None)
+    hidden_instancer.instance_type = "COLLECTION"
+    hidden_instancer.instance_collection = collection
+    hidden_instancer.hide_render = True
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(RecordingScene(), _depsgraph(), lambda material: 0, stats)
+
+    assert [key[0] for key in stats.object_ids if isinstance(key, tuple)] == [
+        visible_instancer.name
+    ]
+
+
+def test_the_object_id_counter_continues_from_the_stats_it_is_given(geometry_scene) -> None:
+    """The counter is ``len(stats.object_ids)``, so T5.3's lights continue it without a repeat."""
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    stats = sync.geometry.SyncStats(object_ids={"T5.1 camera": 0})
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, _depsgraph(), lambda material: 0, stats)
+
+    assert stats.object_ids[cube.name] == 1
+    assert scene_core.objects[0]["object_id"] == 1
+
+
+def test_a_repeated_object_key_is_an_error(geometry_scene) -> None:
+    """A key that is already in the stats would give two objects one id, so it raises."""
+    _cube_object(geometry_scene, "T5.2 cube")
+    stats = sync.geometry.SyncStats(object_ids={"T5.2 cube": 0})
+
+    with pytest.raises(ValueError, match="synced twice"):
+        sync.sync_geometry(RecordingScene(), _depsgraph(), lambda material: 0, stats)
+
+
+def test_object_key_is_the_name_or_the_parent_object_and_persistent_id() -> None:
+    """A real object is its name; an instance is the Cycles ``ObjectKey`` triple."""
+    parent = type("Object", (), {"name": "T5.2 instancer"})()
+    obj = type("Object", (), {"name": "T5.2 instanced cube"})()
+    real = type("Instance", (), {"is_instance": False, "object": obj, "parent": None})()
+    duplicate = type(
+        "Instance",
+        (),
+        {"is_instance": True, "object": obj, "parent": parent, "persistent_id": (0, 1, 2)},
+    )()
+
+    assert sync.geometry.object_key(real) == "T5.2 instanced cube"
+    assert sync.geometry.object_key(duplicate) == (
+        "T5.2 instancer",
+        "T5.2 instanced cube",
+        (0, 1, 2),
+    )
+
+
+def test_build_scene_fills_the_stats_it_is_given(geometry_scene) -> None:
+    """``build_scene``'s optional out-parameter carries the object ids, through the real binding.
+
+    The real ``_painterly.Scene.add_mesh`` rejects a wrong dtype, so this is also the check that
+    the exported arrays are the contract's.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    geometry_scene("T5.2 duplicate", cube.data)
+    depsgraph = _depsgraph()
+    settings = bpy.context.scene.painterly
+    stats = sync.geometry.SyncStats()
+
+    core_scene = sync.build_scene(depsgraph, settings, 32, 32, stats)
+
+    assert isinstance(core_scene, _painterly.Scene)
+    assert stats.objects == 2
+    assert stats.meshes == 1
+    assert stats.triangles == len(_evaluated_mesh(cube, depsgraph).loop_triangles)
+    assert list(stats.object_ids.values()) == [0, 1]
+
+
+def test_build_scene_without_stats_still_returns_only_the_scene(geometry_scene) -> None:
+    """The render loop passes no stats and still gets a core scene; ``session.py`` is unchanged."""
+    _cube_object(geometry_scene, "T5.2 cube")
+
+    core_scene = sync.build_scene(_depsgraph(), bpy.context.scene.painterly, 32, 32)
+
+    assert isinstance(core_scene, _painterly.Scene)
+
+
+def test_the_provisional_material_mapper_adds_one_grey_material() -> None:
+    """Until T5.3, every material is the same Blender-grey diffuse material, added once."""
+    scene_core = RecordingScene()
+    material_index_of = sync.provisional_material_index_of(scene_core)
+    first = bpy.data.materials.new("T5.2 first")
+    second = bpy.data.materials.new("T5.2 second")
+    try:
+        assert material_index_of(first) == material_index_of(second) == 0
+    finally:
+        bpy.data.materials.remove(first)
+        bpy.data.materials.remove(second)
+
+    assert scene_core.materials == [
+        {"lobes": [("diffuse", sync.DEFAULT_GREY, 0.0)], "emission": (0.0, 0.0, 0.0)}
+    ]
+
+
+def _grid_mesh(columns: int, rows: int) -> bpy.types.Mesh:
+    """A (columns × rows)-quad grid mesh in the XY plane, built with ``foreach_set``.
+
+    The quads are written directly, without an operator, so the test does not depend on a
+    window's active object and takes the mesh-building time out of the measurement.
+
+    Args:
+        columns: the number of quads along X.
+        rows: the number of quads along Y.
+
+    Returns:
+        A mesh with ``columns · rows`` quads, which triangulate to twice that many triangles.
+    """
+    mesh = bpy.data.meshes.new(f"T5.2 {columns}x{rows} grid")
+    vertex_count = (columns + 1) * (rows + 1)
+    x, y = np.meshgrid(
+        np.arange(columns + 1, dtype=np.float32),
+        np.arange(rows + 1, dtype=np.float32),
+        indexing="xy",
+    )
+    coordinates = np.stack(
+        [x.ravel(), y.ravel(), np.zeros(vertex_count, dtype=np.float32)], axis=1
+    ).astype(np.float32)
+    mesh.vertices.add(vertex_count)
+    mesh.vertices.foreach_set("co", coordinates.ravel())
+
+    columns_index, rows_index = np.meshgrid(
+        np.arange(columns, dtype=np.int32), np.arange(rows, dtype=np.int32), indexing="xy"
+    )
+    lower_left = (rows_index * (columns + 1) + columns_index).ravel()
+    corners = np.stack(
+        [lower_left, lower_left + 1, lower_left + columns + 2, lower_left + columns + 1], axis=1
+    ).astype(np.int32)
+    mesh.loops.add(4 * columns * rows)
+    mesh.loops.foreach_set("vertex_index", corners.ravel())
+    mesh.polygons.add(columns * rows)
+    mesh.polygons.foreach_set("loop_start", np.arange(0, 4 * columns * rows, 4, dtype=np.int32))
+    mesh.polygons.foreach_set("loop_total", np.full(columns * rows, 4, dtype=np.int32))
+    mesh.update(calc_edges=True)
+    mesh.validate(verbose=False)
+    return mesh
+
+
+@pytest.mark.slow
+def test_a_million_triangles_export_in_the_plans_time(geometry_scene) -> None:
+    """The plan's 1M-triangle export, with only its triangle count asserted.
+
+    ``docs/plan.md``'s M5 table gives a target of under 2 s for the export of 1M triangles; that
+    target is recorded, not asserted, because the card says it is not a pass/fail threshold. The
+    time printed here is ``SyncStats.seconds``, the sync's own wall time, and the export goes into
+    the real ``_painterly.Scene``, so the binding's array copy is part of it.
+    """
+    grid = _grid_mesh(GRID_COLUMNS, GRID_ROWS)
+    geometry_scene("T5.2 grid", grid)
+    depsgraph = _depsgraph()
+    stats = sync.geometry.SyncStats()
+    core_scene = _painterly.Scene()
+
+    sync.sync_geometry(core_scene, depsgraph, lambda material: 0, stats)
+
+    assert stats.triangles == GRID_TRIANGLES
+    print(
+        f"\nT5.2 export: {stats.triangles} triangles in {stats.seconds:.3f} s "
+        f"(plan target < 2 s, docs/plan.md M5)"
+    )
