@@ -465,9 +465,9 @@ TEST_CASE("painterly scene: device_update flattens the materials and the meshes"
   CHECK(ds.lobes.size() == 3u);
   CHECK(ds.lobes[2].kind == LOBE_MIRROR);
   CHECK(same_vec(ds.materials[0].emission, make_double3(1.0, 2.0, 3.0)));
-  /* Constant lobes: svm_offset == -1 for every material (painterly/kernel/types.h). */
+  /* Constant lobes: cycles_shader == -1 for every material (painterly/kernel/types.h). */
   for (const KernelPainterlyMaterial &material : ds.materials) {
-    CHECK(material.svm_offset == -1);
+    CHECK(material.cycles_shader == -1);
   }
 
   CHECK(ds.analytic.size() == 2u);

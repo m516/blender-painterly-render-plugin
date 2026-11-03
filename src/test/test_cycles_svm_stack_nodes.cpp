@@ -68,7 +68,7 @@ static float painterly_test_libm_powf(const float x, const float y)
 
 TEST_CASE("cycles svm stack nodes: control flow")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
 
   /* Shader selection: each shader's jump entry points at its own NODE_VALUE_F, and
    * SHADER_MASK drops the ShaderFlag bits. */
@@ -413,7 +413,7 @@ TEST_CASE("cycles svm stack nodes: every stack node case dispatches")
 {
   for (const StackNodeCase &entry : stack_node_cases) {
     CAPTURE(entry.name);
-    KernelGlobalsCPU globals;
+    KernelGlobalsCPU globals = painterly_svm_test_globals();
     PainterlySvmTestProgram program = new_program();
     /* Slots 10-18: a float3 and two zero derivatives, so every case's inputs are defined. */
     program.add_node(NODE_VALUE_V_DERIVATIVE,
@@ -425,7 +425,7 @@ TEST_CASE("cycles svm stack nodes: every stack node case dispatches")
 
 TEST_CASE("cycles svm stack nodes: math")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   program.add_node(NODE_VALUE_F, SVMNodeValueF{.value = 0.5f, .out_offset = 1});
   program.add_node(NODE_MATH,
@@ -496,7 +496,7 @@ TEST_CASE("cycles svm stack nodes: math")
 
 TEST_CASE("cycles svm stack nodes: mix")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   program.add_node(NODE_MIX,
                    SVMNodeMix{.mix_type = NODE_MIX_BLEND,
@@ -525,7 +525,7 @@ TEST_CASE("cycles svm stack nodes: mix")
 
 TEST_CASE("cycles svm stack nodes: map range")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   struct Row {
     NodeMapRangeType range_type;
@@ -557,7 +557,7 @@ TEST_CASE("cycles svm stack nodes: map range")
 
 TEST_CASE("cycles svm stack nodes: color ramp")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   /* The last two rows compare the kernel with the host lookups of kernel/svm/ramp_util.h, which
    * RGBRampNode::constant_fold uses. 0.3 and 0.7 are not dyadic, but the equality is still exact:
@@ -617,7 +617,7 @@ TEST_CASE("cycles svm stack nodes: color ramp")
 
 TEST_CASE("cycles svm stack nodes: convert")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   /* The test's own dyadic weights, which make the dot product exact. Cycles fills them from the
    * scene color space (scene/shader.cpp:1019, :742). The check shows that the case reads
    * kernel_data.film.rgb_to_y (kernel/util/colorspace.h:34-37). */

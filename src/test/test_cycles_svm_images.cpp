@@ -207,7 +207,7 @@ TEST_CASE("cycles svm images: closest interpolation and the four extensions")
     ids[e] =
         manager.add_image(value_image(), params(INTERPOLATION_CLOSEST, extensions[e])).kernel_id();
   }
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
 
   /* (0.375, 0.25): x = 1.5, y = 0.5, texel (1, 0) for every extension.
@@ -229,7 +229,7 @@ TEST_CASE("cycles svm images: closest interpolation and the four extensions")
     add_sample(program, ids[e], -0.375f, 1.75f, outside[e], name + " outside");
     add_sample(program, ids[e], -0.25f, 0.25f, negative_integer[e], name + " negative integer x");
   }
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 2 * 12);
 }
 
@@ -244,7 +244,7 @@ TEST_CASE("cycles svm images: linear interpolation and the four extensions")
     ids[e] =
         manager.add_image(value_image(), params(INTERPOLATION_LINEAR, extensions[e])).kernel_id();
   }
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
 
   /* (0.4375, 0.5): x = 1.25, y = 0.5, so tx = 0.25, ty = 0.5 and the texels (1, 0), (2, 0),
@@ -268,7 +268,7 @@ TEST_CASE("cycles svm images: linear interpolation and the four extensions")
     add_sample(program, ids[e], 0.4375f, 0.5f, inside, name + " inside");
     add_sample(program, ids[e], -0.3125f, 0.5f, outside[e], name + " outside");
   }
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 2 * 8);
 }
 
@@ -288,7 +288,7 @@ TEST_CASE("cycles svm images: cubic interpolation and the four extensions")
   /* INTERPOLATION_SMART is cubic on the CPU (kernel/device/cpu/image.h:320-321). */
   const int smart_id =
       manager.add_image(delta_image(), params(INTERPOLATION_SMART, EXTENSION_REPEAT)).kernel_id();
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
 
   const float A = 2.0f / 3.0f;
@@ -359,7 +359,7 @@ TEST_CASE("cycles svm images: cubic interpolation and the four extensions")
              make_float4(A * A, A * A, A * A, A * A),
              "P1 smart periodic");
   lookups++;
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 2 * lookups);
 }
 
@@ -419,7 +419,7 @@ TEST_CASE("cycles svm images: storage types and colour spaces")
       make_float4(0.5f * one_byte, 0.5f * one_byte, 0.5f * one_byte, one_byte));
   CHECK(srgb_halfway.x != 0.5f * color_srgb_to_linear(one_byte));
 
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
   PainterlySvmTestProgram program = new_program();
   add_sample(program,
@@ -456,7 +456,7 @@ TEST_CASE("cycles svm images: storage types and colour spaces")
              0.5f,
              make_float4(1.0f / 3.0f, 65520.0f, 0.25f, 1.0f),
              "converted floats as float");
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 2 * 5);
 }
 
@@ -517,7 +517,7 @@ TEST_CASE("cycles svm images: alpha association, ignored alpha and non-finite pi
   const float f = 1.0f / 255.0f;
   const float4 as_given = make_float4(200.0f * f, 100.0f * f, 255.0f * f, 128.0f * f);
 
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
   PainterlySvmTestProgram program = new_program();
   add_sample(program,
@@ -556,7 +556,7 @@ TEST_CASE("cycles svm images: alpha association, ignored alpha and non-finite pi
              0.5f,
              make_float4(0.5f, 0.5f, 0.5f, 1.0f),
              "finite texel");
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 2 * 10);
 }
 
@@ -588,7 +588,7 @@ TEST_CASE("cycles svm images: unassociate flag and missing images")
   CHECK(manager.get_image_info().size() == 2);
 
   const float4 magenta = make_float4(1.0f, 0.0f, 1.0f, 1.0f);
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
   PainterlySvmTestProgram program = new_program();
   add_sample(program,
@@ -608,7 +608,7 @@ TEST_CASE("cycles svm images: unassociate flag and missing images")
   add_sample(program, empty_image.kernel_id(), 0.5f, 0.5f, magenta, "empty image");
   add_sample(program, invalid_image.kernel_id(), 0.5f, 0.5f, magenta, "invalid image");
   add_sample(program, ImageHandle().kernel_id(), 0.5f, 0.5f, magenta, "empty handle");
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   /* Two lookups of 2 fetches, two missing images of 1 fetch each, and the empty handle with
    * none. */
   run_and_check(globals, program, sd, 2 * 2 + 1 + 1 + 0);
@@ -621,7 +621,7 @@ TEST_CASE("cycles svm images: box and environment projections and the derivative
   ImageManager manager;
   const int id = manager.add_image(value_image(), params(INTERPOLATION_CLOSEST, EXTENSION_REPEAT))
                      .kernel_id();
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
 
   PainterlySvmTestProgram program = new_program();
@@ -694,7 +694,7 @@ TEST_CASE("cycles svm images: box and environment projections and the derivative
 
   /* Box: no object, so object_inverse_normal_transform() reads no array
    * (kernel/geom/object.h:180-197). */
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   sd.N = make_float3(0.0f, 0.0f, 1.0f);
   sd.object = OBJECT_NONE;
   run_and_check(globals, program, sd, 2 * 6);
@@ -838,7 +838,7 @@ TEST_CASE("svm images with a non-finite value in each channel alone")
     }
   }
 
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
   PainterlySvmTestProgram program = new_program();
   const char *const channel_names[4] = {"x", "y", "z", "w"};
@@ -861,7 +861,7 @@ TEST_CASE("svm images with a non-finite value in each channel alone")
   add_sample(
       program, finite_id, 0.5f, 0.5f, make_float4(finite, finite, finite, finite), "all finite");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 2 * 13);
 }
 
@@ -894,7 +894,7 @@ TEST_CASE("svm converted half images keep a non-finite float as a finite half")
     CHECK(expected[v] == float(half_image_of(double(inputs[v]))));
   }
 
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   bind_images(globals, manager);
   PainterlySvmTestProgram program = new_program();
   const char *const names[3] = {"+inf", "-inf", "NaN"};
@@ -906,7 +906,7 @@ TEST_CASE("svm converted half images keep a non-finite float as a finite half")
                make_float4(expected[v], expected[v], expected[v], expected[v]),
                names[v]);
   }
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 2 * 3);
 }
 

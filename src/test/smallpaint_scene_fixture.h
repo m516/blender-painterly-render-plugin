@@ -147,7 +147,7 @@ struct SmallpaintSceneFixture : KernelSceneStorage {
     data.background.num_suns = 0;
   }
 
-  /* Appends a material with one constant lobe, and returns its index. svm_offset = -1 (constant
+  /* Appends a material with one constant lobe, and returns its index. cycles_shader = -1 (constant
    * lobes, no SVM program). */
   int add_material(const int lobe_kind,
                    const double3 weight,
@@ -164,7 +164,7 @@ struct SmallpaintSceneFixture : KernelSceneStorage {
     material.lobe_offset = int(lobes.size()) - 1;
     material.num_lobes = 1;
     material.emission = emission;
-    material.svm_offset = -1;
+    material.cycles_shader = -1;
     materials.push_back(material);
     return int(materials.size()) - 1;
   }

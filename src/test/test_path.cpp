@@ -191,13 +191,13 @@ struct GlassSlabScene : KernelSceneStorage {
     KernelPainterlyMaterial glass_material{};
     glass_material.lobe_offset = 0;
     glass_material.num_lobes = 1;
-    glass_material.svm_offset = -1;
+    glass_material.cycles_shader = -1;
     materials.push_back(glass_material);
     KernelPainterlyMaterial emitter_material{};
     emitter_material.lobe_offset = 1;
     emitter_material.num_lobes = 1;
     emitter_material.emission = make_double3(EMITTER_EMISSION);
-    emitter_material.svm_offset = -1;
+    emitter_material.cycles_shader = -1;
     materials.push_back(emitter_material);
 
     // Two objects with the identity transform: object 0 is the slab, object 1 the emitter.

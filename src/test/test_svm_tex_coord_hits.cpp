@@ -44,9 +44,7 @@ void compile(Scene &scene)
 {
   Progress progress;
   PainterlyShaderManager &manager = static_cast<PainterlyShaderManager &>(*scene.shader_manager);
-  manager.device_update_pre(nullptr, &scene.dscene, &scene, progress);
-  manager.device_update_post(nullptr, &scene.dscene, &scene, progress);
-  manager.device_update_lookup_tables(&scene.dscene, &scene);
+  manager.device_update(&scene.dscene, &scene, progress);
 }
 
 /* A scene whose shader 0 emits the `output` of a Texture Coordinate node, with Strength 1. */

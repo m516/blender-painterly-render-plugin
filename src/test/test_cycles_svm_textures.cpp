@@ -328,7 +328,7 @@ SVMNodeGeometry geometry_node(const NodeGeometry type, const SVMStackOffset out_
 
 TEST_CASE("cycles svm textures: TexCoord outputs of an identity object")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   const PainterlySvmTestScene scene;
   scene.bind(globals);
   PainterlySvmTestProgram program = new_program();
@@ -365,7 +365,7 @@ TEST_CASE("cycles svm textures: TexCoord outputs of an identity object")
   /* -reflect(wi, N) = -(wi - 2 N dot(wi, N)) = -((0.5, 0, 0.5) - (0, 0, 1)). */
   program.check_equal3(41, make_float3(-0.5f, 0.0f, 0.5f), "Reflection");
 
-  ShaderData sd = scene.surface(0, 1);
+  ShaderData sd = scene.surface(globals, 0, 1);
   /* Generated 6: attributes_map and objects (find_attribute), tri_vindex, three attributes_float3.
    * UV 5: attributes_map, objects, three attributes_float2. Normal 1 and Object 1: objects. */
   run_and_check(globals, program, sd, 13);
@@ -373,7 +373,7 @@ TEST_CASE("cycles svm textures: TexCoord outputs of an identity object")
 
 TEST_CASE("cycles svm textures: TexCoord of a translated object without attributes")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   const PainterlySvmTestScene scene;
   scene.bind(globals);
   PainterlySvmTestProgram program = new_program();
@@ -385,7 +385,7 @@ TEST_CASE("cycles svm textures: TexCoord of a translated object without attribut
   program.check_equal3(20, make_float3(0.5f, 0.25f, 0.125f), "Generated fallback");
   program.check_equal3(23, make_float3(0.5f, 0.25f, 0.125f), "Object");
 
-  ShaderData sd = scene.surface(1, 0);
+  ShaderData sd = scene.surface(globals, 1, 0);
   /* Generated 3: attributes_map and objects (find_attribute finds the terminator), objects
    * (itfm). Object 1: objects. */
   run_and_check(globals, program, sd, 4);
@@ -393,7 +393,7 @@ TEST_CASE("cycles svm textures: TexCoord of a translated object without attribut
 
 TEST_CASE("cycles svm textures: Geometry for the background")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   const PainterlySvmTestScene scene;
   scene.bind(globals);
   PainterlySvmTestProgram program = new_program();
@@ -406,13 +406,13 @@ TEST_CASE("cycles svm textures: Geometry for the background")
   program.check_equal3(20, make_float3(1.5f, 2.25f, 4.125f), "P");
   program.check_equal3(23, make_float3(0.5f, 0.0f, 0.5f), "I");
 
-  ShaderData sd = scene.background();
+  ShaderData sd = scene.background(globals);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: derivative variants store the value without derivatives")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   const PainterlySvmTestScene scene;
   scene.bind(globals);
   PainterlySvmTestProgram program = new_program();
@@ -428,14 +428,14 @@ TEST_CASE("cycles svm textures: derivative variants store the value without deri
   program.check_equal3(23, make_float3(0.0f, 0.0f, 1.0f), "Normal");
   program.check_equal3(26, make_float3(0.25f, 0.5f, 0.25f), "Generated");
 
-  ShaderData sd = scene.surface(0, 1);
+  ShaderData sd = scene.surface(globals, 0, 1);
   /* Normal 1, Generated 6 (as in the identity-object test case). */
   run_and_check(globals, program, sd, 7);
 }
 
 TEST_CASE("cycles svm textures: gradient")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const float3 co = make_float3(0.25f, 0.5f, 0.75f);
   add_vector(program, 10, co);
@@ -464,13 +464,13 @@ TEST_CASE("cycles svm textures: gradient")
   program.check_equal(26, gradient_reference(co, NODE_BLEND_SPHERICAL), "spherical");
   program.check_equal3(30, make_float3(0.25f, 0.25f, 0.25f), "linear color");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: checker")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const SVMNodeTexChecker checker{.color1 = c3(0.25f, 0.5f, 1.0f),
                                   .color2 = c3(1.0f, 0.5f, 0.25f),
@@ -494,13 +494,13 @@ TEST_CASE("cycles svm textures: checker")
   program.check_equal3(24, make_float3(0.25f, 0.5f, 1.0f), "second color");
   program.check_equal(27, 1.0f, "second fac");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: brick")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const float3 color1 = make_float3(0.25f, 0.5f, 1.0f);
   const float3 color2 = make_float3(1.0f, 0.5f, 0.25f);
@@ -546,13 +546,13 @@ TEST_CASE("cycles svm textures: brick")
   program.check_equal3(28, make_float3(0.0f, 0.125f, 0.25f), "mortar color");
   program.check_equal(31, 1.0f, "mortar fac");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: magic")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   add_vector(program, 10, make_float3(0.0f, 0.0f, 0.0f));
   program.add_node(NODE_TEX_MAGIC,
@@ -581,13 +581,13 @@ TEST_CASE("cycles svm textures: magic")
   program.check_equal3(24, color, "depth 2 color");
   program.check_equal(27, average(color), "depth 2 fac");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: wave")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const SVMNodeTexWave wave{.wave_type = NODE_WAVE_BANDS,
                             .bands_direction = NODE_WAVE_BANDS_DIRECTION_X,
@@ -647,13 +647,13 @@ TEST_CASE("cycles svm textures: wave")
                                      0.25f),
                       "bands diagonal triangle fac");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: noise")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   /* Scale 2 maps it to (1.5, 1.5, 1.5), the centre of cell (1, 1, 1). */
   add_vector(program, 10, make_float3(0.75f, 0.75f, 0.75f));
@@ -699,13 +699,13 @@ TEST_CASE("cycles svm textures: noise")
   const float t1 = 0.25f * perlin_1d_half_integer_reference(0);
   program.check_equal(23, 0.5f * t1 / 1.0f + 0.5f, "1D fBM detail 0");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: voronoi")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   add_vector(program, 10, make_float3(0.3125f, 0.3125f, 0.3125f));
   const SVMNodeTexVoronoi euclidean{.dimensions = 3,
@@ -759,13 +759,13 @@ TEST_CASE("cycles svm textures: voronoi")
   program.check_equal(37, 1.0f, "chebychev w");
   program.check_equal(38, 0.0f, "chebychev radius");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
 TEST_CASE("cycles svm textures: white noise")
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const float3 vector = make_float3(0.25f, 0.5f, 0.75f);
   program.add_node(NODE_TEX_WHITE_NOISE,
@@ -787,7 +787,7 @@ TEST_CASE("cycles svm textures: white noise")
   program.check_equal(24, hash_float_to_float(0.5f), "1D value");
   program.check_equal3(25, hash_float_to_float3(0.5f), "1D color");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
@@ -901,7 +901,7 @@ TEST_CASE("svm brick with squash and a fractional mortar")
    * and on one where it is not (row 1). The expected values are
    * .cache/scratch/brick_exact.py's (exact Fractions, every intermediate a float32 value with at
    * most 7 significand bits); its output is in the answer. */
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const float3 co_band_row1 = make_float3(0.578125f, 0.578125f, 0.0f);
   const float3 co_band_row0 = make_float3(0.015625f, 0.125f, 0.0f);
@@ -938,7 +938,7 @@ TEST_CASE("svm brick with squash and a fractional mortar")
   CHECK(row0_ref.f == 0.15625f);
   CHECK(row0_ref.color == make_float3(0.84375f, 0.44140625f, 0.25f));
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
@@ -957,7 +957,7 @@ TEST_CASE("svm noise at fractional parts that differ per axis")
    * at most 11 significand bits, the scalar and SSE orders agree, and each noise_fbm() result has
    * 23 significand bits (.cache/scratch/noise_used_bits.py), so each float32 result is the exact
    * value. The kernel's own output is in the answer. */
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const float3 points[3] = {make_float3(0.25f, 8.5f, 24.5f),
                             make_float3(0.5f, 7.25f, 15.5f),
@@ -1012,7 +1012,7 @@ TEST_CASE("svm noise at fractional parts that differ per axis")
   /* 1D: snoise_1d() = 0.25f * perlin_1d() = 0.3167724609375, and 0.5 t + 0.5. */
   program.check_equal(26, 0.65838623046875f, "1D at 0.25, normalized");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
@@ -1028,7 +1028,7 @@ TEST_CASE("svm noise octave amplitude at a two-octave 1D sample")
    * (exact Fractions, every intermediate within float32), so snoise_1d(1/4) = 2595/8192 and
    * snoise_1d(1/2) = 5/16, and the sum is 2595/8192 + (5/16) / 2 = 0.4730224609375; without amp it
    * is 0.6292724609375. */
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   program.add_node(NODE_TEX_NOISE,
                    SVMNodeTexNoise{.dimensions = 1,
@@ -1047,7 +1047,7 @@ TEST_CASE("svm noise octave amplitude at a two-octave 1D sample")
                                    .color_offset = SVM_STACK_INVALID});
   program.check_equal(23, 0.4730224609375f, "1D detail 1 at 0.25");
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 
@@ -1065,7 +1065,7 @@ TEST_CASE("svm noise 3D depends on fade at points where the identity fade differ
    * are 0.0553 and 0.7170, further from the integers than those bounds, so floor(S_kernel) =
    * floor(S_exact): 27995 and -75774. The identity fade gives S = 0, floor 0, and fails both
    * checks. */
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlySvmTestProgram program = new_program();
   const float3 points[2] = {make_float3(0.25f, 2.25f, 2.25f), make_float3(0.75f, 2.25f, 1.25f)};
   const float expected_floor[2] = {27995.0f, -75774.0f};
@@ -1106,7 +1106,7 @@ TEST_CASE("svm noise 3D depends on fade at points where the identity fade differ
         floored, expected_floor[i], "floor(2^20 snoise_3d) at point " + std::to_string(i));
   }
 
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   run_and_check(globals, program, sd, 0);
 }
 

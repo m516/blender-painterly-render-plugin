@@ -48,13 +48,13 @@ unique_ptr<Scene> make_scene()
 {
   painterly_cycles_shader_node_types();
   unique_ptr<Scene> scene = make_unique<Scene>();
-  scene->shader_manager = make_unique<PainterlyShaderManager>();
+  scene->shader_manager = make_unique<PainterlySvmTestShaderManager>();
   return scene;
 }
 
-PainterlyShaderManager &shader_manager(Scene &scene)
+PainterlySvmTestShaderManager &shader_manager(Scene &scene)
 {
-  return static_cast<PainterlyShaderManager &>(*scene.shader_manager);
+  return static_cast<PainterlySvmTestShaderManager &>(*scene.shader_manager);
 }
 
 /* Creates a node from its Cycles type name (card T6.4, "Socket naming"). */
@@ -121,9 +121,9 @@ struct Evaluation {
 template<uint node_feature_mask = painterly_svm_surface_feature_mask>
 void evaluate(const Scene &scene, const int shader_id, Evaluation &out)
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlyShaderManager::bind_kernel_globals(scene.dscene, globals);
-  out.sd = painterly_svm_test_shader_data(shader_id);
+  out.sd = painterly_svm_test_shader_data(globals, shader_id);
   out.sd.flag = scene.dscene.shaders[shader_id].flags;
   out.sd.N = make_float3(0.0f, 0.0f, 1.0f);
   out.sd.Ng = out.sd.N;
@@ -337,7 +337,7 @@ TEST_CASE("cycles svm closures: the lookup tables are uploaded where KernelTable
   CHECK(uploaded[tables.thin_film_table + 3 * THIN_FILM_TABLE_SIZE] == 0.0f);
 
   /* KernelGlobalsCPU sees the same array. */
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   PainterlyShaderManager::bind_kernel_globals(scene->dscene, globals);
   CHECK(globals.lookup_table.data == uploaded);
   CHECK(globals.lookup_table.width == 24320);
@@ -759,9 +759,10 @@ TEST_CASE("cycles svm closures: Principled sheen and subsurface and thin wall fo
 
 TEST_CASE("cycles svm closures: the collector on hand-made closures")
 {
+  const KernelGlobalsCPU globals = painterly_svm_test_globals();
   /* Closures set up directly with the vendored setup functions, for the categories that no node
    * of card T6.7 emits. */
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   sd.N = make_float3(0.0f, 0.0f, 1.0f);
   sd.Ng = sd.N;
   sd.wi = sd.N;
@@ -806,7 +807,7 @@ TEST_CASE("cycles svm closures: the collector on hand-made closures")
                                        1));
 
   /* Only a holdout: dropped, and the lobe of weight 0 (SPEC §6). */
-  ShaderData holdout = painterly_svm_test_shader_data(0);
+  ShaderData holdout = painterly_svm_test_shader_data(globals, 0);
   closure_alloc(
       &holdout, sizeof(ShaderClosure), CLOSURE_HOLDOUT_ID, make_float3(1.0f, 1.0f, 1.0f));
   painterly_svm_collect(&holdout, &material);
@@ -969,13 +970,14 @@ TEST_CASE("svm principled coat is a mirror lobe of F0 over the layers below it")
 
 TEST_CASE("svm FresnelDielectricTint reflection is F0 times the reflection tint")
 {
+  const KernelGlobalsCPU globals = painterly_svm_test_globals();
   /* A hand-made closure, as the conductor of the collector case is: no node emits
    * FresnelDielectricTint (bsdf_microfacet_setup_fresnel_dielectric_tint,
    * kernel/closure/bsdf_microfacet.h:941-961, has no caller), so the collector's DIELECTRIC_TINT
    * case (painterly/kernel/svm/collect.h:112-114) runs in no other test. Its lobe weight is the
    * closure weight times F0_from_ior(ior) times the reflection tint, per channel; a mutation that
    * drops F0, drops the tint or reads the transmission tint changes it. */
-  ShaderData sd = painterly_svm_test_shader_data(0);
+  ShaderData sd = painterly_svm_test_shader_data(globals, 0);
   sd.N = make_float3(0.0f, 0.0f, 1.0f);
   sd.Ng = sd.N;
   sd.wi = sd.N;

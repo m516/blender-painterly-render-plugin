@@ -202,6 +202,12 @@ class ShaderManager {
 
   thread_spin_lock attribute_lock_;
 
+  /* Card B2 (TQ.4 F4): the colour-space rows the constructor computes, as upstream's
+   * init_xyz_transforms does (scene/shader.cpp:995-1023). The XYZ rows are xyz_to_rgb's rows; the
+   * Rec.709 rows are the identity, upstream's lin_rec709_scene branch (:1001-1007), which a build
+   * without OCIO takes. */
+  float3 xyz_to_r, xyz_to_g, xyz_to_b;
+  float3 rec709_to_r, rec709_to_g, rec709_to_b;
   float3 rgb_to_y;
   vector<float> thin_film_table;
 

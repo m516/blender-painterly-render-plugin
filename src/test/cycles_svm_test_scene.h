@@ -101,9 +101,9 @@ struct PainterlySvmTestScene {
   /* A surface hit on triangle `prim` of `object` at barycentrics (u, v) = (0.25, 0.5), as
    * shader_setup_from_ray() fills ShaderData (kernel/geom/shader_data.h:57-74): object_flag is
    * copied from the object_flag array. No SHADER_SMOOTH_NORMAL bit, so normals are flat. */
-  ShaderData surface(const int object, const int prim) const
+  ShaderData surface(const KernelGlobalsCPU &globals, const int object, const int prim) const
   {
-    ShaderData sd = painterly_svm_test_shader_data(0);
+    ShaderData sd = painterly_svm_test_shader_data(globals, 0);
     sd.P = make_float3(1.5f, 2.25f, 4.125f);
     sd.N = make_float3(0.0f, 0.0f, 1.0f);
     sd.Ng = sd.N;
@@ -118,9 +118,9 @@ struct PainterlySvmTestScene {
   }
 
   /* A background evaluation: no object, no primitive. */
-  ShaderData background() const
+  ShaderData background(const KernelGlobalsCPU &globals) const
   {
-    ShaderData sd = painterly_svm_test_shader_data(0);
+    ShaderData sd = painterly_svm_test_shader_data(globals, 0);
     sd.P = make_float3(1.5f, 2.25f, 4.125f);
     sd.wi = make_float3(0.5f, 0.0f, 0.5f);
     sd.type = PRIMITIVE_NONE;

@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "painterly/scene/analytic.h"
@@ -30,7 +31,12 @@ constexpr std::array<double, 9> PAINTERLY_IDENTITY_3X3 = {
     1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
 
 class PainterlyDeviceScene;
+class Scene;
+class ShaderGraph;
 
+/* PainterlyScene owns the Cycles host scene (cycles_, BRIEF.md section 1, decision 4): its shader
+ * manager, its shaders and the scratch DeviceScene that device_update writes. The shaders are the
+ * only Cycles state a caller sees, through add_shader and add_node_material. */
 class PainterlyScene {
  public:
   std::vector<PainterlyMaterial> materials;
@@ -41,15 +47,31 @@ class PainterlyScene {
   PainterlyBackground background;
   PainterlyIntegrator integrator;
 
-  PainterlyScene() = default;
+  /* Creates the Cycles host scene with painterly's shader manager. Move-only: the host scene is
+   * owned through a unique_ptr. */
+  PainterlyScene();
+  /* Defined in scene.cpp, where the shim Scene is complete. */
+  ~PainterlyScene();
+  PainterlyScene(const PainterlyScene &) = delete;
+  PainterlyScene &operator=(const PainterlyScene &) = delete;
 
-  /* Empties every list and resets the camera, the background, the integrator, the spiral object
-   * and the automatic object-id counter. */
+  /* Empties every list, the shaders and the camera, the background, the integrator, the spiral
+   * object and the automatic object-id counter. */
   void clear();
 
   /* A material with at least one lobe (SPEC §6). Validated by PainterlyMaterial::validate().
    * Returns its index. */
   int add_material(const std::vector<KernelPainterlyLobe> &lobes, const double3 emission);
+
+  /* A shader graph, compiled at the next device_update (BRIEF.md section 2, "B2"). Returns the
+   * shader index, which is also Cycles' shader id (sd->shader). The scene takes ownership of the
+   * graph. */
+  int add_shader(std::unique_ptr<ShaderGraph> graph);
+
+  /* A material whose lobes and emission come from shader `shader` per hit (BRIEF.md section 1,
+   * decision 3). Calls Shader::reference(), because Cycles compiles only a referenced shader.
+   * Returns the material index. */
+  int add_node_material(int shader);
 
   /* A sphere (SPEC §5, §9). `intersection` selects smallpaint's ghost quadratic or the exact one.
    * `spot` is nullopt for isotropic emission. Returns the primitive's index. */
@@ -106,6 +128,9 @@ class PainterlyScene {
   void device_update(PainterlyDeviceScene &ds) const;
 
  private:
+  /* The Cycles host scene this object owns. device_update writes only its scratch dscene: graph
+   * finalization and shader numbering are a cache that Cycles fills at the first device update. */
+  std::unique_ptr<Scene> cycles_;
   /* SPEC §9 object ids: the running count of add_sphere/add_plane/add_object calls, used when the
    * caller passes object_id < 0. */
   int next_object_id_ = 0;

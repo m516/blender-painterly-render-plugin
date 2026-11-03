@@ -13,6 +13,7 @@
  * (device_scene.cpp) is the only writer of the painterly arrays. */
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "kernel/globals.h"
@@ -23,6 +24,7 @@
 CCL_NAMESPACE_BEGIN
 
 class PainterlyScene;
+class DeviceScene;
 
 class PainterlyDeviceScene {
  public:
@@ -65,6 +67,10 @@ class PainterlyDeviceScene {
    * B2 and B3 fill them). */
   const KernelGlobalsCPU &cycles_globals() const;
 
+  /* The Cycles device scene that the shader manager filled (B2): its shader arrays, its lookup
+   * table and its KernelData. Valid while this object lives; cycles_globals() points into it. */
+  const DeviceScene &cycles_device_scene() const;
+
   /* Releases the Embree scene, if any. */
   void clear_bvh();
 
@@ -88,6 +94,9 @@ class PainterlyDeviceScene {
    * point at, and the pointer never changes, so a device_update that throws cannot leave it
    * dangling. */
   KernelGlobalsCPU cycles_{};
+  /* The Cycles arrays that cycles_ points into (B2): svm_nodes, shaders, lookup_table and
+   * KernelData, owned here so their addresses survive a move of this object's members. */
+  std::unique_ptr<DeviceScene> cycles_dscene_;
   PainterlyEmbreeScene *bvh_ = nullptr;
   PainterlyGlobalsCPU globals_{};
 };

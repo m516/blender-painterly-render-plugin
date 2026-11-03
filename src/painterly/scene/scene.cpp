@@ -6,6 +6,10 @@
 #include <stdexcept>
 
 #include "painterly/scene/device_scene.h"
+#include "painterly/scene/svm/shader_manager.h"
+#include "scene/scene.h"
+#include "scene/shader.h"
+#include "scene/shader_graph.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -17,6 +21,17 @@ static int painterly_resolve_object_id(const int requested, int &next_object_id)
   next_object_id++;
   return object_id;
 }
+
+/* BRIEF.md section 1, decision 4: the Cycles host scene lives inside PainterlyScene, with
+ * painterly's shader manager, and nothing else. */
+PainterlyScene::PainterlyScene() : cycles_(make_unique<Scene>())
+{
+  cycles_->shader_manager = make_unique<PainterlyShaderManager>();
+}
+
+/* ~Scene calls shader_manager->device_free (shim scene.h:57-62), which removes the lookup tables
+ * before ~LookupTables asserts that none is left (intern/cycles/scene/tables.cpp:24). */
+PainterlyScene::~PainterlyScene() = default;
 
 void PainterlyScene::clear()
 {
@@ -30,6 +45,9 @@ void PainterlyScene::clear()
   next_object_id_ = 0;
   has_spiral_object_ = false;
   spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
+  /* A material index must not outlive the shaders it names. The next device update frees and
+   * rebuilds cycles_->dscene. */
+  cycles_->shaders.clear();
 }
 
 int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,
@@ -39,6 +57,31 @@ int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,
   material.lobes = lobes;
   material.emission = emission;
   material.validate();
+  materials.push_back(material);
+  return int(materials.size()) - 1;
+}
+
+int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph)
+{
+  unique_ptr<Shader> shader = make_unique<Shader>();
+  /* A null graph is stored as is: the shader manager reports it at device_update (TQ.4 F5).
+   * Shader::set_graph would dereference it (scene/shader.cpp:283-312 reads graph->output()). */
+  if (graph != nullptr) {
+    shader->set_graph(std::move(graph));
+  }
+  cycles_->shaders.push_back(std::move(shader));
+  return int(cycles_->shaders.size()) - 1;
+}
+
+int PainterlyScene::add_node_material(const int shader)
+{
+  if (shader < 0 || size_t(shader) >= cycles_->shaders.size()) {
+    throw std::invalid_argument("PainterlyScene::add_node_material: shader index out of range");
+  }
+  /* Cycles compiles only a referenced shader (SVMCompiler.compile_type.inc:69; BRIEF.md:47-48). */
+  cycles_->shaders[size_t(shader)]->reference();
+  PainterlyMaterial material;
+  material.shader = shader;
   materials.push_back(material);
   return int(materials.size()) - 1;
 }

@@ -72,6 +72,15 @@ ShaderManager::ShaderManager() : thin_film_table_offset_(TABLE_OFFSET_INVALID)
   const Transform rgb_to_xyz = transform_inverse(xyz_to_rgb);
   rgb_to_y = make_float3(rgb_to_xyz.y);
 
+  /* scene/shader.cpp:1001-1007 (lin_rec709_scene) and :1014-1019. The identity rows are the
+   * definition of the Rec.709 working space: rec709_to_* maps Rec.709 to itself. */
+  xyz_to_r = make_float3(xyz_to_rgb.x);
+  xyz_to_g = make_float3(xyz_to_rgb.y);
+  xyz_to_b = make_float3(xyz_to_rgb.z);
+  rec709_to_r = make_float3(1.0f, 0.0f, 0.0f);
+  rec709_to_g = make_float3(0.0f, 1.0f, 0.0f);
+  rec709_to_b = make_float3(0.0f, 0.0f, 1.0f);
+
   compute_thin_film_table(xyz_to_rgb);
 }
 

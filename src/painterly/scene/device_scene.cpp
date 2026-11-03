@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "painterly/scene/scene.h"
+#include "painterly/scene/svm/shader_manager.h"
 #include "painterly/util/math_double3.h"
+#include "scene/scene.h"
 #include "util/transform.h"
 #include "util/types_uint3.h"
 
@@ -55,7 +57,7 @@ PainterlyDeviceScene::~PainterlyDeviceScene()
  * defaults, src/cycles/shim/kernel/device/cpu/globals.h:31-45), and KernelData has Cycles' closure
  * budget. B2 and B3 fill the arrays; the pointer never changes, so a device_update that throws
  * cannot leave it dangling. */
-PainterlyDeviceScene::PainterlyDeviceScene()
+PainterlyDeviceScene::PainterlyDeviceScene() : cycles_dscene_(make_unique<DeviceScene>())
 {
   cycles_.data.max_closures = MAX_CLOSURE;
   globals_.cycles = &cycles_;
@@ -122,6 +124,11 @@ const KernelGlobalsCPU &PainterlyDeviceScene::cycles_globals() const
   return cycles_;
 }
 
+const DeviceScene &PainterlyDeviceScene::cycles_device_scene() const
+{
+  return *cycles_dscene_;
+}
+
 void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
 {
   /* The strong guarantee: every array and the Embree scene are built in locals below, and `ds` is
@@ -157,12 +164,21 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   /* --- Materials: flatten the lobes (SPEC §6). --- */
   for (const PainterlyMaterial &material : materials) {
     material.validate();
+    /* A node material names a shader of this scene; the SVM would read past svm_nodes otherwise.
+     */
+    if (material.shader >= 0 && size_t(material.shader) >= cycles_->shaders.size()) {
+      throw std::invalid_argument(
+          "PainterlyScene::device_update: material shader index out of range");
+    }
     KernelPainterlyMaterial kernel_material{};
     kernel_material.lobe_offset = int(new_lobes.size());
     kernel_material.num_lobes = int(material.lobes.size());
     kernel_material.emission = material.emission;
-    /* Constant lobes: no SVM program overrides them (painterly/kernel/types.h). */
-    kernel_material.svm_offset = -1;
+    /* -1 for a constant material, whose lobes are its own; >= 0 for a node material, the Cycles
+     * shader id whose jump entry the SVM starts at (painterly/kernel/types.h, BRIEF.md:30-34).
+     * Shader ids are the indices of PainterlyScene::add_shader, which the shader manager numbers
+     * in the same order. */
+    kernel_material.cycles_shader = material.shader;
     new_lobes.insert(new_lobes.end(), material.lobes.begin(), material.lobes.end());
     new_materials.push_back(kernel_material);
   }
@@ -406,6 +422,15 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
         mesh_inputs.data(), mesh_inputs.size(), object_inputs.data(), object_inputs.size()));
   }
 
+  /* --- The shader manager (B2, BRIEF.md section 1, decision 4): pre, post and the lookup tables,
+   * in T6.7's order, on the host scene's own scratch DeviceScene. A throw here leaves `ds`
+   * untouched, which is the strong guarantee. The manager runs on every update, so a
+   * constant-material scene still carries Cycles' closure budget and film members, and its three
+   * Cycles arrays stay empty. --- */
+  Progress progress;
+  static_cast<PainterlyShaderManager &>(*cycles_->shader_manager)
+      .device_update(&cycles_->dscene, cycles_.get(), progress);
+
   /* --- Commit. Nothing below throws: a vector move assignment is noexcept, set_bvh only swaps
    * pointers and bind_globals only stores pointers and sizes. --- */
   ds.materials = std::move(new_materials);
@@ -423,8 +448,18 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   ds.cycles_attributes_map = std::move(new_cycles_attributes_map);
   ds.cycles_attributes_float2 = std::move(new_cycles_attributes_float2);
   ds.cycles_attributes_float3 = std::move(new_cycles_attributes_float3);
-  ds.cycles_.data.cam = new_cycles_cam;
   ds.data = new_data;
+  /* The Cycles arrays, by pointer: steal_data() frees this device scene's old array and takes the
+   * scratch's, so nothing here throws (util/array.h:113-125). The pointers the previous
+   * bind_globals() published dangle between the statements below and are replaced immediately; the
+   * device scene is never updated during a render (session.cpp:55, :166), so no reader sees the
+   * gap. */
+  ds.cycles_dscene_->svm_nodes.steal_data(cycles_->dscene.svm_nodes);
+  ds.cycles_dscene_->shaders.steal_data(cycles_->dscene.shaders);
+  ds.cycles_dscene_->lookup_table.steal_data(cycles_->dscene.lookup_table);
+  ds.cycles_dscene_->data = cycles_->dscene.data;
+  ds.cycles_dscene_->data.cam = new_cycles_cam;
+  PainterlyShaderManager::bind_kernel_globals(*ds.cycles_dscene_, ds.cycles_);
   /* Takes ownership of the new Embree scene; releases the previous one, or none when the scene has
    * no triangles. */
   ds.set_bvh(new_bvh.release());

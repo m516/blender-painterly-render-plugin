@@ -74,8 +74,18 @@ CCL_NAMESPACE_END
 /* Generated into the build tree by tools/gen_svm_switch.py (target cycles_svm). */
 #include "svm_eval_nodes.h"
 
+#include "painterly/scene/svm/shader_manager.h"
+
 CCL_NAMESPACE_BEGIN
 namespace {
+
+/* The shader manager of the SVM tests, which runs the steps one at a time (cards T6.5, T6.7). The
+ * production class keeps them protected (TQ.4 F5), so the public entry point is the only way in
+ * for production code; this subclass re-exposes the two steps the tests call. */
+struct PainterlySvmTestShaderManager : PainterlyShaderManager {
+  using PainterlyShaderManager::device_update_post;
+  using PainterlyShaderManager::device_update_pre;
+};
 
 /* SVMCompiler::input_float() of an unlinked and of a linked input (scene/svm.cpp:310-322). */
 inline SVMInputFloat painterly_svm_input_constant(const float value)
@@ -310,11 +320,24 @@ class PainterlySvmTestProgram {
   std::vector<Marker> markers_;
 };
 
+/* A KernelGlobalsCPU for the SVM tests. Cycles' closure budget is the one member a test must set:
+ * collect.h:17-18 starts num_closure_left from kernel_data.max_closures, and closure_alloc returns
+ * null at 0 (kernel/closure/alloc.h:19-21). Every other array stays empty. */
+inline KernelGlobalsCPU painterly_svm_test_globals()
+{
+  KernelGlobalsCPU globals;
+  globals.data.max_closures = MAX_CLOSURE;
+  return globals;
+}
+
 /* ShaderData as surface_shader_eval() hands it to svm_eval_nodes()
  * (kernel/integrator/surface_shader.h:1258, 1273-1275), for shader id `shader` with ShaderFlag
  * bits `shader_flags`. svm_eval_nodes() itself reads only `shader` (kernel/svm/svm.h:112). Every
- * other field is zero. */
-inline ShaderData painterly_svm_test_shader_data(const int shader, const int shader_flags = 0)
+ * other field is zero, and num_closure_left is the budget of `globals` (kernel_data.max_closures).
+ */
+inline ShaderData painterly_svm_test_shader_data(const KernelGlobalsCPU &globals,
+                                                 const int shader,
+                                                 const int shader_flags = 0)
 {
   ShaderData sd = {};
   sd.shader = shader | shader_flags;
@@ -324,7 +347,7 @@ inline ShaderData painterly_svm_test_shader_data(const int shader, const int sha
    * number and leaves SPEC §2's K and RNG untouched. */
   sd.lcg_state = 0;
   sd.num_closure = 0;
-  sd.num_closure_left = MAX_CLOSURE; /* kernel_data.max_closures in Cycles. */
+  sd.num_closure_left = globals.data.max_closures; /* kernel_data.max_closures in Cycles. */
   sd.closure_transparent_extinction = zero_spectrum();
   return sd;
 }
@@ -345,7 +368,7 @@ inline PainterlySvmTrace painterly_svm_test_run(KernelGlobalsCPU &globals,
 {
   globals.svm_nodes.data = program.words().data();
   globals.svm_nodes.width = program.size();
-  ShaderData sd = painterly_svm_test_shader_data(shader, shader_flags);
+  ShaderData sd = painterly_svm_test_shader_data(globals, shader, shader_flags);
   painterly_svm_trace() = PainterlySvmTrace{};
   const KernelGlobals kg = &globals;
   svm_eval_nodes<painterly_svm_test_node_feature_mask, type>(

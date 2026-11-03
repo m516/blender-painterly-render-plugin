@@ -22,6 +22,8 @@
 
 #include <algorithm>
 #include <cassert>
+#include <stdexcept>
+#include <string>
 
 #include "kernel/svm/node_types.h"
 #include "kernel/types.h"
@@ -40,13 +42,60 @@
 
 CCL_NAMESPACE_BEGIN
 
-class PainterlyShaderManager final : public ShaderManager {
+class PainterlyShaderManager : public ShaderManager {
  public:
   /* The world shader, or nullptr. Cycles takes it from the scene's Background node
    * (scene->background->get_shader(scene), scene/svm.cpp:49), which the shim Scene does not
    * have. */
   const Shader *background_shader = nullptr;
 
+  /* TQ.4 F5: the one entry point. Each step is a precondition of the next (shader ids, then the
+   * jump table, then the lookup tables), and add_table resizes lookup_table, so the caller binds
+   * after this returns, never inside. Throws std::runtime_error for a shader without a graph;
+   * device_update_post throws for an id that is not its index. */
+  void device_update(DeviceScene *dscene, Scene *scene, Progress &progress)
+  {
+    for (size_t i = 0; i < scene->shaders.size(); i++) {
+      if (scene->shaders[i]->graph == nullptr) {
+        throw std::runtime_error("PainterlyShaderManager: shader " + std::to_string(i) +
+                                 " has no graph");
+      }
+    }
+    device_update_pre(nullptr, dscene, scene, progress);
+    device_update_post(nullptr, dscene, scene, progress);
+    /* Upstream uploads the tables only after its early return for a scene without shaders
+     * (scene/shader.cpp:623-625, 714), so a constant-material scene keeps lookup_table empty. */
+    if (!scene->shaders.empty()) {
+      device_update_lookup_tables(dscene, scene);
+    }
+  }
+
+  /* SVMShaderManager::device_free and ShaderManager::device_free_common (scene/svm.cpp:148-153,
+   * scene/shader.cpp:750-760). */
+  void device_free(Device * /*device*/, DeviceScene *dscene, Scene *scene) override
+  {
+    device_free_lookup_tables(scene);
+    dscene->shaders.clear();
+    dscene->svm_nodes.clear();
+  }
+
+  /* Points the kernel arrays that shader evaluation reads at `dscene`, and copies its KernelData
+   * (card T6.7): svm_nodes (the byte code), shaders (KernelShader::flags) and lookup_table (the
+   * BSDF and thin-film tables that kernel_data.tables indexes). Cycles' CPU device does the same
+   * in CPUDevice::global_alloc() and const_copy_to() (device/cpu/device_impl.cpp:178-216). M6b's
+   * PainterlyScene binds the other arrays. `globals` keeps pointers into `dscene`. */
+  static void bind_kernel_globals(const DeviceScene &dscene, KernelGlobalsCPU &globals)
+  {
+    globals.svm_nodes.data = reinterpret_cast<const uint *>(dscene.svm_nodes.data());
+    globals.svm_nodes.width = int(dscene.svm_nodes.size());
+    globals.shaders.data = dscene.shaders.data();
+    globals.shaders.width = int(dscene.shaders.size());
+    globals.lookup_table.data = dscene.lookup_table.data();
+    globals.lookup_table.width = int(dscene.lookup_table.size());
+    globals.data = dscene.data;
+  }
+
+ protected:
   /* ShaderManager::device_update_pre (scene/shader.cpp:520-598): numbers the shaders, finalizes
    * their graphs and records what each graph contains. */
   void device_update_pre(Device * /*device*/,
@@ -123,35 +172,18 @@ class PainterlyShaderManager final : public ShaderManager {
    * device. */
   void device_update_post(Device *device, DeviceScene *dscene, Scene *scene, Progress &progress)
   {
+    /* TQ.4 F5: device_update_pre assigns the ids this indexes the jump table with
+     * (shader_manager.h:202). */
+    for (size_t i = 0; i < scene->shaders.size(); i++) {
+      if (scene->shaders[i]->id != i) {
+        throw std::runtime_error("PainterlyShaderManager: shader " + std::to_string(i) +
+                                 " has id " + std::to_string(scene->shaders[i]->id) +
+                                 "; device_update_pre numbers them");
+      }
+    }
     device_update_specific(device, dscene, scene, progress);
   }
 
-  /* SVMShaderManager::device_free and ShaderManager::device_free_common (scene/svm.cpp:148-153,
-   * scene/shader.cpp:750-760). */
-  void device_free(Device * /*device*/, DeviceScene *dscene, Scene *scene) override
-  {
-    device_free_lookup_tables(scene);
-    dscene->shaders.clear();
-    dscene->svm_nodes.clear();
-  }
-
-  /* Points the kernel arrays that shader evaluation reads at `dscene`, and copies its KernelData
-   * (card T6.7): svm_nodes (the byte code), shaders (KernelShader::flags) and lookup_table (the
-   * BSDF and thin-film tables that kernel_data.tables indexes). Cycles' CPU device does the same
-   * in CPUDevice::global_alloc() and const_copy_to() (device/cpu/device_impl.cpp:178-216). M6b's
-   * PainterlyScene binds the other arrays. `globals` keeps pointers into `dscene`. */
-  static void bind_kernel_globals(const DeviceScene &dscene, KernelGlobalsCPU &globals)
-  {
-    globals.svm_nodes.data = reinterpret_cast<const uint *>(dscene.svm_nodes.data());
-    globals.svm_nodes.width = int(dscene.svm_nodes.size());
-    globals.shaders.data = dscene.shaders.data();
-    globals.shaders.width = int(dscene.shaders.size());
-    globals.lookup_table.data = dscene.lookup_table.data();
-    globals.lookup_table.width = int(dscene.lookup_table.size());
-    globals.data = dscene.data;
-  }
-
- protected:
   /* SVMShaderManager::device_update_specific (scene/svm.cpp:57-146). */
   void device_update_specific(Device *device,
                               DeviceScene *dscene,
@@ -235,8 +267,6 @@ class PainterlyShaderManager final : public ShaderManager {
     if (progress.get_cancel()) {
       return;
     }
-    assert(shader->graph);
-
     SVMCompiler::Summary summary;
     SVMCompiler compiler(scene, progress);
     compiler.background = (shader == background_shader);
@@ -255,6 +285,22 @@ class PainterlyShaderManager final : public ShaderManager {
                             Progress & /*progress*/)
   {
     dscene->shaders.clear();
+
+    /* TQ.4 F4: the members the vendored SVM reads that Cycles without OCIO sets
+     * (intern/cycles/scene/shader.cpp:737-748, the lin_rec709_scene branch at :1001-1007). Written
+     * before the early return below: the caller binds this KernelData by value
+     * (bind_kernel_globals), so it must carry the closure budget even when no shader is compiled.
+     * collect.h:17-18 starts num_closure_left from max_closures, and closure_alloc returns null at
+     * 0 (kernel/closure/alloc.h:19-21). */
+    KernelFilm *kfilm = &dscene->data.film;
+    kfilm->xyz_to_r = make_float4(xyz_to_r);
+    kfilm->xyz_to_g = make_float4(xyz_to_g);
+    kfilm->xyz_to_b = make_float4(xyz_to_b);
+    kfilm->rec709_to_r = make_float4(rec709_to_r);
+    kfilm->rec709_to_g = make_float4(rec709_to_g);
+    kfilm->rec709_to_b = make_float4(rec709_to_b);
+    kfilm->is_rec709 = 1;
+    dscene->data.max_closures = MAX_CLOSURE;
 
     if (scene->shaders.empty()) {
       return;
@@ -349,7 +395,6 @@ class PainterlyShaderManager final : public ShaderManager {
     /* film: of the color space (:736-747), only rgb_to_y (:742). The shim ShaderManager keeps
      * no other color-space member (card T6.4); NODE_CONVERT reads rgb_to_y
      * (kernel/util/colorspace.h:34-37). */
-    KernelFilm *kfilm = &dscene->data.film;
     kfilm->rgb_to_y = make_float4(rgb_to_y);
   }
 };

@@ -111,6 +111,9 @@ target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
 # fills for it, and the Texture Coordinate node evaluated on it (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_shader_data.cpp test_svm_tex_coord_hits.cpp)
 
+# M6b B2: PainterlyScene's Cycles host scene and the shader manager in device_update (cycles_scene, cycles_svm).
+target_sources(painterly_tests PRIVATE test_cycles_shader_manager.cpp)
+
 # M6b B1 (TQ.4 F6(c), step 8 of the card): ccl=painterly is PRIVATE to the targets whose sources include a Cycles file that
 # needs the bare token. Four of the sources above include scene/shader_nodes.h.
 target_compile_definitions(painterly_tests PRIVATE ccl=painterly)

@@ -44,13 +44,13 @@ unique_ptr<Scene> make_scene()
 {
   painterly_cycles_shader_node_types();
   unique_ptr<Scene> scene = make_unique<Scene>();
-  scene->shader_manager = make_unique<PainterlyShaderManager>();
+  scene->shader_manager = make_unique<PainterlySvmTestShaderManager>();
   return scene;
 }
 
-PainterlyShaderManager &shader_manager(Scene &scene)
+PainterlySvmTestShaderManager &shader_manager(Scene &scene)
 {
-  return static_cast<PainterlyShaderManager &>(*scene.shader_manager);
+  return static_cast<PainterlySvmTestShaderManager &>(*scene.shader_manager);
 }
 
 /* Creates a node from its Cycles type name (card T6.4, "Socket naming"). The first test case
@@ -165,18 +165,18 @@ vector<int> to_vector(const array<int> &words)
 
 /* Evaluates the surface shader `shader_id` of `dscene` with the generated svm_eval_nodes(), as
  * surface_shader_eval() calls it (kernel/integrator/surface_shader.h:1248-1297). ShaderData comes
- * from painterly_svm_test_shader_data() (card T6.3), and sd->flag from the shader's KernelShader,
- * as shader_setup_from_ray() sets it (kernel/geom/shader_data.h:113). */
+ * from painterly_svm_test_shader_data(globals, shader_id) (card T6.3), and sd->flag from the
+ * shader's KernelShader, as shader_setup_from_ray() sets it (kernel/geom/shader_data.h:113). */
 ShaderData eval_surface(const DeviceScene &dscene, const int shader_id, PainterlySvmTrace &trace)
 {
-  KernelGlobalsCPU globals;
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
   globals.svm_nodes.data = reinterpret_cast<const uint *>(dscene.svm_nodes.data());
   globals.svm_nodes.width = int(dscene.svm_nodes.size());
   globals.shaders.data = dscene.shaders.data();
   globals.shaders.width = int(dscene.shaders.size());
   globals.data = dscene.data;
 
-  ShaderData sd = painterly_svm_test_shader_data(shader_id);
+  ShaderData sd = painterly_svm_test_shader_data(globals, shader_id);
   sd.flag = dscene.shaders[shader_id].flags;
   painterly_svm_trace() = PainterlySvmTrace{};
   const KernelGlobals kg = &globals;
@@ -337,7 +337,7 @@ TEST_CASE("cycles svm compiler: device_update_pre folds the graph and the folded
   Shader *shader = add_shader(
       *scene, value_math_emission(0.75f, "multiply", 4.0f, false, make_float3(0.25f, 0.5f, 1.0f)));
   Progress progress;
-  PainterlyShaderManager &manager = shader_manager(*scene);
+  PainterlySvmTestShaderManager &manager = shader_manager(*scene);
   manager.device_update_pre(nullptr, &scene->dscene, scene.get(), progress);
 
   /* ShaderGraph::finalize: Value and Math fold into Emission.Strength = 3, clean() removes them,

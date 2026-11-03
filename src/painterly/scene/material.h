@@ -17,14 +17,24 @@ CCL_NAMESPACE_BEGIN
 struct PainterlyMaterial {
   std::vector<KernelPainterlyLobe> lobes;
   double3 emission = make_double3(0.0);
+  /* The shader graph of a node material (an index into PainterlyScene::add_shader's list), or -1
+   * for a constant material whose lobes are the ones in `lobes`. */
+  int shader = -1;
 
-  /* Validates the material against the kernel's expectations (SPEC §6): at least one lobe, a known
-   * kind, non-negative weights, and ior > 0 for glass. Throws std::invalid_argument with the
-   * reason otherwise. A material built through add_material is already valid; the check exists for
-   * callers that fill the struct directly. */
+  /* Validates the material against the kernel's expectations (SPEC §6): a constant material needs
+   * at least one lobe, a node material has none (its lobes come from its shader per hit), every
+   * lobe has a known kind, non-negative weights, and ior > 0 for glass. Throws
+   * std::invalid_argument with the reason otherwise. A material built through add_material or
+   * add_node_material is already valid; the check exists for callers that fill the struct
+   * directly. */
   void validate() const
   {
-    if (lobes.empty()) {
+    if (shader >= 0) {
+      if (!lobes.empty()) {
+        throw std::invalid_argument("PainterlyMaterial: a node material has no constant lobes");
+      }
+    }
+    else if (lobes.empty()) {
       throw std::invalid_argument("PainterlyMaterial: a material needs at least one lobe");
     }
     for (const KernelPainterlyLobe &lobe : lobes) {
