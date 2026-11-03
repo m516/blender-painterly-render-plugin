@@ -1300,6 +1300,31 @@ Card: `docs/tasks/M6b/B6-shader-graph-api.md`. Depends on: M6b-B2, M6b-B4.
 Outcome: the card's Acceptance, translated; `CHECK` exits 0.
 allowedPaths: `src/test/test_shader_api.cpp`, `tests/core/test_shader_graph_api.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/test/CMakeLists.txt`
 
+## M6b-FIX-B245a: the test gaps the verifiers of B2, B4, B5 and M6a-FIX-TQ4a left (minor)
+Why (Haiku verifiers, 2026-11-03): mutants that survive, or claims no test pins.
+- B2: case 5 of `src/test/test_cycles_shader_manager.cpp` checks that a second update leaves materials, lobes and
+  analytic byte-identical, but card step 13 says every painterly array.
+- B4: removing `*sd = ShaderData{}` in `src/painterly/kernel/svm/hit_material.h` passes every test, because B3's setup
+  zeroes `num_closure`. `src/test/test_svm_path.cpp` cites `reference.py:93` for the glass IOR default, which is at
+  `:109`.
+- B5: removing the shader manager's `background_shader` write in `PainterlyScene::device_update` passes every test, so a
+  world graph's Texture Coordinate compiles in the surface mode and nothing notices. No test has suns together with a
+  world shader (B5 ruling 5: the suns add on top), and dropping the sun loop when `cycles_shader >= 0` passes.
+- M6a-FIX-TQ4a: the note that the update throws, and why, belongs in `PainterlyShaderManager`'s class comment, not
+  only on `device_update`.
+Do:
+- B2 case 5: compare every painterly array of the device scene, as case 4 does.
+- B4: add a case where one `ShaderData` serves a hit with two closures and then a hit with one, and the second hit's
+  lobes are its own. Show that the case fails without the reset; if no input can make it fail, say so and reword the
+  comment as defensive. Fix the citation.
+- B5: add a check that the world's program is compiled in background mode, by asserting the device scene's manager
+  `background_shader` or the compiled `NODE_GEOMETRY`/`NODE_GEOM_P` for the world's Generated input. Add a case with
+  one sun whose disk holds the centre ray over a Background world graph, expecting `(world + sun) * emission_gain`
+  exactly (dyadic values).
+- TQ4a: add the class comment.
+Outcome: `CHECK` (assertions live) exits 0, and each new check fails under its mutant (report them).
+allowedPaths: `src/test/test_cycles_shader_manager.cpp`, `src/test/test_svm_path.cpp`, `src/painterly/kernel/svm/hit_material.h`, `src/test/test_svm_world.cpp`, `src/painterly/scene/svm/shader_manager.h`
+
 ## M6b-B7: sync/shader/flatten.py, one graph out of Blender's node trees
 Card: `docs/tasks/M6b/B7-flatten.md`. Depends on: M5-T5.4.
 - Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
