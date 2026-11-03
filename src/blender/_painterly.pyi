@@ -125,6 +125,9 @@ class Scene:
         fit: Literal["horizontal", "vertical"],
     ) -> None: ...
     def set_background(self, radiance: tuple[float, float, float]) -> None: ...
+    # The world's node material: `shader` is a `Scene.add_shader` index whose graph is evaluated on
+    # a miss instead of the constant radiance (BRIEF.md:182-190). -1 restores `set_background`.
+    def set_background_shader(self, shader: int) -> None: ...
     def set_spiral_object(
         self,
         # (3, 3) row-major rotation, used when spiral_frame == "object" (SPEC §1)
