@@ -110,7 +110,7 @@ bullet 4 applies to all three (steps 3-7).
 - `docs/tasks/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
   (`:186-204`), the getters (`:209-225`), the export literals of `## Steps` 5 (`:540-567`), the guard test's new
   expected set (`:594-608`) and `## Acceptance` (`:612-634`).
-- `docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md`: the shape of a closure batch's card — the `## Goal` table (`:78-86`),
+- `docs/tasks/M6b/N11-batch-11-bsdfs.md`: the shape of a closure batch's card — the `## Goal` table (`:78-86`),
   the rows literal (`:184-207`) and the seven doctest cases (`:429-455`), which this card's C++ file copies the shape of.
 - `docs/tasks/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
   the three rows B8 writes (`:390-407`), the input ladder (`:422-431`, with `ShaderNodeMixShader`'s two closure rungs at

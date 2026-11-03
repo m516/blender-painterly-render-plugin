@@ -185,20 +185,31 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # seventh node and stays exactly as B8 wrote it (B8-node-table-export.md:400).
     # PrincipledBsdfNode.inc:3-67. 31 linkable inputs (32 Blender sockets, one of them `Weight`; the file's 32nd `SOCKET_IN_` is the internal `SurfaceMixWeight`, `:62`).
     "ShaderNodeBsdfPrincipled": NodeRow(
-        "principled_bsdf", PRINCIPLED_INPUTS, ("BSDF",), _principled_parameters),
+        "principled_bsdf", PRINCIPLED_INPUTS, ("BSDF",), _principled_parameters
+    ),
     # DiffuseBsdfNode.inc:3-13. `Color`, `Normal`, `Roughness`; Cycles' SurfaceMixWeight is SVM_INTERNAL.
     "ShaderNodeBsdfDiffuse": NodeRow("diffuse_bsdf", ("Color", "Normal", "Roughness"), ("BSDF",)),
     # GlossyBsdfNode.inc:3-25. The Blender idname is ShaderNodeBsdfAnisotropic (step 1's probe).
     "ShaderNodeBsdfAnisotropic": NodeRow(
-        "glossy_bsdf", ("Color", "Normal", "Tangent", "Roughness", "Anisotropy", "Rotation"),
-        ("BSDF",), _glossy_parameters),
+        "glossy_bsdf",
+        ("Color", "Normal", "Tangent", "Roughness", "Anisotropy", "Rotation"),
+        ("BSDF",),
+        _glossy_parameters,
+    ),
     # GlassBsdfNode.inc:3-24.
     "ShaderNodeBsdfGlass": NodeRow(
-        "glass_bsdf", ("Color", "Normal", "Roughness", "IOR", "Thin Film Thickness", "Thin Film IOR"),
-        ("BSDF",), _glass_parameters),
+        "glass_bsdf",
+        ("Color", "Normal", "Roughness", "IOR", "Thin Film Thickness", "Thin Film IOR"),
+        ("BSDF",),
+        _glass_parameters,
+    ),
     # RefractionBsdfNode.inc:3-21.
     "ShaderNodeBsdfRefraction": NodeRow(
-        "refraction_bsdf", ("Color", "Normal", "Roughness", "IOR"), ("BSDF",), _refraction_parameters),
+        "refraction_bsdf",
+        ("Color", "Normal", "Roughness", "IOR"),
+        ("BSDF",),
+        _refraction_parameters,
+    ),
     # TransparentBsdfNode.inc:3-11.
     "ShaderNodeBsdfTransparent": NodeRow("transparent_bsdf", ("Color",), ("BSDF",)),
 }
@@ -216,16 +227,21 @@ The three getters:
 ```python
 def _principled_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `distribution` and `subsurface_method` (PrincipledBsdfNode.inc:6-19), by NodeEnum name."""
-    return {"distribution": _PRINCIPLED_DISTRIBUTION[node.distribution],
-            "subsurface_method": _PRINCIPLED_SUBSURFACE[node.subsurface_method]}
+    return {
+        "distribution": _PRINCIPLED_DISTRIBUTION[node.distribution],
+        "subsurface_method": _PRINCIPLED_SUBSURFACE[node.subsurface_method],
+    }
+
 
 def _glossy_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `distribution` (GlossyBsdfNode.inc:9-14), by NodeEnum name."""
     return {"distribution": _GLOSSY_DISTRIBUTION[node.distribution]}
 
+
 def _glass_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `distribution` (GlassBsdfNode.inc:9-14), by NodeEnum name."""
     return {"distribution": _GLASS_DISTRIBUTION[node.distribution]}
+
 
 def _refraction_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `distribution` (RefractionBsdfNode.inc:9-13), by NodeEnum name."""
@@ -236,14 +252,21 @@ The four tables are step 1's measurement, one entry per Blender identifier and o
 
 ```python
 # Blender's identifier -> Cycles' NodeEnum name. Step 1's probe prints both sides.
-_PRINCIPLED_DISTRIBUTION = {"GGX": "ggx", "MULTI_GGX": "multi_ggx"}                      # :6-7
-_PRINCIPLED_SUBSURFACE = {"BURLEY": "burley", "RANDOM_WALK": "random_walk",
-                          "RANDOM_WALK_SKIN": "random_walk_skin",
-                          "RANDOM_WALK_LEGACY": "random_walk_legacy"}                    # :12-15
-_GLOSSY_DISTRIBUTION = {"BECKMANN": "beckmann", "GGX": "ggx",
-                        "ASHIKHMIN_SHIRLEY": "ashikhmin_shirley", "MULTI_GGX": "multi_ggx"}  # :10-13
-_GLASS_DISTRIBUTION = {"BECKMANN": "beckmann", "GGX": "ggx", "MULTI_GGX": "multi_ggx"}   # :10-12
-_REFRACTION_DISTRIBUTION = {"BECKMANN": "beckmann", "GGX": "ggx"}                        # :10-11
+_PRINCIPLED_DISTRIBUTION = {"GGX": "ggx", "MULTI_GGX": "multi_ggx"}  # :6-7
+_PRINCIPLED_SUBSURFACE = {
+    "BURLEY": "burley",
+    "RANDOM_WALK": "random_walk",
+    "RANDOM_WALK_SKIN": "random_walk_skin",
+    "RANDOM_WALK_LEGACY": "random_walk_legacy",
+}  # :12-15
+_GLOSSY_DISTRIBUTION = {
+    "BECKMANN": "beckmann",
+    "GGX": "ggx",
+    "ASHIKHMIN_SHIRLEY": "ashikhmin_shirley",
+    "MULTI_GGX": "multi_ggx",
+}  # :10-13
+_GLASS_DISTRIBUTION = {"BECKMANN": "beckmann", "GGX": "ggx", "MULTI_GGX": "multi_ggx"}  # :10-12
+_REFRACTION_DISTRIBUTION = {"BECKMANN": "beckmann", "GGX": "ggx"}  # :10-11
 ```
 
 They are per-row tables and not entries in B8's `ENUM_ALIASES` for the reason batch 10's card gives: `ENUM_ALIASES` is
@@ -331,21 +354,33 @@ sides and the difference is the failure.
      tree = mat.node_tree
      tree.nodes.clear()
 
-     NODES = ("ShaderNodeBsdfPrincipled", "ShaderNodeBsdfDiffuse", "ShaderNodeBsdfGlossy",
-              "ShaderNodeBsdfGlass", "ShaderNodeBsdfRefraction", "ShaderNodeBsdfTransparent",
-              "ShaderNodeEmission")
+     NODES = (
+         "ShaderNodeBsdfPrincipled",
+         "ShaderNodeBsdfDiffuse",
+         "ShaderNodeBsdfGlossy",
+         "ShaderNodeBsdfGlass",
+         "ShaderNodeBsdfRefraction",
+         "ShaderNodeBsdfTransparent",
+         "ShaderNodeEmission",
+     )
      for idname in NODES:
          node = tree.nodes.new(idname)
          print(idname, "bl_idname", node.bl_idname)
          print("  inputs ", [(s.identifier, s.type, s.is_unavailable) for s in node.inputs])
          print("  outputs", [(s.identifier, s.type, s.is_unavailable) for s in node.outputs])
-         enums = sorted(p.identifier for p in node.bl_rna.properties
-                        if not p.is_readonly and p.identifier in (
-                            "distribution", "subsurface_method"))
+         enums = sorted(
+             p.identifier
+             for p in node.bl_rna.properties
+             if not p.is_readonly and p.identifier in ("distribution", "subsurface_method")
+         )
          print("  enums  ", enums)
          for name in enums:
-             print("   ", name, getattr(node, name),
-                   [i.identifier for i in node.bl_rna.properties[name].enum_items])
+             print(
+                 "   ",
+                 name,
+                 getattr(node, name),
+                 [i.identifier for i in node.bl_rna.properties[name].enum_items],
+             )
      ```
      ```
      ShaderNodeBsdfPrincipled bl_idname ShaderNodeBsdfPrincipled
@@ -596,3 +631,25 @@ first failing check.
    normal"). Metallic, Sheen, Translucent, Toon, Subsurface Scattering, Hair, Ray Portal, Holdout and the volume nodes
    are not extracted (`FACTS.md:336-337`) and get no row, so `PainterlyUnknownNode` reports them; `NODE_CLOSURE_BSDF`
    covers them all if a later milestone extracts the classes.
+
+### Opus rulings (2026-11-03, at approval)
+- No CONTRACT change.
+- Expected values: no committed derivation script (B7 ruling 2, B8 ruling 1). Every literal that came from a scratch
+  prototype is re-derived by the worker on this host, with a probe or script run under MAIN's bpy 5.2.2 and quoted in
+  its report with its command and output. A value that disagrees with the code is a finding, never a value to move.
+- Order: the batches land in the order N1, N5, N6, N10, N11, N12, each on the previous one. The guard test's idname
+  set and every count that depends on earlier batches are those of that order. A worker whose branch starts from a
+  different set of landed batches recounts from its branch's start and says so.
+- Baselines ("T-fix-TQ5a", or "the tree's"): the branch's start commit, measured before the first change.
+- Queue text (translation tables, R-numbers, "host-only"): no card edit. The worker runs commands with this host's
+  knobs. On this host `make blender-it` builds the extension zip and runs, so the golden tests must run, not skip.
+- 1: (a), one case per node, each literal derived in its comment from the policy row it uses.
+- 2 and 5: (a). The golden tests of this batch are C++ doctests of exact lobe lists. They run in `make check`, and this
+  card registers no B9 scene.
+- 3: (a), `ShaderNodeLightPath`.
+- 4: (b), the plain `enum_name` call with no per-row tables. Step 1's probe shows that every identifier of the five
+  enums lowercases onto its Cycles name, and step 4's enum test pins the mapping.
+- 6: (a), with the order above. N10's approval waits on a design ruling, so N11 may land before N10; the guard
+  test then counts the batches landed at the branch's start.
+- 7: as the card takes it.
+- Panel `review N11 design` 2: the Opus sentence is `T6.7:224-225`, quoted at `:222-225`.

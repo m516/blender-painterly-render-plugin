@@ -1377,6 +1377,15 @@ Card: `docs/tasks/M6b/N6-batch-06-texcoord-mapping.md`. Depends on: M6b-B3, M6b-
 Outcome: the card's Acceptance, translated; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
 allowedPaths: `tests/blender/test_sync_shader_batch_06.py`, `tests/blender_it/golden_batch_06_scenes.py`, `tests/blender_it/test_golden_batch_06.py`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender/test_sync_shader_node_table.py`
 
+## M6b-N11: node batch 11, the BSDFs and Emission
+Card: `docs/tasks/M6b/N11-batch-11-bsdfs.md`. Depends on: M6b-B4, M6b-B8, M6b-B9, M6b-N6 (batch order; N10 may follow).
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
+  panel finding left for Opus. Its golden tests are C++ lobe-list doctests. No CONTRACT change.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
+allowedPaths: `tests/blender/test_sync_shader_batch_11.py`, `src/test/test_cycles_svm_batch_11.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `src/test/CMakeLists.txt`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always
