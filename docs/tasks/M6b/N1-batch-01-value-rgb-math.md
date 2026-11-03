@@ -773,3 +773,13 @@ first failing check.
 - 5 and 6: (a), as the card takes them.
 - 7: as the card takes it.
 - Panel `review N1 design` 1: the queue-text rule above.
+
+### Opus rulings (2026-11-03, after the first run)
+- Value, Color and Math met the band (0.1875, 0.4375 and 1.0 band units). Vector Math (DOT_PRODUCT) measured
+  2.3283064365386963e-09, 2.5 band units, on a scene brighter than the band's domain. B9's rulings now state the domain:
+  every golden scene keeps Cycles' radiance within [0, 0.9921875]. Rechoose the Vector Math scene's constant vector,
+  dyadic, so the dot product of Generated with it stays in that range, derive the maximum in the builder's comment, and
+  add the domain assertion to every golden test of this batch. Report the first run's 2.5 band units, and the scene they
+  came from, in the commit message as measured. If a scene inside the domain still exceeds the band, stop and report.
+- `tests/blender_it/render_golden.py` writes `"scene": "texcoord_generated"` into `golden.json` whatever the scene. It
+  joins this card's allowedPaths for one change: write the scene name it was given. No test of B9 changes.
