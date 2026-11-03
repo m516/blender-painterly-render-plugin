@@ -348,10 +348,22 @@ drafted interface has no such function (`## Open for Opus` 3).
          print(idname, "bl_idname", node.bl_idname)
          print("  inputs ", [(s.identifier, s.type, s.is_unavailable) for s in node.inputs])
          print("  outputs", [(s.identifier, s.type, s.is_unavailable) for s in node.outputs])
-         print("  defaults", [(s.identifier,
-                               None if s.type == "SHADER" else
-                               (tuple(s.default_value) if hasattr(s.default_value, "__len__")
-                                else s.default_value)) for s in node.inputs])
+         print(
+             "  defaults",
+             [
+                 (
+                     s.identifier,
+                     None
+                     if s.type == "SHADER"
+                     else (
+                         tuple(s.default_value)
+                         if hasattr(s.default_value, "__len__")
+                         else s.default_value
+                     ),
+                 )
+                 for s in node.inputs
+             ],
+         )
 
      world = bpy.data.worlds.new("probe-world")
      world.use_nodes = True
@@ -693,3 +705,32 @@ mutation you ran with its first failing check.
    not extracted (`FACTS.md:336-337`) and get no row, so `PainterlyUnknownNode` reports them, which is what step 8's E7
    successor pins for the Sky Texture.
 8. **`golden_scenes.py` cannot import step 3's builders as the card stands.** B9's `render_golden.py` loads `golden_scenes.py` by path and does not put its directory on `sys.path` (`B9-golden-harness.md:247-248`), and B9 gives that file no loader for a sibling module (`:241`, "nothing else in this file"). The options: (a) the two builders are defined in `golden_scenes.py`, which changes step 3's module list; (b) `golden_scenes.py` loads `golden_batch_12_scenes.py` by path with `_load_by_path`'s pattern (`test_extension_it.py:53-64`), a loader B9 must allow; (c) B9's `render_golden.py` puts its directory on `sys.path` before loading the scenes. Opus picks one and B9's card is reconciled with it. The same gap is in N5, N6 and N10, which each add builders to their own module.
+
+### Opus rulings (2026-11-03, at approval)
+- No CONTRACT change.
+- Golden scenes (B9 rulings, "How a batch card registers a scene"): each builder of this card's
+  `golden_batch_NN_scenes.py` starts from B9's `build()` and replaces the node tree of that scene's one material, and
+  returns the `bpy.types.Scene`. This card's edit to `tests/blender_it/golden_scenes.py` is its `GOLDEN_SCENES` entries,
+  made through B9's `_batch_builder` (a lazy load by path). It adds no top-level import, so B9's "nothing else" rule
+  holds.
+- Expected values: no committed derivation script (B7 ruling 2, B8 ruling 1). Every literal that came from a scratch
+  prototype is re-derived by the worker on this host, with a probe or script run under MAIN's bpy 5.2.2 and quoted in
+  its report with its command and output. A value that disagrees with the code is a finding, never a value to move.
+- Order: the batches land in the order N1, N5, N6, N10, N11, N12, each on the previous one. The guard test's idname
+  set and every count that depends on earlier batches are those of that order. A worker whose branch starts from a
+  different set of landed batches recounts from its branch's start and says so.
+- Baselines ("T-fix-TQ5a", or "the tree's"): the branch's start commit, measured before the first change.
+- Queue text (translation tables, R-numbers, "host-only"): no card edit. The worker runs commands with this host's
+  knobs. On this host `make blender-it` builds the extension zip and runs, so the golden tests must run, not skip.
+- 1: (a), two B9 scenes for the mixers.
+- 2: (a), a C++ doctest on `painterly_svm_background_radiance`. It is a deliberate exception to BRIEF.md:283, like
+  batch 11's, because B9's plane covers every pixel and B5 already tests the world from the other side (panel
+  `review N12 design` 1). The Goal's "golden test against Cycles" does not apply to the Background node.
+- 3: (b). Each batch card writes its own golden test.
+- 4: as the expected-values rule above (panel `review N12 executability` 5).
+- 5: (a).
+- 6: (a), with the order above (panel `review N12 executability` 4). The guard set and the counts are those of the
+  batches landed at the branch's start, recounted if N10 has not landed.
+- 7: as the card takes it.
+- 8: (b) in B9's form: the golden-scene rule above (`_batch_builder`, a lazy load by path).
+- Panel `review N12 design` 2: the queue-text rule above.
