@@ -1,0 +1,1187 @@
+{
+ "review N1 executability": [
+  {
+   "severity": "blocker",
+   "issue": "The card invents B9's harness function `assert_golden(scene, name, tmp_path)`. B9's committed card has no such function, so the step-1 precondition fails and step 6 calls a function nothing creates.",
+   "evidence": "N1:243 `def assert_golden(scene: bpy.types.Material, name: str, tmp_path: Path) -> None: ...`; N1:246-247 \"`assert_golden` is B9's; if B9 names it differently, only the four / call sites of step 6 change\"; N1:271 precondition `grep -rl 'def assert_golden' tests/blender_it/ | wc -l`, which prints 0 at HEAD (ran it). N1:587-588 \"calls B9's / `assert_golden(scene, name, tmp_path)` and reports the statistic\". B9-golden-harness.md has no `assert_golden` (grep returns nothing). Its surface is `GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]` at B9:147, `def meets_rule` at B9:163, the registration rule at B9:241 (\"A batch card adds `\\\"<node>\\\": <its builder>` and nothing else in this file\"), and render_golden.py at B9:166-170 and B9:338-357.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "# B9's harness, as this card calls it. One call per scene: it writes the scene's .blend into\n# `tmp_path`, renders it in Cycles and in Painterly, applies B9's pre-registered rule and returns\n# the measured statistic.\ndef assert_golden(scene: bpy.types.Material, name: str, tmp_path: Path) -> None: ...",
+     "new": "# B9's harness (B9-golden-harness.md:144-166): this card registers one builder per node in\n# GOLDEN_SCENES (B9:241), and its test runs render_golden.py and asserts golden_rule.meets_rule\n# (B9:163, B9:338-357)."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "`assert_golden` is B9's; if B9 names it differently, only the four\ncall sites of step 6 change and no expected value of this card does (`## Open for Opus` 1).",
+     "new": "Each is registered under its node's name in B9's `GOLDEN_SCENES` (`B9-golden-harness.md:241`),\nand step 6's test runs B9's `render_golden.py` and asserts `golden_rule.meets_rule` (`B9:163`, `B9:338-357`)."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "grep -rl 'def assert_golden' tests/blender_it/ | wc -l",
+     "new": "grep -c 'GOLDEN_SCENES: dict' tests/blender_it/golden_scenes.py"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "B9 landed: this prints `1` (the harness module of `## Interface`, wherever B9 puts it under `tests/blender_it/`).",
+     "new": "B9 landed: this prints `1` (B9's `golden_scenes.py`, `B9-golden-harness.md:147`)."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "If it prints `0`, B9 has not landed and this card's golden tests have nothing to call; stop and report, because",
+     "new": "If it prints `0`, B9 has not landed and this card's golden tests have no `GOLDEN_SCENES` to register in; stop and report, because"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "`BRIEF.md:283` requires them to pass B9's rule and this card may not invent that rule (`## Open for Opus` 1).",
+     "new": "`BRIEF.md:283` requires them to pass B9's rule and this card may not invent that rule."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "calls B9's\n     `assert_golden(scene, name, tmp_path)` and reports the statistic it prints in the failure message.",
+     "new": "registers its builder in B9's `GOLDEN_SCENES`,\n     runs B9's `render_golden.py` for it, asserts `golden_rule.meets_rule(painterly, cycles)` and reports `max_abs_difference` in the failure message."
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The card says B9's card is not drafted, which is false: B9-golden-harness.md is committed in the same directory. The false premise drives the card's harness paragraph and the whole of its Open for Opus item 1.",
+   "evidence": "N1:230 \"B9's card is not drafted yet (`docs/handoff/drafts/M6b/` holds B1, B4-B8 and B10)\"; N1:669 and N1:673 repeat it (\"B9 is not drafted yet, so no draft can cite it\"). `ls docs/handoff/drafts/M6b/` lists B9-golden-harness.md (510 lines), and the drafts directory also holds B2, B3 and B11, which the parenthetical omits.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "**What this card consumes from B9.** B9's card is not drafted yet (`docs/handoff/drafts/M6b/` holds B1, B4-B8 and B10),",
+     "new": "**What this card consumes from B9.** B9's card is drafted (`docs/handoff/drafts/M6b/B9-golden-harness.md`) and gives the surface this card uses,"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "so this card names what it needs and `## Open for Opus` 1 records that B9's own card is authoritative:",
+     "new": "so this card's builders and tests use exactly those names:"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "1. **B9's harness interface.** B9's card is not drafted yet (`docs/handoff/drafts/M6b/` holds B1, B4-B8 and B10), so\n   this card's step 6 calls `assert_golden(scene, name, tmp_path)` and puts the four scene builders in\n   `tests/blender_it/golden_batch_01_scenes.py`, a file B9 does not own. The options: (a) keep it, with B9 naming its\n   own harness and this card's four call sites adjusted at dispatch; (b) B9's card names the batch cards' entry point\n   and their file layout, and this card imports it \u2014 the better order, but B9 is not drafted yet, so no draft can cite\n   it; (c) this card builds and renders without B9, which would pre-register a second comparison rule and contradict\n   BRIEF.md:247-252. No expected value of this card depends on the choice: the four export literals of step 5 are\n   `export_graph`'s, which is B8's and does not render.",
+     "new": "1. **B9's harness interface.** Resolved by B9's committed card (`docs/handoff/drafts/M6b/B9-golden-harness.md`): step 6\n   uses its `GOLDEN_SCENES` and `render_golden.py`, so no option remains open."
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The step-5 export literals are expected values, and the card gives no quoted command that reproduces them. The only derivation is an implementation that is not in the repository, and the card's own Open for Opus item 2 says so. BRIEF.md:318-319 requires a script whose command and output the card quotes.",
+   "evidence": "N1:538-539 \"Measured, by running an implementation of steps 2-4 and B8's `export_graph` against bpy 5.2.2 (`## Open for Opus` 2):\"; N1:677-682 \"the prototype that produced step 5's four literals is not in the diff ... If Opus prefers the prototype committed, it needs a path outside this card's `allowedPaths`\". Only N1's own card matches `ls docs/handoff/drafts/M6b/N1*`. BRIEF.md:318-319: \"Every expected value ... is derived in the card ... or by a script whose command and output the card quotes.\" The probe of step 1 is quoted and reproduces (I ran it), but it does not produce the four literals.",
+   "fix": null
+  },
+  {
+   "severity": "high",
+   "issue": "Each golden scene's material cannot be supplied through B9's surface. Step 4 says B9's harness builds the plane and camera and this module 'supplies the material', but B9's build() hard-wires the material to Texture Coordinate Generated into Emission, and its only variants are socket, constant, and the geometry and camera ones. None of the four trees (Value, RGB, Math, Vector Math) can be built through it, and the card names no hook.",
+   "evidence": "N1:478-482 \"Each builder makes one `bpy.data.materials` material ... The plane itself is B9's harness's ... this module supplies the material, and `## Open for Opus` 1 records that.\" B9-golden-harness.md:217-221 \"a material whose tree is `ShaderNodeOutputMaterial` \u2190 `ShaderNodeEmission` \u2190 `ShaderNodeTexCoord`'s `Generated` output\"; B9:144 \"`build(**variant)` ... The golden scene of Texture Coordinate's Generated output, with one registered variant applied.\"; B9:231-237 the variant list (baked, seed, camera_dx/dy, vertex_ulp, filter_type, socket, constant). Open for Opus 1 is removed by the fix above, so the reference now points to nothing.",
+   "fix": null
+  },
+  {
+   "severity": "high",
+   "issue": "The four scene builders are annotated to return bpy.types.Material, but B9's GOLDEN_SCENES maps a node name to a builder returning bpy.types.Scene, and render_golden.py renders a scene. A Material-returning builder cannot be registered there.",
+   "evidence": "N1:235-238 `def value_scene() -> bpy.types.Material: ...` (and rgb, math, vector_math); N1:508 \"Each builder returns the material, so the harness can write it and the export test can read it.\" B9-golden-harness.md:147 `GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]`; B9:144 `def build(**variant: object) -> bpy.types.Scene: ...`.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "def value_scene() -> bpy.types.Material: ...",
+     "new": "def value_scene() -> bpy.types.Scene: ..."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "def rgb_scene() -> bpy.types.Material: ...",
+     "new": "def rgb_scene() -> bpy.types.Scene: ..."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "def math_scene() -> bpy.types.Material: ...",
+     "new": "def math_scene() -> bpy.types.Scene: ..."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "def vector_math_scene() -> bpy.types.Material: ...",
+     "new": "def vector_math_scene() -> bpy.types.Scene: ..."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "Each builder returns the material, so the harness can write it and the export test can read it.",
+     "new": "Each builder returns its scene, so `GOLDEN_SCENES` can register it (`B9-golden-harness.md:147`), and the export test reads the material off that scene."
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The card registers its four scenes in B9's GOLDEN_SCENES, but B9's golden_scenes.py is not in the Modify list, and the acceptance's git-status check would fail once it is edited. B9 says a batch card adds its entry to that file.",
+   "evidence": "B9-golden-harness.md:241 \"A batch card adds `\\\"<node>\\\": <its builder>` and nothing else in this file.\" N1 `## Modify` (N1:143-152) lists only node_table.py and test_sync_shader_node_table.py. N1:634 \"`git status --porcelain` lists only the three Create paths and the two Modify paths above.\"",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "- `tests/blender/test_sync_shader_node_table.py` (B8's file): the guard test of",
+     "new": "- `tests/blender_it/golden_scenes.py` (B9's file): four `GOLDEN_SCENES` entries, `\"value\"`, `\"color\"`, `\"math\"` and\n  `\"vector_math\"`, each mapping to this card's builder of step 4 (`B9-golden-harness.md:241`); nothing else in that file changes.\n- `tests/blender/test_sync_shader_node_table.py` (B8's file): the guard test of"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "lists only the three Create paths and the two Modify paths above.",
+     "new": "lists only the three Create paths and the three Modify paths above."
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The fold argument for the Value scene names the wrong Math input. The Texture Coordinate link is into Value_001 (Value2), and the Value node feeds Value (Value1). The step-5 literal already has the right links.",
+   "evidence": "N1:484 \"`coords.Generated \u2192 math.Value_001`, `value.Value \u2192 math.Value`\"; N1:485 \"Why not fold: `math.Value` is linked from the Texture Coordinate node, so `ConstantFolder::all_inputs_constant` is false\". The step-5 literal at N1:546 is `(0, 'Generated', 2, 'Value2'), (1, 'Value', 2, 'Value1')`, which agrees with N1:484, not N1:485.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "Why not fold: `math.Value` is linked from the Texture Coordinate node, so",
+     "new": "Why not fold: `math.Value_001` is linked from the Texture Coordinate node, so"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "The rule-2 count of 4 + 4 + 6 + 5 is attributed to 'the definition and every member fragment', but those numbers are the member/ entries only, and the four node_define entries are counted separately.",
+   "evidence": "N1:33-34 \"the definition and every member fragment are vendored (step 1's count of `VENDORED.toml` entries, 4 + 4 + / 6 + 5)\". I ran the step-1 greps: 4, 4, 6, 5 for `ValueNode.`, `ColorNode.`, `MathNode.`, `VectorMathNode.` member entries, and 1 each for the node_define lines (VENDORED.toml:1853, 1880, 1925, 1934).",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "the definition and every member fragment are vendored (step 1's count of `VENDORED.toml` entries, 4 + 4 +\n  6 + 5).",
+     "new": "every member fragment and the definition are vendored (step 1 counts 4 + 4 + 6 + 5 = 19 `member/` entries in\n  `VENDORED.toml`, plus one `node_define` entry per class)."
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "Two Makefile line citations are off by one. blender-it's pytest line is 93, not 91-92, and test-blender's pytest line is 75, not 73-74.",
+   "evidence": "Makefile:74 `test-blender: build` and :75 `$(VENV)/bin/python -m pytest tests/blender -q`; Makefile:92 `blender-it: extension build` and :93 `$(VENV)/bin/python -m pytest tests/blender_it -m slow -q` (sed -n of the Makefile). N1:122-123 cites `Makefile:91-92` and `Makefile:73-74`.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "`Makefile:91-92`",
+     "new": "`Makefile:92-93`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "`Makefile:73-74` (`test-blender` runs",
+     "new": "`Makefile:74-75` (`test-blender` runs"
+    }
+   ]
+  }
+ ],
+ "review N1 design": [
+  {
+   "severity": "low",
+   "issue": "The Do-not-touch paragraph describes a fifth path that is in neither list, and says the card's diff is two Modify paths when Modify lists two bullets with a third needed (see the golden_scenes finding). The sentence is self-contradictory: it says the card's own file is the fifth path and also that the whole diff is three Create plus two Modify.",
+   "evidence": "N1:174-176 \"`docs/handoff/` too, except this card's own file, which is the fifth path of `## Create` and `## Modify` ... this card's whole diff is its three Create paths and its two Modify paths.\" N1:134-136 lists three Create paths and N1:145-148 two Modify bullets, so no fifth path exists in either list.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+     "old": "which is the fifth path of `## Create` and\n  `## Modify` and the only doc a batch card writes: this card's whole diff is its three Create paths and its two\n  Modify paths.",
+     "new": "which is in neither `## Create` nor `## Modify`; this card's whole diff is its three Create paths and its three\n  Modify paths."
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "Queue text that belongs in BACKLOG items sits in the card: the queue command translation, and ruling numbers R6 cited as authority. Each occurrence is listed; no fix is given, per the rule for queue text.",
+   "evidence": "N1:614-616 \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, / `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 / `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).\"; N1:30 \"(`third_party/` is `tools/vendor_sync.py`'s alone, R6)\"; N1:157 \"`tools/vendor_sync.py`'s alone (R6)\".",
+   "fix": null
+  }
+ ],
+ "review N5 executability": [
+  {
+   "severity": "blocker",
+   "issue": "Step 7's golden tests cannot find their scenes: the batch builders are said to be registered in GOLDEN_SCENES from the pytest process, but render_golden.py runs as a separate Blender subprocess that loads golden_scenes.py by path, and no card edit adds the entries to golden_scenes.py (the Modify list omits it).",
+   "evidence": "N5:583-584 \"registers it under its / name in `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs B9's `render_golden.py` as a subprocess\". N5:177-179 says the card adds \"two `GOLDEN_SCENES` entries\", but `## Modify` (N5:148-163) lists no golden_scenes.py. B9-golden-harness.md:241: \"A batch card adds `\"<node>\": <its builder>` and nothing else in this file\". B9-golden-harness.md:246: \"It loads `golden_scenes.py` from its own directory by path\". B9-golden-harness.md:169: `-- <scene> <out_dir>`, so the subprocess resolves the scene name itself.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "## Modify\n\n- `src/cycles/fragment_units.toml`:",
+     "new": "## Modify\n\n- `tests/blender_it/golden_scenes.py` (B9's file): the two `GOLDEN_SCENES` entries of `B9-golden-harness.md:241`, naming\n  the builders of step 6, which the render subprocess loads from this file (`B9-golden-harness.md:246`).\n- `src/cycles/fragment_units.toml`:"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "registers it under its\n     name in `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs",
+     "new": "finds it under its\n     name in the `GOLDEN_SCENES` of `golden_scenes.py` (the entries `## Modify` adds, `B9-golden-harness.md:241`), runs"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The member and node_define counts are wrong: list-anchors gives 4, 4 and 6 members (14) and two node_define fragments (16 .inc files), not 5/5/5 (15) and 17. The card repeats the wrong total in three places and prints the wrong count three times.",
+   "evidence": "Run: `PYTHONPATH=\"$PWD/analysis\" .venv/bin/python -P -s tools/vendor_sync.py list-anchors scene/shader_nodes.cpp`. RGBRampNode has 4 members (ctor :7517, constant_fold :7519-7544, compile SVM :7546-7562, compile OSL :7564-7575). RGBCurvesNode has 4 (:7369, :7371-7374, :7376-7379, :7381-7384). CurvesNode has 6 (:7280, :7282-7305, :7307-7325, :7327-7338, :7340-7343, :7345-7348). VENDORED.toml has one `name =` line per fragment, so the grep counts equal member counts. Card text: N5:36 \"fifteen member fragments of\"; N5:152 \"the seventeen new\"; N5:454 \"fifteen member fragments: `RGBRampNode`'s five\"; N5:459-461 each ends \"# 5\"; N5:465 \"`CurvesNode`'s count is five and not four\".",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "fifteen member fragments of",
+     "new": "fourteen member fragments of"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "the seventeen new `third_party",
+     "new": "the sixteen new `third_party"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "fifteen member fragments: `RGBRampNode`'s five (`RGBRampNode.inc` plus ctor,",
+     "new": "fourteen member fragments: `RGBRampNode`'s four (ctor,"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "`RGBCurvesNode`'s five, and `CurvesNode`'s five, of which the two",
+     "new": "`RGBCurvesNode`'s four, and `CurvesNode`'s six, of which the two"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "RGBRampNode\\.' third_party/cycles/VENDORED.toml        # 5",
+     "new": "RGBRampNode\\.' third_party/cycles/VENDORED.toml        # 4"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "RGBCurvesNode\\.' third_party/cycles/VENDORED.toml      # 5",
+     "new": "RGBCurvesNode\\.' third_party/cycles/VENDORED.toml      # 4"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "member/CurvesNode\\.' third_party/cycles/VENDORED.toml         # 5",
+     "new": "member/CurvesNode\\.' third_party/cycles/VENDORED.toml         # 6"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "`CurvesNode`'s count is five and not four",
+     "new": "`CurvesNode`'s count is six and not four"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The interpolation mutation claimed to fail step 4's parameter test would survive it. The test covers only a fresh ramp (LINEAR) and CONSTANT, and `== \"LINEAR\"` gives the same answers for both, so the EASE/B_SPLINE/CARDINAL cases the card cites are never tested.",
+   "evidence": "N5:503-504: the scalar test checks \"`interpolate` is `True` for a fresh ramp and `False` after `color_ramp.interpolation = \"CONSTANT\"`\". N5:631-633 says the mutation fails \"on the `EASE`/`B_SPLINE`/`CARDINAL` cases\". Run in bpy 5.2.2: LINEAR gives `!=CONSTANT` True and `==LINEAR` True; CONSTANT gives False and False; EASE, CARDINAL and B_SPLINE give True and False.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "ramp and `False` after `color_ramp.interpolation = \"CONSTANT\"`;",
+     "new": "ramp, `True` for `EASE`, `CARDINAL` and `B_SPLINE` (each set through `color_ramp.interpolation`), and `False` after `color_ramp.interpolation = \"CONSTANT\"`;"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The FLOAT_ARRAY mutation is said to fail both golden tests, but only the Color Ramp scene passes a FLOAT_ARRAY parameter (Ramp Alpha). The RGB Curves scene passes only COLOR_ARRAY (Curves), so its test does not fail for that reason.",
+   "evidence": "N5:641-642: \"forget step 5's `FLOAT_ARRAY` case \u2192 `add_shader` raises B6's `ValueError` naming `Ramp Alpha`, so both golden tests / of step 7 fail at the export, before any render\". N5:568-576 (rgb_curves_scene) and N5:561-563 (color_ramp_scene) show the only FLOAT_ARRAY socket is `Ramp Alpha`, in the ramp scene.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "naming `Ramp Alpha`, so both golden tests\n  of step 7 fail at the export, before any render;",
+     "new": "naming `Ramp Alpha`, so the colour-ramp golden test of\n  step 7 fails at the export, before any render (the RGB Curves scene has no FLOAT_ARRAY);"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The midpoint mutation's predicted value for Ramp[0] is wrong: (0 + 0.5) / 256 = 0.001953125, not 0.00390625 (which is 1/256).",
+   "evidence": "N5:636-637: \"build the ramp's LUT at 256 midpoints (`(i + 0.5) / 256`) ... \u2192 step 4's ramp test fails on `Ramp[0]` (`0.00390625` instead of `0.0`)\". Run: `print((0 + 0.5) / 256.0, ramp.color_ramp.evaluate((0 + 0.5) / 256.0)[0])` gives `0.001953125 0.001953125`; `1/256 = 0.00390625`.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "(`0.00390625` instead of `0.0`)",
+     "new": "(`0.001953125` instead of `0.0`)"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The `:8-31` citation for the fragment_units.toml unit is wrong. Line 8 is a comment, and the unit runs from line 6 to 31, with the includes at lines 9-30. The card's own Read-first cites :6-31 at N5:132.",
+   "evidence": "src/cycles/fragment_units.toml: line 6 `[unit.shader_nodes]`, line 8 comment `# scene/shader_nodes.cpp:5-41, ...`, line 9 `includes = [`, line 30 `]`, line 31 `node_registry = true`. The card cites `(:8-31)` at N5:38, N5:150 and N5:468; N5:132 correctly cites `src/cycles/fragment_units.toml:6-31`.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "(`:8-31`) because",
+     "new": "(`:9-30`) because"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "`[unit.shader_nodes]`'s `includes` (`:8-31`)",
+     "new": "`[unit.shader_nodes]`'s `includes` (`:9-30`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "`[unit.shader_nodes]` (`:8-31`) gains",
+     "new": "`[unit.shader_nodes]` (`:6-31`) gains"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The RGB Curves getter does not rebuild the curve mapping's cached table before sampling, unlike upstream's curvemapping_color_to_array. The card's justification for the explicit update is partly wrong: the stale-sample effect only happens when a point is added after the mapping was already evaluated. The card's util.h:203 citation is also wrong; the call is at util.h:242.",
+   "evidence": "Upstream .cache/vendor/blender-v5.2.2/intern/cycles/blender/util.h:218 `curvemapping_color_to_array` calls `BKE_curvemapping_changed_all` at :242 before sampling, and :248 `BKE_curvemapping_init`. Line :203 is inside curvemapping_float_to_array (:192-217). The card's getter (N5:253-261) has no update call. N5:499-500 says \"after `mapping.update()`, which the getter's own `evaluate` calls need\", which is false for the getter as written. Run: a point added after one evaluate leaves samples stale (`[0.0, 0.25, 0.5, 0.75, 1.0]` until update); a point added with no prior evaluate reads fresh values, so the effect depends on call order.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "    mapping = node.mapping\n    min_x, max_x = _curve_range(mapping)",
+     "new": "    mapping = node.mapping\n    mapping.update()  # curvemapping_color_to_array rebuilds the tables first (blender/util.h:242)\n    min_x, max_x = _curve_range(mapping)"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The Depends on header omits N1, but step 1 requires batch 1 to have landed and step 8 and acceptance 5 expect batch 1's four idnames.",
+   "evidence": "N5:3: \"Milestone: M6b \u00b7 Depends on: B8, B9, B6 \u00b7 Parallel-safe: no\". N5:282-289 (step 1): \"B8 and batch 1 landed: this prints `1` for each\" and the count \"`8`: B8's four idnames plus batch 1's four\". N5:594-596 (step 8) lists `ShaderNodeValue`, `ShaderNodeRGB`, `ShaderNodeMath` and `ShaderNodeVectorMath`. Batch 1's card is N1-batch-01-value-rgb-math.md (Depends on: B8, B9).",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "Milestone: M6b \u00b7 Depends on: B8, B9, B6 \u00b7 Parallel-safe: no",
+     "new": "Milestone: M6b \u00b7 Depends on: B6, B8, B9, N1 \u00b7 Parallel-safe: no"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The Read-first section presents RGBRampNode.inc and RGBCurvesNode.inc as vendored files read in full. Neither exists at HEAD: step 3 creates them. The line numbers cited for them are the fragment lines, derived from upstream.",
+   "evidence": "N5:102-103: \"The vendored definitions whose rows this card transcribes, each read in full: `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/RGBRampNode.inc`\". At HEAD `cat` of that path and of `node_define/RGBCurvesNode.inc` gives \"No such file or directory\". Upstream .cache/vendor/blender-v5.2.2/intern/cycles/scene/shader_nodes.cpp:7501-7515 (RGBRampNode) and :7352-7367 (RGBCurvesNode) hold the same text, so fragment line k is upstream line 7500+k (RGBRampNode) and 7351+k (RGBCurvesNode).",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "- The vendored definitions whose rows this card transcribes, each read in full:",
+     "new": "- The upstream definitions whose rows this card transcribes, each read in full (`scene/shader_nodes.cpp:7501-7515`\n  and `:7352-7367`); step 3 vendors them as the two `node_define` fragments named below, so their line numbers here are\n  the fragments' own lines (upstream minus 7500 and minus 7351):"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "Three upstream line citations are off by one or two lines. curvemapping_minmax is at shader.cpp:375, not 376-377, and the extrapolate test is at :379, not 378-379.",
+   "evidence": "Upstream blender/shader.cpp: line 374 `curvemapping_color_to_array(mapping, curve_mapping_curves, RAMP_TABLE_SIZE, true);`, line 375 `curvemapping_minmax(mapping, 4, &min_x, &max_x);`, lines 376-377 `curves->set_min_x(min_x);` / `set_max_x`, line 379 `curves->set_extrapolate((mapping.flag & blender::CUMA_EXTEND_EXTRAPOLATE) != 0);`. The card cites `shader.cpp:376-377` at N5:271 and N5:502, and `shader.cpp:378-379` at N5:413.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "`blender/shader.cpp:376-377`): the smallest",
+     "new": "`blender/shader.cpp:375`): the smallest"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "`blender/shader.cpp:376-377`).",
+     "new": "`blender/shader.cpp:375`)."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "(`shader.cpp:378-379`:",
+     "new": "(`shader.cpp:379`:"
+    }
+   ]
+  }
+ ],
+ "review N5 design": [
+  {
+   "severity": "high",
+   "issue": "The Color Ramp golden builders are specified as returning a material, but B9's GOLDEN_SCENES maps each name to a scene builder returning bpy.types.Scene, so the builders as written do not fit the harness.",
+   "evidence": "N5:577: \"Each builder returns the material, so the harness can write it and step 4's export test can read it.\" B9-golden-harness.md:144: `def build(**variant: object) -> bpy.types.Scene`. B9-golden-harness.md:147: `GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]`. B9-golden-harness.md:249: render_golden \"builds the scene, saves it as `<out_dir>/<scene>.blend`\". N5:276 says the card adds \"two builders ... two `GOLDEN_SCENES` entries\".",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "Each builder returns the material, so the harness can write it and step 4's export test can read it.",
+     "new": "Each builder calls B9's `build(**variant)` (`B9-golden-harness.md:144`), sets this material as the plane's material and\n   returns the scene, because `GOLDEN_SCENES` maps a name to a scene builder (`B9-golden-harness.md:147`); step 4's export tests read the material off that scene."
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "Expected values for the export literals and several 'measured' LUT values come from an unreproducible prototype, not from a quoted command or from the card's derivation. The card admits the prototype is not in the diff.",
+   "evidence": "N5:512-513: \"Measured, by running an implementation of steps 2-6 and B8's `export_graph` against bpy 5.2.2 (`## Open for Opus` 3)\"; the literals are at N5:515-528. N5:492 and N5:497-499 cite \"(measured)\" values not reproduced by the step 1 probe. N5:678-683 (Open 3): \"the prototype that produced step 4's two export literals and the LUT samples is not in the diff\". BRIEF.md:317-319 requires each expected value to be derived or to come from \"a script whose command and output the card quotes\". AGENTS.md:132-133: \"Every number you report comes from a committed script, or from an exact command you give\". At HEAD src/blender/addon/sync/shader/export.py does not exist, so the literals cannot be reproduced from the repository.",
+   "fix": null
+  },
+  {
+   "severity": "medium",
+   "issue": "The card says the CurvesNode base class declares no sockets of its own, and that its members are not the node's. The vendored header declares six socket accessors on CurvesNode: curves, min_x, max_x, fac, value and extrapolate. Those are the same names the row's parameters and inputs use.",
+   "evidence": "third_party/cycles/scene/shader_nodes.h:1618-1623: `NODE_SOCKET_API_ARRAY(array<packed_float3>, curves)`, `NODE_SOCKET_API(float, min_x)`, `NODE_SOCKET_API(float, max_x)`, `NODE_SOCKET_API(float, fac)`, `NODE_SOCKET_API(float3, value)`, `NODE_SOCKET_API(bool, extrapolate)`. N5:228-229: \"The base class CurvesNode declares no / # socket of its own (scene/shader_nodes.h:1613-1634), so this row is the node's whole surface.\" N5:425-428: \"`CurvesNode`'s own members (...) are the base class's, not the node's ... which is why the row names no parameter of the base class.\"",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "The base class CurvesNode declares no\n    # socket of its own (scene/shader_nodes.h:1613-1634), so this row is the node's whole surface.",
+     "new": "The base class CurvesNode declares six socket\n    # accessors (scene/shader_nodes.h:1618-1623: `curves`, `min_x`, `max_x`, `fac`, `value`, `extrapolate`), the same names as\n    # RGBCurvesNode's sockets, so this row is the node's whole surface."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "     `extrapolate` (`:8`). `CurvesNode`'s own members (`scene/shader_nodes.h:1613-1634`) are the base class's, not the\n     node's: `CurvesNode::compile(SVMCompiler &)` and its OSL twin `assert(0)` (`:7340-7348`), which is why the row\n     names no parameter of the base class.",
+     "new": "     `extrapolate` (`:8`). `CurvesNode`'s six socket accessors (`scene/shader_nodes.h:1618-1623`) name these same\n     sockets, so the row's parameters are the base class's accessors as well; its `compile(SVMCompiler &)` and OSL\n     overloads at `:7340-7348` are `assert(0)`, which is why the base class contributes no code to the row."
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The RGB Curves LUT test is partly tautological. It asserts that all 257 entries equal the getter's own mapping.evaluate expression, which passes for any sampling rule the getter implements, and it does not pin the values the sentence claims.",
+   "evidence": "N5:494-500: \"`_rgb_curves_parameters`' `Curves` has 257 entries, / each equal to `(mapping.evaluate(mapping.curves[c], mapping.evaluate(mapping.curves[3], t)) for c in range(3))` at `t = min_x + i / 256 * (max_x - min_x)`, for every `i`\". The getter (N5:255-261) uses that same expression. The test also says \"after `mapping.update()` ... which the test calls explicitly\".",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+     "old": "   - `test_the_rgb_curves_table_is_curvemapping_color_to_array`: `_rgb_curves_parameters`' `Curves` has 257 entries,\n     each equal to `(mapping.evaluate(mapping.curves[c], mapping.evaluate(mapping.curves[3], t)) for c in range(3))`\n     at `t = min_x + i / 256 * (max_x - min_x)`, for every `i`; with the default curves `t == i / 256` and the five\n     samples at `i` = 0, 64, 128, 192, 256 are `0.0`, `0.25`, `0.5`, `0.75`, `1.0`; with a point at `(0.5, 0.25)` on\n     the first curve they are step 1's `0.0`, `0.08782973140478134`, `0.25`, `0.5255768299102783`,\n     `1.0000001192092896` \u2014 after `mapping.update()`, which the getter's own `evaluate` calls need and which the test\n     calls explicitly, because a point added without it changes no sample. `min_x` and `max_x` are all four curves'",
+     "new": "   - `test_the_rgb_curves_table_is_curvemapping_color_to_array`: `_rgb_curves_parameters`' `Curves` has 257 entries,\n     and the first component of its entries at `i` = 0, 64, 128, 192 and 256 is pinned to literals: with the default curves\n     (`t = min_x + i / 256 * (max_x - min_x)`, so `t == i / 256`) they are `0.0`, `0.25`, `0.5`, `0.75`, `1.0`; with a point\n     at `(0.5, 0.25)` on the first curve they are step 1's `0.0`, `0.08782973140478134`, `0.25`, `0.5255768299102783`,\n     `1.0000001192092896`. The test does not rebuild the expectation from `mapping.evaluate`, which is the getter's own\n     expression and would pass for any sampling rule, and it calls no `mapping.update()`: the getter makes that call itself\n     (`## Interface`, `_rgb_curves_parameters`). `min_x` and `max_x` are all four curves'"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "Queue-specific text and ruling numbers remain in the card. The Acceptance paragraph copies the queue's command-translation table, and the card uses CHECK as a command name and R6 as a ruling reference.",
+   "evidence": "N5:606-608: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, / `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 / `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).\" Also N5:473 \"(`CHECK`'s last step)\" and N5:611 \"`CHECK`'s `vendor-check` step\". Ruling numbers \"(R6)\" at N5:38, \"(R6)\" at N5:154, \"(R6)\" at N5:168 and \"(R6)\" at N5:432; FACTS.md:380 defines R6 as a ruling row.",
+   "fix": null
+  }
+ ],
+ "review N6 executability": [
+  {
+   "severity": "blocker",
+   "issue": "Texture Coordinate's five member fragments and node_define are cited at VENDORED.toml:231-236, which is the util/system.h file entry; the TextureCoordinateNode entries are at :1916 (node_define), :2062 and :2212 (compile SVM/OSL), :2495, :2504, :2513 (ctor, attributes, shader_node_type).",
+   "evidence": "sed -n 230,236p third_party/cycles/VENDORED.toml shows upstream_path = \"util/system.h\" / dest = \"util/system.h\". grep -n TextureCoordinateNode third_party/cycles/VENDORED.toml prints 1916,1920,2062,2066,2212,2216,2495,2499,2504,2508,2513,2517. Card L39: \"(`VENDORED.toml:231-236`, `:3067`'s node's class at `:4026-4286` in the anchor list)\" and L74: \"five member fragments (`VENDORED.toml:231-236`)\".",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(`VENDORED.toml:231-236`, `:3067`'s node's class at `:4026-4286` in the anchor list)",
+     "new": "(`VENDORED.toml:2495`, `:2504`, `:2513`, `:2062`, `:2212`, and `node_define` at `:1916`; upstream `scene/shader_nodes.cpp:4026-4286`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "five member fragments (`VENDORED.toml:231-236`)",
+     "new": "five member fragments (`VENDORED.toml:2062`, `:2212`, `:2495`, `:2504`, `:2513`)"
+    }
+   ]
+  },
+  {
+   "severity": "blocker",
+   "issue": "Step 6 registers the two new builders in GOLDEN_SCENES inside the pytest process and then runs B9's render_golden.py as a subprocess, which cannot see that registration; the entries must live in golden_scenes.py, which the card's Do-not-touch list forbids and its Modify list omits.",
+   "evidence": "Card L174-175: \"`tests/blender_it/golden_scenes.py` ... B9's. This card adds one module beside them and two `GOLDEN_SCENES` entries\" (in ## Do not touch); ## Modify lists only VENDORED.toml, node_table.py and the guard test. Card L449-450: \"registers it under its name in `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs B9's `render_golden.py` as a subprocess\". B9:169 runs render_golden.py with `-- <scene> <out_dir>`; B9:241 says a batch card adds its entry \"and nothing else in this file\" to golden_scenes.py.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "`test_golden.py`: B9's. This card adds one",
+     "new": "`test_golden.py`: B9's, except that this card's two `GOLDEN_SCENES` entries go into `golden_scenes.py` (`B9-golden-harness.md:241`). This card adds one"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "- `tests/blender/test_sync_shader_node_table.py` (B8's file): the guard test of",
+     "new": "- `tests/blender_it/golden_scenes.py` (B9's file, `B9-golden-harness.md:241`): two `GOLDEN_SCENES` entries, one per step 5 builder; nothing else in it changes.\n- `tests/blender/test_sync_shader_node_table.py` (B8's file): the guard test of"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "registers it\n     under its name in `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs B9's `render_golden.py` as a subprocess with",
+     "new": "its scene is the `GOLDEN_SCENES` entry that the Modify list adds to `golden_scenes.py` (`B9-golden-harness.md:241`), which the subprocess reads and this process does not share; the test runs B9's `render_golden.py` as a subprocess with"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The table cell gives TextureCoordinateNode's class as scene/shader_nodes.h:4026-4043, but that range is the upstream shader_nodes.cpp node_define; the vendored header has 1908 lines and the class is at 1029-1046. The cell also cites :3070's entry for node_define, but :3070 is inside the NODE_TEX_COORD svm_case fragment, whose name line is :3067; the node_define entry is at :1916.",
+   "evidence": "wc -l third_party/cycles/scene/shader_nodes.h prints 1908; grep -n '^class TextureCoordinateNode' prints 1029; sed -n 1029,1046p shows the class ending at 1046. sed -n 4026p .cache/vendor/blender-v5.2.2/intern/cycles/scene/shader_nodes.cpp prints NODE_DEFINE(TextureCoordinateNode); 4043 is its closing brace. VENDORED.toml:1916-1923 has upstream_path = \"scene/shader_nodes.cpp\", upstream_lines = [4026, 4043]. Card L74.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "and its `node_define` (`:3070`'s entry; class at `scene/shader_nodes.h:4026-4043` upstream)",
+     "new": "and its `node_define` (`VENDORED.toml:1916`; class at `scene/shader_nodes.h:1029-1046`, and the `node_define` upstream at `scene/shader_nodes.cpp:4026-4043`)"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The card gives MappingNode.inc's four NodeEnum names at :7-10; in the extracted definition they are at :6-9 (SOCKET_ENUM is :10).",
+   "evidence": "tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode (run with -I) prints numbered lines: 5 static NodeEnum type_enum; 6 insert(\"point\"); 7 \"texture\"; 8 \"vector\"; 9 \"normal\"; 10 SOCKET_ENUM(mapping_type, \"Type\", ...). Fragments have no header line (TextureCoordinateNode.inc line 1 is NODE_DEFINE). Card L211 and L337.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "the four names of `MappingNode.inc:7-10`",
+     "new": "the four names of `MappingNode.inc:6-9`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "`MappingNode.inc:7-10`'s four `NodeEnum` names",
+     "new": "`MappingNode.inc:6-9`'s four `NodeEnum` names"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "Line numbers for MappingNode.inc's inputs and output are one too high: Vector, Location, Rotation, Scale are at :12-15 and the output Vector at :17, not :13-16 and :18; Scale's default is :15, Rotation's zero is :14, and the row's span is 3-17.",
+   "evidence": "Same extract output: 12 SOCKET_IN_POINT(vector, \"Vector\", zero_float3()); 13 location; 14 rotation; 15 scale one_float3(); 17 SOCKET_OUT_POINT(vector, \"Vector\"). Card L108 \"inputs `Vector` `:13`, `Location` `:14`, `Rotation` `:15`, `Scale` `:16`, output `Vector` `:18`\"; also L194, L329, L330, L332, L333-334, L425.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "inputs `Vector` `:13`, `Location` `:14`, `Rotation` `:15`, `Scale` `:16`, output `Vector` `:18`)",
+     "new": "inputs `Vector` `:12`, `Location` `:13`, `Rotation` `:14`, `Scale` `:15`, output `Vector` `:17`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "# MappingNode.inc:3-18.",
+     "new": "# MappingNode.inc:3-17."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(`MappingNode.inc:13-18`)",
+     "new": "(`MappingNode.inc:12-17`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(`:13-16`), which",
+     "new": "(`:12-15`), which"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "one_float3()` (`MappingNode.inc:16`)",
+     "new": "one_float3()` (`MappingNode.inc:15`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(`:14-15`, `zero_float3()`)",
+     "new": "(`:13-14`, `zero_float3()`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(`:13`). The export carries",
+     "new": "(`:12`). The export carries"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(`MappingNode.inc:15`), so the two engines",
+     "new": "(`MappingNode.inc:14`), so the two engines"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The card cites src/cycles/fragment_units.toml:12 as the line that lists scene/constant_fold.h; line 12 is kernel/svm/types.h, and the entry is at :14.",
+   "evidence": "cat -n src/cycles/fragment_units.toml: 12 \"kernel/svm/types.h\", 14 \"scene/constant_fold.h\" (inside [unit.shader_nodes] includes). Card L374.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "`src/cycles/fragment_units.toml:12` already lists",
+     "new": "`src/cycles/fragment_units.toml:14` already lists"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The card cites the upstream MappingNode input block as :1839-1842, which holds the SOCKET_ENUM and only two of the four SOCKET_IN_POINT inputs; the four inputs are at :1841-1844.",
+   "evidence": "sed -n 1839,1844p .cache/vendor/blender-v5.2.2/intern/cycles/scene/shader_nodes.cpp: 1839 SOCKET_ENUM(mapping_type,...); 1841 SOCKET_IN_POINT(vector,...); 1842 location; 1843 rotation; 1844 scale. Card L48.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(upstream `:1839-1842`)",
+     "new": "(upstream `:1841-1844`)"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "Read first says the vendored MappingNode.inc is read in full, but that file does not exist at HEAD and step 3 creates it, while step 2 transcribes the row from it before step 3 runs.",
+   "evidence": "ls third_party/cycles/fragments/scene/shader_nodes_cpp/node_define lists only TextureCoordinateNode.inc among the Texture/Mapping files; VENDORED.toml has 0 entries naming MappingNode (grep -c). Card L106-108 says \"The vendored definitions whose rows this card transcribes, each read in full\", and step 2 (card ~L339) says \"transcribed from the vendored definition\" with step 3 after it.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "- The vendored definitions whose rows this card transcribes, each read in full:",
+     "new": "- The upstream definitions whose rows this card transcribes, each read in full (before step 3 vendors `MappingNode`'s as `node_define/MappingNode.inc`, `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the same text):"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The Mapping export literals are said to be measured by running an implementation of steps 2-6 and B8's export_graph, a prototype that is not in the repository; no quoted command reproduces them, and the pointer '(## Open for Opus 3)' names a section about sd->P instead.",
+   "evidence": "Card L401-402: \"Measured, by running an implementation of steps 2-6 and B8's `export_graph` against bpy 5.2.2 (`## Open for Opus` 3):\". src/blender/addon/sync/shader/ does not exist at HEAD (ls fails); grep finds no export_graph or NODE_TABLE in src/ or tests/. BRIEF.md:317-319 requires each expected value to be derived from SPEC, upstream file:line, or a quoted script command.",
+   "fix": null
+  },
+  {
+   "severity": "low",
+   "issue": "The Acceptance step 6 says git status lists only the three Create paths and the three Modify paths, but Modify also adds five new .inc fragment files that git status will show as untracked.",
+   "evidence": "Card L492: \"6. `git status --porcelain` lists only the three Create paths and the three Modify paths above.\" ## Modify (card L~150-152) names five new third_party/cycles/fragments/scene/shader_nodes_cpp/{node_define/MappingNode.inc,member/MappingNode.*.inc} files, which are not among the three Modify paths.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "6. `git status --porcelain` lists only the three Create paths and the three Modify paths above.",
+     "new": "6. `git status --porcelain` lists only the three Create paths, the three Modify paths above and the five new `.inc` fragment files of step 3."
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "The Texture Coordinate case in Blender's shader.cpp is at :1084-1093, not :1078-1093; B8 cites :1084-1093.",
+   "evidence": "sed -n 1076,1094p .cache/vendor/blender-v5.2.2/intern/cycles/blender/shader.cpp: line 1084 is 'else if (b_node.is_type(\"ShaderNodeTexCoord\"_ustr))'. B8-node-table-export.md:95 and :385 say :1084-1093. Card L130.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "case (`:1078-1093`) that B8 transcribes",
+     "new": "case (`:1084-1093`) that B8 transcribes"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "The NODE_TEXCO_NORMAL case in kernel/svm/tex_coord.h is at :113-122, not :116-124 (the :116-124 range misses the case label and includes the CAMERA case label at :123).",
+   "evidence": "cat -n third_party/cycles/kernel/svm/tex_coord.h: 113 'case NODE_TEXCO_NORMAL: {', 122 closing brace, 123 'case NODE_TEXCO_CAMERA: {'. Card L121 and L562.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "`NODE_TEXCO_NORMAL` at `:116-124`",
+     "new": "`NODE_TEXCO_NORMAL` at `:113-122`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "(`tex_coord.h:116-124`)",
+     "new": "(`tex_coord.h:113-122`)"
+    }
+   ]
+  }
+ ],
+ "review N6 design": [
+  {
+   "severity": "high",
+   "issue": "Step 5 says each builder returns a material, but B9's GOLDEN_SCENES maps a name to a builder returning a bpy.types.Scene, and B9's build owns the plane and camera; the card's builders cannot be registered as written.",
+   "evidence": "B9-golden-harness.md:144 \"def build(**variant: object) -> bpy.types.Scene: ...\"; B9-golden-harness.md:147 \"GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]   # node name -> its scene builder\". Card L445: \"Each builder returns the material, so the harness can write it and step 4's export test can read it.\"",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "  - Each builder returns the material, so the harness can write it and step 4's export test can read it.",
+     "new": "  - Each builder returns the `bpy.types.Scene` that `GOLDEN_SCENES` maps to (`B9-golden-harness.md:147`), with this module's material assigned to the plane, so the harness can write and render it and step 4's export test can read the material from it."
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The card says texcoord_scene's export is B8's fixture E1 except that B8 leaves the Emission's Color unlinked; B8's E1 links the same coords.Generated -> emit.Color, so the literal is E1's. The card also cites E1 at B8:626-640, which is E3; E1 is at B8:610-620.",
+   "evidence": "B8-node-table-export.md:610-611: \"E1 ... Fixture: ShaderNodeOutputMaterial output, ShaderNodeTexCoord coords, ShaderNodeEmission emit; coords.Generated \u2192 emit.Color, emit.Emission \u2192 output.Surface.\" Its expected block (lines 613-617) is identical to the card's texcoord_scene literal. B8:625-626 begins E3. Card L418-420.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+     "old": "`texcoord_scene`'s export is B8's own fixture E1 (`B8-node-table-export.md:626-640`) with its `Color` default\n       gone, because this scene links `coords.Generated \u2192 emit.Color` where B8's fixture leaves the Emission's `Color`\n       unlinked: this card's golden test is the first render of that graph.",
+     "new": "`texcoord_scene`'s export is B8's own fixture E1 (`B8-node-table-export.md:610-620`), with the same links (`coords.Generated \u2192 emit.Color`, `emit.Emission \u2192 output.Surface`) and so the same literal; this card's golden test is the first render of that graph."
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "Queue-only text that belongs in BACKLOG items sits in the card: the R6 ruling number, the CHECK/KNOBS/build/q/MAIN/PYTHONPATH translation paragraph, and CHECK references.",
+   "evidence": "L37 \"added only through `tools/vendor_sync.py add-fragment` (R6)\"; L152 \"a hand edit of `third_party/` is rejected by the auditor (R6)\"; L356 \"through `tools/vendor_sync.py` only (R6)\"; L378 \"(`CHECK`'s last step)\"; L474-476 \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).\"; L479 \"`CHECK`'s `vendor-check` step\".",
+   "fix": null
+  }
+ ],
+ "review N10 executability": [
+  {
+   "severity": "blocker",
+   "issue": "Step 3 vendors ImageTextureNode::update_images and EnvironmentTextureNode::update_images, but neither compiles against painterly's shim, and the card says the shim needs no change for them.",
+   "evidence": "N10:416-427 add-fragment commands name both update_images members. Upstream intern/cycles/scene/shader_nodes.cpp:419 `if (!handle.all_udim_tiled(compiler.progress))`, :426-427 `const ImageMetaData metadata = handle.metadata(compiler.progress); if (metadata.has_tiles_and_mipmaps && ...)`, and EnvironmentTextureNode::update_images :618-619 has the same metadata calls. Shim: src/cycles/shim/scene/image.h:122-151 ImageHandle has only empty(), kernel_id(), get_manager() and operator==, with no metadata() or all_udim_tiled(); :106-116 PainterlyImageMetaData has no has_tiles_and_mipmaps; the only metadata() is ImageManager's at :189. third_party/cycles/scene/shader_nodes.h:94 `virtual void update_images(...) = 0;` and :96-100 is_texture_node_and_needs_derivatives calls it, so it cannot simply be dropped. N10:450-452 says 'Step 5 is written for (b), because it needs no shim change'.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "because it needs no shim change and it is what T6.8 recommends; the fragments of (a) that (b) does not need\n     (`cull_tiles`, and `update_images`' cache branches) are not vendored, and the count above is (b)'s.",
+     "new": "because it is what T6.8 recommends for the node's `handle`. `update_images` must still be vendored under either reading: `ImageSlotTextureNode` declares it pure virtual (`scene/shader_nodes.h:94`) and `is_texture_node_and_needs_derivatives` calls it (`:96-100`), and both `update_images` overrides call `handle.all_udim_tiled()` and `handle.metadata()` and read `metadata.has_tiles_and_mipmaps` (upstream `shader_nodes.cpp:419`, `:426-427`, `:618-619`), none of which the shim has (`src/cycles/shim/scene/image.h:122-151`, `:106-116`, `:189`). So this card also modifies `src/cycles/shim/scene/image.h` (add it to `## Modify`): `ImageHandle` gains `all_udim_tiled(Progress &) const` (returns `true`, T6.8 decision 2: no UDIM) and `metadata(Progress &) const` (delegates to its manager's `metadata`); `PainterlyImageMetaData` gains `has_tiles_and_mipmaps = false` (painterly never uses the texture cache, `image.h:184-185`); and a `using ImageMetaData = PainterlyImageMetaData;` alias supplies the upstream type name. `cull_tiles` is still not vendored, and the count above is the reduced one."
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The vendored-member counts are wrong: ImageTextureNode gets 8 member fragments (not 9) and EnvironmentTextureNode gets 7 (not 8). The text also lists cull_tiles as one of the nine, though step 3 does not vendor it.",
+   "evidence": "N10:429-431 says 'ImageTextureNode's nine (ctor, clone, image_params, cull_tiles, attributes, shader_node_type, update_images and the two compiles) and EnvironmentTextureNode's eight'. N10:434-435 greps print '# 9' and '# 8'. N10:46 says 'EnvironmentTextureNode's eight members (:574-674): ctor, clone, image_params, attributes, update_images, the two compiles' (seven names). `.venv/bin/python -I tools/vendor_sync.py list-anchors scene/shader_nodes.cpp` gives ImageTextureNode member anchors at 295,301,308,319(cull_tiles),383,398,406,432,487 (nine including cull_tiles) and EnvironmentTextureNode member anchors at 574,580,587,598,611,624,654 (seven). Step 3's commands name ImageTextureNode's eight non-cull members and seven EnvironmentTextureNode members, so the sum stays fifteen.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "`EnvironmentTextureNode`'s eight members (`:574-674`)",
+     "new": "`EnvironmentTextureNode`'s seven members (`:574-674`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "`ImageTextureNode`'s nine (ctor, `clone`,",
+     "new": "`ImageTextureNode`'s eight (ctor, `clone`,"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "`image_params`, `cull_tiles`, `attributes`",
+     "new": "`image_params`, `attributes`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "`EnvironmentTextureNode`'s eight, of which",
+     "new": "`EnvironmentTextureNode`'s seven, of which"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "VENDORED.toml        # 9",
+     "new": "VENDORED.toml        # 8"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "VENDORED.toml  # 8",
+     "new": "VENDORED.toml  # 7"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The NODE_SOCKET_API parameter range is cited as scene/shader_nodes.h:124-140, but the members are at :128-137; the range starts on a blank line and ends at cull_tiles, and five citations use it.",
+   "evidence": "Lines 120-145 of third_party/cycles/scene/shader_nodes.h: 127 is '/* Parameters. */', 128 is NODE_SOCKET_API(ustring, filename), 137 is NODE_SOCKET_API_ARRAY(array<int>, tiles), 140 is 'void cull_tiles(...)'. The card cites 124-140 at N10:61, :204, :216, :377 and :399 (the last one is missed by the earlier review).",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "(`scene/shader_nodes.h:124-140`), not",
+     "new": "(`scene/shader_nodes.h:128-137`), not"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "(scene/shader_nodes.h:124-140): `filename`,",
+     "new": "(scene/shader_nodes.h:128-137): `filename`,"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "(scene/shader_nodes.h:124-140), by member name.",
+     "new": "(scene/shader_nodes.h:128-137), by member name."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "`vector` and `tiles` (`scene/shader_nodes.h:124-140`)",
+     "new": "`vector` and `tiles` (`scene/shader_nodes.h:128-137`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "(`scene/shader_nodes.h:124-140`). Measured",
+     "new": "(`scene/shader_nodes.h:128-137`). Measured"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "Step 5's builder is described as building a material, but B9's GOLDEN_SCENES maps a name to a Callable returning a bpy.types.Scene. The card never says the builder returns a scene.",
+   "evidence": "N10:495-497 'The builder makes one bpy.data.materials material whose tree is ...' and N10:522 ends the step with no return value. B9-golden-harness.md:144 `def build(**variant: object) -> bpy.types.Scene`, and :147 `GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]`. N10:249 says the card adds 'one GOLDEN_SCENES entry'.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+     "old": "the image's colour.",
+     "new": "the image's colour. The builder returns the `bpy.types.Scene`, not the material: it builds the plane and camera as B9's harness does (`B9-golden-harness.md:216-228`), assigns this material to the plane, adds the image before the device update, and returns the scene, because `GOLDEN_SCENES` maps a name to a `Callable[[], bpy.types.Scene]` (`B9-golden-harness.md:147`)."
+    }
+   ]
+  }
+ ],
+ "review N10 design": [
+  {
+   "severity": "low",
+   "issue": "Queue-translation text (the sentence that the queue translates commands with BACKLOG.md's table, and the CHECK, build/q, KNOBS, MAIN/.venv and PYTHONPATH mappings) is written into the card's Acceptance section. It belongs in BACKLOG items, not in the card.",
+   "evidence": "N10:549-551: 'Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` -> `CHECK`, `make test-blender` -> the same target with `KNOBS`, `build/dev` -> `build/q`, `.venv/bin/<tool>` -> `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).' BACKLOG.md:14-23 holds the same table under 'Translating a card's commands'. Only this occurrence was found by grep for queue, build/q, PYTHONPATH, host-only and ruling numbers.",
+   "fix": null
+  }
+ ],
+ "review N11 executability": [
+  {
+   "severity": "high",
+   "issue": "`kernel/svm/closure.h` is cited at `VENDORED.toml:1350`, which is the `kernel/svm/voronoi.h` entry; the closure.h entry is at `:1211-1212`.",
+   "evidence": "Card :28 \"the evaluator `kernel/svm/closure.h` is vendored (`VENDORED.toml:1350`'s entry)\" and :80 \"`kernel/svm/closure.h` at `VENDORED.toml:1350`\". At HEAD, VENDORED.toml:1211 `upstream_path = \"kernel/svm/closure.h\"`, :1212 `dest = \"kernel/svm/closure.h\"`; :1347-1348 are voronoi.h, and :1350 is its sha256 line. `grep -n 'dest = \"kernel/svm/closure.h\"'` prints only 1212.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "(`VENDORED.toml:1350`'s",
+     "new": "(`VENDORED.toml:1211-1212`'s"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`kernel/svm/closure.h` at `VENDORED.toml:1350`",
+     "new": "`kernel/svm/closure.h` at `VENDORED.toml:1211-1212`"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "Principled has 32 Blender sockets and 31 Cycles inputs, not 33 sockets and 32 inputs. The card says 33 (or 32 UI names) in four places.",
+   "evidence": "Running the card's own probe (saved verbatim, output matches card :354-386 except a trailing blank) prints 32 entries in Principled's inputs, one of them ('Weight','VALUE',True). `grep -c '^  SOCKET_IN_' third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/PrincipledBsdfNode.inc` prints 32; the 32nd is `:62 SOCKET_IN_FLOAT(surface_mix_weight, \"SurfaceMixWeight\", 0.0f, SocketType::SVM_INTERNAL)`. Card :56 '33 inputs', :188 '32 linkable inputs (33 Blender sockets', :209 'the 32 UI names', :395 '33 sockets'. The 31 names listed at :210-215 are correct.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "has **33 inputs** (step 1's probe), of which one is `Weight` (unavailable) and the rest are",
+     "new": "has **32 sockets** (step 1's probe), of which one is `Weight` (unavailable) and 31 are"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "# PrincipledBsdfNode.inc:3-67. 32 linkable inputs (33 Blender sockets, one of them `Weight`).",
+     "new": "# PrincipledBsdfNode.inc:3-67. 31 linkable inputs (32 Blender sockets, one of them `Weight`; the file's 32nd `SOCKET_IN_` is the internal `SurfaceMixWeight`, `:62`)."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "is the 32 UI names of `PrincipledBsdfNode.inc:21-60`",
+     "new": "is the 31 UI names of `PrincipledBsdfNode.inc:21-60`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`Thin Film Thickness`, `Thin Film IOR` \u2014 31 \u2014 plus the one the file order puts between them, `Weight`, which Cycles does\nnot have; step 2 counts them from the file and the row names exactly the 31).",
+     "new": "`Thin Film Thickness`, `Thin Film IOR`. That is 31 names: the file's 32 `SOCKET_IN_` lines less the internal `SurfaceMixWeight` (`:62`). Blender's extra socket `Weight` is not in the file; step 2 counts the file's names and the row names exactly these 31)."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`Principled` has 33 sockets and 31 of them are Cycles inputs",
+     "new": "`Principled` has 32 sockets and 31 of them are Cycles inputs"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "PRINCIPLED_INPUTS is said to be in file order, but it lists Subsurface Radius before Subsurface Scale, the reverse of the vendored file.",
+   "evidence": "PrincipledBsdfNode.inc:33 `SOCKET_IN_FLOAT(subsurface_scale, \"Subsurface Scale\", 0.005f);` precedes :34 `SOCKET_IN_VECTOR(subsurface_radius, \"Subsurface Radius\", ...)`. Card :210-211 reads `Subsurface Weight`, `Subsurface Radius`, then `Subsurface Scale`. Step 4's row-vs-file comparison would fail on this order.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`Subsurface Weight`, `Subsurface Radius`,\n`Subsurface Scale`,",
+     "new": "`Subsurface Weight`, `Subsurface Scale`,\n`Subsurface Radius`,"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The row count after this card is thirteen Cycles rows, not twelve.",
+   "evidence": "Card :493 'Fourteen idnames and twelve Cycles rows'. The 14 idnames map to 13 distinct cycles_type values: output (shared by two idnames), emission, texture_coordinate, value, rgb, math, vector_math, principled_bsdf, diffuse_bsdf, glossy_bsdf, glass_bsdf, refraction_bsdf, transparent_bsdf. B8:595-597 (4 idnames, 3 rows) plus batch 1's 4 rows plus this card's 6 gives 13.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "Fourteen idnames and twelve Cycles rows",
+     "new": "Fourteen idnames and thirteen Cycles rows"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The Normal and Tangent socket types are misstated, and the B6 citation for a NORMAL form points at STRING/ENUM text; B6 has no NORMAL form.",
+   "evidence": "PrincipledBsdfNode.inc:28 and :54 are SOCKET_IN_NORMAL (Normal, Coat Normal), and :42 is SOCKET_IN_NORMAL(tangent, \"Tangent\"...). None is SOCKET_IN_VECTOR. B6-shader-graph-api.md:208-210 is the float3 form and names only COLOR, VECTOR and POINT. B6:211-213 covers STRING and ENUM. The card cites :211-213 for a NORMAL form, which B6 does not contain.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "Cycles sockets; its `Normal`, `Tangent` and `Coat Normal` are `SOCKET_IN_NORMAL` and `SOCKET_IN_VECTOR`, so B6's\n    `NORMAL` form is the one that carries them (`B6-shader-graph-api.md:211-213`).",
+     "new": "Cycles inputs; its `Normal`, `Tangent` and `Coat Normal` are all `SOCKET_IN_NORMAL`, so they take B6's float3 form (`B6-shader-graph-api.md:208-210`, which names `COLOR`, `VECTOR` and `POINT`, not `NORMAL`)."
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The Glass distribution default is misstated as multi_ggx; GlassBsdfNode.inc:14 defaults to ggx.",
+   "evidence": "GlassBsdfNode.inc:13-14: `SOCKET_ENUM(` then `distribution, \"Distribution\", distribution_enum, CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID);`. Card :254-255 and Open 4 at :579 say GlassBsdfNode.inc:14 defaults to multi_ggx. Glossy :14 and Refraction :13 are ggx, and Principled :9 is multi_ggx, so the four defaults are ggx, ggx, ggx, multi_ggx.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "different nodes whose Cycles defaults differ (`GlossyBsdfNode.inc:14` defaults to `ggx`, `GlassBsdfNode.inc:14` to\n`multi_ggx`, `RefractionBsdfNode.inc:13` to `ggx`).",
+     "new": "different nodes whose Cycles defaults differ (`PrincipledBsdfNode.inc:9` defaults to `multi_ggx`;\n`GlossyBsdfNode.inc:14`, `GlassBsdfNode.inc:14` and `RefractionBsdfNode.inc:13` to `ggx`)."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`GlassBsdfNode.inc:14` `multi_ggx`, `RefractionBsdfNode.inc:13` `ggx`,",
+     "new": "`GlassBsdfNode.inc:14` `ggx`, `RefractionBsdfNode.inc:13` `ggx`,"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "One mutation bullet is self-refuting: the mutation it names does not fail, and the bullet then substitutes a different one inline.",
+   "evidence": "Card :527-530: 'map Principled's RANDOM_WALK_SKIN with the plain lowercase rule \u2192 step 4's enum test fails (`random_walk_skin` against `random_walk_skin` is equal, so this mutation needs a different one ...'. Since the lowercase rule already gives the right name (see the enum probe output), the mutation passes and cannot demonstrate a failure.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "- map Principled's `RANDOM_WALK_SKIN` with the plain lowercase rule \u2192 step 4's enum test fails (`random_walk_skin`\n  against `random_walk_skin` is equal, so this mutation needs a different one: use `enum_name` alone on\n  `MULTI_GGX`, which gives `multi_ggx` and is right, so the mutation that fails is to alias `BECKMANN` to `beckman`\n  with one `n`, which makes `glass_bsdf`'s compile reject the enum at `add_shader`);",
+     "new": "- alias `BECKMANN` to `beckman` (one `n`) in one of the four tables \u2192 step 4's enum test fails, and `add_shader` rejects that enum for the node (B6's `ENUM` rule, `B6-shader-graph-api.md:220-221`);"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "Acceptance 3 gives no assertion count; it defers to step 5, which states none, so the expected value is missing.",
+   "evidence": "Card :511-513: 'prints `test cases: 7 | 7 passed | 0 failed` and the assertion count step 5's seven cases give. The count is the number of cases step 5 lists'. Step 3 (:434) says 'compare describe() ... with a literal' and gives no CHECK count, so no number is derivable from the card.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "and the assertion\n   count step 5's seven cases give. The count is the number of cases step 5 lists; if it prints another count, the\n   card's count is wrong and that is a finding, not a tolerance.",
+     "new": "and `assertions: 7 | 7 passed | 0 failed`, because step 3 makes one `CHECK` per case. If it prints another count, the\n   card's count is wrong and that is a finding, not a tolerance."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`painterly_svm_collect`, and compare `describe()` (`test_cycles_svm_closures.cpp:150-185`) with a literal.",
+     "new": "`painterly_svm_collect`, and `CHECK` that `describe()` (`test_cycles_svm_closures.cpp:150-185`) equals a literal (one `CHECK` per case)."
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The Roughness branch claim cites the Principled diffuse-roughness branch (closure.h:519-529), but the Diffuse BSDF selects smooth or Oren-Nayar by Roughness at :530-537.",
+   "evidence": "third_party/cycles/kernel/svm/closure.h:516 `if (diffuse_roughness_is_almost_zero(diffuse_roughness))` is Principled, which uses Diffuse Roughness. :531 `const float roughness = stack_load(stack, bsdf_data.roughness);` and :532 `if (diffuse_roughness_is_almost_zero(roughness))` are the CLOSURE_BSDF_DIFFUSE_ID case. Card :436 says Roughness selects the branch at :519-529.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`0.0` or `1.0` (which selects the smooth or the Oren-Nayar branch, `kernel/svm/closure.h:519-529`), `IOR` is",
+     "new": "`0.0` or `1.0` (for the Diffuse BSDF, `kernel/svm/closure.h:530-537` selects the smooth or the Oren-Nayar branch by `Roughness`; Principled selects by `Diffuse Roughness` at `:516`, which stays 0), `IOR` is"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "The probe does not print bl_label, so the card's evidence for the Glossy bl_label is not in the probe output.",
+   "evidence": "Card :45-46 cites '(step 1's probe: `bl_idname=ShaderNodeBsdfAnisotropic`, `bl_label=Glossy BSDF`)'. The probe (card :330-352) prints only `print(idname, \"bl_idname\", node.bl_idname)` and no bl_label. Its output line is `ShaderNodeBsdfGlossy bl_idname ShaderNodeBsdfAnisotropic`.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "(step 1's probe: `bl_idname=ShaderNodeBsdfAnisotropic`,\n    `bl_label=Glossy BSDF`)",
+     "new": "(step 1's probe prints `ShaderNodeBsdfGlossy bl_idname ShaderNodeBsdfAnisotropic`)"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "The card says step 1's probe shows bpy 5.2.2 has ShaderNodeLightPath, but the probe does not test that idname. The fact is true: bpy 5.2.2 creates a ShaderNodeLightPath node with 15 outputs.",
+   "evidence": "Card :496 '(step 1's probe shows bpy 5.2.2 has it and no batch of plan.md:305 names it)'. The probe's NODES tuple (card :337-339) lists only the seven BSDF/emission idnames. A one-line check, `nodes.new(\"ShaderNodeLightPath\")` run with the project bpy, printed `LIGHTPATH ShaderNodeLightPath 15`, so the claim holds but the card does not quote a command that shows it.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "(step 1's probe shows bpy 5.2.2 has it and no\n   batch of `plan.md:305` names it).",
+     "new": "(bpy 5.2.2 creates that node, which step 1's probe does not print, and no\n   batch of `plan.md:305` names it)."
+    }
+   ]
+  }
+ ],
+ "review N11 design": [
+  {
+   "severity": "medium",
+   "issue": "The Goal bullet says the five enums need aliases the lowercase rule misses, and says RANDOM_WALK_SKIN fails only because of case. The probe and Open 4 show every identifier lowercases onto its Cycles name, so no alias is needed.",
+   "evidence": "Card :52-55 claims aliases are needed and that RANDOM_WALK_SKIN 'does not match ... only because of case'. Probe output (run verbatim): `distribution MULTI_GGX ['GGX','MULTI_GGX']`, `subsurface_method RANDOM_WALK ['BURLEY','RANDOM_WALK','RANDOM_WALK_SKIN','RANDOM_WALK_LEGACY']`. Lowercasing RANDOM_WALK_SKIN gives random_walk_skin, which matches PrincipledBsdfNode.inc:14-ish insert `random_walk_skin`. Card's own Open 4 at :585-586 says every identifier lowercases onto its Cycles name.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "  - the three distribution enums (`Glossy`, `Glass`, `Refraction`) and Principled's two (`Distribution`,\n    `Subsurface Method`) are RNA properties whose identifiers need aliases the lowercase rule misses (step 1's probe:\n    `BECKMANN` \u2192 `beckmann` matches, but `MULTI_GGX` \u2192 `multi_ggx` matches too, while Principled's `RANDOM_WALK_SKIN`\n    does not match Cycles' `random_walk_skin` only because of case) \u2014 step 4 pins each one;",
+     "new": "  - the five distribution and subsurface enums (`Glossy`, `Glass`, `Refraction`, and Principled's `Distribution` and\n    `Subsurface Method`) are RNA properties whose identifiers lowercase onto their Cycles names (step 1's probe:\n    `BECKMANN` \u2192 `beckmann`, `MULTI_GGX` \u2192 `multi_ggx`, `RANDOM_WALK_SKIN` \u2192 `random_walk_skin`), so no alias is needed; step 4 pins each one;"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "Two B4 citations are wrong. B4:169-179 is the SVM call text, not an acceptance sentence about lobe literals. B4 acceptance 2 is make audit, and B4 has no node-material image equivalence test.",
+   "evidence": "B4-svm-trace-pixel.md:169-179 describes `svm_eval_nodes` and `painterly_svm_collect` calls. B4:587-593 is '## Acceptance' with item 2 = `make audit prints RESULT: PASS`. B4's other acceptance items are make check, make audit, the svm path, lobe selection, quad scene, cycles svm closures, scheduler, oracle parity (slow), and git status. None is a node-material image comparison.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "the acceptance sentence that batch 11's lobe literals come from\n  (`:169-179`)",
+     "new": "the SVM call and the collector call that the golden cases mirror\n  (`:169-179`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "B4's acceptance 2 already does that for the constant-material\n   equivalence (`B4-svm-trace-pixel.md:169-179`), so a second one here would duplicate it;",
+     "new": "B4 has no node-material image test (its acceptance 2 is `make audit`, `B4-svm-trace-pixel.md:593`), so (b) would be new work, not a duplicate;"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "The T6.7 'Opus checked' sentence is at T6.7:224, not :226.",
+   "evidence": "docs/handoff/drafts/M6a/T6.7-svm-closures.md:224 reads 'with Roughness 1 reads. Opus checked that the reference is sensitive: reading `table_ggx_gen_schlick_s` instead changes'. Line 226 is the next lines of the same bullet.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+     "old": "`T6.7:226`",
+     "new": "`T6.7:224`"
+    }
+   ]
+  },
+  {
+   "severity": "low",
+   "issue": "Retired DeepSeek-queue text and a ruling number are in the card: the queue translation paragraph in Acceptance, and '(R6)' in the Do-not-touch section. These belong in BACKLOG items, not in the card.",
+   "evidence": "Card :503-505: 'Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).' Card :158: '`tools/vendor_sync.py`'s alone (R6)'. R6 is not defined in BRIEF.md or FACTS.md; FACTS.md:380's R6 is an unrelated MSVC shim row.",
+   "fix": null
+  }
+ ],
+ "review N12 executability": [
+  {
+   "severity": "blocker",
+   "issue": "Step 6's golden tests cannot pass as written: the subprocess reads GOLDEN_SCENES from golden_scenes.py, which the card's Do-not-touch section says it does not change and whose entries the card never adds to Modify, so the git status acceptance also fails.",
+   "evidence": "N12 card:206-207 \"`tests/blender_it/golden_scenes.py`, `golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. This card adds one module beside them and two `GOLDEN_SCENES` entries (`B9-golden-harness.md:241`).\" Modify list (card:177-189) has no golden_scenes.py. Step 6 (card:539-541): \"registers it under its name in `GOLDEN_SCENES` ... runs B9's `render_golden.py` as a subprocess\". Acceptance 8 (card:607): \"lists only the four Create paths and the five Modify paths above\". B9:241: \"A batch card adds `\\\"<node>\\\": <its builder>` and nothing else in this file.\" B9:245-248: render_golden loads golden_scenes.py by path in its own process, so an in-process registration in the pytest process is never seen.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "- `tests/blender_it/golden_scenes.py`, `golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. This card adds one\n  module beside them and two `GOLDEN_SCENES` entries (`B9-golden-harness.md:241`).",
+     "new": "- `tests/blender_it/golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. `golden_scenes.py` is B9's too, and `## Modify` has this card add two entries to it (`B9-golden-harness.md:241`). This card adds one\n  module beside them."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "- `src/test/CMakeLists.txt`: one `target_sources(painterly_tests PRIVATE test_cycles_svm_batch_12.cpp)` line",
+     "new": "- `tests/blender_it/golden_scenes.py` (B9's file): two `GOLDEN_SCENES` entries, `\"mix_shader\"` and `\"add_shader\"`, whose values are the two builders of step 3, loaded by the path loader that `render_golden.py` uses (`B9-golden-harness.md:245-248`); nothing else in the file changes.\n- `src/test/CMakeLists.txt`: one `target_sources(painterly_tests PRIVATE test_cycles_svm_batch_12.cpp)` line"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "Each loads its builder from\n     step 3's module with `_load_by_path` (`tests/blender_it/test_extension_it.py:53-64`), registers it under its name in\n     `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs",
+     "new": "Each names its scene by its `GOLDEN_SCENES` key (`mix_shader` or `add_shader`, which `## Modify` adds to `golden_scenes.py`; `B9-golden-harness.md:241`), runs"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "the five Modify paths above",
+     "new": "the six Modify paths above"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The Mix Shader row cites VENDORED.toml:4012 as a MixClosureNode member; that line is BackgroundNode's OSL compile. MixClosureNode's OSL compile is :4032.",
+   "evidence": "Card:84: \"`MixClosureNode`'s 4 members (`VENDORED.toml:3904`, `:3913`, `:4012`, `:4122`)\". Re-run: `grep -n 'shader_nodes_cpp/member/\\(MixClosureNode\\|AddClosureNode\\|BackgroundNode\\)\\.' third_party/cycles/VENDORED.toml` gives `4012 ...BackgroundNode.compile-OSLCompiler` and `4032 ...MixClosureNode.compile-OSLCompiler`. Card:86 correctly uses :4012 for BackgroundNode.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "`:3913`, `:4012`, `:4122`)",
+     "new": "`:3913`, `:4032`, `:4122`)"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "Step 3 says each scene builder returns the material, but GOLDEN_SCENES maps a name to a scene builder returning a bpy.types.Scene, and B9's build() creates the plane, camera and render settings itself.",
+   "evidence": "Card:433: \"Each builder returns the material, so the harness can write it and step 4's export test can read it.\" B9:144: \"def build(**variant: object) -> bpy.types.Scene\". B9:147: \"GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]   # node name -> its scene builder\". Card:263 says the card adds two builders as GOLDEN_SCENES entries.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "Each builder returns the material, so the harness can write it and step 4's export test can read it.",
+     "new": "Each builder returns a scene: it calls B9's `build()` (`B9-golden-harness.md:144`) for the plane, camera and render settings, then sets the plane's material to the tree above, because `GOLDEN_SCENES` maps a name to a scene builder (`B9-golden-harness.md:147`); step 4's export tests read the material off the returned scene."
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The card's Depends-on header omits N1, but step 1 requires batch 1 to have landed (its counts assume N1's four rows) and step 8 edits the guard test N1 sets.",
+   "evidence": "Card:3: \"Milestone: M6b \u00b7 Depends on: B5, B8, B9 \u00b7 Parallel-safe: no\". Card:268-276: \"B8 and batch 1 landed: this prints `1` for each\" and \"B8's four idnames plus batch 1's four\". Card:179-183 Modify: \"after B8's four and batch 1's four\".",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "Milestone: M6b \u00b7 Depends on: B5, B8, B9 \u00b7 Parallel-safe: no",
+     "new": "Milestone: M6b \u00b7 Depends on: B5, B8, B9, N1 \u00b7 Parallel-safe: no"
+    }
+   ]
+  },
+  {
+   "severity": "high",
+   "issue": "The expected idname counts (step 1's 8, step 8's eleven) assume only B8 and N1 precede this card, but BRIEF's execution order puts N5, N6, N10 and N11 before N12, and those cards add their own rows, so the table will not hold 8 idnames when N12 runs.",
+   "evidence": "Card:276 \"and this prints `8`\" and card:555-563 \"Eleven idnames\". Execution order per the task: N1, N5, N6, N10, N11, N12. The earlier cards' own guard counts: N5-batch-05-ramp-curves.md:162 \"now expects ten idnames\" (adds 2), N6-batch-06-texcoord-mapping.md:156 \"now expects nine idnames\" (adds 1), N10-batch-10-image-texture.md:164 \"now expects nine idnames\" (adds 1), N11-batch-11-bsdfs.md:149 \"now expects fourteen idnames\" (adds 6). Before N12 that is 8+2+1+1+6 = 18 idnames, so N12's step 1 '8' and step 8's 'eleven' are wrong at its execution point. The card does not state the table's contents as of N12.",
+   "fix": null
+  },
+  {
+   "severity": "high",
+   "issue": "The step 4 export literals and the step 5 expectations for the mixers come from a prototype that is not in the repository, and no quoted command reproduces them, which BRIEF.md:317-319 forbids.",
+   "evidence": "Card:459-460: \"Measured, by running an implementation of steps 2, 3 and 6 and B8's `export_graph` against bpy 5.2.2 (`## Open for Opus` 4)\". Card:667-672 (Open for Opus 4): \"the prototype that produced step 4's three literals is not in the diff\". BRIEF.md:317-319: \"Every expected value in the card is derived in the card: ... or by a script whose command and output the card quotes.\"",
+   "fix": null
+  },
+  {
+   "severity": "low",
+   "issue": "Several node_define line citations are off by one: SurfaceMixWeight is at :7 (not :8), the Background output at :9 (not :10), the AddClosureNode output at :7 (not :8), and the ranges 5-8, 3-8 and 3-10 end on a blank line.",
+   "evidence": "Re-read `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/BackgroundNode.inc`: line 5 Color, 6 Strength, 7 `SOCKET_IN_FLOAT(surface_mix_weight, \"SurfaceMixWeight\", 0.0f, SocketType::SVM_INTERNAL)`, 8 blank, 9 `SOCKET_OUT_CLOSURE(background, \"Background\")`, 10 `return type;`... wait: line 10 is blank and 11 is return. `AddClosureNode.inc`: 5 closure1, 6 closure2, 7 `SOCKET_OUT_CLOSURE(closure, \"Closure\")`, 8 blank. Card occurrences: card:44 \"`AddClosureNode.inc:5-8`\" and \"`BackgroundNode.inc:5-10`\"; :50 \"`AddClosureNode.inc:8`\"; :51 \"(`BackgroundNode.inc:10`)\"; :53 \"(`BackgroundNode.inc:8`,\"; :126 \"output `Closure` `:8`) and `node_define/BackgroundNode.inc`\"; :127 \"`SurfaceMixWeight` `:8`, output `Background` `:10`)\"; :230 \"# AddClosureNode.inc:3-8.\"; :233 \"# BackgroundNode.inc:3-10. `SurfaceMixWeight` is SVM_INTERNAL (:8)\"; :242 \"(`BackgroundNode.inc:5-8`\"; :380 \"matching `AddClosureNode.inc:3-8`.\"; :385 \"is `SVM_INTERNAL` (`:8`)\"; :404 \"(`BackgroundNode.inc:8`)\"; :446 \"`BackgroundNode.inc:8` declares\". Each old string occurs once in the card.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "`AddClosureNode.inc:5-8`",
+     "new": "`AddClosureNode.inc:5-7`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "`BackgroundNode.inc:5-10`",
+     "new": "`BackgroundNode.inc:5-9`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "`AddClosureNode.inc:8`",
+     "new": "`AddClosureNode.inc:7`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "(`BackgroundNode.inc:10`)",
+     "new": "(`BackgroundNode.inc:9`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "(`BackgroundNode.inc:8`,",
+     "new": "(`BackgroundNode.inc:7`,"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "output `Closure` `:8`) and `node_define/BackgroundNode.inc`",
+     "new": "output `Closure` `:7`) and `node_define/BackgroundNode.inc`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "`SurfaceMixWeight` `:8`, output `Background` `:10`)",
+     "new": "`SurfaceMixWeight` `:7`, output `Background` `:9`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "# AddClosureNode.inc:3-8.",
+     "new": "# AddClosureNode.inc:3-7."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "# BackgroundNode.inc:3-10. `SurfaceMixWeight` is SVM_INTERNAL (:8)",
+     "new": "# BackgroundNode.inc:3-9. `SurfaceMixWeight` is SVM_INTERNAL (:7)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "(`BackgroundNode.inc:5-8`",
+     "new": "(`BackgroundNode.inc:5-7`"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "matching `AddClosureNode.inc:3-8`.",
+     "new": "matching `AddClosureNode.inc:3-7`."
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "is `SVM_INTERNAL` (`:8`)",
+     "new": "is `SVM_INTERNAL` (`:7`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "(`BackgroundNode.inc:8`)",
+     "new": "(`BackgroundNode.inc:7`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "`BackgroundNode.inc:8` declares",
+     "new": "`BackgroundNode.inc:7` declares"
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "Cross-references to the world builder point at step 6 (the golden tests) instead of step 7, where the builder is defined.",
+   "evidence": "Card:336: \"the rows and the three scenes of steps 2, 4 and 6 are derived from them\". Card:457: \"Each builds its scene with step 3's or step 6's builder\". Card:459-460: \"by running an implementation of steps 2, 3 and 6\". Step 7 (card:547-551) is the world builder, step 6 (card:537-546) is the golden test file.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "the rows and the three scenes of steps 2, 4 and 6 are derived from them",
+     "new": "the rows and the three scenes of steps 2, 3 and 7 are derived from them"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "step 3's or step 6's builder",
+     "new": "step 3's or step 7's builder"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "steps 2, 3 and\n     6 and B8's",
+     "new": "steps 2, 3 and\n     7 and B8's"
+    }
+   ]
+  }
+ ],
+ "review N12 design": [
+  {
+   "severity": "medium",
+   "issue": "Card cites the wrong tree fragment for the Mix/Add/Background switch cases: the switch lists all five named cases, not the first four at lines 109-112, and the origin comment for NODE_CLOSURE_SET_WEIGHT and NODE_CLOSURE_EMISSION is not at :108.",
+   "evidence": "Card:29-31: \"`NODE_CLOSURE_SET_WEIGHT` (`:2887`) and `NODE_CLOSURE_EMISSION` (`:2878`) are vendored, the switch lists the first four (`src/cycles/svm_nodes.toml:109-112`)\". Re-read: `src/cycles/svm_nodes.toml:89-90` are `\"NODE_CLOSURE_EMISSION\"` and `\"NODE_CLOSURE_SET_WEIGHT\"`; `:109-112` are `NODE_CLOSURE_BSDF`, `NODE_CLOSURE_BACKGROUND`, `NODE_CLOSURE_WEIGHT`, `NODE_MIX_CLOSURE`. Card:308-310 says \"the switch's comment above the four lines at `svm_nodes.toml:108` names their origin\", but :107-108 is the T6.7 comment; the origin comment is at `svm_nodes.toml:88` (\"T6.5: the cases that EmissionNode::compile emits\"). The grep counts in card:306 (4) and :300-305 (1 each) are correct.",
+   "fix": [
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "the switch lists the first four (`src/cycles/svm_nodes.toml:109-112`)",
+     "new": "the switch lists all five (`src/cycles/svm_nodes.toml:89-90` for `NODE_CLOSURE_EMISSION` and `NODE_CLOSURE_SET_WEIGHT`, `:109-112` for `NODE_CLOSURE_BACKGROUND`, `NODE_CLOSURE_WEIGHT` and `NODE_MIX_CLOSURE`)"
+    },
+    {
+     "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+     "old": "the switch's comment above the four lines at\n     `svm_nodes.toml:108` names their origin.",
+     "new": "the `T6.5` comment at `svm_nodes.toml:88` names their origin (`EmissionNode::compile`)."
+    }
+   ]
+  },
+  {
+   "severity": "medium",
+   "issue": "The Background node's golden test is a C++ doctest, not B9's rule, though BRIEF.md:283 requires every node's golden test to pass B9's rule and BRIEF.md:289-290 exempts only batch 11.",
+   "evidence": "BRIEF.md:283: \"add its golden test, which passes B9's rule.\" BRIEF.md:289-290: only N11's \"Their golden test is the closure policy's lobe list at a hit, not an image, because lobes are painterly's own.\" Card:67-72: \"`ShaderNodeBackground`: a doctest in a new `src/test/test_cycles_svm_batch_12.cpp` ... B9's harness's plane covers the whole frame\". The card admits this in `## Open for Opus` 2 (card:651-659) but still implements it as the default.",
+   "fix": null
+  },
+  {
+   "severity": "low",
+   "issue": "Queue-translation text belongs in BACKLOG items, not the card: the card repeats the queue command table and cites a ruling number R6.",
+   "evidence": "Card:194: \"`tools/vendor_sync.py`'s alone (R6).\" Card:584-586: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, / `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 / `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).\" The table itself is at BACKLOG.md:15 (\"Translating a card's commands:\").",
+   "fix": null
+  }
+ ]
+}
