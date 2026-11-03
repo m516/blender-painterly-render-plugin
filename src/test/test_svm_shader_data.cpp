@@ -64,6 +64,36 @@ double3 quad_corner_world(const int vertex)
   return make_double3(double(v[0]), double(v[1]), double(v[2])) + TRANSLATION_1_2_4;
 }
 
+/* Every one of the 16 entries of `m` is zero. */
+void check_zero_projection(const ProjectionTransform &m)
+{
+  for (const float4 *row : {&m.x, &m.y, &m.z, &m.w}) {
+    CHECK(row->x == 0.0f);
+    CHECK(row->y == 0.0f);
+    CHECK(row->z == 0.0f);
+    CHECK(row->w == 0.0f);
+  }
+}
+
+/* Every one of the 16 entries of `m` is `value`. */
+void fill_projection(ProjectionTransform &m, const float value)
+{
+  for (float4 *row : {&m.x, &m.y, &m.z, &m.w}) {
+    row->x = value;
+    row->y = value;
+    row->z = value;
+    row->w = value;
+  }
+}
+
+/* The 4 x 4 raster-to-camera matrix of the perspective and orthographic cases: (x, y) of the
+ * raster maps to the image plane z = -1 as (x / 2 - 1, 1 - y / 2). Its 3 x 3 plane part has
+ * determinant -1/4, so it is invertible. */
+const double RASTER_TO_CAMERA_4X4[16] = {
+    0.5, 0.0, 0.0, -1.0, 0.0, -0.5, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0};
+const double IDENTITY_CAMERA_TO_WORLD[12] = {
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+
 }  // namespace
 
 TEST_CASE("painterly svm shader data: a triangle hit carries the mesh's own data")
@@ -436,6 +466,167 @@ TEST_CASE("painterly svm shader data: add_mesh validates the two optional arrays
   CHECK(scene.meshes[2].has_generated());
   CHECK(!scene.meshes[3].has_corner_uvs());
   CHECK(!scene.meshes[3].has_generated());
+}
+
+TEST_CASE("painterly svm shader data: a non-unit ray has the unit wi and ray_length = |d| t")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const int mesh = scene.add_mesh(QUAD_VERTICES, QUAD_TRIANGLES, {material, material}, {}, {}, {});
+  scene.add_object(mesh, TRANSLATE_1_2_4, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* The hit of the first case, on the ray with d = (0, 0, -2) and t = 2. |d| = 2 exactly, so
+   * ray_length = |d| t = 2t = 4, and P = o + d t = (1.5, 2.75, 8 - 4) = (1.5, 2.75, 4) as before.
+   */
+  const PainterlyRay ray{make_double3(1.5, 2.75, 8.0), make_double3(0.0, 0.0, -2.0)};
+  PainterlyIntersection isect;
+  isect.t = 2.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 1;
+  isect.u = 0.25f;
+  isect.v = 0.5f;
+  isect.Ng = make_double3(0.0, 0.0, -1.0);
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+
+  CHECK(sd.P.x == 1.5f);
+  CHECK(sd.P.y == 2.75f);
+  CHECK(sd.P.z == 4.0f);
+  /* wi is the unit vector -d / |d| = (0, 0, 1). */
+  CHECK(sd.wi.x == 0.0f);
+  CHECK(sd.wi.y == 0.0f);
+  CHECK(sd.wi.z == 1.0f);
+  CHECK(sd.ray_length == 4.0f);
+  CHECK(sd.object == 0);
+  CHECK(sd.prim == 1);
+}
+
+TEST_CASE("painterly svm shader data: a smallpaint camera zeroes rastertocamera and worldtondc")
+{
+  PainterlyScene scene;
+  scene.set_camera_smallpaint(4, 4);
+  /* A smallpaint camera's raster_to_camera is zero by construction (camera.h). Here it is set to
+   * an invertible matrix, so that the device update must zero both kernel matrices in the
+   * smallpaint branch rather than derive them from it. */
+  for (int i = 0; i < 16; i++) {
+    scene.camera.raster_to_camera[i] = RASTER_TO_CAMERA_4X4[i];
+  }
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const KernelCamera &cam = ds.cycles_globals().data.cam;
+
+  CHECK(cam.type == CAMERA_PERSPECTIVE);
+  CHECK(cam.width == 4.0f);
+  CHECK(cam.height == 4.0f);
+  check_zero_projection(cam.rastertocamera);
+  check_zero_projection(cam.worldtondc);
+  /* camera_to_world is M_s->cam^T with translation 0 (D19): rows (0, -1, 0), (1, 0, 0), (0, 0, 1).
+   */
+  CHECK(cam.cameratoworld.x.x == 0.0f);
+  CHECK(cam.cameratoworld.x.y == -1.0f);
+  CHECK(cam.cameratoworld.x.z == 0.0f);
+  CHECK(cam.cameratoworld.x.w == 0.0f);
+  CHECK(cam.cameratoworld.y.x == 1.0f);
+  CHECK(cam.cameratoworld.y.y == 0.0f);
+  CHECK(cam.cameratoworld.y.w == 0.0f);
+  CHECK(cam.cameratoworld.z.z == 1.0f);
+  CHECK(cam.cameratoworld.z.w == 0.0f);
+
+  /* device_scene.cpp builds a fresh KernelCamera, so the two zeros above could come from it rather
+   * than from the smallpaint branch. Here the branch alone is run on a camera whose matrices hold
+   * 7: the branch must overwrite both with zero. */
+  KernelCamera prefilled{};
+  fill_projection(prefilled.rastertocamera, 7.0f);
+  fill_projection(prefilled.worldtondc, 7.0f);
+  scene.camera.device_update_cycles(prefilled);
+  check_zero_projection(prefilled.rastertocamera);
+  check_zero_projection(prefilled.worldtondc);
+}
+
+TEST_CASE("painterly svm shader data: an orthographic camera has type CAMERA_ORTHOGRAPHIC")
+{
+  PainterlyScene scene;
+  scene.set_camera_orthographic(
+      4, 4, RASTER_TO_CAMERA_4X4, IDENTITY_CAMERA_TO_WORLD, PainterlyCameraFit::FIT_HORIZONTAL);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const KernelCamera &cam = ds.cycles_globals().data.cam;
+
+  CHECK(cam.type == CAMERA_ORTHOGRAPHIC);
+  CHECK(cam.type != CAMERA_PERSPECTIVE);
+  CHECK(cam.width == 4.0f);
+  CHECK(cam.height == 4.0f);
+  /* Not the smallpaint branch: rastertocamera holds the raster matrix. */
+  CHECK(cam.rastertocamera.x.x == 0.5f);
+  CHECK(cam.rastertocamera.x.w == -1.0f);
+  CHECK(cam.rastertocamera.y.y == -0.5f);
+  CHECK(cam.rastertocamera.y.w == 1.0f);
+}
+
+TEST_CASE("painterly svm shader data: a triangle hit on the second mesh has the global prim")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const int quad = scene.add_mesh(QUAD_VERTICES, QUAD_TRIANGLES, {material, material}, {}, {}, {});
+  /* Mesh 1: one triangle (0,0,0) (1,0,0) (0,1,0). Its global triangle index starts after the
+   * quad's two triangles. */
+  const std::vector<float> triangle_vertices = {
+      0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const int triangle = scene.add_mesh(triangle_vertices, {0, 1, 2}, {material}, {}, {}, {});
+  /* Object 1 translates the triangle by (2, 0, -1). */
+  const float translate_2_0_m1[12] = {
+      1.0f, 0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, -1.0f};
+  scene.add_object(quad, TRANSLATE_1_2_4, -1);
+  scene.add_object(triangle, translate_2_0_m1, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* The hit on local triangle 0 of mesh 1 (object 1, global triangle 2) at (u, v) = (0.25, 0.5).
+   * Its object-space point is (0.25, 0.5, 0), so the world point is (2.25, 0.5, -1), hit by the
+   * ray from z = 4 along -z with t = 5. */
+  const PainterlyRay ray{make_double3(2.25, 0.5, 4.0), make_double3(0.0, 0.0, -1.0)};
+  PainterlyIntersection isect;
+  isect.t = 5.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 1;
+  isect.prim = 0;
+  isect.u = 0.25f;
+  isect.v = 0.5f;
+  /* The world corners (2, 0, -1), (3, 0, -1), (2, 1, -1): Ng = (1, 0, 0) x (0, 1, 0) = (0, 0, 1).
+   */
+  const double3 c0 = make_double3(2.0, 0.0, -1.0);
+  const double3 c1 = make_double3(3.0, 0.0, -1.0);
+  const double3 c2 = make_double3(2.0, 1.0, -1.0);
+  isect.Ng = cross(c1 - c0, c2 - c0);
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+
+  CHECK(sd.P.x == 2.25f);
+  CHECK(sd.P.y == 0.5f);
+  CHECK(sd.P.z == -1.0f);
+  CHECK(sd.object == 1);
+  /* The global index: the quad's two triangles come first, so local 0 of mesh 1 is global 2. */
+  CHECK(sd.prim == 2);
+  CHECK(sd.type == PRIMITIVE_TRIANGLE);
+  CHECK(sd.u == 0.25f);
+  CHECK(sd.v == 0.5f);
+  CHECK(sd.N.x == 0.0f);
+  CHECK(sd.N.y == 0.0f);
+  CHECK(sd.N.z == 1.0f);
+  CHECK(sd.Ng.z == sd.N.z);
 }
 
 CCL_NAMESPACE_END

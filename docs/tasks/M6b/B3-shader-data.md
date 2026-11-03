@@ -513,8 +513,9 @@ what it passes; that is why the nine `test_scene.cpp` sites and the one in `test
    - The comment at `:142-143` ("the device scene keeps no vertex array (T3.21, D35)") is now false: replace it
      with the reason `tri_verts` exists (Cycles' triangle and attribute code reads positions) and say that D35's
      rule still holds for the *painterly* kernel arrays, which keep no vertices.
-8. `src/test/test_svm_shader_data.cpp`: four doctest cases, `## Acceptance` counts. Include `cycles_svm_test_scene.h`
-   only if a case needs it — these four do not: they build a `PainterlyScene`, call `device_update`, and read
+8. `src/test/test_svm_shader_data.cpp`: eight doctest cases (the four of this step, then the four that M6b-FIX-B3a
+   added: a non-unit ray, a smallpaint camera, an orthographic camera, a triangle hit on the second mesh), `## Acceptance`
+   counts. Include `cycles_svm_test_scene.h` only if a case needs it — these eight do not: they build a `PainterlyScene`, call `device_update`, and read
    `ds.cycles_globals()`. The mesh of case 1: a quad in object space with vertices `(0,0,0) (1,0,0) (0,1,0)
    (1,1,0)`, triangles `(0,1,2)` and `(3,1,2)`, one material, one object with `object_to_world` = translate
    `(1, 2, 4)` (dyadic, so every product below is exact), and `isect = {t, HIT_TRIANGLE, index 0, prim 1, u =
@@ -615,7 +616,7 @@ Run every command from the repository root; the queue translates them with BACKL
    `util/defines.h:25-27`) and `device_update_cycles` is a member of a `painterly_scene` class, so the module's
    exports do not change.
 3. `build/dev/src/test/painterly_tests --test-case='painterly svm shader data*'` exits 0 and prints
-   `test cases: 4 | 4 passed | 0 failed` — the four cases of step 8.
+   `test cases: 8 | 8 passed | 0 failed` — the eight cases of step 8.
 4. `build/dev/src/test/painterly_tests --test-case='painterly svm texture coordinate*'` exits 0 and prints
    `test cases: 2 | 2 passed | 0 failed` — the two cases of step 9.
 5. `build/dev/src/test/painterly_tests --test-case='painterly scene: device_update*'` exits 0 and prints
@@ -704,3 +705,5 @@ ran with its first failing check.
 - 2, 4, 5 and 6: as the card states.
 - 3: (a). Zero `rastertocamera` and `worldtondc` on a smallpaint-camera scene; the golden tests use Blender cameras.
 - Panel `review B3 design` 0 (queue text): no card change; the worker runs commands with this host's knobs.
+- 7 (M6b-FIX-B3a): the Generated offset is the start of the mesh's block in `attributes_float3` (`generated_offset`), as
+  landed; the card's "first vertex" wording of step 7 is superseded.

@@ -77,8 +77,8 @@ class PainterlyCamera {
 
   /* Fills the Cycles camera that the vendored TexCoord node reads (M6b B3, decision 6). Type, size
    * and camera_to_world always; for a perspective or orthographic camera also rastertocamera and
-   * worldtondc (their chain is in camera.cpp). A smallpaint camera leaves rastertocamera and
-   * worldtondc as the caller passed them (zero): its raster_to_camera is zero by construction. */
+   * worldtondc (their chain is in camera.cpp). A smallpaint camera sets both rastertocamera and
+   * worldtondc to zero, whatever raster_to_camera holds. */
   void device_update_cycles(KernelCamera &cam) const;
 };
 
