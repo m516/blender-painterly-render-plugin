@@ -1,0 +1,388 @@
+[
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 executability",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card read at HEAD: docs/handoff/drafts/M6b/B7-flatten.md:350-351 \"Every expected value below was produced by running an implementation of steps 3-6 against bpy 5.2.2, in this card's own scratch prototype (not committed; `## Open for Opus` item 2).\" Also :527-533 (Open for Opus item 2: \"the prototype that produced step 8's expected values is not in the diff\", \"If Opus prefers the prototype committed ... `docs/handoff/drafts/M6b/B7-derive.py`\"). BRIEF.md:317-319 \"Every expected value in the card is derived in the card: from SPEC, from upstream code with file:line, or by a script whose command and output the card quotes.\" AGENTS.md:132-134 \"Never compute an expected value by hand: compute it with a script you run, and paste the command and its output next to the value.\" Card :343-349 steps 8 and 355-357 plain-tree literal. .gitignore:5 `.cache/`. Commands run: old-string count for the proposed edit = 1 (python -I -c count). Ran the script extracted from the proposed fix with `.venv/bin/python -I -s`: output `([('ShaderNodeTexCoord', 'coords'), ('ShaderNodeMath', 'scale'), ('ShaderNodeBsdfDiffuse', 'bsdf')], [(0, 'Object', 1, 'Value'), (1, 'Value', 2, 'Color'), (2, 'BSDF', -1, 'Surface')])`, identical to the card's literal (exit 0). The proposed edit's old text occurs once. Checked by hand against fixtures and steps 3-5, consistent: the reroute, muted-node, frames, group, nested, muted-group, two-instance, fan-out, invalid-link, muted-link, world and zone-message values. Tree name `'Shader Nodetree'` confirmed with bpy 5.2.2 (for the no-output ValueError). Count of 17 tests and `1+4+1+1+1+3+1+2+1+1+1=17` consistent with the step 8 list. Applied both corrected edits to a scratch copy: no \"prototype\" left, code fence count even (34), the extracted script reproduces the first literal exactly.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "   Every expected value below was produced by running an implementation of steps 3-6 against bpy 5.2.2, in this card's\n   own scratch prototype (not committed; `## Open for Opus` item 2). Each test builds exactly the fixture quoted with it.",
+    "new": "   The plain tree's expected value is reproduced by the script that follows: save it as `.cache/b7-derive.py` (`.cache/` is\n   git-ignored) and run `.venv/bin/python -I -s .cache/b7-derive.py`; it prints the first expected value below exactly. The\n   other expected values are derived by hand from their fixtures and the rules of steps 3-5; this card quotes no script for\n   them, which `## Open for Opus` item 2 records. Each test builds exactly the fixture quoted with it.\n   ```python\n   import bpy\n\n   material = bpy.data.materials.new(\"b7-plain\")\n   material.use_nodes = True\n   tree = material.node_tree\n   tree.nodes.clear()\n   for name, idname in ((\"output\", \"ShaderNodeOutputMaterial\"), (\"coords\", \"ShaderNodeTexCoord\"),\n                        (\"scale\", \"ShaderNodeMath\"), (\"bsdf\", \"ShaderNodeBsdfDiffuse\")):\n       tree.nodes.new(idname).name = name\n   tree.links.new(tree.nodes[\"coords\"].outputs[\"Object\"], tree.nodes[\"scale\"].inputs[\"Value\"])\n   tree.links.new(tree.nodes[\"scale\"].outputs[\"Value\"], tree.nodes[\"bsdf\"].inputs[\"Color\"])\n   tree.links.new(tree.nodes[\"bsdf\"].outputs[\"BSDF\"], tree.nodes[\"output\"].inputs[\"Surface\"])\n\n   output_name = tree.get_output_node(\"CYCLES\").name\n   flat = [n for n in tree.nodes if n.name != output_name]\n   index = {n.name: i for i, n in enumerate(flat)}\n   links = sorted((index[l.from_node.name], l.from_socket.identifier,\n                   -1 if l.to_node.name == output_name else index[l.to_node.name], l.to_socket.identifier)\n                  for l in tree.links)\n   print(([(n.bl_idname, n.name) for n in flat], links))\n   ```"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "so the prototype that produced step 8's\n   expected values is not in the diff. What the card does instead: every bpy fact the rules rest on is step 1's probe,\n   quoted with its output, and every expected value follows mechanically from a fixture the card spells out and the five\n   numbered rules. The acceptance test is what pins them, and a wrong value fails it \u2014 it cannot be adjusted to the code\n   (`AGENTS.md`, \"Expected values are evidence\"). If Opus prefers the prototype committed, it needs a path outside this\n   card's `allowedPaths`, for example `docs/handoff/drafts/M6b/B7-derive.py`.",
+    "new": "so the other expected values of step 8 are not computed by a\n   script in the diff. What the card does instead: the bpy facts the rules rest on are step 1's probe, quoted with its output,\n   and those values follow by hand from a fixture the card spells out and the five numbered rules; the plain tree's value\n   also has a quoted script (step 8). The acceptance test is what pins them, and a wrong value fails it \u2014 it cannot be\n   adjusted to the code (`AGENTS.md`, \"Expected values are evidence\"). `AGENTS.md`'s \"Measured means reproducible\" asks for\n   a script per expected value; if Opus wants that, the derivations need a committed script at a path outside this card's\n   `allowedPaths`, for example `docs/handoff/drafts/M6b/B7-derive.py`."
+   }
+  ],
+  "note": "The defect is real: the card's stated provenance (a scratch prototype, not committed) is not one of BRIEF's allowed derivations for step 8's values. The proposed fix is incomplete and partly wrong. Its new text says the values are \"reproduced from bpy 5.2.2 alone\", which is false for the 16 hand-derived ones, and it leaves item 2 (:527-533) still saying a prototype produced them, a second occurrence of the same wrong fact. I corrected the paragraph so it says only the plain tree is script-reproduced and the rest are hand-derived, and rewrote item 2 to match. Residual gap for Opus: AGENTS.md:132-134 forbids hand-computed expected values, so the 16 derivations still need a committed script (a path outside allowedPaths) or a decision to accept hand derivation."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 executability",
+  "index": 1,
+  "verdict": "partly",
+  "evidence": "Read at HEAD. src/blender/addon/sync/__init__.py:14-40: `from .camera import sync_camera` (:18), `def build_scene(depsgraph, settings, width: int, height: int):` (:21), docstring \"Returns: A _painterly.Scene with the frame's camera (and, from T5.2 on, its geometry)\" (:31), `scene_core = _painterly.Scene()` (:38), `sync_camera(scene_core, depsgraph, settings, width, height)` (:39), `return scene_core` (:40). No NotImplementedError is raised there; the only mention is the docstring at :34. `ls src/blender/addon/sync` shows camera.py, camera_math.py, __init__.py, reference.py, and sync/camera.py:117 defines sync_camera (T5.1 landed). The card's stub claims are therefore wrong: card line 56 (\"the M5 stub `build_scene` `:15-30`\") and lines 76-77 (\"still raises the M5 stub (`:15-30`)\"). Each proposed old string occurs exactly once in the card (count 1 and 1). The proposed new texts are accurate. The fix is incomplete: card lines 43-44 say FACTS \u00a73.12 describes \"`src/blender/addon/` as it is: `sync/__init__.py` and `sync/reference.py` only\", which is stale at HEAD (camera.py and camera_math.py exist). I added a third edit for that, which occurs once. Other card occurrences of the stub were checked by grep: only lines 56 and 76-77. The grep for \"stub\" in the card found no other hits. Commands run: python -I count checks on old1/old2/old3 (each printed 1); grep -n for stub/sync/__init__/camera in the card; sed/cat of the files above.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "(the whole file: the M5 stub `build_scene` `:15-30`, which B8 replaces and this\n  card does not touch)",
+    "new": "(the whole file: `build_scene` `:21-40` builds the core `Scene` with the camera through `sync_camera`, T5.1's\n  `sync/camera.py`; B8 wires the shader sync in, and this card does not touch it)"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "`sync/__init__.py` still raises the M5 stub\n(`:15-30`) and B8 replaces it (`BRIEF.md:230`).",
+    "new": "`sync/__init__.py` is unchanged (its `build_scene` `:21-40` already builds the camera scene) and B8 wires the shader\nsync into it (`BRIEF.md:230`)."
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "`src/blender/addon/` as it is: `sync/__init__.py` and `sync/reference.py`\n  only, no `sync/shader/`)",
+    "new": "`src/blender/addon/` at HEAD: `sync/__init__.py`, `sync/reference.py`, and T5.1's `sync/camera.py` and `sync/camera_math.py`\n  (FACTS \u00a73.12 predates T5.1), no `sync/shader/`)"
+   }
+  ],
+  "note": "The defect is real: the card describes a stub at :15-30 that HEAD no longer has, since T5.1 replaced it with a camera-building build_scene at :21-40. The proposed two edits are correct and complete for the stub claim, but the card's FACTS \u00a73.12 parenthetical (lines 43-44) has the same stale \"only __init__.py and reference.py\" state, so a third edit is needed for the card to be fully accurate."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 executability",
+  "index": 2,
+  "verdict": "partly",
+  "evidence": "Commands run:\n- `ls -la src/blender/addon/sync` shows camera.py, camera_math.py, __init__.py, reference.py (plus __pycache__).\n- `git ls-files src/blender/addon/sync` prints src/blender/addon/sync/__init__.py, camera.py, camera_math.py, reference.py. `git status --porcelain -- src/blender/addon/sync` is empty. `git log -- sync/camera.py` shows ac4595d \"M5-T5.1: camera sync\".\n- Card B7-flatten.md:43-44 reads \"`docs/handoff/drafts/M6b/FACTS.md` \u00a73.12 (`src/blender/addon/` as it is: `sync/__init__.py` and `sync/reference.py` / only, no `sync/shader/`)\". The old string of the proposed fix occurs exactly once (count = 1).\n- FACTS.md:14-15 says \"`src/blender/addon/sync/` holds only `__init__.py` and `reference.py`\" and FACTS.md:313-316 lists `sync/__init__.py`, `sync/reference.py` only. Both are stale at HEAD. These are not the card, so they are not in the fix.\n- Card B7-flatten.md:56 reads \"the M5 stub `build_scene` `:15-30`, which B8 replaces and this\", and :76-77 reads \"`sync/__init__.py` still raises the M5 stub / (`:15-30`) and B8 replaces it\". Each occurs exactly once.\n- `cat -n src/blender/addon/sync/__init__.py`: `build_scene` is at lines 21-40. It calls `sync_camera(scene_core, ...)` (line 39) and returns a `_painterly.Scene`. It does not raise. The `from .camera import sync_camera` import is at line 18.\n- Card :147-149 (`ls src/blender/addon/sync/shader` must print nothing) and the sync/shader absence are still correct.\n\nConclusion: the reviewer's defect is real. The proposed edit fixes line 43, but the same stale HEAD picture also sits in card lines 56 and 76-77, which describe __init__.py as an M5 stub that raises. Those are wrong at HEAD, so the fix has to cover them too.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The finding is real: sync/ at HEAD tracks camera.py and camera_math.py (T5.1 landed at ac4595d), and the card's parenthetical \"only __init__.py and reference.py\" is false. The proposed edit is correct and its old string occurs once, but it is incomplete. The card also calls sync/__init__.py an M5 stub that \"still raises\" at `:15-30`, but at HEAD build_scene is at :21-40, calls sync_camera and returns a Scene. I corrected lines 56 and 76-77 to match HEAD. FACTS.md:14-15 and :316 carry the same stale claim, but they are outside the card and are not in this fix. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 executability",
+  "index": 3,
+  "verdict": "confirmed",
+  "evidence": "Card B7-flatten.md:56-58 (read at HEAD): \"`src/blender/addon/sync/reference.py:1-20` (the module docstring: the package is `bpy`-free / where it can be, and `sync/` is where Blender data becomes core data).\" reference.py:1-20 (read): lines 3-4 are the header and opening of the docstring; line 5: \"This module is the single source of the reference configuration, and it is ``bpy``-free: the\"; lines 8-10: \"Importing it through the package would run ``addon/__init__.py``, which imports ``bpy``, so a caller outside Blender loads / it with ``importlib.util.spec_from_file_location``.\" Nothing in lines 1-20 says the package is bpy-free where it can be, nor that sync/ is where Blender data becomes core data. The only sync/ wording of that kind is in sync/__init__.py:3-4 (\"The Blender-scene sync: Blender's ``depsgraph`` \u2192 the core ``Scene`` (M5)\"), so the card's paraphrase is attributed to the wrong file. addon/__init__.py:22 is \"import bpy\", which confirms the proposed replacement's second clause. Command run: `grep -rn \"bpy-free\\|becomes core\" docs/handoff/drafts/M6b/` returned only B7-flatten.md:58, so the misquote appears once. Proposed old text counted with the required check: printed 1 in /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B7/old-N.txt against the card. The new text is accurate, keeps the parentheses balanced, and keeps the two-space continuation indent. No other card line depends on the removed claim.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "(the module docstring: the package is `bpy`-free\n  where it can be, and `sync/` is where Blender data becomes core data)",
+    "new": "(the module docstring: the module is `bpy`-free, and importing it through\n  the package would run `addon/__init__.py`, which imports `bpy`)"
+   }
+  ],
+  "note": "The defect is real: the card attributes to reference.py:1-20 a bpy-free-where-it-can-be claim and a sync/-is-where-data-becomes-core-data claim that the file does not contain. The proposed replacement matches reference.py:5-10 exactly, is unique in the card, and introduces no new error, so it is confirmed unchanged. The \"becomes core data\" idea is really from sync/__init__.py's docstring, but the card does not need it, so the fix drops it rather than re-citing it."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 executability",
+  "index": 4,
+  "verdict": "confirmed",
+  "evidence": "Card docs/handoff/drafts/M6b/B7-flatten.md:62-64: \"`tests/blender/test_sync_*` naming: T5.2 and T5.3 create `tests/blender/test_sync_geometry.py` and / `tests/blender/test_sync_lights_materials.py` (`docs/tasks/M5/T5.2-sync-geometry.md:39`, / `docs/tasks/M5/T5.3-sync-lights-world-materials.md:47`), so this card's file is\".\ndocs/tasks/M5/T5.3-sync-lights-world-materials.md:47 reads \"  (T5.2's out-parameter) and `sync_world`.\" (the sync/__init__.py Modify bullet, lines 45-47). Line 50 reads \"## Create `tests/blender/test_sync_lights_materials.py`\" (confirmed with grep -n and sed -n '45,51p').\nCommand: grep -rn \"test_sync_lights_materials\" docs -> only docs/tasks/M5/T5.3-sync-lights-world-materials.md:50 names the test file, and the card's citation is the only place it is cited with a line number.\nControl: docs/tasks/M5/T5.2-sync-geometry.md:39 reads \"`tests/blender/test_sync_geometry.py`:\", so the T5.2 citation is correct.\nUniqueness: old string \"`docs/tasks/M5/T5.3-sync-lights-world-materials.md:47`\" (written with printf, no trailing newline) counted 1 in B7-flatten.md via .venv/bin/python -I count. Same count for the bare \"T5.3-sync-lights-world-materials.md:47\" substring: 1. No other B7 occurrence of T5.3 :47.\nOther drafts (B8, FACTS, BRIEF) cite T5.3 at other lines and are outside this card's lens; not changed.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "`docs/tasks/M5/T5.3-sync-lights-world-materials.md:47`",
+    "new": "`docs/tasks/M5/T5.3-sync-lights-world-materials.md:50`"
+   }
+  ],
+  "note": "The defect is real: the citation for the test file name points to the sync/__init__.py Modify bullet at line 47, and the header that names tests/blender/test_sync_lights_materials.py is at line 50. The proposed edit is exact: its old string occurs exactly once in the card, and changing :47 to :50 touches only this citation and no correct expected value. The reviewer's quotes and line numbers match the files at HEAD."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 executability",
+  "index": 5,
+  "verdict": "partly",
+  "evidence": "Card B7-flatten.md:478-479 (read at HEAD): \"1. `make check` exits 0. Report the doctest test-case and assertion counts, the pytest pass count and the audit's `RESULT: PASS` line. This card adds no C++, so the doctest counts are T-fix-TQ5a's and must not move.\"\nCommands run:\n- `grep -rln T-fix-TQ5a . --exclude-dir=.cache --exclude-dir=.venv` -> docs/handoff/drafts/M6b/B7-flatten.md, B8-node-table-export.md, B9-golden-harness.md (only these three; confirmed).\n- `grep -rn TQ5a ...` -> the only non-draft hits are PLAN-TO-FINAL*.json and BACKLOG.md:1439 `## M4-FIX-TQ5a: the engine registers its Combined pass...`; no item or heading named T-fix-TQ5a exists. Also `grep -rn \"T-fix\\|T-FIX\"` outside M6b drafts -> no output.\n- BRIEF.md:316-319 requires every expected value to be derived in the card; no doctest count is stated in B7 and nothing in the repo records a count under that name.\n- Recorded counts that do exist: BACKLOG.md:2541 and :2679 (\"146 cases and 90,633 assertions before\", M6a-FIX-TQ4a, a later item); docs/handoff/firstlight/README.md:13 (\"44 test cases, 24667 assertions\", stale). Neither is named T-fix-TQ5a, and neither is a HEAD value this card can cite as derived.\n- Card line 474-489 has no baseline-measuring step; Acceptance 4 (line 487) already compares against \"before this card\", so the card's own baseline method is measure-before-edit.\n- Scratch check: old text count in B7 = 1 (python count script in tmp-B7/old-N.txt). Proposed fix's old text occurs once; the card has no other \"T-fix\" or \"TQ5a\" occurrence.\nSame defect in sibling drafts (not fixed here, card is read-only for me): B8-node-table-export.md:719 (\"the doctest counts are T-fix-TQ5a's\") and B9-golden-harness.md:393 (same phrase).",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real: the referent \"T-fix-TQ5a\" is not an item in the repository (the closest is M4-FIX-TQ5a, BACKLOG.md:1439), so the \"must not move\" expected value has no source and the card is not executable as written. The reviewer proposed no edit, so I supplied one: it replaces the dangling reference with a baseline measured on the pre-card checkout, which matches Acceptance 4's own method and needs no unverifiable number. B8 and B9 need the same replacement. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 design",
+  "index": 0,
+  "verdict": "confirmed",
+  "evidence": "Card B7-flatten.md:6-7 (read directly): \"decision 5 (:52-57) fixes the socket-name rule / this card hands to B8 by carrying Blender's `identifier` through, and decisions 8 (:75-77) and 9 (:78-79) bind its code\". BRIEF.md:52-54 (read directly): \"5. **Socket names** are T6.4's rule (T6.4:1030-1043): / - node types by Cycles type name; / - links and linkable input defaults by UI name; / - parameters by member name, with enums by `NodeEnum` name.\" `grep -n \"identifier\" BRIEF.md` returns no matches, so decision 5 and the whole BRIEF say nothing about identifiers. BRIEF.md:212-224 (B7 and B8 mandates) also never mention identifiers; B8's mapping of identifier to UI name is at BRIEF.md:223-224 as cited. The card's own Interface section, B7-flatten.md:134-136, states the identifier choice itself and defers the UI-name mapping to B8, so the card is internally consistent apart from the header. `grep -n \"socket-name\\|UI-name\\|UI name\" B7-flatten.md` shows the wrong attribution only at line 6. Proposed old text counted with the required command: wrote to /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B7/old-N.txt and ran `.venv/bin/python -I -c \"import sys;print(open(sys.argv[1]).read().count(open(sys.argv[2]).read()))\" .../B7-flatten.md .../old-N.txt` which printed `1`. The proposed new text reads correctly in place: decision 5 fixes the UI-name rule B8 applies to the identifier this card carries; no expected value or fenced block is touched.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+    "old": "decision 5 (:52-57) fixes the socket-name rule\nthis card hands to B8 by carrying Blender's `identifier` through, and decisions 8",
+    "new": "decision 5 (:52-57) fixes the UI-name rule that B8 applies to\nthe `identifier` this card carries through, and decisions 8"
+   }
+  ],
+  "note": "The defect is real: decision 5 fixes UI-name links, while carrying identifier through is the card's own choice (Interface section, lines 134-136), not something decision 5 fixes. The proposed edit is exact: its old text occurs once, the replacement attributes the UI-name rule to decision 5 and the identifier carry to this card, and no other occurrence of the wrong attribution exists in the card."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B7 design",
+  "index": 1,
+  "verdict": "disputed",
+  "evidence": "Card B7 lines 474-477 read at HEAD: \"## Acceptance\" then \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, / `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, / any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).\" Line 491 reads \"6. `.venv/bin/ruff check .` and `.venv/bin/ruff format --check .` are clean (the two `lint` lines of `CHECK`).\" CLAUDE.md:8-9: \"**Since 2026-10-15** implementation is done by DeepSeek through ds-autopilot. Its sources are `AGENTS.md`..., `BACKLOG.md` (the work items)...\". docs/handoff/README.md:3-4 says execution moved to DeepSeek through ds-autopilot. BACKLOG.md:1-2 is \"43-blender-smallpaint backlog (for ds-autopilot)\" and its table at lines 19-24 maps exactly the card's translations (`make check` \u2192 `CHECK`, `make test-blender` \u2192 KNOBS, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, Python prefixed with `PYTHONPATH=\"$PWD/analysis\"`). BRIEF.md:305 and 317 still direct drafts to the queue's CHECK, and the same translation sentence appears in B4, B6, B9-adjacent, B10, B11, N11, N12 drafts, so it is the brief's convention. Makefile:95-98 `lint:` runs `ruff check .` and `ruff format --check .` (plus clang-format), and Makefile:111 `check: lint build test`, so \"the two lint lines of CHECK\" is accurate. Nothing in the repo marks the queue as retired (grep for retire/superseded/no longer in BACKLOG.md, AGENTS.md, CLAUDE.md, docs/handoff/README.md and the M6b drafts found no such note). The premise of the finding is false, so the text is not a defect.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The finding assumes the DeepSeek queue is retired, but CLAUDE.md, docs/handoff/README.md and BACKLOG.md all say the DeepSeek/ds-autopilot queue is the live execution path, and the M6b brief still tells drafters to write for it. The card's translation sentence and the \"two lint lines of CHECK\" reference match BACKLOG.md's table and Makefile's lint target, so the card is right as it stands and no fix is proposed."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B8 executability",
+  "index": 0,
+  "verdict": "confirmed",
+  "evidence": "Spans read at HEAD (d92f195 tree):\n- docs/handoff/drafts/M6b/B8-node-table-export.md:497-503 (step 6 defaults): \"`_default_of` is Cycles' `set_default_value` (`shader.cpp:223-275`) as values: `VALUE` \u2192 `float`, `INT` \u2192 `int`, `BOOLEAN` \u2192 `bool` ... A boolean becomes Cycles' `0`/`1` `INT`, which the `int` branch already gives, because B6's `BOOLEAN` and `INT` are one socket type.\" The card has no other bool/default mention; grep for 'bool' hits only lines 501-503 in B8.\n- src/blender/python.cpp:314-320: as_integer begins `if (PyBool_Check(value.ptr())) { throw_wrong_type(what + \" must be an int, not a bool\", wrong_type); }`. The comment at :313 says a bool is \"a wrong type for every int socket\".\n- B6-shader-graph-api.md:198-205 (set_parameter_from_python dispatch): BOOLEAN takes a bool only (PyBool_Check, else TypeError); INT is `int(as_integer(...))`. B6:224-228: set_linkable_input_from_python sets through `node.set(input->socket_type, \u2026)` for the same nine types, so a linkable default is dispatched on the Cycles socket type, not the Blender one.\n- third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/PrincipledBsdfNode.inc:27: `SOCKET_IN_INT(thin_wall, \"Thin Wall\", int(false));`. grep finds no SOCKET_IN_BOOLEAN in node_define (only a FIXME comment at :26), so every linkable default that reaches B6 is an INT socket.\n- .cache/vendor/blender-v5.2.2/intern/cycles/blender/shader.cpp:202-208 (socket-type map): `case blender::SOCK_BOOLEAN: case blender::SOCK_INT: return SocketType::INT;`, so no Blender BOOLEAN socket becomes a Cycles BOOLEAN socket, and a bool default must become int before B6.\n- shader.cpp:223 (set_default_value starts), :238-244 (`case SocketType::INT:` / `if (b_sock.type == blender::SOCK_BOOLEAN)` / `node->set(socket, default_value.value ? 1 : 0);`), :275 (closing brace). Line numbers in the proposed fix hold.\n- Other drafts: N11-batch-11-bsdfs.md:421-423 already states the 0/1 INT conversion (citing B8:500-503). B11-node-material-parity.md:455 says \"B8's `_default_of` maps `BOOLEAN` to `bool` (`B8-node-table-export.md:501`), so the test writes `False`\".\nEdit check: applied both proposed edits to a scratch copy (/tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B8/apply.py, output fixed.md). Each old string printed count 1. The diff touches only lines 501-503, and no fence breaks. The card's own expected values do not include a Thin Wall default, so no correct expected value changes.\nCommands run: python -I apply.py (count old: 1, count old: 1); diff of card vs fixed.md; grep -n 'bool' on the fixed copy (only the new bool-free text at 501-504); grep for 'thin_wall|Thin Wall' in the card (0).\nRepo files not modified.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+    "old": "`INT` \u2192 `int`, `BOOLEAN` \u2192 `bool`, `RGBA`/`VECTOR`",
+    "new": "`INT` \u2192 `int`, `BOOLEAN` \u2192 `int` (`0`/`1`), `RGBA`/`VECTOR`"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+    "old": "A boolean becomes Cycles' `0`/`1` `INT`, which the\n     `int` branch already gives, because B6's `BOOLEAN` and `INT` are one socket type.",
+    "new": "A boolean becomes Cycles' `0`/`1` `INT`, as Cycles' own\n     `set_default_value` does (`shader.cpp:239-244`), because B6's `INT` branch refuses a Python bool\n     (`python.cpp:318-320`)."
+   }
+  ],
+  "note": "The defect is real: B6's INT branch rejects a Python bool, and B8's Step 6 would hand bool defaults to Thin Wall, which is a Cycles INT socket. Both proposed edits are exact (each old string occurs once), and the new text matches the upstream set_default_value behaviour and the cited python.cpp lines. Follow-up outside this card: B11-node-material-parity.md:455 still says B8 maps BOOLEAN to bool and cites B8:501, so it becomes stale after this fix; its test compares with False, which equals 0 in Python, so it still passes."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B8 executability",
+  "index": 1,
+  "verdict": "confirmed",
+  "evidence": "Card B8-node-table-export.md:198 (Interface block): `def socket_name(idname: str, identifier: str, side: Literal[\"in\", \"out\"]) -> str | None: ...` (three parameters). Card :454 (step 3): \"`socket_name(idname, identifier, side)` returns the first candidate the row names, and `None` when none is\". Card :499 (step 6): \"then `socket_name(row, node.idname, socket.identifier, \"in\")`; `None` \u2192 skip, else\". Card :487 shows `row = NODE_TABLE.get(node.idname)` is in scope at that point, so the proposed new text uses only names already defined. Scratch count of the proposed \"old\" text in the card (python -I count, run on the card and the scratch file old-N.txt): 1. Repo-wide grep for socket_name in docs/handoff/drafts/M6b/*.md: the only other callers are N11 :474 and N12 :449-453, :615, which all use the three-argument form `socket_name(idname, \"<identifier>\", \"in\"|\"out\")`, so the fix makes step 6 agree with them and with the Interface block. No other 4-argument call exists in the card (grep for \"row\" in the card shows no other socket_name call). The defect is real: a literal call with four arguments raises TypeError at runtime for every linkable default. The proposed edit is the exact fix and the old string is unique.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+    "old": "then `socket_name(row, node.idname, socket.identifier, \"in\")`",
+    "new": "then `socket_name(node.idname, socket.identifier, \"in\")`"
+   }
+  ],
+  "note": "The finding is correct: step 6 calls socket_name with four arguments while the Interface block and step 3 define three. The proposed edit is exact: its old string occurs once, it removes the stray `row` argument, and no other occurrence of the wrong call exists in B8 or in the other M6b cards. No correct expected value changes."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B8 executability",
+  "index": 2,
+  "verdict": "partly",
+  "evidence": "Spans read at HEAD (repo /scratch/code/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin):\n- B8 card :606-609: \"...it is what makes the expected values a `.blend`'s rather than a / live session's (BRIEF.md:233). Every expected value below was produced by running an implementation of steps 2-6 / against bpy 5.2.2 in this card's own scratch prototype (`## Open for Opus` 1).\"\n- B8 card :610-617 E1 expects `([('texture_coordinate', {'from_dupli': False}, {}), ('emission', {}, {'Strength': 1.0})], [(0, 'Generated', 1, 'Color'), (1, 'Emission', -1, 'Surface')])`.\n- B8 card :408: `_texture_coordinate_parameters(node)` returns `{\"from_dupli\": node.from_instancer}` always, plus use_transform/ob_tfm only when node.object is set. So step 2 requires from_dupli on every texcoord row; the reviewer's script that omitted it is wrong, not the card's E1.\n- B8 card :432 \"Measured (this card's prototype ...)\", :477-478 step 5 \"measured on bpy 5.2.2\" (its script is never quoted), :577 \"measured: the row-vs-file check of this card's prototype\", :772-776 Open 1.\n- BRIEF.md:317-319: expected values must be derived in the card (SPEC, upstream file:line) or by a script whose command and output the card quotes.\n- AGENTS.md:121-135: measured numbers must come from a committed script or an exact command.\n- Hand derivation from steps 2-6 (card :408, :496-509) gives E1 = (texture_coordinate {'from_dupli': False}, {}), (emission {}, {'Strength': 1.0}); links (0,'Generated',1,'Color') and (1,'Emission',-1,'Surface'). That matches E1, so the value is consistent with the rules. Similar hand checks agreed with E2 (Thickness not in output row, OutputNode.inc:5-8), E3 (blender/shader.cpp:1084-1092 sets from_dupli, use_transform, ob_tfm), E4, E9, E10.\n- Step 1 probe: I saved card :269-348 (de-indented) to scratchpad and ran `.venv/bin/python -I .../scratchpad/wave1/tmp-B8/probe.py`; exit 0. Its output diffed equal to card :351-373 (SAME_AS_CARD). Facts used: Emission Strength default 1.0, Color (1,1,1,1), Thickness on output, texcoord RNA properties ['from_instancer','object'].\n- Upstream: .cache/vendor/blender-v5.2.2/intern/cycles/blender/shader.cpp:1084-1092 (set_from_dupli(b_node.custom1), set_use_transform/ob_tfm). EmissionNode.inc:3-8 and OutputNode.inc:3-8 match the card.\n- Uniqueness: both proposed \"old\" texts occur exactly once in the card (counted with the -I python command, each printed 1).\n- Not run: no C++ build; the derivation was not implemented as code, only checked by hand.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real but narrower than stated. The card attributes E1-E16 to an unquoted run of a scratch prototype (:608-609, and Open 1 at :772-774), so they cannot be reproduced from any quoted command, which BRIEF.md:317-319 requires unless derived in-card. The reviewer's counterexample is a flaw in its own script (it omits from_dupli, which step 2 always sets), not in E1, and the values do follow by hand from the card's rules. The \"high\" executability severity is overstated: the acceptance test pins the values and the implementer can derive them from the rules. The proposed fix is empty, so my fix rewrites the provenance sentence as a derivation and aligns Open 1 (steps 13-14 are not measured). Not fixed, and outside E1-E16: step 5's script (:476-482) and step 12's measured tables (:432-449, :577-583) remain unquoted or prototype-only; E6 (:653-656) says \"its two dropped links\" but only one link (emit.Emission to second.Surface) is dropped. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B8 executability",
+  "index": 3,
+  "verdict": "partly",
+  "evidence": "Card B8-node-table-export.md:718-719 reads \"1. `make check` exits 0. Report the doctest test-case and assertion counts, the pytest pass count and the audit's / `RESULT: PASS` line. This card adds one binding and no doctest, so the doctest counts are T-fix-TQ5a's and must not / move.\" Grep for \"TQ5a\" over the repo (excluding .cache/.venv) finds: B8 :719, B7-flatten.md:479 and B9-golden-harness.md:393 (same phrase \"the doctest counts are T-fix-TQ5a's and must not move\"), BACKLOG.md:1439 \"## M4-FIX-TQ5a: ...\" and PLAN-TO-FINAL.v*.json entries naming M4-FIX-TQ5a. No \"T-fix-TQ5a\" name exists anywhere, so the finding's defect is real. Old-string count in B8 = 1 (python -I count of \"so the doctest counts are T-fix-TQ5a's and must not\" in the card). Proposed fix's new text \"the ones HEAD reports\" is wrong: B1 (test_cycles_globals.cpp doctests, card :243), B2 (new doctest file), B3 (four cases), B4 (eight doctests), B5 (four), B6 (three) each add doctest cases before B8 runs, so the counts B8 must not move are those the tree reports after B7, not HEAD's. Corrected new text uses \"before this card runs\". Single occurrence in B8, so no other card occurrence needs fixing under this card's edit. B7 and B9 carry the same dangling phrase and need the same edit (outside this card's scope).",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+    "old": "so the doctest counts are T-fix-TQ5a's and must not",
+    "new": "so the doctest counts are the ones the tree reports before this card runs and must not"
+   }
+  ],
+  "note": "The defect is real: \"T-fix-TQ5a\" names no queue item or test anywhere in the repo, so the card cites a dangling reference. The proposed replacement \"the ones HEAD reports\" is wrong because cards B1-B7 add doctest cases before B8 executes, so the baseline is the tree state before this card runs, not HEAD. The corrected new text is given below; B7-flatten.md:479 and B9-golden-harness.md:393 carry the identical sentence and need the same fix."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B8 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card :145-146: \"`tests/blender/test_render_reference.py`: T4.3's test, whose stub-message case (`:290-302`) M5 T5.1's dispatch already replaces (ruling R81), so this card changes no expected value there.\" The string \"R81\" occurs once in the card (grep -c = 1). Ruling R81 exists only in the uncommitted queue file .tmp/ds-queue/RULINGS.md:997-1000; docs/handoff/README.md:7 says RULINGS.md \"is not committed\". The HEAD evidence that the stub is already replaced: src/blender/addon/sync/__init__.py:38-39 (`sync_camera(scene_core, depsgraph, settings, width, height)`, no stub), tests/blender/test_sync_camera.py:445 (\"The T4.3 stub is gone: ``build_scene`` builds a core scene and sets its camera.\"), and tests/blender/test_render_reference.py:291 (the test at :290-302 is now test_the_blender_scene_path_builds_the_core_scene_through_sync_camera, not a stub-message case). Card :715-717: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`).\" The same sentence appears in 18 other M6b cards (grep -c 'Run every command from the repository root' gives 1 in each of B1-B11, N1, N5, N6, N10, N11, N12). BACKLOG.md:8-24 is the committed translation table it names. BRIEF.md section 4 (:303-324) does not forbid it. The \"retired DeepSeek queue\" wording is not supported: docs/handoff/README.md:3-4 says execution moved to DeepSeek via ds-autopilot. Commands run: sed/grep as above; `.venv/bin/python -I -c count` on the old string printed 1.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The R81 ruling number is a real defect: it cites an uncommitted queue note as the justification, which a committed card cannot be checked against. The fix should cite repo-visible evidence instead, but the reviewer proposed no edit. The queue-translation sentence is not B8-specific (identical in 18 cards that cite the committed BACKLOG.md table), so removing it from B8 alone would make B8 inconsistent; I did not propose changing it. The cited span :290-302 is now the replaced test, not a stub-message case; the corrected text below keeps the verdict's claim and points to the committed evidence. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B9 executability",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card docs/handoff/drafts/M6b/B9-golden-harness.md:410-414 (acceptance 6): \"prints `2 passed`: `test_extension_it.py`'s ... The count is the two files' own slow tests. If no zip can be built on the host (`Makefile:79`), both skip instead; report the skip reasons and mark this command \"host-only, not run\" (R1), then run command 7 instead.\" Only occurrence of \"2 passed\" for this command in the card (grep).\nMakefile:91-92 `blender-it: extension build` then `$(VENV)/bin/python -m pytest tests/blender_it -m slow -q`; Makefile:79-80 \"with neither, no zip is written and `blender-it` skips\"; Makefile:9 `export PAINTERLY_BUILD_DIR`; Makefile:83-84 and :81-82 use \"host-only (R1)\" as a project-wide label (so R1 is not card-private).\ntests/blender_it/test_extension_it.py:143-144 `@pytest.mark.slow` on the one slow test there; :67 `scenes = _load_by_path(... tests/core/scenes.py)`, which imports `_painterly` (tests/core/scenes.py:29).\ntests/blender_it/test_release_package.py:32 `pytestmark = pytest.mark.slow` (whole module, 3 tests: :126, :164, :179).\ntests/conftest.py:23-28: BUILD_DIR from PAINTERLY_BUILD_DIR (default build/dev), inserted on sys.path.\n.cache/blender exists with blender-5.2.2-linux-x64/blender present (finding's \"no such directory\" is false). build/extension/zip_path.txt names /run/media/zeta/.../dist/painterly-0.1.0-linux_x64.zip, which does not exist here; repo dist/ has painterly-0.1.0-linux_x64.zip.\nCommands run: `.venv/bin/python -I -m pytest --co -q tests/blender_it -m slow` and without -I: \"ERROR tests/blender_it/test_extension_it.py ... ModuleNotFoundError: No module named '_painterly'\", \"3 tests collected, 1 error\". `.venv/bin/python -m pytest --co -q tests/blender_it/test_release_package.py -m slow`: 3 tests collected (test_package_builds_and_verifies_the_five_assets, test_package_refuses_an_existing_out_dir, test_package_checks_the_wheels_before_it_runs_blender). finding_old.py count on the card: 1 (the finding's \"old\" occurs exactly once).",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+    "old": "6. `.venv/bin/python -m pytest -q tests/blender_it -m slow` prints `2 passed`: `test_extension_it.py`'s\n   `test_the_extension_renders_the_reference_scene_bit_for_bit` and this card's\n   `test_texcoord_generated_meets_the_rule`. The count is the two files' own slow tests. If no zip can be built on the\n   host (`Makefile:79`), both skip instead; report the skip reasons and mark this command \"host-only, not run\" (R1), then\n   run command 7 instead.",
+    "new": "6. `.venv/bin/python -m pytest -q tests/blender_it -m slow` prints `5 passed`. It is the command `make blender-it` runs\n   (`Makefile:91-92`), and `-m slow` selects every slow test in the directory: `test_extension_it.py`'s\n   `test_the_extension_renders_the_reference_scene_bit_for_bit` (`:143-144`), the three tests of\n   `test_release_package.py` (its `pytestmark = pytest.mark.slow` at `:32` marks the whole module), and this card's\n   `test_texcoord_generated_meets_the_rule`. The count is those five, so another number is a finding. The run needs the\n   built module on the path, which `make` provides through `PAINTERLY_BUILD_DIR` (`tests/conftest.py:23-28`); without it\n   `test_extension_it.py` fails at collection on `_painterly` (`:67`). The two extension-driven tests skip when `BLENDER`\n   is unset or names no file, or when `build/extension/zip_path.txt` names no zip (`Makefile:79-80`); report any skip with\n   its message, not as a pass, and run command 7, which checks the Cycles side without the extension."
+   }
+  ],
+  "note": "The finding's fix edit is applicable (its old occurs once), but the defect it describes is overstated: the command is runnable, and R1 is a project-wide label, not a card-private rule. The real defect the finding missed is that `-m slow` over tests/blender_it selects 5 tests (1 + 3 from test_release_package.py + the card's 1), not 2, and the plain command errors at collection without the built _painterly module on the path. The corrected fix replaces the same old text with a 5-test count and the collection and skip conditions."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B9 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Read at HEAD. docs/handoff/drafts/M6b/B9-golden-harness.md:387-391 (Acceptance preamble: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, ... `$BLENDER` \u2192 `KNOBS`' `BLENDER`).\") and :127 (\"- `make oracle`: never run (R7; `experiments/README.md:27-29`).\"). Also :413 (\"mark this command \"host-only, not run\" (R1)\") and :487 (\"on this host `make wheel` is host-only (R1)\"). BACKLOG.md:1999 says: \"The text \"(BACKLOG, R1)\" and \"(R1)\" cites R1, a queue ruling that is not in the repository: say the reason itself\". BACKLOG.md:10-27 holds the KNOBS and the translation table; BACKLOG.md:26 has \"(R7, R17)\" for the oracle row. experiments/README.md:27-29 says \"do not run `make oracle`\" in-repo. Makefile:79-81: the zip needs a wheel builder (uv or scikit-build-core), else no zip is written. Counts (python -I count script): proposed edit 1 old = 1; proposed edit 2 old = 1; the extra olds (:413 phrase, :487 phrase) = 1 each. grep for \"queue|BACKLOG|host-only|R<n>\" in the card: only lines 127, 389, 413, 487. Other M6b cards (B1, B2, B3, B4, B5, B7, B8, B10, B11, N1, N5, N6, N10, N11, N12) carry the same preamble, so this is a convention across the drafts, not a B9-only slip. The brief (BRIEF.md:303-324) does not require the translation text.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+    "old": "Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`,\n`make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`,\nany Python command prefixed with `PYTHONPATH=\"$PWD/analysis\"`, `$BLENDER` \u2192 `KNOBS`' `BLENDER`).",
+    "new": "Run every command from the repository root. The queue translates them with the translation table and the knobs of this card's BACKLOG.md item; the card names the commands, and the item names how each one is run."
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+    "old": "- `make oracle`: never run (R7; `experiments/README.md:27-29`). The golden scene renders through Blender's Cycles and\n  painterly, never the oracle.",
+    "new": "- `make oracle`: never run (`experiments/README.md:27-29`). The golden scene renders through Blender's Cycles and\n  painterly, never the oracle."
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+    "old": "mark this command \"host-only, not run\" (R1), then",
+    "new": "mark this command \"host-only, not run\" (`Makefile:79-81`: no zip without a wheel builder), then"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+    "old": "on this host `make wheel` is host-only (R1).",
+    "new": "on this host `make wheel` is host-only (`Makefile:79-81`)."
+   }
+  ],
+  "note": "The defect is real but the proposed fix is incomplete and partly wrong. Its new preamble cites \"BACKLOG.md, R1\", the non-repo ruling that BACKLOG.md:1999 forbids cards to cite; it leaves two R1 cites at :413 and :487. The corrected fix removes the preamble translation without an R-number, drops only \"R7;\" at :127 (keeping the repo-grounded \"never run\" and its experiments/README.md:27-29 pointer), and rewrites the two R1 cites to name their in-repo reason (Makefile:79-81)."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B9 design",
+  "index": 1,
+  "verdict": "partly",
+  "evidence": "Read at HEAD. B9-golden-harness.md:108-109 \"its Conclusion \"DRAFT (DeepSeek) \u2014 pending Opus review\" when B9 lands\"; :382 \"`## Conclusion`: `DRAFT (DeepSeek) \u2014 pending Opus review.`\"; :413 \"mark this command \"host-only, not run\" (R1), then\"; :487 \"on this host `make wheel` is host-only (R1). The options:\". AGENTS.md:131 \"A Conclusion you write starts with \"DRAFT (DeepSeek) \u2014 pending Opus review.\"\" (the repo standing procedure, so the DeepSeek label is an established convention, not a queue leftover). CLAUDE.md:8 \"Since 2026-10-15 implementation is done by DeepSeek through ds-autopilot.\" (not retired). docs/handoff/findings/M7-M9-rulings.md:30 X2 \"'DRAFT (Haiku)' becomes 'DRAFT (DeepSeek) \u2014 pending Opus review.' AGENTS.md:131 sets the wording.\" docs/handoff/findings/M7-M9-rulings.md:25-26 X1: \"R-numbers, 'host-only', AGENTS.md procedure lives in BACKLOG items and RULINGS (R2, R12), never in a card.\" BACKLOG.md:1999 \"(R1) cites R1, a queue ruling that is not in the repository\". AGENTS.md:102 defines \"host-only, not run\" as the repo's own marker, so only the \"(R1)\" tags are defective. grep of card for \"(R1)\" returns lines 413 and 487 (two occurrences; the finding names only 487). Scratch counts: old1 = 1, old2 = 1 in the card. grep -c \"DeepSeek\" in card = 2 (lines 108, 382), both correct.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The DeepSeek label is correct and must stay: AGENTS.md:131 mandates it and DeepSeek is the current executor, so the \"retired queue\" premise and the Modify/Steps part of the finding are disputed. The R1 defect is real but incomplete: the card has a second \"(R1)\" tag at line 413 (Steps 6) that the finding missed. The reviewer's fix was empty; the corrected fix removes both \"(R1)\" tags, each old string occurring once. \"host-only, not run\" stays because AGENTS.md:102 defines it. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B10 executability",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card B10-image-export-x-colour.md:131-134 (Modify): \"`src/painterly/scene/scene.h`: `#include \"scene/image.h\"` beside B2's `\"scene/scene.h\"` include, and the declaration of `add_image` ... after `add_material` (`:50-52`)\". Card :418 and :420-425 (step 4 anchors on shim scene.h `:18` \"scene/tables.h\", step 5 has no include). B2-shader-manager.md:100-102: \"`#include <memory>`; forward declarations of `ShaderGraph` and of the shim `Scene`; ...\". B2:420-425: \"`#include <memory>`; `class Scene;` and `class ShaderGraph;` above `class PainterlyScene`\" and \"A `std::unique_ptr<Scene>` member with an inline destructor would need the shim header here, and `painterly/scene/scene.h` reaches `src/blender/python.cpp:34`, which must not include a Cycles header\". HEAD src/painterly/scene/scene.h:12-22 includes only painterly/scene/{analytic,background,camera,integrator,material,mesh,object}.h (no \"scene/\" header); scene.h:24 CCL_NAMESPACE_BEGIN; :32 `class PainterlyDeviceScene;`, :34 `class PainterlyScene {`. src/blender/python.cpp:34 `#include \"painterly/scene/scene.h\"`. grep '#include \"scene/' src/painterly returns only shader_manager.h:28-32. Shim src/cycles/shim/scene/scene.h:16-18: kernel/types.h, scene/shader.h, scene/tables.h (no image.h). src/cycles/shim/scene/image.h:33 `class ImageParams {`, :82 `struct PainterlyImagePixels {`, CCL_NAMESPACE scoped. Count checks (python count script): fix \"old\" 'beside B2\\'s `\"scene/scene.h\"` include' occurs 1 time; full line-133 span occurs 1 time. Defect confirmed: B2 declares only forward declarations, so the anchor does not exist. The proposed fix is not exactly right: it leaves `#include \"scene/image.h\"` in painterly/scene/scene.h, which makes python.cpp:34 reach a Cycles shim header, the very thing B2:422-425 forbids. painterly scene.h only needs the types by reference in the declaration of add_image (card :221), so forward declarations suffice. No shell commands edited anything; only read/grep/python counts were run.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+    "old": "`#include \"scene/image.h\"` beside B2's `\"scene/scene.h\"` include, and the declaration",
+    "new": "forward declarations `class ImageParams;` and `struct PainterlyImagePixels;` in the CCL namespace beside B2's forward declarations of `Scene` and `ShaderGraph` (no shim include in this header, because `python.cpp:34` includes it and B2 keeps Cycles headers out of it), and the declaration"
+   }
+  ],
+  "note": "The anchor defect is real: B2 creates no \"scene/scene.h\" include in painterly scene.h, so the card's anchor is missing. The proposed fix is incomplete and would introduce a new error: it moves a Cycles shim include (scene/image.h) into painterly/scene/scene.h, which B2 keeps Cycles-free because python.cpp:34 includes it. The corrected fix forward-declares the two types in the CCL namespace beside B2's forward declarations, and leaves the full include out of this header. Separate gap, not part of this finding: B10 step 7 has python.cpp constructing PainterlyImagePixels and ImageParams, which needs the full shim image.h, and the card never states how python.cpp obtains it."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B10 executability",
+  "index": 1,
+  "verdict": "confirmed",
+  "evidence": "Card B10-image-export-x-colour.md:447 reads `KernelGlobalsCPU &cycles = /* the KernelGlobalsCPU B2 binds the shader arrays into */;`, a comment in an initializer, so step 6 does not compile as written. Lines 448-451 use `cycles.` four times and the card has no other placeholder for this reference. B2-shader-manager.md:593 reads `PainterlyShaderManager::bind_kernel_globals(*ds.cycles_dscene_, ds.cycles_);` and :595 reads \"`ds.cycles_` and `ds.cycles_dscene_` are private and `PainterlyScene` is a friend (`device_scene.h:51`)\". B1-kernel-globals.md:152 reads \"the private member `KernelGlobalsCPU cycles_{};` next to `globals_` (`:66`)\", so `cycles_` is a value, not a pointer. At HEAD, src/painterly/scene/device_scene.h:51 is `friend class PainterlyScene;`, and device_scene.h:66 is `PainterlyGlobalsCPU globals_{};`. src/painterly/scene/device_scene.cpp:92 is `void PainterlyScene::device_update(PainterlyDeviceScene &ds) const`, so `ds` is in scope, and the friend grants access to the private `cycles_`. The `ds.cycles_` binding is a non-const lvalue, which the non-const `ds` allows. Card B10 has no local name `cycles` clash (grep found no `namespace cycles` or `KernelGlobalsCPU cycles` in src/). The old string occurs exactly once in the card: the scratch-file count printed `1`. Commands run: the python -I count on the card with the scratch old-N.txt; sed/grep on the cited lines in B10, B1, B2, device_scene.h and device_scene.cpp; grep -n \"cycles\\b\" on device_scene.cpp (no output); grep for namespace cycles and KernelGlobalsCPU cycles in src (no output).",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+    "old": "   KernelGlobalsCPU &cycles = /* the KernelGlobalsCPU B2 binds the shader arrays into */;",
+    "new": "   KernelGlobalsCPU &cycles = ds.cycles_;"
+   }
+  ],
+  "note": "The defect is real: step 6's binding is a comment placeholder, and B1 and B2 name the target as `ds.cycles_`, which PainterlyScene reaches as a friend. The proposed one-line replacement is exact: its old string occurs once, it is the only placeholder, and it keeps `cycles.` references valid. The hedge at B10:453-455 can stay, as the reviewer said."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B10 executability",
+  "index": 2,
+  "verdict": "partly",
+  "evidence": "Card B10 lines 617-618: \"`1736,1885` is T6.8's fenced block, 150 lines, from its `# Experiment NNN: ...` line to its\" / \"`with status draft.` line:\". Card lines 621-625: sed -n '1736,1885p' ... and \"If `sed` reports a shorter range, the card's line numbers are stale and the current equivalent is the block between / the two fence lines of T6.8's \"README text\" section (R2); say which range you compared.\"\nT6.8 (docs/handoff/drafts/M6a/T6.8-svm-images.md): line 1734 \"### README text (title, Background, Hypothesis, Method)\", line 1735 \"```markdown\" (opening fence), line 1736 \"# Experiment NNN: how do Blender's image pixels and colour spaces reach Cycles' image textures? (colour)\", line 1885 \"   `experiments/README.md` with status `draft`.\", line 1886 \"```\" (closing fence). The file has 2104 lines.\nCommands run: sed -n '1736p;1885p' on T6.8 printed the two lines above. sed -n '1736,1885p' | wc -l printed 150. Within that range, grep for \"```\" found no fence lines, so 1736-1885 is exactly the text between the two fences.\ngrep -n 'shorter range' on the card gives 1 hit (line 624). grep -n 'with status draft' on the card gives only line 618, which contains \"`with status draft.` line:\". The card's wording therefore does not match the real line 1885, which reads \"`experiments/README.md` with status `draft`.\" The proposed fix does not change lines 617-618.\nCount checks (python -I str.count): proposed \"old\" (card lines 624-625) = 1. Corrected edit-2 \"old\" (\"to its\\n   `with status draft.` line:\") = 1. Proposed new text is not expected to occur in the card (0, as it should be).\nVerdict reasoning: the escape clause is a real executability hole. The range is exact at HEAD, so the clause is unneeded and lets the worker pick a different range. sed also never \"reports\" a shorter range, so the clause's trigger is not meaningful. The proposed edit fixes that, but it leaves the mismatched \"with status draft.\" wording at lines 617-618, which the finding itself flagged. A second edit is needed. The proposed wording \"its closing line\" is also imprecise: line 1885 is the last content line, and the closing fence is line 1886.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+    "old": "   If `sed` reports a shorter range, the card's line numbers are stale and the current equivalent is the block between\n   the two fence lines of T6.8's \"README text\" section (R2); say which range you compared.",
+    "new": "   The range is exact at this HEAD: `sed -n '1736p;1885p'` prints T6.8's `# Experiment NNN: ...` line and its last content line,\n   `` `experiments/README.md` with status `draft`. ``, so `1736,1885` is 150 lines. A different range, or a `diff` that\n   reports anything, is a finding to report, not a reason to choose another range."
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+    "old": "to its\n   `with status draft.` line:",
+    "new": "to its\n   last content line, `` `experiments/README.md` with status `draft`. ``:"
+   }
+  ],
+  "note": "The defect is real: the escape clause at card lines 624-625 is unneeded because 1736,1885 is exact at HEAD, and sed never reports a shorter range. The proposed fix's single edit is correct and unique, but incomplete: card lines 617-618 still describe the end line as \"`with status draft.` line\", which does not match real line 1885. The corrected fix below adds that edit and tightens \"closing line\" to \"last content line\"."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B10 executability",
+  "index": 3,
+  "verdict": "partly",
+  "evidence": "Card line 626 (quoted): \"9. `experiments/README.md` holds one row for the run, in the index table's five columns.\" Card line 412 (quoted): \"`experiments/README.md`: one row in the index table (`:8-20`), in the same five columns as the others: the number, the date, `colour`, H1-H4's question in one sentence (T6.8:1736), status `draft`, and a Conclusion cell that says the Conclusion is a draft (T6.8:1884-1885).\" Command: sed -n '8p' experiments/README.md prints \"| # | Date | Slug | Question | Status | Conclusion |\"; awk field count gives \"6 cells\". Header is 6 columns, and the card's own list at line 412 names six items (number, date, slug, question, status, conclusion). Count of \"in the index table's five columns.\" in the card = 1 (scratch old-N.txt). Count of \"in the same five columns as the others\" in the card = 1 (scratch old-2.txt). Grep for \"five\" in the card shows line 412 and 626 as the only column claims; lines 99/206/611 refer to other things (README sections, Literal names, defaults) and are correct. Line 9's grep check (line 627-630) is unaffected, as the reviewer said.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+    "old": "in the index table's five columns.",
+    "new": "in the index table's six columns (`experiments/README.md:8`: `| # | Date | Slug | Question | Status | Conclusion |`)."
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+    "old": "in the same five columns as the others",
+    "new": "in the same six columns as the others"
+   }
+  ],
+  "note": "The reviewer's claim is correct: the index table has six columns, not five. The proposed fix only corrects line 626, but line 412 states the same wrong column count (\"in the same five columns as the others\"), so the fix must also cover it. Corrected fix below; both \"old\" strings occur exactly once in the card."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B10 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "B10:26 (R7); B10:169 (R7); B10:348 and B10:399 (BACKLOG BLENDER knob); B10:409 (DeepSeek Conclusion line); B10:410 (Haiku wording); B10:417 and B10:664 (report_blocked); B10:589-591 (queue translates commands via BACKLOG.md table); B10:625 (R2); B10:668 (K3); B10:695 (allowedPaths); B10:702-703 (host-only, R1). AGENTS.md:131 still requires DeepSeek Conclusion at HEAD. BACKLOG.md:1081-1083 names this defect class. Card lines 696-700 already record the DeepSeek vs Haiku conflict for Opus.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "Defect is real per BACKLOG.md:1081-1083, but the proposed fix is empty and no complete exact fix is possible without Opus decisions: Acceptance commands need translation to stay runnable, the DeepSeek vs Haiku first line is already an Opus item (card 696-700), and replacement wording for report_blocked and R-numbers must be chosen. The retired framing is inaccurate because AGENTS.md:131 still makes DeepSeek the current rule. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B11 executability",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card lines 423-426 (read by me): \"Each builds step 5's node for that kind, calls `export_graph(flatten_tree(tree))` ... and compares with a literal. The values below were produced by a prototype of B8's step 6 rules against bpy 5.2.2 (this card's measurement; the prototype applies B8's row, default and link rules, and its output is quoted in full for the three cases):\". Only occurrence of \"prototype\" for this claim in the card is line 424-425; the proposed \"old\" text occurs exactly once (count printed 1). No file in the repo holds the prototype (grep \"prototype\" in docs/handoff/drafts/M6b shows only B7/N1/N12 own prototypes and this card's line 424).\nCard literal (lines 428-447) includes `Thin Wall False` (line 431) and `params {...}` and `links [...]` lines (lines 428-429, 442-443, 446-447).\nB8-node-table-export.md:497-503: \"`_default_of` ... `BOOLEAN` \u2192 `bool`\" and \"A boolean becomes Cycles' `0`/`1` `INT`, which the `int` branch already gives\" (the card cites this at line 455-456 to justify `Thin Wall False`).\nCommand: .venv/bin/python -I derive.py (the reviewer's script, whose BOOLEAN branch is `int(...)`) printed: \"mirror ShaderNodeBsdfPrincipled defaults 30\", \"Thin Wall 0\", \"glass ... defaults 30\", \"diffuse ShaderNodeBsdfDiffuse defaults 3\", \"Color (0.4000000059604645, 0.4000000059604645, 1.2000000476837158)\", \"Roughness 0.0\", \"Normal (0.0, 0.0, 0.0)\". Counts 30/30/3 and all other values reproduced.\nCorrected script fixed.py (BOOLEAN -> bool, otherwise identical) ran with -I and printed \"Thin Wall False\" in both Principled blocks, counts 30/30/3; a membership check of every literal defaults pair in the card against its output found none missing (66 output lines). Output saved at /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B11/fixed.out.\nThe script prints no `params` or `links` line, so the proposed \"Each literal below is reproduced by the script\" and \"Its output is the literal block after it\" are false for those lines.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B11-node-material-parity.md",
+    "old": "     with a literal. The values below were produced by a prototype of B8's step 6 rules against bpy 5.2.2 (this\n     card's measurement; the prototype applies B8's row, default and link rules, and its output is quoted in full for\n     the three cases):",
+    "new": "     with a literal. The `defaults` pairs below are reproduced by the script that follows, which uses bpy 5.2.2 alone\n     (no painterly code): save it under `/tmp` and run it with `.venv/bin/python <file>`. It prints one header line per\n     node (`defaults N`, the count) and one `key value` line per default, in socket order; those pairs are the literal\n     block's `defaults` values, which the block groups for reading. The script does not print `params` or `links`: those\n     are derived from B8's parameter and link rules (`B8-node-table-export.md:497-510`, `PrincipledBsdfNode.inc:5-19`).\n     ```python\n     import bpy\n\n     def defaults_of(node):\n         out = {}\n         for socket in node.inputs:\n             if socket.is_unavailable or socket.is_linked or socket.type == \"SHADER\":\n                 continue\n             if socket.type == \"VALUE\":\n                 out[socket.identifier] = float(socket.default_value)\n             elif socket.type == \"INT\":\n                 out[socket.identifier] = int(socket.default_value)\n             elif socket.type == \"BOOLEAN\":\n                 out[socket.identifier] = bool(socket.default_value)\n             elif socket.type in (\"RGBA\", \"VECTOR\"):\n                 out[socket.identifier] = tuple(float(v) for v in socket.default_value[:3])\n         return out\n\n     def build(kind):\n         material = bpy.data.materials.new(kind)\n         material.use_nodes = True\n         tree = material.node_tree\n         tree.nodes.clear()\n         tree.nodes.new(\"ShaderNodeOutputMaterial\")\n         if kind == \"diffuse\":\n             node = tree.nodes.new(\"ShaderNodeBsdfDiffuse\")\n             node.inputs[\"Color\"].default_value = (0.4, 0.4, 1.2, 1.0)\n             node.inputs[\"Roughness\"].default_value = 0.0\n         else:\n             node = tree.nodes.new(\"ShaderNodeBsdfPrincipled\")\n             node.inputs[\"Base Color\"].default_value = (1.0, 1.0, 1.0, 1.0)\n             node.inputs[\"Metallic\"].default_value = 1.0 if kind == \"mirror\" else 0.0\n             node.inputs[\"Roughness\"].default_value = 0.0\n             if kind == \"glass\":\n                 node.inputs[\"Transmission Weight\"].default_value = 1.0\n                 node.inputs[\"IOR\"].default_value = 1.5\n         return node\n\n     for kind in (\"mirror\", \"glass\", \"diffuse\"):\n         node = build(kind)\n         values = defaults_of(node)\n         print(kind, node.bl_idname, \"defaults\", len(values))\n         for key, value in values.items():\n             print(\"   \", key, value)\n     ```\n     The literal block below carries those `defaults` values (the script's `Thin Wall` line is `False`, as B8's\n     BOOLEAN-to-bool rule gives), then the `params` and `links` lines:"
+   }
+  ],
+  "note": "The defect is real: the card names a prototype it does not ship, and no command in the card reproduces the defaults literals. The proposed fix is not exactly right. Its script maps BOOLEAN to int, so it prints `Thin Wall 0` and contradicts the card's own `Thin Wall False` (which follows B8's BOOLEAN\u2192bool rule). It also claims the whole literal block, including `params` and `links`, is script output, which no script prints. The fix below switches BOOLEAN to bool, scopes the claim to the defaults pairs, and cites B8 for params and links. It was checked against the card's defaults values only; the `params`/`links` derivations are from B8 rules and were not run."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B11 executability",
+  "index": 1,
+  "verdict": "confirmed",
+  "evidence": "Card B11-node-material-parity.md:431 reads \"Thin Wall False | Normal (0.0, 0.0, 0.0) | Diffuse Roughness 0.0\". Lines 455-457 read \"- `Thin Wall` is `False`: Blender's socket is `BOOLEAN` and B8's `_default_of` maps `BOOLEAN` to `bool` / (`B8-node-table-export.md:501`), so the test writes `False`. (`False == 0` in Python, so a `0` would compare / equal; the literal states the type the row's mapping gives.)\". Each proposed \"old\" string occurs exactly once (python count: 1 and 1). No other Thin Wall literal exists in the card (grep for \"Thin Wall|False\" shows only :282, :355-358 unrelated, :431, :451, :455-456). B8-node-table-export.md:500-503 says `_default_of` is Cycles' set_default_value and \"A boolean becomes Cycles' `0`/`1` `INT`\". PrincipledBsdfNode.inc:27 reads `SOCKET_IN_INT(thin_wall, \"Thin Wall\", int(false));`. Upstream .cache/vendor/blender-v5.2.2/intern/cycles/blender/shader.cpp:238-247: the `SocketType::INT` case has `if (b_sock.type == blender::SOCK_BOOLEAN)` and calls `node->set(socket, default_value.value ? 1 : 0)`, so the stored value is int 0. A bpy probe (`.venv/bin/python -I probe.py`) printed `type BOOLEAN identifier Thin Wall default False bool int(default) 0`, confirming the Blender socket is BOOLEAN with a Python bool value, while the Cycles socket stores int. B8's table row (:501) describes the Blender-side type; the export value is the Cycles-side int, so the card's `False` misstates the type. The test compares with `==`, so the defect is a type-precision error, not a test failure.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B11-node-material-parity.md",
+    "old": "Thin Wall False | Normal (0.0, 0.0, 0.0)",
+    "new": "Thin Wall 0 | Normal (0.0, 0.0, 0.0)"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B11-node-material-parity.md",
+    "old": "     - `Thin Wall` is `False`: Blender's socket is `BOOLEAN` and B8's `_default_of` maps `BOOLEAN` to `bool`\n       (`B8-node-table-export.md:501`), so the test writes `False`. (`False == 0` in Python, so a `0` would compare\n       equal; the literal states the type the row's mapping gives.)",
+    "new": "     - `Thin Wall` is `0`: Blender's socket is `BOOLEAN`, and B8's `_default_of` gives `bool` for it\n       (`B8-node-table-export.md:501`), which the export turns into Cycles' `0`/`1` `INT` (`:502-503`; the Cycles\n       socket is `SOCKET_IN_INT`, `PrincipledBsdfNode.inc:27`), so the test writes `0`. (In Python `False == 0`, so\n       either literal compares equal; the literal states the type the export gives.)"
+   }
+  ],
+  "note": "The defect is real: the literal and bullet state bool False, but the export stores the Cycles INT value 0 (shader.cpp:238-247, B8:502-503, N11 agrees). The proposed edits are exactly right and complete: both occurrences are fixed, each old string is unique, no fenced block is touched, and the new bullet cites the correct lines. The reviewer's premise about the derive script printing \"Thin Wall 0\" is not needed for the verdict and was not verified."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B11 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Read B11-node-material-parity.md:533-535 (\"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, `make test-blender` \u2192 the same target with `KNOBS`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, `make reference-blend` and `make blender-it` \u2192 the same targets with `KNOBS` and `BLENDER`).\").\n:549 (\"5. `make blender-it` \u2014 **host-only, not run**: it needs the extension zip, which `make wheel` builds\").\n:580 (\"marker decision, acceptance 4's last line, acceptance 5 as \\\"host-only, not run\\\", and every mutation\").\ngrep -n -i -E 'queue|host-only|BACKLOG|build/q|KNOBS|BLENDER|MAIN|R[0-9]+\\b|ruling|build/dev' B11: only :533-535, :549, :580 are queue text. :475 and :512 are the card's own verb \"CHECK\"; no R1/R12/R17 in this card.\nBACKLOG.md:1081 (REVIEW-M6b-a) names B11 explicitly: \"every card carries queue text (the 'queue translates them with BACKLOG.md's table' sentence, host-only markers, ruling numbers) that belongs in BACKLOG items, not cards\".\nBACKLOG.md:1119 (REVIEW-M6b-b): \"Every card's queue text (build/q, PYTHONPATH, host-only markers) belongs in BACKLOG.\"\nBACKLOG.md:27 is the queue rule itself: host-only steps are reported as \"host-only, not run\".\nSame preamble is in B1, B3, B5-B10, N6 (out of scope for this card, but the same defect).\nEdit counts (python count of old text in card): old-1 = 1, old-2 = 1, old-3 = 1. Applying the three edits (scratch: /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B11/applied.md) leaves no queue/host-only/BACKLOG text; the numbered acceptance list and the fenced blocks are untouched. The card is not edited.\nLimitation: the finding's proposed fix was empty, so this verdict is partly, with the corrected fix below.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real: the queue translation sentence, the \"host-only, not run\" marker in acceptance 5 and in the Report line are queue text, and BACKLOG.md:1081 and :1119 already name B11 for this. The finding gave no fix, so I supplied three exact edits, each verified to occur once in the card. The \"CHECK\" verb at :475 and :512 is the card's own word and stays. The same preamble also sits in B1, B3, B5-B10 and N6, so the fix should be applied across those cards as well. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ }
+]
