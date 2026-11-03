@@ -266,6 +266,7 @@ maps `image.alpha_mode` through the table of step 8, and calls
      the alpha table, the row order and the byte round trip of step 11 are derived from it):
      ```python
      """The bpy facts B10's export rests on, on bpy 5.2.2."""
+
      import os
      import struct
      import tempfile
@@ -275,18 +276,32 @@ maps `image.alpha_mode` through the table of step 8, and calls
      import numpy as np
 
      print("VERSION", bpy.app.version_string)
-     print("ALPHA_MODE", [(i.identifier, i.value) for i in
-                          bpy.types.Image.bl_rna.properties["alpha_mode"].enum_items])
+     print(
+         "ALPHA_MODE",
+         [(i.identifier, i.value) for i in bpy.types.Image.bl_rna.properties["alpha_mode"].enum_items],
+     )
 
      # T6.8:1870-1871's 3x2 PNG: top scanline first in the file, bottom row first in Image.pixels.
      TOP = [(255, 0, 0, 255), (0, 128, 255, 128), (7, 10, 13, 0)]
      BOTTOM = [(1, 2, 3, 255), (64, 128, 192, 255), (250, 251, 252, 254)]
      scanlines = b"".join(b"\x00" + bytes(c for px in row for c in px) for row in (TOP, BOTTOM))
+
+
      def chunk(tag, data):
-         return (struct.pack(">I", len(data)) + tag + data
-                 + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
-     png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 3, 2, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(scanlines)) + chunk(b"IEND", b""))
+         return (
+             struct.pack(">I", len(data))
+             + tag
+             + data
+             + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+         )
+
+
+     png = (
+         b"\x89PNG\r\n\x1a\n"
+         + chunk(b"IHDR", struct.pack(">IIBBBBB", 3, 2, 8, 6, 0, 0, 0))
+         + chunk(b"IDAT", zlib.compress(scanlines))
+         + chunk(b"IEND", b"")
+     )
      path = os.path.join(tempfile.mkdtemp(), "fixture.png")
      with open(path, "wb") as handle:
          handle.write(png)
@@ -294,29 +309,51 @@ maps `image.alpha_mode` through the table of step 8, and calls
      pixels = np.empty(len(image.pixels), np.float32)
      image.pixels.foreach_get(pixels)
      back = np.rint(pixels.astype(np.float64) * 255.0).astype(np.uint8).reshape(2, 3, 4)
-     print("PNG_LOAD", tuple(image.size), "is_float", image.is_float, "channels", image.channels,
-           "colorspace", image.colorspace_settings.name)
+     print(
+         "PNG_LOAD",
+         tuple(image.size),
+         "is_float",
+         image.is_float,
+         "channels",
+         image.channels,
+         "colorspace",
+         image.colorspace_settings.name,
+     )
      print("ROW0_IS_THE_BOTTOM_SCANLINE", back[0].tolist() == [list(px) for px in BOTTOM])
      print("CHANNELS_DIFFERING_FROM_THE_FILE", int((back != np.array([BOTTOM, TOP], np.uint8)).sum()))
-     print("BYTE_PIXEL_128", float(pixels[5]),
-           "== float32(128)/float32(255):", bool(pixels[5] == np.float32(128.0) / np.float32(255.0)),
-           "| BYTE_PIXEL_64", float(pixels[4]),
-           "== float32(64)/float32(255):", bool(pixels[4] == np.float32(64.0) / np.float32(255.0)))
+     print(
+         "BYTE_PIXEL_128",
+         float(pixels[5]),
+         "== float32(128)/float32(255):",
+         bool(pixels[5] == np.float32(128.0) / np.float32(255.0)),
+         "| BYTE_PIXEL_64",
+         float(pixels[4]),
+         "== float32(64)/float32(255):",
+         bool(pixels[4] == np.float32(64.0) / np.float32(255.0)),
+     )
 
      float_image = bpy.data.images.new("float", 1, 1, alpha=True, float_buffer=True)
      values = np.array([0.1, 1 / 3, 65504.0, 0.5], np.float32)
      float_image.pixels.foreach_set(values)
      round_trip = np.empty(4, np.float32)
      float_image.pixels.foreach_get(round_trip)
-     print("FLOAT_ROUND_TRIP_EXACT", bool(np.array_equal(round_trip, values)),
-           "is_float", float_image.is_float, "alpha_mode", float_image.alpha_mode)
+     print(
+         "FLOAT_ROUND_TRIP_EXACT",
+         bool(np.array_equal(round_trip, values)),
+         "is_float",
+         float_image.is_float,
+         "alpha_mode",
+         float_image.alpha_mode,
+     )
 
      try:
          import PyOpenColorIO  # noqa: F401
      except ModuleNotFoundError as error:
          print("PYOPENCOLORIO_IN_THE_VENV", type(error).__name__, error)
-     print("HAS_is_data", hasattr(bpy.types.ColorManagedInputColorspaceSettings.bl_rna.properties,
-                                  "is_data"))
+     print(
+         "HAS_is_data",
+         hasattr(bpy.types.ColorManagedInputColorspaceSettings.bl_rna.properties, "is_data"),
+     )
      ```
      ```
      VERSION 5.2.2 LTS
@@ -352,18 +389,22 @@ maps `image.alpha_mode` through the table of step 8, and calls
      import bpy
      import PyOpenColorIO as ocio
 
-     config_path = os.path.join(bpy.utils.resource_path("LOCAL"), "datafiles", "colormanagement",
-                                "config.ocio")
+     config_path = os.path.join(
+         bpy.utils.resource_path("LOCAL"), "datafiles", "colormanagement", "config.ocio"
+     )
      config = ocio.Config.CreateFromFile(config_path)
-     names = [item.identifier for item in
-              bpy.types.ColorManagedInputColorspaceSettings.bl_rna.properties["name"].enum_items]
+     names = [
+         item.identifier
+         for item in bpy.types.ColorManagedInputColorspaceSettings.bl_rna.properties["name"].enum_items
+     ]
      print("OCIO_VERSION", ocio.__version__)
      print("ENUM_IDENTIFIERS", len(names))
      print("MISSING_FROM_CONFIG", [name for name in names if config.getColorSpace(name) is None])
      for role in ("scene_linear", "default_byte", "data"):
          space = config.getRoleColorSpace(role)
-         print("ROLE", role, repr(space), "isData",
-               config.getColorSpace(space).isData() if space else None)
+         print(
+             "ROLE", role, repr(space), "isData", config.getColorSpace(space).isData() if space else None
+         )
      ```
      ```
      OCIO_VERSION 2.5.0
@@ -709,3 +750,22 @@ files' duration, and every mutation you ran with its first failing check.
 9. **`image.h`'s "may add members" is not used.** T6.8:833 allows a later card to add members to the manager's types and
    forbids changing the existing ones. This card adds none: `Scene::image_manager`, `PainterlyScene::add_image` and the
    Python method need no new member, so T6.8's eight doctests stay exactly as they are (acceptance 3).
+
+### Opus rulings (2026-11-03, at approval)
+- CONTRACT: `src/blender/_painterly.pyi`'s four `Literal` aliases and `Scene.add_image`, with the comment of
+  `## Interface`, after `add_mesh`. It arrives as a steward commit at the start of this card's branch and lands with the
+  worker's commit. Do not edit `_painterly.pyi`. The pyi entry of `## Modify` is that steward commit.
+- 1: (a). A refuted or inconclusive H1-H4 stops the card after `Results`, with the experiment committed and no export.
+  Opus then rules on the export.
+- 2: B10 binds the image arrays in its device update, as the card takes it.
+- 3: (a). `export_image` has no caller until batch 10.
+- 4: (a), the separate `converted` array.
+- 5: (a), `classify.py` loads the production module by path.
+- 6: the Conclusion's first line is `DRAFT (Claude Haiku) — pending Opus review.`, because a Claude Haiku worker runs the
+  experiment (the queue is retired). The frozen README block is not edited.
+- 7: `$BLENDER` first, as the card takes it. On this host it is MAIN's `.cache/blender/blender-5.2.2-linux-x64/blender`,
+  so X-colour runs.
+- 8 and 9: as the card takes them. B9's golden experiment runs first, so X-colour takes the next number after it.
+- Acceptance 6: the test file is unchanged, and its pass count equals its count at the branch's start.
+- Panel `review B10 design` 0 (queue framing): no card change. The worker runs commands with this host's knobs, and
+  `report_blocked` means: stop, commit what the card says, and report the blocker in the final report.

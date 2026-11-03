@@ -103,7 +103,7 @@ fragments (step 3), and bullets 3 and 4 apply (steps 2, 5-7).
 - `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
   (`:186-204`), the getters (`:209-225`), the export literals of `## Steps` 5 (`:540-567`), the guard test's new
   expected set (`:594-608`) and `## Acceptance` (`:612-634`).
-- `docs/handoff/drafts/M6b/B10-image-export-x-colour.md`: the CONTRACT `add_image` (`:176-208`), the C++
+- `docs/tasks/M6b/B10-image-export-x-colour.md`: the CONTRACT `add_image` (`:176-208`), the C++
   `Scene::image_manager` and `PainterlyScene::add_image` (`:210-222`), `sync/image.py`'s `classify_colorspace` and
   `export_image` (`:224-239`) and X-colour's rule that the export is written only after the experiment runs
   (`:15-18`).

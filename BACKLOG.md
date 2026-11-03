@@ -1328,6 +1328,16 @@ Card: `docs/tasks/M6b/B9-golden-harness.md`. Depends on: M6b-B8, M6b-B5.
 Outcome: the card's Acceptance, translated; `CHECK`, `make test-blender` and `make blender-it` exit 0.
 allowedPaths: `tests/blender_it/golden_scenes.py`, `tests/blender_it/golden_rule.py`, `tests/blender_it/render_golden.py`, `tests/blender_it/test_golden.py`, `tests/blender_it/test_golden_rule.py`, `experiments/*-golden/README.md`, `experiments/*-golden/measure_levers.py`, `experiments/*-golden/lever_set.json`, `experiments/README.md`
 
+## M6b-B10: image export and experiment X-colour
+Card: `docs/tasks/M6b/B10-image-export-x-colour.md`. Depends on: M6b-B9.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
+  panel finding left for Opus. Its CONTRACT change (`add_image` and its aliases in the pyi) is a steward commit at the
+  start of the card's branch and lands with it. A refuted X-colour hypothesis stops the card after `Results`.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
+allowedPaths: `src/blender/addon/sync/image.py`, `src/test/test_scene_image.cpp`, `tests/core/test_add_image.py`, `tests/blender/test_sync_image.py`, `experiments/*-colour/**`, `src/cycles/shim/scene/scene.h`, `src/painterly/scene/scene.h`, `src/painterly/scene/scene.cpp`, `src/painterly/scene/device_scene.cpp`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/test/CMakeLists.txt`, `experiments/README.md`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always
