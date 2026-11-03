@@ -6,9 +6,9 @@ Rule 1: :data:`NODE_TABLE` maps a Blender node's ``bl_idname`` to a :class:`Node
 the Cycles type name (``NodeType::add``'s first argument, e.g. ``"emission"``, which is a Cycles
 type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the node's linkable
 inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
-transcribed from the vendored node definition named beside it. The table holds B8's four rows and
-batch 1's four (N1: Value, RGB, Math and Vector Math); a node outside them has no row and
-:func:`export_graph` reports it.
+transcribed from the vendored node definition named beside it. The table holds B8's four rows,
+batch 1's four (N1: Value, RGB, Math and Vector Math) and batch 5's two (N5: Color Ramp and RGB
+Curves); a node outside them has no row and :func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -183,6 +183,80 @@ def _vector_math_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"math_type": enum_name(node.operation)}
 
 
+# The number of samples of a colour ramp or curve table: RAMP_TABLE_SIZE + 1 (kernel/types.h:35,
+# blender/util.h:139-140), at the positions i / (RAMP_SAMPLES - 1) of the table's range.
+RAMP_SAMPLES: Final = 257
+
+
+def _color_ramp_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `interpolate`, `ramp` and `ramp_alpha`: the ramp sampled at i / 256 (unitless).
+
+    ``colorramp_to_array`` (blender/util.h:134-150) evaluates the ramp at ``i / size`` for
+    ``size = RAMP_TABLE_SIZE``; ``interpolate`` is false only for CONSTANT (shader.cpp:418-419).
+
+    Args:
+        node: a ``ShaderNodeValToRGB``.
+
+    Returns:
+        ``{"interpolate": bool, "ramp": 257 RGB tuples, "ramp_alpha": 257 floats}``.
+    """
+    ramp = node.color_ramp
+    samples = [ramp.evaluate(i / (RAMP_SAMPLES - 1)) for i in range(RAMP_SAMPLES)]
+    return {
+        "interpolate": ramp.interpolation != "CONSTANT",
+        "ramp": tuple(tuple(float(channel) for channel in sample[:3]) for sample in samples),
+        "ramp_alpha": tuple(float(sample[3]) for sample in samples),
+    }
+
+
+def _curve_range(mapping: bpy.types.CurveMapping) -> tuple[float, float]:
+    """Cycles' ``min_x`` and ``max_x``: the smallest first and the largest last point x of all four
+    curves (``curvemapping_minmax`` with four curves, blender/util.h:152-173, shader.cpp:375).
+
+    Args:
+        mapping: a ``CurveMapping`` of a ``ShaderNodeRGBCurve``.
+
+    Returns:
+        ``(min_x, max_x)``, unitless.
+    """
+    min_x = min(curve.points[0].location[0] for curve in mapping.curves)
+    max_x = max(curve.points[-1].location[0] for curve in mapping.curves)
+    return float(min_x), float(max_x)
+
+
+def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `curves`, `min_x`, `max_x` and `extrapolate`: the curve sampled at 257 positions.
+
+    ``curvemapping_color_to_array`` (blender/util.h:218-284) gives sample ``i`` as
+    ``R(G(B(I(t))))`` per channel at ``t = min_x + i / 256 * (max_x - min_x)``; ``extrapolate`` is
+    ``CUMA_EXTEND_EXTRAPOLATE`` (shader.cpp:379). ``update()`` rebuilds the curves' tables first,
+    as the upstream call does (blender/util.h:242).
+
+    Args:
+        node: a ``ShaderNodeRGBCurve``.
+
+    Returns:
+        ``{"curves": 257 RGB tuples, "min_x": float, "max_x": float, "extrapolate": bool}``.
+    """
+    mapping = node.mapping
+    mapping.update()
+    min_x, max_x = _curve_range(mapping)
+    positions = (min_x + i / (RAMP_SAMPLES - 1) * (max_x - min_x) for i in range(RAMP_SAMPLES))
+    samples = [
+        tuple(
+            float(mapping.evaluate(mapping.curves[channel], mapping.evaluate(mapping.curves[3], t)))
+            for channel in range(3)
+        )
+        for t in positions
+    ]
+    return {
+        "curves": tuple(samples),
+        "min_x": min_x,
+        "max_x": max_x,
+        "extrapolate": mapping.extend == "EXTRAPOLATED",
+    }
+
+
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
@@ -219,6 +293,18 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
         ("Vector1", "Vector2", "Vector3", "Scale"),
         ("Value", "Vector"),
         _vector_math_parameters,
+    ),
+    # RGBRampNode.inc:3-12. `Ramp` and `Ramp Alpha` are COLOR_ARRAY and FLOAT_ARRAY parameters and
+    # `Interpolate` a boolean one; Blender's Color Ramp has one linkable input, `Fac`, and two
+    # outputs. A Color Ramp without its table emits no SVM node
+    # (RGBRampNode.compile-SVMCompiler.inc).
+    "ShaderNodeValToRGB": NodeRow("rgb_ramp", ("Fac",), ("Color", "Alpha"), _color_ramp_parameters),
+    # RGBCurvesNode.inc:3-13. `Curves` is a COLOR_ARRAY parameter; `Min X`, `Max X` and
+    # `Extrapolate` are scalars. `Fac` and `Color` are the two linkable inputs. CurvesNode declares
+    # the six socket accessors (scene/shader_nodes.h:1618-1623) and RGBCurvesNode's NODE_DEFINE
+    # registers them (scene/shader_nodes.cpp:7352-7367), so this row is the node's whole surface.
+    "ShaderNodeRGBCurve": NodeRow(
+        "rgb_curves", ("Fac", "Color"), ("Color",), _rgb_curves_parameters
     ),
 }
 

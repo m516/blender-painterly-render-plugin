@@ -812,9 +812,49 @@ Transform transform_socket_from_python(nb::handle value, const std::string &what
                         cells[11]);
 }
 
+// The value of one array parameter (N5, card "## Interface"; the two array types of Cycles' node
+// definitions, RGBRampNode.inc:5-6 and RGBCurvesNode.inc:5): a sequence of reals for FLOAT_ARRAY,
+// a sequence of (r, g, b) sequences for COLOR_ARRAY. A str is a sequence too and is refused. Each
+// element converts as the scalar and COLOR cases convert one. Any other shape is a TypeError.
+void set_array_parameter_from_python(ShaderNode &node,
+                                     const SocketType &socket,
+                                     nb::handle value,
+                                     const std::string &what)
+{
+  nb::sequence elements;
+  if (PyUnicode_Check(value.ptr()) || !nb::try_cast<nb::sequence>(value, elements)) {
+    throw nb::type_error((what + " must be a sequence").c_str());
+  }
+  const size_t count = nb::len(elements);
+  if (socket.type == SocketType::FLOAT_ARRAY) {
+    array<float> values(count);
+    for (size_t index = 0; index < count; index++) {
+      values[index] = float(as_real(elements[index], what));
+    }
+    node.set(socket, values);
+    return;
+  }
+  // COLOR_ARRAY: the caller's dispatch admits no other array type.
+  array<packed_float3> values(count);
+  for (size_t index = 0; index < count; index++) {
+    nb::sequence channels;
+    if (PyUnicode_Check(elements[index].ptr()) ||
+        !nb::try_cast<nb::sequence>(elements[index], channels) || nb::len(channels) != 3)
+    {
+      throw nb::type_error((what + " must be a sequence of (r, g, b) sequences").c_str());
+    }
+    const double x = as_real(channels[0], what);
+    const double y = as_real(channels[1], what);
+    const double z = as_real(channels[2], what);
+    values[index] = make_float3(float(x), float(y), float(z));
+  }
+  node.set(socket, values);
+}
+
 // The value of one node parameter (BRIEF.md:52-55: a parameter is a socket without a ShaderInput,
 // set by member name, an enum by its NodeEnum name). The nine socket types are the ones the
-// committed node definitions use; anything else is a socket this API has no Python form for.
+// committed node definitions use, plus the two array types of N5; anything else is a socket this
+// API has no Python form for.
 void set_parameter_from_python(ShaderNode &node,
                                const SocketType &socket,
                                nb::handle value,
@@ -862,6 +902,10 @@ void set_parameter_from_python(ShaderNode &node,
     }
     case SocketType::TRANSFORM:
       node.set(socket, transform_socket_from_python(value, what));
+      return;
+    case SocketType::FLOAT_ARRAY:
+    case SocketType::COLOR_ARRAY:
+      set_array_parameter_from_python(node, socket, value, what);
       return;
     default:
       throw nb::value_error((what + ": socket type " +

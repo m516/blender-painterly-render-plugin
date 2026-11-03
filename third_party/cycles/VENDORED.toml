@@ -4235,3 +4235,155 @@ kind = "svm_case"
 anchor = "NODE_TEX_ENVIRONMENT_DERIVATIVE"
 upstream_lines = [444, 450]
 sha256 = "c6e9945c6b0dcb81b557d6264bb305f798a80a520cd7cef6715cafacff4b55c3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/RGBRampNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "RGBRampNode"
+upstream_lines = [7501, 7515]
+sha256 = "5f1f6e7b823c827bee076a056c7966b89ed067b6cdf8f94cc0b7a7fc864b2004"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/RGBCurvesNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "RGBCurvesNode"
+upstream_lines = [7352, 7367]
+sha256 = "18595d08231efb8f01787c220a62f7e41bb2a42990ad485b77b3c4db9dbcd196"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBRampNode.RGBRampNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBRampNode::RGBRampNode"
+upstream_lines = [7517, 7517]
+sha256 = "ae119be77f61d4971ee8057e781fc8efcd4e6ca68924445a75a80d5b16e48480"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBRampNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBRampNode::constant_fold"
+upstream_lines = [7519, 7544]
+sha256 = "6e60bef8c7e40e399627f5be768935d425bb095eee112e369606e723987ba288"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBCurvesNode.RGBCurvesNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBCurvesNode::RGBCurvesNode"
+upstream_lines = [7369, 7369]
+sha256 = "c8d1aabab0c294a449eb82690041f83d5e64bd4b49200322d15950cbcda84586"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBCurvesNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBCurvesNode::constant_fold"
+upstream_lines = [7371, 7374]
+sha256 = "646b90693e664a22e44197fab3cc23408d6ecd343d276461527053226f4d7da3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CurvesNode.CurvesNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CurvesNode::CurvesNode"
+upstream_lines = [7280, 7280]
+sha256 = "df7788179a11feadcded2bc3cf83ce69d027fa0f5e053d18600392a2fc89501f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CurvesNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CurvesNode::constant_fold"
+upstream_lines = [7282, 7305]
+sha256 = "cb5cc204c23f34c53c2d8207dfc7017a871d5d1b97c1d395ea05cfe104d0be18"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBRampNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBRampNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7546, 7562]
+sha256 = "0076f537cd2a605806fdfe02f5ada4c14a566dc0f36e85af9807caf6a683d2c2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBCurvesNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBCurvesNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7376, 7379]
+sha256 = "1162ace570f012621fc9c89a15dece9bfe52a588c34ffa4e627efe4c26b4d877"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBRampNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBRampNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7564, 7575]
+sha256 = "45fc6e76441e2795867a8e2be386f7248611b66f202599acf876221336b6b996"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBCurvesNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBCurvesNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7381, 7384]
+sha256 = "c261ae6f776de81e0590b3998f3d205acb23c07427d5d20637d105376d6a1a63"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CurvesNode.compile-SVMCompiler_compiler_ShaderInput_value_in_ShaderOutput_value_out"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CurvesNode::compile"
+params = "SVMCompiler &compiler, ShaderInput *value_in, ShaderOutput *value_out"
+upstream_lines = [7307, 7325]
+sha256 = "f46034bd222d495ea193355deb77720ec1d3bf8b544f41b9ef8dfb3a57f4a08a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CurvesNode.compile-OSLCompiler_compiler_const_char_name"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CurvesNode::compile"
+params = "OSLCompiler &compiler, const char *name"
+upstream_lines = [7327, 7338]
+sha256 = "e34e624f3b490ef51f090e1ab3f4a7e3dfdda5900587ce81c34cfc774e88291d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CurvesNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CurvesNode::compile"
+params = "SVMCompiler &"
+upstream_lines = [7340, 7343]
+sha256 = "d50375cdaa1acd6d34b6777f5cd1f4f8955d8f1e6d914f76f3a6f0facae9648e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CurvesNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CurvesNode::compile"
+params = "OSLCompiler &"
+upstream_lines = [7345, 7348]
+sha256 = "57aba78b38ee04a9d12c7ed29a6301131f89f8ee75cf7e467048ff38981e9912"

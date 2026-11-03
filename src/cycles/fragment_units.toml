@@ -24,6 +24,8 @@ includes = [
   # (bsdf_thin_glass_transmission_roughness, roughness_is_almost_specular).
   "kernel/closure/bsdf_microfacet.h",
   "kernel/svm/math_util.h",
+  # N5: scene/shader_nodes.cpp:37, for rgb_ramp_lookup in RGBRampNode::constant_fold and CurvesNode::constant_fold.
+  "kernel/svm/ramp_util.h",
   "<cassert>",
   "<limits>",
   "<mutex>",

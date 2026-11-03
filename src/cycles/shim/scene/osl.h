@@ -36,6 +36,11 @@ class OSLCompiler {
   void parameter(const char * /*name*/, const char * /*s*/) {}
   void parameter(const char * /*name*/, const Transform & /*tfm*/) {}
 
+  /* The array forms (upstream scene/osl.h:185-186) that the vendored RGBRampNode and CurvesNode
+   * OSL compile members call. Painterly compiles no OSL, so these are no-ops too. */
+  void parameter_array(const char * /*name*/, const float /*f*/[], int /*arraylen*/) {}
+  void parameter_color_array(const char * /*name*/, const array<packed_float3> & /*f*/) {}
+
   ShaderType output_type()
   {
     return current_type;
