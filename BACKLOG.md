@@ -2210,6 +2210,85 @@ background pixels apart from plane-edge pixels. No expected value and no decisio
 Outcome: `CHECK` and `make blender-it` exit 0.
 allowedPaths: `tests/core/test_reference_scene_math.py`, `tests/blender_it/test_reference_blend.py`
 
+## M5-FIX-TQ6a: constant materials, the world and build_scene follow Cycles, and their tests can fail (TQ.6)
+Why: `docs/audits/TQ.6.md` A1, A4, A10, T11-T18, T20, and the stale comments of A9 and L5. Line numbers are at
+`02632fb`.
+Do:
+- A1: key the Glossy BSDF row of `CONSTANT_SHADERS` (`src/blender/addon/sync/material.py:51`) by its real bpy 5.2.2
+  idname, `ShaderNodeBsdfAnisotropic` (`intern/cycles/blender/shader.cpp:645`), with a comment naming the node's label.
+- A4: in `sync/world.py`, a world whose node tree has no shader linked to the Cycles World Output is black. Only a world
+  with no node tree uses `world.color` (`shader.cpp:1791-1797`).
+- A10: `build_scene` takes the world from the view layer's `world_override` when it is set, else `scene.world`
+  (`shader.cpp:1771`).
+- Tests (`tests/blender/test_sync_lights_materials.py`), each failing under the mutant TQ.6 names:
+  - one case per `CONSTANT_SHADERS` row, built with `nodes.new` and its real idname, checking the lobe kind, the colour
+    and the Glass IOR (MA1-MA4);
+  - Emission strength (MA3);
+  - the linked-input warning (MA6);
+  - an all-black Principled giving `[("diffuse", (0, 0, 0), 0.0)]` (MA7);
+  - the default grey written as the literal `(0.8, 0.8, 0.8)` with its Blender citation, never read from the module (MA5);
+  - the unsupported-world fallback and its one warning (W1, W3);
+  - the unlinked-Surface world (A4);
+  - the world override (A10);
+  - `build_scene`'s world and material wiring (I1, I3).
+- Comments: correct `world.py:6-7` and `material.py:47` (`_shader`). Mark `provisional_material_index_of`
+  (`sync/__init__.py:58`) as a helper the T5.2 tests keep.
+Outcome: `CHECK` and `make test-blender` exit 0. The report lists each mutant with its failing test, and shows that the
+reference parity is unchanged (`make blender-it`).
+allowedPaths: `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/__init__.py`, `tests/blender/test_sync_lights_materials.py`
+
+## M5-FIX-TQ6b: geometry dedupe keeps per-object materials and shares curve meshes, and skipped types warn (TQ.6)
+Why: `docs/audits/TQ.6.md` A2, A3, A6, T8-T10, L3, L4, and L7's docstring. Line numbers are at `02632fb`.
+Do:
+- A2: the mesh dedupe key of `src/blender/addon/sync/geometry.py` includes the object's resolved per-slot material
+  indices, so two objects that share a mesh but map different materials get two core meshes, and two that map the same
+  materials share one (`intern/cycles/blender/geometry.cpp:165-166`).
+- A3, L4: key on the original data block (`obj.original.data`, held for the whole sync, never `id()` of a temporary
+  wrapper), and call `to_mesh()` once per key. An object whose evaluated geometry differs from its data block's (a
+  modifier stack) keys on the object as well. Linked duplicates of a curve, text, surface or meta object with no
+  modifiers then share one `add_mesh`. Correct the comment at `:256-260`. The data-block name is the right key, against
+  T5.2 step 3's object name, because linked duplicates share it (L3).
+- A6: hair curves (`CURVES`), point clouds and volumes warn once per type through the sync's `WarnOnce`, naming one
+  object, and stay skipped.
+- L7: correct the docstring at `:245-247`.
+- Tests (`tests/blender/test_sync_geometry.py`), each failing under the mutant or defect TQ.6 names:
+  - two objects that share a mesh, with an OBJECT-linked slot on one (A2, G7);
+  - three linked curve duplicates giving one `add_mesh` (A3);
+  - a text object (G4);
+  - the collection instances' own `matrix_world` (G8);
+  - the skip warnings (A6).
+Outcome: `CHECK` and `make test-blender` exit 0. The report lists each test with the mutant it kills, and gives
+`stats.meshes` for the 200-curve probe of TQ.6 A3.
+allowedPaths: `src/blender/addon/sync/geometry.py`, `tests/blender/test_sync_geometry.py`
+
+## M5-FIX-TQ6c: lights take exposure and temperature, build errors reach the render report, and the light and camera tests can fail (TQ.6)
+Why: `docs/audits/TQ.6.md` A5, A7, T1-T7, L8 and L9. Line numbers are at `02632fb`.
+Do:
+- A5: `light_emission` (`src/blender/addon/sync/light.py:62-72`) follows the amended SPEC §6: the colour is multiplied
+  by `temperature_color` when `use_temperature` is set, and the power by `2 ** exposure`, for point, spot, area and sun
+  lights (`intern/cycles/blender/light.cpp:50-58`).
+- A7: `session.py`'s render catches `ValueError` as it catches `NotImplementedError` (`:136-139`), and reports the
+  message through `engine.report({"ERROR"}, ...)`.
+- Tests:
+  - New `tests/blender/test_sync_lights.py`:
+    - exposure 1 doubles the emission;
+    - 3000 K multiplies by Blender's own `temperature_color` (read from the light, not written as a literal);
+    - the scene Ghost Lights gate, with the depsgraph refreshed after the change (L8);
+    - rectangle and ellipse heights (L2, L3);
+    - the disk's rim points, the full turn of the fan and the square's two triangles (L4-L6);
+    - hidden lights (L1).
+  - `tests/blender/test_sync_camera.py`:
+    - an anamorphic pixel aspect, against Blender's `calc_matrix_camera` (C1, C3);
+    - a scaled camera (C2);
+    - the orthographic fit (C4).
+  - A session test with a fake engine: a scene with no camera reports one error and renders nothing (A7). Put it in
+    `tests/blender/test_session_errors.py`.
+- L8: correct the derivation in the docstring of `tests/core/test_camera_math.py:236-242`.
+- L9: cite T3.17 and `ensemble.DEFAULT_ALPHA` for `alpha = 0.01` in `tests/blender_it/test_reference_blend.py:97-99`.
+Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, and the reference parity is unchanged. The report
+lists each mutant with the test that kills it.
+allowedPaths: `src/blender/addon/sync/light.py`, `src/blender/addon/session.py`, `tests/blender/test_sync_lights.py`, `tests/blender/test_sync_camera.py`, `tests/blender/test_session_errors.py`, `tests/core/test_camera_math.py`, `tests/blender_it/test_reference_blend.py`
+
 ## M6b-FIX-B3a: ShaderData tests for a non-unit ray, the smallpaint and orthographic cameras, and the second mesh
 Why (Haiku verifiers of B3, 2026-11-03, minor): every test ray in `src/test/test_svm_shader_data.cpp` and
 `src/test/test_svm_tex_coord_hits.cpp` has |d| = 1, so `ray_length = t * |d|` can become `t` and every test passes.

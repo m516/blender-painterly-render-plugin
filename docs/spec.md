@@ -209,6 +209,11 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
 **Self-intersection.** The knob `ray_epsilon` is smallpaint's `eps`, parametric along d. The default is 1e-4 (`painterly.cpp:39`).
 
 **Blender extras** (absent from smallpaint):
+- A light's colour and power follow Cycles' own sync (`intern/cycles/blender/light.cpp:50-58`): its colour is `color`,
+  multiplied channel by channel by Blender's `temperature_color` when `use_temperature` is set, and its power is `energy`
+  (a sun's `strength`) times `2^exposure`. Below, `color` and `energy` name these two (amended 2026-11-03, M5 review TQ.6:
+  M5 had read `color` and `energy` alone; the reference scene's light has exposure 0 and no temperature, so no parity
+  value moves).
 - Point and spot lights are ghost spheres (§5) with lobe `diffuse` of weight 0 and emission `color · energy · emission_scale`. Their
   power is treated as smallpaint emission, independent of radius.
   - Radiance is linear in emission, so `emission_scale = 1` keeps exact parity with smallpaint: 120 W of radius 0.5 is the
@@ -218,7 +223,9 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
   - `tools/make_reference_scene.py` therefore sets 120 W and r = 0.5. The "Smallpaint Reference" preset touches no lights:
     it renders the built-in reference scene (`reference_scene = True`), which carries smallpaint's own emission. The engine
     never rescales lights by itself.
-- Area lights are emissive quads (no ghosting) with the same emission mapping.
+- Area lights are emissive quads (no ghosting) with the same emission mapping. A quad emits from both faces, because the
+  core adds a hit's emission whichever side the ray arrives from (amended 2026-11-03, M5 review TQ.6: this records what M5
+  built).
 - Sun lights are angular disks seen by escaping rays: `dot(normalize(d), sun_dir) ≥ cos(angle/2)`, with radiance
   `color · strength · emission_scale`.
   - Sun strength (W/m², around 1) and point power (W, around 1000) are three orders of magnitude apart, yet they share
