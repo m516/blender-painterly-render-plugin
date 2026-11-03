@@ -137,7 +137,7 @@ def test_manifest_lists_stack_nodes() -> None:
     """The manifest lists every case and include this card adds. Later cards may append more."""
     with MANIFEST.open("rb") as handle:
         manifest = tomllib.load(handle)
-    assert set(manifest) == {"includes", "cases"}
+    assert set(manifest) == {"includes", "cases", "unsupported"}
     assert set(STACK_CASES) <= set(manifest["cases"])
     assert set(INCLUDES) <= set(manifest["includes"])
 

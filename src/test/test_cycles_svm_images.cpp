@@ -839,7 +839,6 @@ TEST_CASE("svm images with a non-finite value in each channel alone")
   }
 
   KernelGlobalsCPU globals = painterly_svm_test_globals();
-  bind_images(globals, manager);
   PainterlySvmTestProgram program = new_program();
   const char *const channel_names[4] = {"x", "y", "z", "w"};
   for (int channel = 0; channel < 4; channel++) {
@@ -858,6 +857,7 @@ TEST_CASE("svm images with a non-finite value in each channel alone")
                                 float_image(1, 1, {make_float4(finite, finite, finite, finite)}),
                                 params(INTERPOLATION_CLOSEST, EXTENSION_EXTEND))
                             .kernel_id();
+  bind_images(globals, manager);
   add_sample(
       program, finite_id, 0.5f, 0.5f, make_float4(finite, finite, finite, finite), "all finite");
 

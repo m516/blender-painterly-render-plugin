@@ -146,7 +146,8 @@ void ShaderManager::compute_thin_film_table(const Transform &xyz_to_rgb)
    * the result to make the DC term equal to 1, and then store that into the final table that's
    * used by the kernel.
    */
-  assert(sizeof(table_thin_film_cmf) == 6 * THIN_FILM_TABLE_SIZE * sizeof(float));
+  /* TQ.4 F1: a static_assert, because the build is Release and NDEBUG removes assert. */
+  static_assert(sizeof(table_thin_film_cmf) == 6 * THIN_FILM_TABLE_SIZE * sizeof(float));
   thin_film_table.resize(6 * THIN_FILM_TABLE_SIZE);
 
   float3 normalization;

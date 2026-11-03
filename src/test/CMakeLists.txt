@@ -50,13 +50,31 @@ target_link_libraries(painterly_tests PRIVATE
   painterly_scene painterly_session)
 painterly_target_warnings(painterly_tests)
 
+# TQ.4 F1: every build is Release, and Release defines NDEBUG (Makefile:21), which removes each assert and kernel_assert
+# (third_party/cycles/kernel/device/cpu/compat.h:20). The doctests must run them, so the sources of painterly_tests and
+# the headers they include (kernel_array::fetch, the interpreter's default:, shader_manager.h) are compiled with the
+# assertions on. CMake puts a target's options after the -DNDEBUG of CMAKE_CXX_FLAGS_RELEASE, so the undefine wins. The
+# cycles_* libraries keep NDEBUG: their asserts (LookupTables::~LookupTables, string_printf) stay compiled out.
+if(MSVC)
+  target_compile_options(painterly_tests PRIVATE /UNDEBUG)
+else()
+  target_compile_options(painterly_tests PRIVATE -UNDEBUG)
+endif()
+# With NDEBUG undefined, the pragma at compat.h:10-13 (which runs only under NDEBUG) no longer silences GCC's
+# -Wmaybe-uninitialized and -Wuninitialized in the vendored kernel headers (about 15 warnings from
+# kernel/closure/bsdf_microfacet.h; no error). The vendored header is not edited, so GCC gets the flag here instead.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(painterly_tests PRIVATE -Wno-maybe-uninitialized)
+endif()
+
 # The -ffp-contract=off canary of test_math_double3.cpp must be able to fail (TQ.2 F1). GCC and Clang contract a
 # product into the addition that uses it only when the target has an FMA instruction (GCC: -ffp-contract=fast, its
 # default for C++, and Clang: -ffp-contract=on), and the rest of painterly_tests is compiled with at most -msse4.2
 # (src/cycles/CMakeLists.txt:63), which has none. So this one source alone is compiled with an FMA instruction set,
 # and -ffp-contract=off (cmake/painterly_embree_config.cmake) is then the only thing that keeps dot() uncontracted.
 # -mfma implies AVX and SSE4.2 on x86-64, and the source is an ordinary host test with no SIMD requirement of its own.
-# MSVC needs no flag: /fp:precise already forbids contraction, and there is no per-source /arch switch to pair with it.
+# MSVC needs no flag: /fp:precise already forbids contraction. A per-source /arch:AVX2 exists (src/cycles/CMakeLists.txt:77-83
+# sets it on transform_avx2.cpp for MSVC), and test_math_double3.cpp takes none.
 # No other source gets an FMA flag, so no other test's arithmetic can change.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   set_source_files_properties(test_math_double3.cpp PROPERTIES COMPILE_OPTIONS "-mfma")
@@ -113,6 +131,9 @@ target_sources(painterly_tests PRIVATE test_svm_shader_data.cpp test_svm_tex_coo
 
 # M6b B2: PainterlyScene's Cycles host scene and the shader manager in device_update (cycles_scene, cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_shader_manager.cpp)
+
+# M6a-FIX-TQ4a (TQ.4 F2, F14): an opcode the SVM cannot run is an error, and the generated case table and binder are checked.
+target_sources(painterly_tests PRIVATE test_cycles_svm_unsupported.cpp)
 
 # M6b B1 (TQ.4 F6(c), step 8 of the card): ccl=painterly is PRIVATE to the targets whose sources include a Cycles file that
 # needs the bare token. Four of the sources above include scene/shader_nodes.h.

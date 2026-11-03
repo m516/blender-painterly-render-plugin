@@ -19,11 +19,27 @@
 
 #include "util/types.h"
 
-#define LOG_ERROR (std::cerr << "Error: ")
+#define LOG_ERROR (painterly_count_log_error(), std::cerr << "Error: ")
 #define LOG_WARNING (std::cerr << "Warning: ")
 #define LOG_INFO (std::cerr << "Info: ")
 
 CCL_NAMESPACE_BEGIN
+
+/* TQ.4 F2, F14: an error that the shader compiler logs is otherwise invisible.
+ * SVMCompiler::stack_find_offset only logs LOG_ERROR when the SVM stack is full, and compile_type
+ * then clears the program, so PainterlyShaderManager counts the errors of each compile and refuses
+ * a shader that logged one (shader_manager.h, device_update_shader). The count is per thread, so
+ * an error on another thread cannot refuse this thread's shader. */
+inline int &painterly_log_error_count()
+{
+  static thread_local int count = 0;
+  return count;
+}
+
+inline void painterly_count_log_error()
+{
+  painterly_log_error_count()++;
+}
 
 /* Log Levels */
 

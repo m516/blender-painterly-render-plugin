@@ -118,3 +118,18 @@ cases = [
   "NODE_TEX_ENVIRONMENT",
   "NODE_TEX_ENVIRONMENT_DERIVATIVE",
 ]
+
+# The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).
+# A shader that emits one is refused by PainterlyShaderManager, and is not compiled into a silent black material.
+# Each reason says who emits the type. tools/gen_svm_switch.py checks this list and emits nothing for it;
+# tests/core/test_svm_nodes_manifest.py checks it against the emit sites in third_party/cycles.
+unsupported = [
+  { node = "NODE_LIGHT_PATH", reason = "GeometryNode::compile, for the Backfacing output" },
+  { node = "NODE_VECTOR_TRANSFORM", reason = "VectorTransformNode::compile" },
+  { node = "NODE_SET_BUMP", reason = "BumpNode::compile" },
+  { node = "NODE_CLOSURE_SET_NORMAL", reason = "SetNormalNode::compile" },
+  { node = "NODE_ENTER_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },
+  { node = "NODE_LEAVE_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },
+  { node = "NODE_SET_DISPLACEMENT", reason = "OutputNode::compile, for the displacement program, when Output.Displacement is linked" },
+  { node = "NODE_AOV_START", reason = "SVMCompiler::compile_type, when the graph has AOV Output nodes; no such node type is registered" },
+]
