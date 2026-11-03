@@ -366,6 +366,12 @@ TEST_CASE("cycles shader manager: a scene of constant materials compiles no shad
   PainterlyScene scene;
   const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
   scene.add_plane(make_double3(0.0, 0.0, 1.0), 1.0, material, -1);
+  /* A triangle object and a sun, so that the mesh, object and sun arrays are not empty: an empty
+   * array compares equal after any update, so the byte comparison below needs content in each
+   * array. Neither adds a shader. */
+  const int mesh = add_triangle(scene, material);
+  scene.add_object(mesh, IDENTITY_3X4, -1);
+  scene.add_sun(make_double3(0.0, 0.0, 1.0), 1.0, make_double3(1.0, 2.0, 4.0));
 
   PainterlyDeviceScene ds;
   scene.device_update(ds);
@@ -387,14 +393,40 @@ TEST_CASE("cycles shader manager: a scene of constant materials compiles no shad
   CHECK(ds.cycles_globals().lookup_table.width == 0);
   CHECK(ds.cycles_globals().lookup_table.data == nullptr);
 
-  /* A second update leaves every painterly array byte-identical. */
+  /* A second update leaves every painterly array byte-identical (card step 13, as case 4 does). */
+  const std::vector<KernelPainterlyAnalytic> analytic = ds.analytic;
   const std::vector<KernelPainterlyMaterial> materials = ds.materials;
   const std::vector<KernelPainterlyLobe> lobes = ds.lobes;
-  const std::vector<KernelPainterlyAnalytic> analytic = ds.analytic;
+  const std::vector<KernelPainterlySun> suns = ds.suns;
+  const std::vector<KernelPainterlyObject> objects = ds.objects;
+  const std::vector<KernelPainterlyMesh> meshes = ds.meshes;
+  const std::vector<int> tri_material = ds.tri_material;
+  const std::vector<float> tri_corner_normals = ds.tri_corner_normals;
+  const std::vector<KernelObject> cycles_objects = ds.cycles_objects;
+  const std::vector<uint> cycles_object_flag = ds.cycles_object_flag;
+  const std::vector<packed_uint3> cycles_tri_vindex = ds.cycles_tri_vindex;
+  const std::vector<packed_float3> cycles_tri_verts = ds.cycles_tri_verts;
+  const std::vector<AttributeMap> cycles_attributes_map = ds.cycles_attributes_map;
+  const std::vector<float2> cycles_attributes_float2 = ds.cycles_attributes_float2;
+  const std::vector<packed_float3> cycles_attributes_float3 = ds.cycles_attributes_float3;
+  const KernelPainterlyData data = ds.data;
   scene.device_update(ds);
+  CHECK(same_bytes(ds.analytic, analytic));
   CHECK(same_bytes(ds.materials, materials));
   CHECK(same_bytes(ds.lobes, lobes));
-  CHECK(same_bytes(ds.analytic, analytic));
+  CHECK(same_bytes(ds.suns, suns));
+  CHECK(same_bytes(ds.objects, objects));
+  CHECK(same_bytes(ds.meshes, meshes));
+  CHECK(same_bytes(ds.tri_material, tri_material));
+  CHECK(same_bytes(ds.tri_corner_normals, tri_corner_normals));
+  CHECK(same_bytes(ds.cycles_objects, cycles_objects));
+  CHECK(same_bytes(ds.cycles_object_flag, cycles_object_flag));
+  CHECK(same_bytes(ds.cycles_tri_vindex, cycles_tri_vindex));
+  CHECK(same_bytes(ds.cycles_tri_verts, cycles_tri_verts));
+  CHECK(same_bytes(ds.cycles_attributes_map, cycles_attributes_map));
+  CHECK(same_bytes(ds.cycles_attributes_float2, cycles_attributes_float2));
+  CHECK(same_bytes(ds.cycles_attributes_float3, cycles_attributes_float3));
+  CHECK(std::memcmp(&ds.data, &data, sizeof(data)) == 0);
   CHECK(ds.cycles_device_scene().svm_nodes.size() == 0u);
   CHECK(ds.cycles_device_scene().lookup_table.size() == 0u);
 }

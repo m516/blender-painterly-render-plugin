@@ -13,6 +13,7 @@
 
 #include <atomic>
 #include <cfloat>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -34,6 +35,7 @@
 #include "painterly/util/thread_pool.h"
 
 #include "graph/node_type.h"
+#include "scene/scene.h"
 #include "scene/shader.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
@@ -336,6 +338,65 @@ TEST_CASE("painterly svm world: an out-of-range world shader is rejected before 
   CHECK_THROWS_AS(scene.device_update(ds), std::invalid_argument);
   CHECK_THROWS_AS(scene.set_background_shader(0), std::invalid_argument);
   CHECK_THROWS_AS(scene.set_background_shader(-2), std::invalid_argument);
+}
+
+TEST_CASE("painterly svm world: a world's Generated input compiles as the background geometry")
+{
+  // The Generated coordinate of a world is NODE_GEOMETRY / NODE_GEOM_P (texture_coordinate's
+  // background branch, TextureCoordinateNode.compile-SVMCompiler.inc:13-24), not the surface's
+  // NODE_ATTR of ATTR_STD_GENERATED. Only the manager's background_shader makes the compiler take
+  // the background branch, so the world's program must use NODE_GEOMETRY and no NODE_ATTR.
+  PainterlyScene scene;
+  scene.set_camera_smallpaint(SIZE, SIZE);
+  std::unique_ptr<ShaderGraph> graph = std::make_unique<ShaderGraph>();
+  ShaderNode *tex_coord = create_node_by_name(*graph, "texture_coordinate");
+  ShaderNode *gradient = create_node_by_name(*graph, "gradient_texture");
+  ShaderNode *background = create_node_by_name(*graph, "background_shader");
+  graph->connect(tex_coord->output("Generated"), gradient->input("Vector"));
+  graph->connect(gradient->output("Color"), background->input("Color"));
+  graph->connect(background->output("Background"), graph->output()->input("Surface"));
+  scene.set_background_shader(scene.add_shader(std::move(graph)));
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const int *usage = reinterpret_cast<const int *>(&ds.cycles_device_scene().data.svm_usage);
+  CHECK(usage[NODE_GEOMETRY] > 0);
+  CHECK(usage[NODE_ATTR] == 0);
+}
+
+TEST_CASE("painterly svm world: one sun over a Background world adds to it, then the gain")
+{
+  // The world is (0.5, 0.25, 0.125) and the sun's radiance is (1, 2, 4), both dyadic. The sun's
+  // disk is the hemisphere of half-angle pi/2 around the centre ray (cos(pi/2) is about 6e-17, so
+  // the test is whether the centre ray is in the disk, and every pixel of this camera is). Every
+  // miss radiates (world + sun) * EMISSION_GAIN per pass: (0.5 + 1, 0.25 + 2, 0.125 + 4) * 2 =
+  // (3, 4.5, 8.25), and four passes sum to (12, 18, 33), with no rounding in any step.
+  PainterlyScene scene;
+  scene.set_camera_smallpaint(SIZE, SIZE);
+  scene.integrator.set_emission_gain(EMISSION_GAIN);
+  scene.set_background_shader(
+      scene.add_shader(background_graph(make_float3(0.5f, 0.25f, 0.125f))));
+
+  // The centre ray, from a first update with no sun.
+  PainterlyDeviceScene first;
+  scene.device_update(first);
+  const PainterlyGlobalsCPU first_globals = first.globals();
+  const PainterlyRay centre = painterly_camera_generate_ray(
+      &first_globals, SIZE / 2, SIZE / 2, 0, false);
+  const double half_turn = std::acos(-1.0);
+  scene.add_sun(centre.d, half_turn, make_double3(1.0, 2.0, 4.0));
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  CHECK(ds.data.background.num_suns == 1);
+  const PainterlyGlobalsCPU globals = ds.globals();
+  const PainterlyRenderBuffers buffers = render(globals, PASSES);
+  CHECK(buffers.combined[0] != 0.0);
+  for (int p = 0; p < SIZE * SIZE; p++) {
+    CHECK(buffers.combined[3 * p + 0] == 12.0);
+    CHECK(buffers.combined[3 * p + 1] == 18.0);
+    CHECK(buffers.combined[3 * p + 2] == 33.0);
+  }
 }
 
 CCL_NAMESPACE_END

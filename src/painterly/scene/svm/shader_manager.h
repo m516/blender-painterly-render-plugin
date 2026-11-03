@@ -18,7 +18,18 @@
  * class ports them. Each function names the upstream lines it ports; code is upstream's except
  * where a comment says what is left out and why. SVMCompiler itself is vendored verbatim
  * (scene/svm.cpp:157-1279, fragments of cards T6.4 and T6.5). The BSDF lookup tables are
- * uploaded by ShaderManager::device_update_lookup_tables() of the shim (card T6.7). */
+ * uploaded by ShaderManager::device_update_lookup_tables() of the shim (card T6.7).
+ *
+ * device_update throws std::runtime_error (M6a-FIX-TQ4a, TQ.4 F5, F2, F14) and the caller must not
+ * bind the arrays after a throw. It throws for a shader without a graph, and for an id that is not
+ * the shader's index (device_update_post), both of which stop the update before any Cycles array
+ * is written. It throws too for a shader whose compile logs an error (its program overflowed the
+ * SVM stack, so compile_type clears it), and for a node type that svm_eval_nodes() has no case
+ * for. Those two throws come after device_free has cleared the shaders and svm_nodes arrays, so
+ * the Cycles arrays are empty when the caller sees them. The reason to throw rather than log: an
+ * empty or cleared program evaluates to a weight-0 diffuse lobe, which is a black material, and no
+ * test would notice that. painterly_tests is built with -UNDEBUG (src/test/CMakeLists.txt:59-61),
+ * so the asserts of the kernel headers stay live in the tests. */
 
 #include <algorithm>
 #include <cassert>

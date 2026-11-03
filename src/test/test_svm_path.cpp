@@ -63,7 +63,7 @@ constexpr int MAX_DEPTH = 20;                 /* smallpaint_painterly.cpp:190 */
 constexpr double DIFFUSE_GAIN = double(0.1f); /* smallpaint_painterly.cpp:209-211 */
 constexpr double EMISSION_GAIN = 2.0;         /* smallpaint_painterly.cpp:200 */
 constexpr double RAY_EPSILON = double(1e-4f); /* smallpaint_painterly.cpp:39 */
-/* The reference glass IOR (reference.py:93, the default `ior`). */
+/* The reference glass IOR (reference.py:109, the default `ior`). */
 constexpr double GLASS_IOR = 1.5;
 /* The reference light's emission (reference.py LIGHT_EMISSION, smallpaint's light). */
 constexpr double LIGHT_EMISSION = 120.0;
@@ -637,6 +637,66 @@ TEST_CASE("painterly svm path: a checker pixel's path samples the lobes at the h
     break;
   }
   CHECK(found);
+}
+
+TEST_CASE("painterly svm path: one ShaderData serves a two-closure hit, then a one-closure hit")
+{
+  /* painterly_trace_pixel passes one ShaderData and one PainterlySvmMaterial to every hit of a
+   * path (painterly_hit_material's scratch). Here a Mix Shader (two closures), then an Emission
+   * (no closure, emission (1, 2, 4)), then a Diffuse (one closure) are evaluated on the same ray
+   * and hit with the same scratch. Each hit's lobes must equal an independent setup on a fresh
+   * ShaderData, and the Diffuse hit must carry no closure or emission left by the earlier hits. */
+  PainterlyScene scene;
+  std::vector<int> materials = add_reference_materials(scene);
+  materials[TESTED_OBJECT] = scene.add_node_material(scene.add_shader(diffuse_graph()));
+  const int mix = scene.add_node_material(scene.add_shader(mix_graph()));
+  const int emitter = scene.add_node_material(scene.add_shader(emission_graph()));
+  build_reference_scene(scene, materials, true);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+
+  const std::vector<std::pair<int, int>> pixels = primary_hits_on(kg, materials[TESTED_OBJECT]);
+  REQUIRE(!pixels.empty());
+  const PainterlyRay ray = painterly_camera_generate_ray(
+      &kg, pixels[0].first, pixels[0].second, 0, true);
+  PainterlyIntersection isect;
+  REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
+
+  ShaderData sd{};
+  PainterlySvmMaterial svm{};
+  const auto hit_and_check = [&](const int material) {
+    const PainterlyHitMaterial hit = painterly_hit_material(
+        &kg, ray, isect, kg.materials[material], &sd, &svm);
+    PainterlySvmMaterial reference{};
+    independent_lobes(kg, ray, isect, kg.materials[material].cycles_shader, reference);
+    CHECK(describe(svm) == describe(reference));
+    CHECK(hit.num_lobes == reference.num_lobes);
+    return reference;
+  };
+
+  /* Hit 1: two closures, no emission. Mix Fac 0.5 of Diffuse and GGX Glossy, in closure order. */
+  const PainterlySvmMaterial mixed = hit_and_check(mix);
+  CHECK(mixed.num_lobes == 2);
+  CHECK(sd.num_closure == 2);
+
+  /* Hit 2: no closure, the emission (1, 2, 4) = Color (0.25, 0.5, 1) * Strength 4 (test of
+   * emission_graph). The collector gives the weight-0 diffuse fallback. */
+  const PainterlySvmMaterial emitted = hit_and_check(emitter);
+  CHECK(emitted.num_lobes == 1);
+  CHECK(same_bits(emitted.emission.x, 1.0));
+  CHECK(same_bits(emitted.emission.y, 2.0));
+  CHECK(same_bits(emitted.emission.z, 4.0));
+
+  /* Hit 3: one diffuse closure. Its lobes and emission are its own. */
+  const PainterlySvmMaterial plain = hit_and_check(materials[TESTED_OBJECT]);
+  CHECK(plain.num_lobes == 1);
+  CHECK(plain.lobes[0].kind == LOBE_DIFFUSE);
+  CHECK(sd.num_closure == 1);
+  CHECK(same_bits(svm.emission.x, 0.0));
+  CHECK(same_bits(svm.emission.y, 0.0));
+  CHECK(same_bits(svm.emission.z, 0.0));
+  CHECK(mixed.num_lobes != plain.num_lobes);
 }
 
 CCL_NAMESPACE_END

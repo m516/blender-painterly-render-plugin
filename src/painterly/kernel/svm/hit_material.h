@@ -34,10 +34,14 @@ struct PainterlyHitMaterial {
  * `ray` is the ray as it was before the hit (Opus ruling 2): painterly_svm_shader_setup computes
  * P = ray.o + ray.d * isect.t from it. `sd` and `svm` are the caller's scratch, one per
  * painterly_trace_pixel call and reused for every bounce. They are overwritten here on every
- * node-material hit and are not read before that, so no bounce can see an earlier hit's closures.
- * The evaluation follows collect.h's contract: surface mask, SHADER_TYPE_SURFACE, path_visibility
- * 0, path_flag 0, and the setup's num_closure 0, num_closure_left kernel_data.max_closures,
- * lcg_state 0. The SVM draws no random number, so K is untouched (SPEC §2, §6; BRIEF.md:65-66). */
+ * node-material hit and are not read before that. The zeroing below is defensive: the setup
+ * already zeroes num_closure, the emission and the transparency (shader_data.h:41-45), so an
+ * earlier hit's closure list is never read past num_closure. No test input makes the zeroing
+ * observable (test_svm_path.cpp, "one ShaderData serves a two-closure hit, then a one-closure
+ * hit"). The evaluation follows collect.h's contract: surface mask, SHADER_TYPE_SURFACE,
+ * path_visibility 0, path_flag 0, and the setup's num_closure 0, num_closure_left
+ * kernel_data.max_closures, lcg_state 0. The SVM draws no random number, so K is untouched (SPEC
+ * §2, §6; BRIEF.md:65-66). */
 ccl_device_inline PainterlyHitMaterial
 painterly_hit_material(PainterlyGlobals kg,
                        const PainterlyRay &ray,
@@ -51,8 +55,8 @@ painterly_hit_material(PainterlyGlobals kg,
         kg->lobes + material.lobe_offset, material.num_lobes, material.emission};
   }
 
-  /* Zero first, so nothing of the previous hit survives: ShaderData is 6480 B and holds the
-   * closure array (third_party/cycles/kernel/types.h:1095). */
+  /* Defensive: zero first, so no field of the previous hit can carry over. ShaderData is 6480 B
+   * and holds the closure array (third_party/cycles/kernel/types.h:1095). */
   *sd = ShaderData{};
   painterly_svm_shader_setup(kg, ray, isect, material.cycles_shader, sd);
   svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
