@@ -907,3 +907,20 @@ its first failing check.
   entry for E12/E13's material, and one for E16's world.
 - Never commit a tree whose `make check` or `make test-blender` fails. When a card conflicts with the tree, stop and
   report it.
+
+### Opus rulings (2026-11-03, after the second run)
+The second run stopped correctly: ruling 2's console warning adds one message per fallback, and two T5.3 tests count
+the warnings of a material through `MaterialTable`, so "only `_lobes_of` changes" and "fallbacks warn" cannot both hold.
+B8 changes what `MaterialTable` does for a material, so tests that go through it may state the new behaviour:
+- `_lobes_of` calls `material_sync.material_lobes(material, warn)` directly, as ruled before.
+- `test_a_linked_input_warns_once_and_uses_its_default` and `test_an_unsupported_node_warns_once_and_is_grey` keep
+  their materials, their lobes and their constant-mapper messages, and now also expect B8's fallback message.
+  - Exactly one fallback message per distinct material goes through the table's warn, naming the node as B8's E12 text
+    does.
+  - The counts are derived in a comment: Principled and Sheen have no row in B8, so each material falls back once, and
+    the constant mapper's own warnings follow as before. The once-per-table rule still holds, and a third call for the
+    first material adds nothing.
+  - The tests assert each message's text, not only the counts.
+- No other line of that file changes. `git diff -U0` shows the changes, and the report gives each test's message
+  list before and after.
+- The second run's uncommitted work in the B8 checkout may be reused. Read it first.
