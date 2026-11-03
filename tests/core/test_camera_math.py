@@ -235,9 +235,10 @@ def test_a_sensor_shift_moves_the_principal_point_by_its_fraction_of_the_width()
 
     Blender's ``shift_x = s`` moves the camera's frame by s times its width along camera +X
     (``BKE_camera_view_frame``), so the window becomes ``[−1 + 2s, 1 + 2s]`` for the 90° FOV's
-    2-unit frame. The camera axis then crosses the image where ``ndc_x = −1 + 2s``, i.e. at
+    2-unit frame. The camera axis (x = 0) crosses the image where, with ``l`` and ``r`` the window's
+    edges, ``ndc_x = −(l + r)/(r − l) = −2s``, i.e. at
 
-        raster_x = (ndc_x + 1)·width/2 = s·width,
+        raster_x = (ndc_x + 1)·width/2 = (1 − 2s)·width/2 = width/2 − s·width,
 
     counted from the left edge: the principal point is ``s·width`` pixels left of the centre.
     """

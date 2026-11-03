@@ -6,9 +6,9 @@ Iterates ``Depsgraph.object_instances`` as :mod:`sync.geometry` does, and syncs 
 instances that are visible for the render:
 
 - **Point** and **spot** lights are ghost spheres (SPEC §5): a sphere of radius
-  ``shadow_soft_size`` with a diffuse lobe of weight 0 and emission ``color · energy ·
-  emission_scale``. A spot adds its cone. The sphere is a ghost unless the scene's
-  ``ghost_lights`` or the light's own ``ghost`` is off.
+  ``shadow_soft_size`` with a diffuse lobe of weight 0 and the emission of :func:`light_emission`
+  (``color · energy · 2^exposure · emission_scale``, with the temperature). A spot adds its cone.
+  The sphere is a ghost unless the scene's ``ghost_lights`` or the light's own ``ghost`` is off.
 - **Area** lights are emissive quads (or fans, for a disk or an ellipse). They are not ghosts.
   A quad emits from both faces, because the core adds emission on every hit and has no sidedness
   (``_painterly.pyi``).
@@ -60,7 +60,12 @@ EMITTER_LOBE = "diffuse"
 
 
 def light_emission(light, emission_scale: float) -> tuple[float, float, float]:
-    """The emission of a light, ``color · energy · emission_scale`` (SPEC §6).
+    """The emission of a light, ``color · energy · 2^exposure · emission_scale`` (SPEC §6).
+
+    The colour is Blender's ``color``, multiplied channel by channel by ``temperature_color`` when
+    ``use_temperature`` is set; the power is ``energy`` (a sun's ``strength``) times ``2^exposure``.
+    This is Cycles' own sync (``intern/cycles/blender/light.cpp:50-58``), and it applies to every
+    light type, the sun included.
 
     Args:
         light: a ``bpy.types.Light``; its ``energy`` is in watts.
@@ -69,7 +74,14 @@ def light_emission(light, emission_scale: float) -> tuple[float, float, float]:
     Returns:
         The RGB emission, in smallpaint emission units.
     """
-    return tuple(float(channel) * float(light.energy) * emission_scale for channel in light.color)
+    colour = [float(channel) for channel in light.color]
+    if light.use_temperature:
+        colour = [
+            channel * float(temperature)
+            for channel, temperature in zip(colour, light.temperature_color, strict=True)
+        ]
+    strength = float(light.energy) * 2.0 ** float(light.exposure) * emission_scale
+    return tuple(channel * strength for channel in colour)
 
 
 def _column_z(matrix: np.ndarray) -> tuple[float, float, float]:

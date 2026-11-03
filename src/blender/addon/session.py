@@ -134,8 +134,9 @@ def render(engine, depsgraph) -> None:
     else:
         try:
             core_scene = sync.build_scene(depsgraph, settings, width, height)
-        except NotImplementedError as exc:
-            engine.report({"ERROR"}, f"Painterly: {exc}")
+        except (NotImplementedError, ValueError) as exc:
+            # The sync's messages already start with "Painterly:".
+            engine.report({"ERROR"}, str(exc))
             return
 
     _set_integrator(core_scene, settings, scene, reference_mode=settings.reference_scene)

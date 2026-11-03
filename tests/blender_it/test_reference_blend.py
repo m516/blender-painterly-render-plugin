@@ -94,8 +94,10 @@ PAIRS = 8
 CHAIN = "row"
 # The oracle's ghost policy: only the lights are ghosts, as in Blender (SPEC §5).
 GHOST = "lights"
-# The family-wise level of the decision (the card: compare_ensembles alpha=0.01). It is the
-# statistical level, not the oracle's --alpha knob, which is 0 (SPEC §4).
+# The family-wise level of the decision. Its value is T3.17's (docs/tasks/M3/T3.17-triangle-path.md:
+# compare_ensembles alpha=0.01) and the analysis convention ensemble.DEFAULT_ALPHA (0.01,
+# analysis/painterly_analysis/ensemble.py:35). It is the statistical level, not the oracle's --alpha
+# knob, which is 0 (SPEC §4).
 ALPHA = 0.01
 # The seed block of the ensemble: a block is 16 seeds (one per half render of the 8 pairs), and the
 # base seed is 16 times the block index. Block 79 is the first block after the last one used by the

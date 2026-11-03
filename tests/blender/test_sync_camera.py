@@ -452,3 +452,126 @@ def test_build_scene_returns_a_core_scene_with_the_camera_set(camera_scene) -> N
 def test_the_addon_fixture_registered_the_package(addon: ModuleType) -> None:
     """The package is imported from ``src/blender/addon`` as ``painterly`` (conftest)."""
     assert sync is addon.sync
+
+
+def _raster_corners(width: int, height: int) -> dict[tuple[int, int], tuple[int, int]]:
+    """The raster point of each outer frame corner for an image of ``width`` × ``height`` pixels."""
+    return {
+        (0, 0): (-1, +1),
+        (width, 0): (+1, +1),
+        (0, height): (-1, -1),
+        (width, height): (+1, -1),
+    }
+
+
+def test_an_anamorphic_pixel_aspect_fits_and_projects_as_blender_does(camera_scene) -> None:
+    """A 2:1 pixel aspect on a 240 × 320 image widens the rendered width to 480 px, so AUTO fits
+    horizontally, and the frame corners equal Blender's ``view_frame`` for that scene (C1, C3).
+
+    The sensor is square (36 × 36 mm), so the horizontal and vertical fits give different frames
+    and the corners tell them apart. ``view_frame`` is Blender's own: it reads the scene's pixel
+    aspect, and the ``calc_matrix_camera`` projection the sync inverts is built with it too.
+    """
+    render = bpy.context.scene.render
+    render.resolution_x = PORTRAIT_WIDTH
+    render.resolution_y = PORTRAIT_HEIGHT
+    render.pixel_aspect_x = 2.0
+    render.pixel_aspect_y = 1.0
+    data = camera_scene["data"]
+    data.sensor_height = SENSOR_WIDTH_MM
+    data.sensor_fit = SENSOR_FIT_AUTO
+    recorded = _RecordingScene()
+
+    sync.sync_camera(
+        recorded, _depsgraph(), camera_scene["settings"], PORTRAIT_WIDTH, PORTRAIT_HEIGHT
+    )
+
+    assert recorded.perspective["fit"] == "horizontal"
+    raster_to_camera = recorded.perspective["raster_to_camera"]
+    view_frame = data.view_frame(scene=bpy.context.scene)
+    for (raster_x, raster_y), (x_sign, y_sign) in _raster_corners(
+        PORTRAIT_WIDTH, PORTRAIT_HEIGHT
+    ).items():
+        ours = image_plane_point(raster_to_camera, raster_x, raster_y)
+        theirs = frame_corner(view_frame, x_sign, y_sign)
+        np.testing.assert_allclose(ours, theirs, rtol=CORNER_RTOL, atol=0.0)
+
+
+def test_a_scaled_camera_object_has_its_scale_divided_out(camera_scene) -> None:
+    """A camera scaled by 2 and placed at (1, 2, 3) reaches the core as a pure translation.
+
+    The expected matrix is written out: the rotation is the identity and the scale is gone, so the
+    translation column is the location. Without the normalisation the 3×3 block would be 2·I.
+    """
+    camera = camera_scene["object"]
+    camera.location = (1.0, 2.0, 3.0)
+    camera.rotation_euler = (0.0, 0.0, 0.0)
+    camera.scale = (2.0, 2.0, 2.0)
+    recorded = _RecordingScene()
+
+    sync.sync_camera(recorded, _depsgraph(), camera_scene["settings"], WIDTH, HEIGHT)
+
+    expected = np.array(
+        [
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 2.0],
+            [0.0, 0.0, 1.0, 3.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
+    )
+    assert np.array_equal(recorded.perspective["camera_to_world"], expected)
+
+
+@pytest.mark.parametrize(
+    ("sensor_fit", "expected_fit"),
+    [
+        (SENSOR_FIT_AUTO, "vertical"),
+        (SENSOR_FIT_HORIZONTAL, "horizontal"),
+        (SENSOR_FIT_VERTICAL, "vertical"),
+    ],
+)
+def test_an_orthographic_camera_takes_the_fit_of_its_sensor_mode(
+    camera_scene, sensor_fit: str, expected_fit: str
+) -> None:
+    """An orthographic camera on a 240 × 320 image fits as its sensor mode says (C4).
+
+    ``AUTO`` on a portrait image fits vertically, so the orthographic path must pass the fit the
+    perspective path does, not a fixed one.
+    """
+    bpy.context.scene.render.resolution_x = PORTRAIT_WIDTH
+    bpy.context.scene.render.resolution_y = PORTRAIT_HEIGHT
+    data = camera_scene["data"]
+    data.type = CAMERA_TYPE_ORTHOGRAPHIC
+    data.sensor_height = SENSOR_WIDTH_MM
+    data.sensor_fit = sensor_fit
+    recorded = _RecordingScene()
+
+    sync.sync_camera(
+        recorded, _depsgraph(), camera_scene["settings"], PORTRAIT_WIDTH, PORTRAIT_HEIGHT
+    )
+
+    assert recorded.orthographic["fit"] == expected_fit
+
+
+def test_the_orthographic_corners_match_view_frame_on_a_portrait_image(camera_scene) -> None:
+    """The orthographic frame of a portrait image, fitted vertically, has Blender's corners (C4)."""
+    bpy.context.scene.render.resolution_x = PORTRAIT_WIDTH
+    bpy.context.scene.render.resolution_y = PORTRAIT_HEIGHT
+    data = camera_scene["data"]
+    data.type = CAMERA_TYPE_ORTHOGRAPHIC
+    data.sensor_height = SENSOR_WIDTH_MM
+    data.sensor_fit = SENSOR_FIT_AUTO
+    recorded = _RecordingScene()
+
+    sync.sync_camera(
+        recorded, _depsgraph(), camera_scene["settings"], PORTRAIT_WIDTH, PORTRAIT_HEIGHT
+    )
+
+    raster_to_camera = recorded.orthographic["raster_to_camera"]
+    view_frame = data.view_frame(scene=bpy.context.scene)
+    for (raster_x, raster_y), (x_sign, y_sign) in _raster_corners(
+        PORTRAIT_WIDTH, PORTRAIT_HEIGHT
+    ).items():
+        ours = camera_point(raster_to_camera, raster_x, raster_y)
+        theirs = frame_corner(view_frame, x_sign, y_sign)
+        np.testing.assert_allclose(ours[:2], theirs[:2], rtol=CORNER_RTOL, atol=0.0)
