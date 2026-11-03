@@ -217,7 +217,12 @@ Substitutions and deviations from the frozen text, each recorded where it applie
 
 ## Conclusion
 
-DRAFT (Claude Haiku) — pending Opus review.
+Opus review (2026-11-03): H1 and H2 supported, and H3 and H4 refuted, as the frozen rules decide. The draft below
+is accurate, with one addition. The export's float path rests on the in-memory round trip of `Image.pixels`, which
+this run did not measure; the card's Step 1 probe showed it. N10's golden scene, which uses a float image made in
+memory, is the first committed end-to-end test of that path, and a failure there reopens this conclusion. The
+refutations are real facts about Blender 5.2.2: a float image saved to EXR and loaded again changes 13 of 24 channels'
+bits, so nothing in Painterly may rely on that round trip.
 
 - **H1 supported.** `PyOpenColorIO` 2.5.0 imports inside Blender 5.2.2 and loads Blender's configuration, which names all
   63 colour spaces offered for images (0 missing).
