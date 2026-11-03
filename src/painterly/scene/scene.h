@@ -30,9 +30,11 @@ CCL_NAMESPACE_BEGIN
 constexpr std::array<double, 9> PAINTERLY_IDENTITY_3X3 = {
     1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
 
+class ImageParams;
 class PainterlyDeviceScene;
 class Scene;
 class ShaderGraph;
+struct PainterlyImagePixels;
 
 /* PainterlyScene owns the Cycles host scene (cycles_, BRIEF.md section 1, decision 4): its shader
  * manager, its shaders and the scratch DeviceScene that device_update writes. The shaders are the
@@ -62,6 +64,13 @@ class PainterlyScene {
   /* A material with at least one lobe (SPEC §6). Validated by PainterlyMaterial::validate().
    * Returns its index. */
   int add_material(const std::vector<KernelPainterlyLobe> &lobes, const double3 emission);
+
+  /* An image for the shader graphs (BRIEF.md section 2, "B10"). Adds the pixels to the host
+   * scene's image manager with the given params (scene/image.h) and returns the image's index into
+   * the kernel array image_textures, dense from 0 because every call adds one image. Add images
+   * before a device update (the kernel arrays point into the manager's vectors, which a later
+   * add_image may move). Invalid pixels give a missing image whose index is still assigned. */
+  int add_image(const PainterlyImagePixels &pixels, const ImageParams &params);
 
   /* A shader graph, compiled at the next device_update (BRIEF.md section 2, "B2"). Returns the
    * shader index, which is also Cycles' shader id (sd->shader). The scene takes ownership of the
@@ -144,5 +153,28 @@ class PainterlyScene {
   /* Row-major 3x3, the identity until set_spiral_object is called. */
   std::array<double, 9> spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
 };
+
+/* Scene.add_image's storage rule (scene/image.h:46-101), the one place that decides an image's
+ * source type, alpha association and pixel vectors. The caller sets image.colorspace and gives
+ * the (height, width, 4) pixels, row 0 first: a uint8 array is a byte buffer (set_image_bytes),
+ * a float32 array a float buffer (set_image_floats). The source type and the alpha association
+ * are BlenderImageLoader's (blender/image.cpp:62, :72-91).
+ *
+ * For PAINTERLY_IMAGE_COLORSPACE_CONVERTED, `converted_rgba` (width * height RGBA float32, row 0
+ * first) is required and becomes the floats; the bytes are cleared and the source type is kept, so
+ * a converted byte source is still BYTE4 and the manager stores it as HALF4 (image.cpp:180-183,
+ * :210-220). For any other class `converted_rgba` must be nullptr. A mismatch throws
+ * std::invalid_argument. Declared with a forward-declared image so that this header stays free of
+ * shim includes (python.cpp:34). */
+void set_image_bytes(PainterlyImagePixels &image,
+                     int width,
+                     int height,
+                     const uint8_t *rgba,
+                     const float *converted_rgba);
+void set_image_floats(PainterlyImagePixels &image,
+                      int width,
+                      int height,
+                      const float *rgba,
+                      const float *converted_rgba);
 
 CCL_NAMESPACE_END

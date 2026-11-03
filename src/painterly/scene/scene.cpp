@@ -7,6 +7,7 @@
 
 #include "painterly/scene/device_scene.h"
 #include "painterly/scene/svm/shader_manager.h"
+#include "scene/image.h"
 #include "scene/scene.h"
 #include "scene/shader.h"
 #include "scene/shader_graph.h"
@@ -48,6 +49,9 @@ void PainterlyScene::clear()
   /* A material index must not outlive the shaders it names. The next device update frees and
    * rebuilds cycles_->dscene. */
   cycles_->shaders.clear();
+  /* The images are the host scene's too: a new scene starts its indices at 0 (the pyi's
+   * contract). The next device update rebinds the kernel arrays to the new manager. */
+  cycles_->image_manager = make_unique<ImageManager>();
 }
 
 int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,
@@ -59,6 +63,90 @@ int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,
   material.validate();
   materials.push_back(material);
   return int(materials.size()) - 1;
+}
+
+/* The pixels of `count` RGBA float32 values, row 0 first, as the image's floats. */
+static vector<float4> float4_pixels(const float *rgba, const size_t count)
+{
+  /* RGBA: the four channels of an image, the last axis of the pyi's (H, W, 4). */
+  constexpr size_t RGBA_CHANNELS = 4;
+  vector<float4> pixels(count);
+  for (size_t i = 0; i < count; i++) {
+    const float *px = rgba + i * RGBA_CHANNELS;
+    pixels[i] = make_float4(px[0], px[1], px[2], px[3]);
+  }
+  return pixels;
+}
+
+/* Scene.add_image's converted pixels must be given exactly for the CONVERTED class
+ * (scene/image.h:57-75). */
+static void check_converted_pixels(const PainterlyImagePixels &image, const float *converted_rgba)
+{
+  const bool converted = image.colorspace == PAINTERLY_IMAGE_COLORSPACE_CONVERTED;
+  if (converted && converted_rgba == nullptr) {
+    throw std::invalid_argument(
+        "add_image: the converted colour space needs its converted pixels");
+  }
+  if (!converted && converted_rgba != nullptr) {
+    throw std::invalid_argument(
+        "add_image: converted pixels are given only for the converted colour space");
+  }
+}
+
+void set_image_bytes(PainterlyImagePixels &image,
+                     const int width,
+                     const int height,
+                     const uint8_t *rgba,
+                     const float *converted_rgba)
+{
+  check_converted_pixels(image, converted_rgba);
+  constexpr size_t RGBA_CHANNELS = 4;
+  const size_t count = size_t(width) * size_t(height);
+  image.width = width;
+  image.height = height;
+  /* A byte buffer is unassociated (blender/image.cpp:62), and its source type is BYTE4 whatever
+   * the colour space: a converted byte source is stored as half floats (image.cpp:180-183). */
+  image.source_type = IMAGE_DATA_TYPE_BYTE4;
+  image.is_unassociated_alpha = true;
+  image.bytes.clear();
+  image.floats.clear();
+  if (converted_rgba != nullptr) {
+    /* The converted floats replace the bytes; the source bytes are not kept. */
+    image.floats = float4_pixels(converted_rgba, count);
+    return;
+  }
+  image.bytes.resize(count);
+  for (size_t i = 0; i < count; i++) {
+    const uint8_t *px = rgba + i * RGBA_CHANNELS;
+    image.bytes[i] = make_uchar4(px[0], px[1], px[2], px[3]);
+  }
+}
+
+void set_image_floats(PainterlyImagePixels &image,
+                      const int width,
+                      const int height,
+                      const float *rgba,
+                      const float *converted_rgba)
+{
+  check_converted_pixels(image, converted_rgba);
+  const size_t count = size_t(width) * size_t(height);
+  image.width = width;
+  image.height = height;
+  /* A float buffer is not associated (blender/image.cpp:62). */
+  image.source_type = IMAGE_DATA_TYPE_FLOAT4;
+  image.is_unassociated_alpha = false;
+  image.bytes.clear();
+  image.floats = float4_pixels(converted_rgba != nullptr ? converted_rgba : rgba, count);
+}
+
+int PainterlyScene::add_image(const PainterlyImagePixels &pixels, const ImageParams &params)
+{
+  /* The Cycles host scene is B2's `cycles_` (BRIEF.md:38-39); its image manager is the one this
+   * card adds. Every call adds a new image (image.h:170-175), so kernel_id() is the count of
+   * images so far: dense from 0, which the pyi promises. Invalid pixels give a missing image whose
+   * kernel_id() is still assigned (image.cpp:164-172, 247-254), so a caller's index stays dense.
+   */
+  return cycles_->image_manager->add_image(pixels, params).kernel_id();
 }
 
 int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph)

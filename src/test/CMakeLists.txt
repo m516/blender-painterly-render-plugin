@@ -125,6 +125,9 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_closures.cpp)
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
 
+# M6b B10: PainterlyScene::add_image, the image manager of the host scene and the device update's image arrays (painterly_scene).
+target_sources(painterly_tests PRIVATE test_scene_image.cpp)
+
 # M6b B6: the graph of Scene.add_shader, built with Cycles' own calls and rendered bit for bit against its constant
 # equivalent (cycles_scene, painterly_scene).
 target_sources(painterly_tests PRIVATE test_shader_api.cpp)

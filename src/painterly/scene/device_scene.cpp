@@ -10,6 +10,7 @@
 #include "painterly/scene/scene.h"
 #include "painterly/scene/svm/shader_manager.h"
 #include "painterly/util/math_double3.h"
+#include "scene/image.h"
 #include "scene/scene.h"
 #include "util/transform.h"
 #include "util/types_uint3.h"
@@ -483,6 +484,17 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   ds.cycles_dscene_->data = cycles_->dscene.data;
   ds.cycles_dscene_->data.cam = new_cycles_cam;
   PainterlyShaderManager::bind_kernel_globals(*ds.cycles_dscene_, ds.cycles_);
+  /* The image arrays of the host scene's manager (T6.8:836-838). Bound here and not in the
+   * manager, because the globals are the device scene's: KernelImageInfo::data points into the
+   * manager's pixel storage, which stays valid until the manager is destroyed (image.h:191-194),
+   * and every device update rebinds, so an image added after a previous update is seen by the next
+   * one. Every other image array stays empty. Assignments only, so nothing here throws. */
+  const ImageManager &images = *cycles_->image_manager;
+  KernelGlobalsCPU &cycles = ds.cycles_;
+  cycles.image_textures.data = images.get_image_textures().data();
+  cycles.image_textures.width = int(images.get_image_textures().size());
+  cycles.image_info.data = images.get_image_info().data();
+  cycles.image_info.width = int(images.get_image_info().size());
   /* Takes ownership of the new Embree scene; releases the previous one, or none when the scene has
    * no triangles. */
   ds.set_bvh(new_bvh.release());

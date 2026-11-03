@@ -1,19 +1,20 @@
-/* Shim: replaces Cycles scene/scene.h without managers other than shader_manager */
+/* Shim: replaces Cycles scene/scene.h without managers beyond shader_manager and image_manager */
 
 /* SPDX-FileCopyrightText: 2011-2022 Blender Foundation
  *
  * SPDX-License-Identifier: Apache-2.0 */
 
 /* Modified by the Painterly project: class Scene keeps only its lookup_tables, shaders,
- * shader_manager and dscene members, and a destructor that frees the shader manager's device
- * data, and DeviceScene only its shader arrays, its lookup table and KernelData, held in host
- * arrays. */
+ * shader_manager, image_manager and dscene members, and a destructor that frees the shader
+ * manager's device data, and DeviceScene only its shader arrays, its lookup table and KernelData,
+ * held in host arrays. */
 
 #pragma once
 
 #define PAINTERLY_SHIM_SCENE_SCENE_H 1
 
 #include "kernel/types.h"
+#include "scene/image.h"
 #include "scene/shader.h"
 #include "scene/tables.h"
 
@@ -40,14 +41,18 @@ class DeviceScene {
 /* Upstream's Scene (scene/scene.h:133) reduced to its lookup_tables (scene/scene.h:143), created
  * as Scene::Scene creates them (scene/scene.cpp:75), its shaders (scene/scene.h:158), its
  * shader_manager (:169), which vendored code reads at scene/shader_graph.cpp:366,
- * scene/svm.cpp:538, 543 and scene/shader_nodes.cpp:2034, and its dscene (:186), which
- * scene/svm.cpp:169 reads. */
+ * scene/svm.cpp:538, 543 and scene/shader_nodes.cpp:2034, its image_manager (:166), and its
+ * dscene (:186), which scene/svm.cpp:169 reads. */
 class Scene {
  public:
   unique_ptr<LookupTables> lookup_tables = make_unique<LookupTables>();
 
   unique_ptr_vector<Shader> shaders;
   unique_ptr<ShaderManager> shader_manager;
+  /* Painterly: the image manager of the host scene (BRIEF.md:261; upstream scene/scene.h:166).
+   * Every image that PainterlyScene::add_image adds lives here, and the kernel arrays
+   * image_textures and image_info point into it (image.h:191-194). */
+  unique_ptr<ImageManager> image_manager = make_unique<ImageManager>();
   DeviceScene dscene;
 
   /* Scene::~Scene calls free_memory(true) (scene/scene.cpp:85-90), which frees the shader

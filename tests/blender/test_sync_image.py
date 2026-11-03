@@ -1,0 +1,174 @@
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The image export (M6b B10, ``sync/image.py``) on bpy 5.2.2.
+
+Each test builds a Blender image, exports it with :func:`export_image` into a recording fake of
+``Scene.add_image`` (the call and its arguments are the observable), and compares with a literal.
+The colour-space class is the classifier of experiment 013 (X-colour, H2), which needs Blender's
+PyOpenColorIO and is not importable in the project venv; the plumbing tests therefore monkeypatch
+:func:`classify_colorspace`, and the classifier itself is X-colour's subject. Nothing is rendered;
+every expected value is exact.
+"""
+
+from __future__ import annotations
+
+import struct
+import zlib
+
+import bpy
+import numpy as np
+import pytest
+from painterly.sync import image as sync_image
+
+# The 3 x 2 RGBA byte PNG of T6.8:1870-1871: top scanline first in the file (the file's order).
+PNG_TOP = [(255, 0, 0, 255), (0, 128, 255, 128), (7, 10, 13, 0)]
+PNG_BOTTOM = [(1, 2, 3, 255), (64, 128, 192, 255), (250, 251, 252, 254)]
+
+
+class RecordingScene:
+    """A fake ``Scene``: logs every ``add_image`` call and its arguments; returns ``answer``."""
+
+    def __init__(self, answer: int = 0) -> None:
+        self.answer = answer
+        self.calls: list[dict] = []
+
+    def add_image(self, pixels, colorspace="scene_linear", alpha_type="auto", converted=None, **_):
+        self.calls.append(
+            {
+                "pixels": pixels,
+                "colorspace": colorspace,
+                "alpha_type": alpha_type,
+                "converted": converted,
+            }
+        )
+        return self.answer
+
+
+@pytest.fixture
+def images():
+    """The Blender images a test creates; they are removed at teardown."""
+    created: list[bpy.types.Image] = []
+    yield created
+    for image in created:
+        bpy.data.images.remove(image)
+
+
+def _write_png(path, rows) -> str:
+    """An 8-bit RGBA PNG written with ``zlib`` and ``struct``; ``rows`` are top scanline first."""
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    height = len(rows)
+    width = len(rows[0])
+    scanlines = b"".join(b"\x00" + bytes(c for px in row for c in px) for row in rows)
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(scanlines))
+        + chunk(b"IEND", b"")
+    )
+    path.write_bytes(png)
+    return str(path)
+
+
+def _float_image(images, name: str, width: int, height: int, values) -> bpy.types.Image:
+    image = bpy.data.images.new(name, width=width, height=height, alpha=True, float_buffer=True)
+    images.append(image)
+    image.pixels.foreach_set(np.asarray(values, dtype=np.float32).ravel())
+    return image
+
+
+def test_a_byte_image_exports_the_file_bytes(tmp_path, monkeypatch, images):
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "scene_linear_srgb")
+    image = bpy.data.images.load(
+        _write_png(tmp_path / "fixture.png", [PNG_TOP, PNG_BOTTOM]), check_existing=False
+    )
+    images.append(image)
+    scene = RecordingScene(answer=0)
+
+    assert sync_image.export_image(scene, image) == 0
+
+    (call,) = scene.calls
+    assert call["pixels"].dtype == np.uint8
+    assert call["pixels"].shape == (2, 3, 4)
+    # Row 0 is the bottom scanline (Image.pixels' order), so no flip is needed.
+    expected = [
+        [[1, 2, 3, 255], [64, 128, 192, 255], [250, 251, 252, 254]],
+        [[255, 0, 0, 255], [0, 128, 255, 128], [7, 10, 13, 0]],
+    ]
+    assert np.array_equal(call["pixels"], np.array(expected, dtype=np.uint8))
+    assert call["colorspace"] == "scene_linear_srgb"
+    assert call["alpha_type"] == "unassociated"
+    assert call["converted"] is None
+
+
+def test_a_float_image_exports_its_float32_bits(monkeypatch, images):
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "scene_linear")
+    values = [0.1, 1 / 3, 65504.0, 0.5]
+    image = _float_image(images, "export_float", 1, 1, [values])
+    scene = RecordingScene()
+
+    sync_image.export_image(scene, image)
+
+    (call,) = scene.calls
+    assert call["pixels"].dtype == np.float32
+    assert call["pixels"].shape == (1, 1, 4)
+    expected = np.array(values, dtype=np.float32)
+    assert np.array_equal(call["pixels"].ravel().view(np.uint32), expected.view(np.uint32))
+    # A new float image's alpha_mode is STRAIGHT, which maps to unassociated (image.cpp:186-197).
+    assert call["alpha_type"] == "unassociated"
+
+
+def test_the_alpha_type_is_the_images_alpha_mode(monkeypatch, images):
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "scene_linear_srgb")
+    expected = {
+        "STRAIGHT": "unassociated",
+        "PREMUL": "associated",
+        "CHANNEL_PACKED": "channel_packed",
+        "NONE": "ignore",
+    }
+    for mode, alpha_type in expected.items():
+        image = bpy.data.images.new(f"export_alpha_{mode}", width=1, height=1, alpha=True)
+        images.append(image)
+        image.alpha_mode = mode
+        scene = RecordingScene()
+        sync_image.export_image(scene, image)
+        assert scene.calls[0]["alpha_type"] == alpha_type, mode
+
+
+def test_a_converted_class_image_passes_the_converted_floats(monkeypatch, images):
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "converted")
+    monkeypatch.setattr(
+        sync_image, "scene_linear_processor", lambda colorspace: lambda rgba: 2 * rgba
+    )
+    source = [[[0.1, 0.25, 0.5, 0.75]]]
+    image = _float_image(images, "export_converted", 1, 1, source)
+    scene = RecordingScene()
+
+    sync_image.export_image(scene, image)
+
+    (call,) = scene.calls
+    # The source pixels stay the source; the converted floats are a separate argument
+    # (image.h:57-75).
+    expected_source = np.array(source, dtype=np.float32)
+    assert np.array_equal(call["pixels"].view(np.uint32), expected_source.view(np.uint32))
+    assert call["colorspace"] == "converted"
+    assert call["converted"].dtype == np.float32
+    assert np.array_equal(call["converted"], 2 * expected_source)
+
+
+def test_the_classifier_needs_pyopencolorio_and_names_it(monkeypatch):
+    def missing_module():
+        raise ModuleNotFoundError("No module named 'PyOpenColorIO'")
+
+    monkeypatch.setattr(sync_image, "ocio_module", missing_module)
+    with pytest.raises(RuntimeError, match="PyOpenColorIO"):
+        sync_image.classify_colorspace("sRGB")
+
+
+def test_export_image_returns_the_index_add_image_returned(monkeypatch, images):
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "scene_linear")
+    image = bpy.data.images.new("export_index", width=1, height=1, alpha=True)
+    images.append(image)
+    assert sync_image.export_image(RecordingScene(answer=7), image) == 7

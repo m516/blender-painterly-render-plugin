@@ -39,6 +39,7 @@
 #include "painterly/session/session.h"
 #include "painterly/util/math_double3.h"
 #include "painterly/util/types_double3.h"
+#include "scene/image.h"
 #include "scene/shader_graph.h"
 #include "selftest.h"
 #include "util/transform.h"
@@ -534,6 +535,150 @@ std::vector<T> matrix_from_python(nb::handle value,
             .c_str());
   }
   return std::vector<T>(array.data(), array.data() + rows * cols);
+}
+
+// The channels of an image array: its last axis, RGBA (the pyi's (H, W, 4)).
+constexpr size_t PAINTERLY_IMAGE_CHANNELS = 4;
+
+// The pyi's spellings of the image enums: PainterlyImageColorSpace (scene/image.h:46-77),
+// ImageAlphaType (util/types_image.h:60-68), InterpolationType (:23-29) and ExtensionType
+// (:79-91), lowercased and without their prefixes.
+std::string image_name_from_python(nb::handle value, const char *what)
+{
+  if (!PyUnicode_Check(value.ptr())) {
+    throw nb::type_error((std::string("Scene.add_image: ") + what + " must be a string").c_str());
+  }
+  return nb::cast<std::string>(value);
+}
+
+PainterlyImageColorSpace image_colorspace_from_python(const std::string &name)
+{
+  if (name == "scene_linear") {
+    return PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR;
+  }
+  if (name == "scene_linear_srgb") {
+    return PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR_SRGB;
+  }
+  if (name == "data") {
+    return PAINTERLY_IMAGE_COLORSPACE_DATA;
+  }
+  if (name == "converted") {
+    return PAINTERLY_IMAGE_COLORSPACE_CONVERTED;
+  }
+  throw nb::value_error(("Scene.add_image: unknown colorspace \"" + name + "\"").c_str());
+}
+
+ImageAlphaType image_alpha_from_python(const std::string &name)
+{
+  if (name == "unassociated") {
+    return IMAGE_ALPHA_UNASSOCIATED;
+  }
+  if (name == "associated") {
+    return IMAGE_ALPHA_ASSOCIATED;
+  }
+  if (name == "channel_packed") {
+    return IMAGE_ALPHA_CHANNEL_PACKED;
+  }
+  if (name == "ignore") {
+    return IMAGE_ALPHA_IGNORE;
+  }
+  if (name == "auto") {
+    return IMAGE_ALPHA_AUTO;
+  }
+  throw nb::value_error(("Scene.add_image: unknown alpha_type \"" + name + "\"").c_str());
+}
+
+InterpolationType image_interpolation_from_python(const std::string &name)
+{
+  if (name == "linear") {
+    return INTERPOLATION_LINEAR;
+  }
+  if (name == "closest") {
+    return INTERPOLATION_CLOSEST;
+  }
+  if (name == "cubic") {
+    return INTERPOLATION_CUBIC;
+  }
+  if (name == "smart") {
+    return INTERPOLATION_SMART;
+  }
+  throw nb::value_error(("Scene.add_image: unknown interpolation \"" + name + "\"").c_str());
+}
+
+ExtensionType image_extension_from_python(const std::string &name)
+{
+  if (name == "repeat") {
+    return EXTENSION_REPEAT;
+  }
+  if (name == "extend") {
+    return EXTENSION_EXTEND;
+  }
+  if (name == "clip") {
+    return EXTENSION_CLIP;
+  }
+  if (name == "mirror") {
+    return EXTENSION_MIRROR;
+  }
+  throw nb::value_error(("Scene.add_image: unknown extension \"" + name + "\"").c_str());
+}
+
+// Scene.add_image's pixels: a C-contiguous (H, W, 4) array, uint8 for a byte image or float32 for
+// a float image (row 0 first, scene/image.h:95-98). The dtype only picks the helper that stores
+// the pixels (set_image_bytes or set_image_floats, painterly/scene): the source type and the alpha
+// association are decided there.
+struct ImagePixelsArray {
+  nb::ndarray<nb::numpy, const uint8_t, nb::c_contig> bytes;
+  nb::ndarray<nb::numpy, const float, nb::c_contig> floats;
+  bool is_byte = false;
+  int width = 0;
+  int height = 0;
+};
+
+ImagePixelsArray image_pixels_from_python(nb::handle value)
+{
+  const char *message =
+      "Scene.add_image: pixels must be a C-contiguous uint8 or float32 array of shape (H, W, 4)";
+  ImagePixelsArray array;
+  if (nb::try_cast<nb::ndarray<nb::numpy, const uint8_t, nb::c_contig>>(value, array.bytes, false))
+  {
+    if (array.bytes.ndim() != 3 || array.bytes.shape(2) != PAINTERLY_IMAGE_CHANNELS) {
+      throw nb::type_error(message);
+    }
+    array.is_byte = true;
+    array.width = int(array.bytes.shape(1));
+    array.height = int(array.bytes.shape(0));
+  }
+  else if (nb::try_cast<nb::ndarray<nb::numpy, const float, nb::c_contig>>(
+               value, array.floats, false))
+  {
+    if (array.floats.ndim() != 3 || array.floats.shape(2) != PAINTERLY_IMAGE_CHANNELS) {
+      throw nb::type_error(message);
+    }
+    array.width = int(array.floats.shape(1));
+    array.height = int(array.floats.shape(0));
+  }
+  else {
+    throw nb::type_error(message);
+  }
+  return array;
+}
+
+// Scene.add_image's converted: the (H, W, 4) float32 pixels in scene linear, of the same H and W
+// as the pixels.
+nb::ndarray<nb::numpy, const float, nb::c_contig> converted_from_python(
+    nb::handle value, const ImagePixelsArray &pixels)
+{
+  nb::ndarray<nb::numpy, const float, nb::c_contig> array;
+  if (!nb::try_cast<nb::ndarray<nb::numpy, const float, nb::c_contig>>(value, array, false)) {
+    throw nb::type_error(
+        "Scene.add_image: converted must be a C-contiguous float32 array of shape (H, W, 4)");
+  }
+  if (array.ndim() != 3 || array.shape(0) != size_t(pixels.height) ||
+      array.shape(1) != size_t(pixels.width) || array.shape(2) != PAINTERLY_IMAGE_CHANNELS)
+  {
+    throw nb::type_error("Scene.add_image: converted must have the shape (H, W, 4) of pixels");
+  }
+  return array;
 }
 
 // The pyi's LobeKind spellings of PainterlyLobeKind (painterly/kernel/types.h, SPEC §6).
@@ -1145,6 +1290,65 @@ void bind_module(nb::module_ &m)
           nb::arg("corner_normals") = nb::none(),
           nb::arg("corner_uvs") = nb::none(),
           nb::arg("generated") = nb::none())
+      .def(
+          "add_image",
+          [](PainterlyScene &self,
+             nb::object pixels,
+             nb::object colorspace,
+             nb::object alpha_type,
+             nb::object interpolation,
+             nb::object extension,
+             nb::object converted) {
+            const ImagePixelsArray pixel_array = image_pixels_from_python(pixels);
+            PainterlyImagePixels image;
+            image.colorspace = image_colorspace_from_python(
+                image_name_from_python(colorspace, "colorspace"));
+            ImageParams params;
+            params.alpha_type = image_alpha_from_python(
+                image_name_from_python(alpha_type, "alpha_type"));
+            params.interpolation = image_interpolation_from_python(
+                image_name_from_python(interpolation, "interpolation"));
+            params.extension = image_extension_from_python(
+                image_name_from_python(extension, "extension"));
+            // The converted class takes its floats from `converted` (image.h:57-75); the array is
+            // kept alive until the helper has copied it.
+            nb::ndarray<nb::numpy, const float, nb::c_contig> converted_array;
+            const float *converted_rgba = nullptr;
+            if (image.colorspace == PAINTERLY_IMAGE_COLORSPACE_CONVERTED) {
+              if (converted.is_none()) {
+                throw nb::value_error(
+                    "Scene.add_image: colorspace \"converted\" needs converted, the pixels in "
+                    "scene linear");
+              }
+              converted_array = converted_from_python(converted, pixel_array);
+              converted_rgba = converted_array.data();
+            }
+            else if (!converted.is_none()) {
+              throw nb::value_error(
+                  "Scene.add_image: converted is given only with colorspace \"converted\"");
+            }
+            if (pixel_array.is_byte) {
+              set_image_bytes(image,
+                              pixel_array.width,
+                              pixel_array.height,
+                              pixel_array.bytes.data(),
+                              converted_rgba);
+            }
+            else {
+              set_image_floats(image,
+                               pixel_array.width,
+                               pixel_array.height,
+                               pixel_array.floats.data(),
+                               converted_rgba);
+            }
+            return self.add_image(image, params);
+          },
+          nb::arg("pixels"),
+          nb::arg("colorspace") = "scene_linear",
+          nb::arg("alpha_type") = "auto",
+          nb::arg("interpolation") = "linear",
+          nb::arg("extension") = "clip",
+          nb::arg("converted") = nb::none())
       .def(
           "add_object",
           [](PainterlyScene &self,
