@@ -1325,6 +1325,20 @@ Do:
 Outcome: `CHECK` (assertions live) exits 0, and each new check fails under its mutant (report them).
 allowedPaths: `src/test/test_cycles_shader_manager.cpp`, `src/test/test_svm_path.cpp`, `src/painterly/kernel/svm/hit_material.h`, `src/test/test_svm_world.cpp`, `src/painterly/scene/svm/shader_manager.h`
 
+## M6b-FIX-B2b: the shader-manager doctests compare device arrays by value, not by padding bytes
+Why (SYNCATTR's verifier, 2026-11-03): `make check` failed once at `src/test/test_cycles_shader_manager.cpp:414`
+(`same_bytes(ds.analytic, analytic)`) and passed on a rerun. `same_bytes` (`:132`) compares raw bytes, and the arrays
+it checks after a second `device_update` are rebuilt. `KernelPainterlyAnalytic` and its kin have padding (an `int`
+next to a `double3`), and the padding of a rebuilt element is not guaranteed equal, so the check is
+nondeterministic.
+Do: replace each `same_bytes` use on a struct type that has padding with a field-by-field comparison. Doubles are
+compared bit for bit through their own bytes, so the check stays exact. Keep `same_bytes` for padding-free element
+types (`int`, `float`, `uint`), and say in a comment why each array is in its group. Show that the old check fails
+when padding is filled with garbage (for example `memset` of a copy's padding) and the new one does not. Run the
+case 200 times in a loop with no failure.
+Outcome: `CHECK` exits 0.
+allowedPaths: `src/test/test_cycles_shader_manager.cpp`
+
 ## M6b-B7: sync/shader/flatten.py, one graph out of Blender's node trees
 Card: `docs/tasks/M6b/B7-flatten.md`. Depends on: M5-T5.4.
 - Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
