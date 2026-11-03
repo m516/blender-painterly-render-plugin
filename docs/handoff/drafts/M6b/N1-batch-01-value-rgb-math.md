@@ -92,7 +92,7 @@ bullets 3 and 4 apply to all four nodes (steps 2-6).
   `shader.cpp:1212-1323` (`:422-431`) with the table measured on bpy 5.2.2 (`:432-457`), the four `ENUM_ALIASES`
   (`:458-484`), `export_graph`'s default export (`:485-503`), the row-vs-definition test's regexes (`:574-589`) and the
   guard test a batch card must change (`:595-598`).
-- `docs/handoff/drafts/M6b/B7-flatten.md:255-300` (the `FlattenedTree` walk order the golden scenes' node order
+- `docs/tasks/M6b/B7-flatten.md:255-300` (the `FlattenedTree` walk order the golden scenes' node order
   follows) and `:110-129` (`FlatNode`, `FlatLink`, `FlattenedTree`, `flatten_tree`).
 - The vendored definitions whose rows this card transcribes, each read in full:
   `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/ValueNode.inc` (`value`, parameter `Value` default

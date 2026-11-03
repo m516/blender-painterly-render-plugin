@@ -166,16 +166,23 @@ unique within a node. Turning `identifier` into Cycles' UI name is B8's (`BRIEF.
      tree.nodes.clear()
      print("output node after nodes.clear():", tree.get_output_node("CYCLES"))
      output = tree.nodes.new("ShaderNodeOutputMaterial")
-     print("material output:", output.bl_idname, output.type, "is_active_output =", output.is_active_output)
+     print(
+         "material output:", output.bl_idname, output.type, "is_active_output =", output.is_active_output
+     )
      math = tree.nodes.new("ShaderNodeMath")
      print("ShaderNodeMath inputs:", [(s.identifier, s.is_unavailable) for s in math.inputs])
      math.mute = True
-     print("muted ShaderNodeMath internal_links:",
-           [(link.from_socket.identifier, link.to_socket.identifier) for link in math.internal_links])
+     print(
+         "muted ShaderNodeMath internal_links:",
+         [(link.from_socket.identifier, link.to_socket.identifier) for link in math.internal_links],
+     )
      math.mute = False
      reroute = tree.nodes.new("NodeReroute")
-     print("reroute:", reroute.type,
-           [(link.from_socket.identifier, link.to_socket.identifier) for link in reroute.internal_links])
+     print(
+         "reroute:",
+         reroute.type,
+         [(link.from_socket.identifier, link.to_socket.identifier) for link in reroute.internal_links],
+     )
      frame = tree.nodes.new("NodeFrame")
      print("frame:", frame.type, "sockets:", len(frame.inputs), len(frame.outputs))
      group = bpy.data.node_groups.new("probe group", "ShaderNodeTree")
@@ -187,13 +194,25 @@ unique within a node. Turning `identifier` into Cycles' UI name is B8's (`BRIEF.
      instance.node_tree = group
      print("group tree get_output_node:", group.get_output_node("CYCLES"))
      print("NodeGroupInput outputs:", [s.identifier for s in group_in.outputs])
-     print("NodeGroupOutput inputs:", [s.identifier for s in group_out.inputs],
-           "is_active_output =", group_out.is_active_output)
-     print("group instance:", instance.type, "inputs:", [s.identifier for s in instance.inputs],
-           "outputs:", [s.identifier for s in instance.outputs])
+     print(
+         "NodeGroupOutput inputs:",
+         [s.identifier for s in group_out.inputs],
+         "is_active_output =",
+         group_out.is_active_output,
+     )
+     print(
+         "group instance:",
+         instance.type,
+         "inputs:",
+         [s.identifier for s in instance.inputs],
+         "outputs:",
+         [s.identifier for s in instance.outputs],
+     )
      instance.mute = True
-     print("muted group instance internal_links:",
-           [(link.from_socket.identifier, link.to_socket.identifier) for link in instance.internal_links])
+     print(
+         "muted group instance internal_links:",
+         [(link.from_socket.identifier, link.to_socket.identifier) for link in instance.internal_links],
+     )
      instance.mute = False
      creatable = 0
      zones = []
@@ -210,8 +229,11 @@ unique within a node. Turning `identifier` into Cycles' UI name is B8's (`BRIEF.
              continue
          creatable += 1
          sockets = (*node.inputs, *node.outputs)
-         if (node.type.startswith("REPEAT") or hasattr(node, "paired_output")
-                 or any(s.type in ("BUNDLE", "CLOSURE") for s in sockets)):
+         if (
+             node.type.startswith("REPEAT")
+             or hasattr(node, "paired_output")
+             or any(s.type in ("BUNDLE", "CLOSURE") for s in sockets)
+         ):
              zones.append((node_type.bl_rna.identifier, node.type))
          tree.nodes.remove(node)
      print("node types a shader tree accepts:", creatable)
@@ -358,8 +380,12 @@ unique within a node. Turning `identifier` into Cycles' UI name is B8's (`BRIEF.
    material.use_nodes = True
    tree = material.node_tree
    tree.nodes.clear()
-   for name, idname in (("output", "ShaderNodeOutputMaterial"), ("coords", "ShaderNodeTexCoord"),
-                        ("scale", "ShaderNodeMath"), ("bsdf", "ShaderNodeBsdfDiffuse")):
+   for name, idname in (
+       ("output", "ShaderNodeOutputMaterial"),
+       ("coords", "ShaderNodeTexCoord"),
+       ("scale", "ShaderNodeMath"),
+       ("bsdf", "ShaderNodeBsdfDiffuse"),
+   ):
        tree.nodes.new(idname).name = name
    tree.links.new(tree.nodes["coords"].outputs["Object"], tree.nodes["scale"].inputs["Value"])
    tree.links.new(tree.nodes["scale"].outputs["Value"], tree.nodes["bsdf"].inputs["Color"])
@@ -368,9 +394,15 @@ unique within a node. Turning `identifier` into Cycles' UI name is B8's (`BRIEF.
    output_name = tree.get_output_node("CYCLES").name
    flat = [n for n in tree.nodes if n.name != output_name]
    index = {n.name: i for i, n in enumerate(flat)}
-   links = sorted((index[l.from_node.name], l.from_socket.identifier,
-                   -1 if l.to_node.name == output_name else index[l.to_node.name], l.to_socket.identifier)
-                  for l in tree.links)
+   links = sorted(
+       (
+           index[l.from_node.name],
+           l.from_socket.identifier,
+           -1 if l.to_node.name == output_name else index[l.to_node.name],
+           l.to_socket.identifier,
+       )
+       for l in tree.links
+   )
    print(([(n.bl_idname, n.name) for n in flat], links))
    ```
    - `test_a_plain_tree_flattens_to_its_own_nodes_and_links`. Fixture: `ShaderNodeOutputMaterial` `output`,
@@ -571,3 +603,21 @@ check.
    is supported is open — bpy 5.2.2 refuses to create one in a shader tree (`Error: Node type ShaderNodeCustomGroup
    undefined`), so no fixture can show it, and step 3 treats it as an ordinary node if a future bpy creates it; and
    `node_use_modified_socket_name` (report `:611`) is OSL-only, so this card has no rule for it.
+
+### Opus rulings (2026-11-03, at approval)
+- No CONTRACT change.
+- 1: the qualified name, as the card takes it.
+- 2: no committed derivation script. Step 8's expected values other than the plain tree's are structural (node lists
+  and links), and each follows by hand from the fixture and the five rules, which the card spells out; the test pins
+  them. The worker re-runs step 1's probe and the plain tree's script on this host and quotes both outputs in its
+  report. A value that disagrees with the code is a finding to report, never a value to move.
+- 3: the worker asserts both premises in the tests, as the card says. Adding them to the research report's "Not checked"
+  list is not this card's.
+- 4 and 5: as the card takes them.
+- Panel `review B7 executability` 5 (Acceptance 1's "T-fix-TQ5a", which names no item): the doctest test-case and
+  assertion counts must equal those of the main commit the branch starts from, measured by the worker before its first
+  change; Acceptance 4 uses the same baseline.
+- M5 has landed T5.2 and T5.3 since the card was drafted: `sync/material.py`, `sync/world.py`, `sync/geometry.py` and
+  `sync/light.py` now exist, and `## Do not touch` still holds for them. Acceptance 5 ("`git diff --stat` prints
+  nothing") reads, after the commit: `git diff --stat HEAD~1` lists only the three Create paths.
+- Panel `review B7 design` 1 (queue text): no card change; the worker runs commands with this host's knobs.

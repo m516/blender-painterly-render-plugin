@@ -71,7 +71,7 @@ except the one binding, so no image, no K and no parity test moves.
   `:48-55` (`build_scene`'s `stats` out-parameter). `docs/tasks/M5/T5.3-sync-lights-world-materials.md:27-42`
   (`sync_world` and `MaterialTable`'s constant mapping, which the fallback calls; the Principled mapping and
   "Anything else → diffuse(0.8 grey), with a one-time warning naming the node" `:41`).
-- `docs/handoff/drafts/M6b/B7-flatten.md`: the interface this card consumes — `OUTPUT_NODE: Final = -1` (`:100-101`),
+- `docs/tasks/M6b/B7-flatten.md`: the interface this card consumes — `OUTPUT_NODE: Final = -1` (`:100-101`),
   `PainterlyUnsupportedNode` `:103-107`, `FlatNode`/`FlatLink`/`FlattenedTree` `:109-126`, `flatten_tree` `:129`, and
   its step 8 for the style of a fixture's expected value.
 - `docs/tasks/M6b/B6-shader-graph-api.md` `## Interface` (the two `add_shader`/`add_node_material`
