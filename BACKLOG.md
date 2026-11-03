@@ -1309,6 +1309,16 @@ Card: `docs/tasks/M6b/B7-flatten.md`. Depends on: M5-T5.4.
 Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
 allowedPaths: `src/blender/addon/sync/shader/__init__.py`, `src/blender/addon/sync/shader/flatten.py`, `tests/blender/test_sync_shader_flatten.py`
 
+## M6b-B8: sync/shader/node_table.py and export.py
+Card: `docs/tasks/M6b/B8-node-table-export.md`. Depends on: M6b-B5, M6b-B6, M6b-B7.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
+  panel findings left for Opus (the M5 signatures follow T5.3 as it landed). Its CONTRACT change (`set_background_shader`
+  in the pyi) is a steward commit at the start of the card's branch and lands with it.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
+allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/shader/export.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_node_materials.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/geometry.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/__init__.py`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always

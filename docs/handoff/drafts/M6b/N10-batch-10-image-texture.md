@@ -107,7 +107,7 @@ fragments (step 3), and bullets 3 and 4 apply (steps 2, 5-7).
   `Scene::image_manager` and `PainterlyScene::add_image` (`:210-222`), `sync/image.py`'s `classify_colorspace` and
   `export_image` (`:224-239`) and X-colour's rule that the export is written only after the experiment runs
   (`:15-18`).
-- `docs/handoff/drafts/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
+- `docs/tasks/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
   B8's three rows (`:390-407`), the socket ladders (`:422-457`), `export_graph` (`:485-509`), the row-vs-definition
   regexes (`:574-589`) and the guard test a batch card must change (`:595-598`).
 - `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types and

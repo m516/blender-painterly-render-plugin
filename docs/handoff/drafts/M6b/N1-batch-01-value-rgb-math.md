@@ -87,7 +87,7 @@ bullets 3 and 4 apply to all four nodes (steps 2-6).
 - `docs/handoff/drafts/M6b/FACTS.md` §3.13 (`:324-339`: the 31 registered `NODE_DEFINE` types `:325-328`, batch 1's
   line `:329`, and `:330-337` for the classes the later batches still miss) and §3.7 (`:253-266`: no production target
   links `cycles_svm`, which is why this card changes no build file).
-- `docs/handoff/drafts/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
+- `docs/tasks/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
   the three rows B8 writes, which are the shape this card's four copy (`:390-407`), the socket ladders transcribed from
   `shader.cpp:1212-1323` (`:422-431`) with the table measured on bpy 5.2.2 (`:432-457`), the four `ENUM_ALIASES`
   (`:458-484`), `export_graph`'s default export (`:485-503`), the row-vs-definition test's regexes (`:574-589`) and the

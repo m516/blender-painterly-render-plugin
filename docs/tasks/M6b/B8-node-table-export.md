@@ -275,32 +275,54 @@ works; `## Open for Opus` 2 names this choice.
      tree.nodes.clear()
      output = tree.nodes.new("ShaderNodeOutputMaterial")
      output.name = "output"
-     print("material output:", output.bl_idname, output.type, "is_active_output =", output.is_active_output)
-     print("material output inputs:",
-           [(socket.identifier, socket.type, socket.is_unavailable) for socket in output.inputs])
+     print(
+         "material output:", output.bl_idname, output.type, "is_active_output =", output.is_active_output
+     )
+     print(
+         "material output inputs:",
+         [(socket.identifier, socket.type, socket.is_unavailable) for socket in output.inputs],
+     )
      second = tree.nodes.new("ShaderNodeOutputMaterial")
      second.name = "second"
-     print("a second output:", second.is_active_output,
-           "| get_output_node:", tree.get_output_node("CYCLES").name)
+     print(
+         "a second output:",
+         second.is_active_output,
+         "| get_output_node:",
+         tree.get_output_node("CYCLES").name,
+     )
      emission = tree.nodes.new("ShaderNodeEmission")
      emission.name = "emit"
-     print("emission inputs:",
-           [(socket.identifier, socket.type, socket.is_unavailable) for socket in emission.inputs])
+     print(
+         "emission inputs:",
+         [(socket.identifier, socket.type, socket.is_unavailable) for socket in emission.inputs],
+     )
      print("emission outputs:", [(socket.identifier, socket.type) for socket in emission.outputs])
-     print("emission defaults: Color =", tuple(emission.inputs["Color"].default_value),
-           "Strength =", emission.inputs["Strength"].default_value)
+     print(
+         "emission defaults: Color =",
+         tuple(emission.inputs["Color"].default_value),
+         "Strength =",
+         emission.inputs["Strength"].default_value,
+     )
      coords = tree.nodes.new("ShaderNodeTexCoord")
      coords.name = "coords"
      print("texcoord inputs:", [socket.identifier for socket in coords.inputs])
      print("texcoord outputs:", [(socket.identifier, socket.type) for socket in coords.outputs])
-     print("texcoord RNA properties:",
-           sorted(p.identifier for p in coords.bl_rna.properties
-                  if not p.is_readonly and p.identifier in ("object", "from_instancer")))
+     print(
+         "texcoord RNA properties:",
+         sorted(
+             p.identifier
+             for p in coords.bl_rna.properties
+             if not p.is_readonly and p.identifier in ("object", "from_instancer")
+         ),
+     )
      math = tree.nodes.new("ShaderNodeMath")
      print("math inputs:", [(socket.identifier, socket.is_unavailable) for socket in math.inputs])
-     print("math operations: RNA", len(math.bl_rna.properties["operation"].enum_items),
-           "| first four:", [item.identifier
-                             for item in math.bl_rna.properties["operation"].enum_items][:4])
+     print(
+         "math operations: RNA",
+         len(math.bl_rna.properties["operation"].enum_items),
+         "| first four:",
+         [item.identifier for item in math.bl_rna.properties["operation"].enum_items][:4],
+     )
      mix = tree.nodes.new("ShaderNodeMixShader")
      print("mix shader inputs:", [(socket.identifier, socket.type) for socket in mix.inputs])
      print("mix shader outputs:", [(socket.identifier, socket.type) for socket in mix.outputs])
@@ -308,15 +330,23 @@ works; `## Open for Opus` 2 names this choice.
      print("add shader inputs:", [(socket.identifier, socket.type) for socket in add.inputs])
      plain = bpy.data.materials.new("plain")
      plain.use_nodes = False
-     print("a material with use_nodes False still has a node tree:",
-           plain.node_tree is not None, "| nodes:", len(plain.node_tree.nodes))
+     print(
+         "a material with use_nodes False still has a node tree:",
+         plain.node_tree is not None,
+         "| nodes:",
+         len(plain.node_tree.nodes),
+     )
 
      marker = bpy.data.objects.new("marker", None)
      bpy.context.scene.collection.objects.link(marker)
      marker.matrix_world = Matrix.Translation((1.0, 2.0, 3.0))
      coords.object = marker
-     print("texcoord.object:", coords.object.name,
-           "| matrix_world rows:", [tuple(row) for row in coords.object.matrix_world])
+     print(
+         "texcoord.object:",
+         coords.object.name,
+         "| matrix_world rows:",
+         [tuple(row) for row in coords.object.matrix_world],
+     )
 
      world = bpy.data.worlds.new("evening")
      world.use_nodes = True
@@ -326,12 +356,22 @@ works; `## Open for Opus` 2 names this choice.
      world_output.name = "output"
      background = world_tree.nodes.new("ShaderNodeBackground")
      background.name = "background"
-     print("world output:", world_output.bl_idname, world_output.type,
-           [(socket.identifier, socket.type) for socket in world_output.inputs])
-     print("background inputs:", [(socket.identifier, socket.type, socket.is_unavailable)
-                                  for socket in background.inputs])
-     print("background defaults: Color =", tuple(background.inputs["Color"].default_value),
-           "Strength =", background.inputs["Strength"].default_value)
+     print(
+         "world output:",
+         world_output.bl_idname,
+         world_output.type,
+         [(socket.identifier, socket.type) for socket in world_output.inputs],
+     )
+     print(
+         "background inputs:",
+         [(socket.identifier, socket.type, socket.is_unavailable) for socket in background.inputs],
+     )
+     print(
+         "background defaults: Color =",
+         tuple(background.inputs["Color"].default_value),
+         "Strength =",
+         background.inputs["Strength"].default_value,
+     )
      print("get_output_node CYCLES, world:", world_tree.get_output_node("CYCLES").name)
 
      bpy.data.libraries.write("/tmp/b8_probe.blend", {material, marker, world})
@@ -341,11 +381,19 @@ works; `## Open for Opus` 2 names this choice.
          target.worlds = source.worlds
      loaded = target.materials[0]
      print("reloaded:", [(node.bl_idname, node.name) for node in loaded.node_tree.nodes])
-     print("reloaded get_output_node:", loaded.node_tree.get_output_node("CYCLES").name,
-           "| is_active_output =", loaded.node_tree.get_output_node("CYCLES").is_active_output)
-     print("reloaded emission inputs:",
-           [(socket.identifier, socket.is_unavailable)
-            for socket in loaded.node_tree.nodes["emit"].inputs])
+     print(
+         "reloaded get_output_node:",
+         loaded.node_tree.get_output_node("CYCLES").name,
+         "| is_active_output =",
+         loaded.node_tree.get_output_node("CYCLES").is_active_output,
+     )
+     print(
+         "reloaded emission inputs:",
+         [
+             (socket.identifier, socket.is_unavailable)
+             for socket in loaded.node_tree.nodes["emit"].inputs
+         ],
+     )
      ```
      ```
      material output: ShaderNodeOutputMaterial OUTPUT_MATERIAL is_active_output = True
@@ -401,8 +449,11 @@ works; `## Open for Opus` 2 names this choice.
        # TextureCoordinateNode.inc:3-15. from_dupli, use_transform and ob_tfm are parameters: the node
        # has no linkable input.
        "ShaderNodeTexCoord": NodeRow(
-           "texture_coordinate", (), ("Generated", "Normal", "UV", "Object", "Camera", "Window",
-                                      "Reflection"), _texture_coordinate_parameters),
+           "texture_coordinate",
+           (),
+           ("Generated", "Normal", "UV", "Object", "Camera", "Window", "Reflection"),
+           _texture_coordinate_parameters,
+       ),
    }
    ```
    - `_texture_coordinate_parameters(node)` returns `{"from_dupli": node.from_instancer}` and, when
@@ -813,3 +864,29 @@ its first failing check.
    constant radiance, and this card's pyi comment states the same for Python, but B5's card owns the behaviour. If B5
    chooses a different sentinel, only the pyi's comment and E15's expected call change; `export_world` always passes a
    real shader index, so no test of this card passes `-1`.
+
+### Opus rulings (2026-11-03, at approval)
+- CONTRACT: `src/blender/_painterly.pyi`'s `set_background_shader`, with the two-line comment `## Interface` proposes,
+  after `set_background`. It arrives as a steward commit at the start of this card's branch and lands with the
+  worker's commit. Do not edit `_painterly.pyi`; step 7's pyi half is that steward commit, and its `python.cpp` half is
+  the worker's.
+- 1: no committed derivation script, as B7 ruling 2. The worker runs step 1's probe and step 5's script, measures step
+  12's tables on this host, and quotes all their outputs in its report. The expected values of steps 13 and 14 follow by
+  hand from the fixtures and rules 1-6. A value that disagrees with the code is a finding, never a value to move.
+- 2: T5.3 landed with `MaterialTable(scene_core, warn: Warn | None = None)`, a `WarnOnce` channel, and
+  `sync_world(scene_core, scene)` (`src/blender/addon/sync/material.py`, `world.py`). So the signatures are
+  `MaterialTable(scene_core, warn=None, stats=None)` (T5.3's `warn` stays second, and `stats` is a new keyword
+  argument), and `sync_world(scene_core, scene, stats=None)`. `build_scene` passes `stats=stats` to both. A fallback
+  message is appended to `stats.warnings` (or, with no stats, the table's own `warnings` list, as step 9 says). It is
+  also emitted once through T5.3's warning channel (the table's `warn`, and a `WarnOnce` in `sync_world`), so the user
+  sees it in the console. T5.3's tests keep their calls and expected values. E12-E16 construct with `stats=` by
+  keyword.
+- 3: Cycles' behaviour, as the card takes it. E6 drops one link (`emit.Emission` into the second output's `Surface`),
+  not two; its expected value is E1's unchanged.
+- 4: (a). Recording the `Thickness`/`Normal` mismatch in the research report is not this card's.
+- 5, 6 and 7: as the card takes them (`-1` is B5's sentinel, B5 ruling 7).
+- Acceptance 1: the doctest baseline is the branch's start commit, measured before the first change. Acceptance 5: the
+  test file is unchanged, and its pass count equals its count at the branch's start (B3 and B6 may have added tests
+  since the card was drafted).
+- Panel `review B8 design` 0 (the R81 citation in `## Do not touch`): `tests/blender/test_render_reference.py` stays
+  untouched; the citation is history and needs no edit.

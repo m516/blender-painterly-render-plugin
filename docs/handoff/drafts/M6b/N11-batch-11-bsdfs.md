@@ -104,7 +104,7 @@ bullet 3 applies to six nodes (step 2) and bullet 4 to all seven (steps 5-6).
 - `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
   (`:186-204`), the getters (`:209-225`), the guard test's new expected set (`:594-608`) and `## Acceptance`
   (`:612-634`).
-- `docs/handoff/drafts/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
+- `docs/tasks/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
   B8's `ShaderNodeEmission` row (`:400`), the socket ladders (`:422-457`), the four `ENUM_ALIASES` (`:458-468`),
   `export_graph` (`:485-509`, the `is_unavailable` and `SHADER` skips at `:497-499`), the row-vs-definition regexes
   (`:574-589`) and the guard test a batch card must change (`:595-598`).

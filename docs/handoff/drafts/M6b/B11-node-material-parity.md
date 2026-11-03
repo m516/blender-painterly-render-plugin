@@ -68,7 +68,7 @@ Blender scene's materials are, and adds the tests that say the two material path
   with `add_material([("diffuse", (0.0, 0.0, 0.0), 0.0)], emission = color·energy·emission_scale)`), `sync_world`
   `:27-31`, and `MaterialTable`'s constant mapping `:32-42` (Principled `:35-38`, Diffuse BSDF and Emission `:39-40`,
   "Anything else → diffuse(0.8 grey), with a one-time warning naming the node" `:41`).
-- `docs/handoff/drafts/M6b/B8-node-table-export.md`: the interface this card consumes — `export_graph` /
+- `docs/tasks/M6b/B8-node-table-export.md`: the interface this card consumes — `export_graph` /
   `export_material` / `export_world` (`:215-222`), `MaterialTable.__init__(scene_core, stats=None)` and
   `material_index_of` (`:232-236`), `SyncStats.warnings` (`:226-228`), the fallback and its one warning (`:535-551`),
   and the test device this card reuses to force the constant path: `monkeypatch.setattr(material_module,

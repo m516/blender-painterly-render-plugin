@@ -112,7 +112,7 @@ bullet 4 applies to all three (steps 3-7).
   expected set (`:594-608`) and `## Acceptance` (`:612-634`).
 - `docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md`: the shape of a closure batch's card — the `## Goal` table (`:78-86`),
   the rows literal (`:184-207`) and the seven doctest cases (`:429-455`), which this card's C++ file copies the shape of.
-- `docs/handoff/drafts/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
+- `docs/tasks/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
   the three rows B8 writes (`:390-407`), the input ladder (`:422-431`, with `ShaderNodeMixShader`'s two closure rungs at
   `:434-435`) and the output ladder (`:441-447`, with `:443`'s `Shader` → `Closure`), the four `ENUM_ALIASES`
   (`:458-468`), `export_graph` (`:485-509`, the `is_unavailable` and `SHADER` skips at `:497-499`), `export_world`
