@@ -113,7 +113,7 @@ fragments (step 3), and bullets 3 and 4 apply (steps 2, 5-7).
 - `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types and
   the `STRING` form (`:166-176`, `:216`), the `ENUM` form and its `NodeEnum::exists` check (`:220-221`), and the "no
   Python form" `ValueError` (`:221-222`).
-- `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`), the scene `build`
+- `docs/tasks/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`), the scene `build`
   (`:216-244`), the rule (`:318-337`), the slow test (`:338-357`) and `## Open for Opus` 6 (`:495-503`, the per-scene
   band question this batch raises).
 - Card T6.8's decisions in full: `docs/handoff/drafts/M6a/T6.8-svm-images.md:115-200` (decisions 1-6, including

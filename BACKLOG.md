@@ -1319,6 +1319,15 @@ Card: `docs/tasks/M6b/B8-node-table-export.md`. Depends on: M6b-B5, M6b-B6, M6b-
 Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
 allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/shader/export.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_node_materials.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/geometry.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/__init__.py`
 
+## M6b-B9: the golden-test harness
+Card: `docs/tasks/M6b/B9-golden-harness.md`. Depends on: M6b-B8, M6b-B5.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item, on the
+  panel findings left for Opus, and on the golden-scene registry every batch card uses. No CONTRACT change.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `tests/blender_it/golden_scenes.py`, `tests/blender_it/golden_rule.py`, `tests/blender_it/render_golden.py`, `tests/blender_it/test_golden.py`, `tests/blender_it/test_golden_rule.py`, `experiments/*-golden/README.md`, `experiments/*-golden/measure_levers.py`, `experiments/*-golden/lever_set.json`, `experiments/README.md`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always

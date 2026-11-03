@@ -231,7 +231,7 @@ def _vector_math_parameters(node: bpy.types.Node) -> dict[str, object]:
 `enum_name` is B8's (`B8-node-table-export.md:458-468`), so `FRACT` becomes `fraction` and every other identifier
 its own lowercase.
 
-**What this card consumes from B9.** B9's card is drafted (`docs/handoff/drafts/M6b/B9-golden-harness.md`), so this card
+**What this card consumes from B9.** B9's card is drafted (`docs/tasks/M6b/B9-golden-harness.md`), so this card
 uses its surface: `GOLDEN_SCENES`, `render_golden.py` and `golden_rule.meets_rule` (`B9-golden-harness.md:147`, `:163`, `:241`, `:338-357`):
 
 ```python

@@ -510,3 +510,24 @@ check.
    alternative is to read the JSON at import time, which makes `golden_rule` depend on a file path and lets a re-run
    change the band silently. This card keeps the literal and pins the two together with
    `test_the_committed_lever_set_agrees_with_the_rule` (step 7).
+
+### Opus rulings (2026-11-03, at approval)
+- No CONTRACT change.
+- Golden scenes across M6b: every builder takes no arguments (or keyword variants, as `build` does) and returns a
+  `bpy.types.Scene`, and is registered by name in `GOLDEN_SCENES` of `tests/blender_it/golden_scenes.py`. A batch card
+  that adds a golden scene modifies `golden_scenes.py` (it is in that card's Modify list) and adds no second registry.
+  `render_golden.py` runs as a subprocess and loads `golden_scenes.py` by path.
+- 1: the pattern. The worker takes the next free experiment number and the run's date.
+- 2: `2.0**-30` in `golden_rule.py`. The JSON keeps the measured decimal, and the agreement test pins the two together.
+- 3: (a), Cycles' default filter type, as measured.
+- 4: (a), keep the three seeds as registered levers. Correcting the brief is not this card's.
+- 5: (a). On this host `make blender-it` builds the extension zip (the T4.4 and T5.4 tests run there), so the golden
+  test must run, not skip: report its pytest line.
+- 6: (a), one band for v1. A batch card whose golden scene cannot meet it reports the measured difference and stops;
+  Opus then rules on a per-scene band for that card (N10 is the expected case).
+- 7 and 8: as the card takes them.
+- Acceptance 1 and 3: the baselines are the branch's start commit, measured before the first change ("T-fix-TQ5a"
+  names no item). Acceptance 6: `tests/blender_it -m slow` passes its count at the branch's start plus one (T5.4 adds
+  `test_reference_blend.py`'s slow test once it lands), with no skip.
+- Panel `review B9 design` 1: the experiment's Conclusion reads "DRAFT (Claude Haiku) — pending Opus review", since a
+  Haiku worker runs it. The "(R1)" tags cite the old queue's rulings and need no action.

@@ -118,7 +118,7 @@ bullet 4 applies to all three (steps 3-7).
   (`:458-468`), `export_graph` (`:485-509`, the `is_unavailable` and `SHADER` skips at `:497-499`), `export_world`
   (`:511-512`), the row-vs-definition regexes (`:574-589`), the guard test a batch card must change (`:595-598`), E7
   (`:657-660`) and E16 (`:705-709`).
-- `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
+- `docs/tasks/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
   the scene `build` (`:216-244`), the rule (`:318-337`) and the slow test that drives it (`:338-357`).
 - The vendored definitions whose rows this card transcribes, each read in full:
   `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/MixClosureNode.inc` (`mix_closure`; `Fac` `:5`,

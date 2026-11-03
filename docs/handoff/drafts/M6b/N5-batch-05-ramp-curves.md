@@ -97,7 +97,7 @@ bullets 3 and 4 apply to both (steps 4-8).
 - `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types, the
   sentence that anything else has no Python form (`:160-176`, `:221-222`) and the `TRANSFORM` value form (`:217-219`),
   which is the shape this card's two array forms copy.
-- `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
+- `docs/tasks/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
   the scene `build` (`:216-244`), the rule (`:318-337`) and the slow test that drives it (`:338-357`).
 - The upstream definitions whose rows this card transcribes, each read in full (`scene/shader_nodes.cpp:7501-7515`
   and `:7352-7367`); step 3 vendors them as the two `node_define` fragments named below, so their line numbers here are
@@ -275,7 +275,7 @@ def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
 `_curve_range(mapping)` is `curvemapping_minmax(mapping, 4, ...)` (`blender/util.h:161-175`,
 `blender/shader.cpp:375`): the smallest first point x and the largest last point x over all four curves.
 
-**What this card consumes from B9.** B9's card is drafted (`docs/handoff/drafts/M6b/B9-golden-harness.md`) and its
+**What this card consumes from B9.** B9's card is drafted (`docs/tasks/M6b/B9-golden-harness.md`) and its
 surface is `GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]` (`:147`), `build(**variant)` (`:144`),
 `render_golden.py`'s `<out_dir>/{cycles.npy, painterly.npy, golden.json, <scene>.blend}` (`:166-177`) and
 `golden_rule.meets_rule` (`:163`). This card adds two builders to its own module and two `GOLDEN_SCENES` entries; it

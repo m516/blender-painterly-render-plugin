@@ -98,7 +98,7 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
 - `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types and
   the three float3 linkable forms `COLOR`, `VECTOR` and `POINT` (`:166-176`, `:211-213`), and the "no Python form"
   `ValueError` (`:221-222`).
-- `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
+- `docs/tasks/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
   the scene `build` (`:216-244`), the rule (`:318-337`) and the slow test that drives it (`:338-357`).
 - `docs/tasks/M6b/B3-shader-data.md` if it is drafted at dispatch: it owns `painterly_svm_shader_setup`
   (`BRIEF.md:139-143`) and the `generated` array this card's `Generated` scene reads. This card calls none of its
@@ -213,7 +213,7 @@ def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
 order (step 1's probe). No `ENUM_ALIASES` entry is needed, because each identifier's lowercase is already its Cycles
 name.
 
-**What this card consumes from B9.** B9's card is drafted (`docs/handoff/drafts/M6b/B9-golden-harness.md`) and its
+**What this card consumes from B9.** B9's card is drafted (`docs/tasks/M6b/B9-golden-harness.md`) and its
 surface is `GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]` (`:147`), `build(**variant)` (`:144`),
 `render_golden.py`'s `<out_dir>/{cycles.npy, painterly.npy, golden.json, <scene>.blend}` (`:166-177`) and
 `golden_rule.meets_rule` (`:163`). This card adds two builders to its own module and two `GOLDEN_SCENES` entries; it
