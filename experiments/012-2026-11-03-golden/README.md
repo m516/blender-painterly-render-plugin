@@ -95,8 +95,24 @@ to `add_mesh`):
 - `max |P - C|` = 8.149072527885437e-10 against `BAND` = 9.313225746154785e-10: 0.875 of the band, 0.875 band units.
   The decision holds (`meets_rule` true).
 - Before the fix, the same test measured `max |P - C|` = 0.003890932071954012 (4177856 band units), because Painterly's
-  Generated coordinate was the vertex position, not the Generated ramp. That run is recorded in commit `50282f6`.
+  Generated coordinate was the vertex position, not the Generated ramp (B9's first run; the fix is M6b-FIX-SYNCATTR,
+  `e17636c`).
+- Method step 1 says 17 renders; `measure_levers.py` renders 21, because the four stand-ins C1-C4 are rendered too
+  (its docstring says 21). The JSON is reproduced byte for byte, so the count changes no value.
 
 ## Conclusion
 
-DRAFT (Claude Haiku) — pending Opus review.
+Supported (Opus review, 2026-11-03). The Painterly render of `texcoord_generated` meets X-golden's rule:
+`max |P - C|` = 8.149072527885437e-10 is 0.875 of `BAND` = 2^-30.
+- The band was fixed from Cycles alone before any Painterly render of the scene. It is the largest per-pixel spread
+  over ten float32-level levers, and the stand-ins and the non-levers sit far outside it: the camera moved by half a
+  filter width gives about 329 band units, a one-pixel move or a wrong output about 4.2 million. So the rule separates
+  "the same computation up to float32 order" from a different one.
+- The margin is small: 0.875 band units. A change in Painterly's arithmetic order on this path, or a Blender update
+  that moves Cycles' own rounding, can cross the band without anything being wrong. If that happens, re-measure with
+  `measure_levers.py` before changing code, and never widen the band by hand.
+- The band is absolute. At the ramp's brightest pixel it is 4 float32 ulps, and at its darkest 256. A batch scene with a
+  wider radiance range is looser in its dark pixels (B9 ruling 6; N10 is the expected case for a per-scene band).
+- Seeds 1-3 move nothing at this filter width (L2-L4: 0 values changed), as the card measured at drafting.
+- The first run found a real defect elsewhere: the geometry sync never passed Generated to `add_mesh`
+  (M6b-FIX-SYNCATTR). That is the harness doing its job.
