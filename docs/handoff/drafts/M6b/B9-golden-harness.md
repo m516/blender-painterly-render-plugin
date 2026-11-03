@@ -124,7 +124,7 @@ output of `measure_levers.py`, and the script sits next to it (AGENTS.md, "Measu
   `tests/blender_it` (`Makefile:91-92`), and `pyproject.toml:38` already collects `tests`.
 - `tests/core/test_oracle_parity.py`, `tests/core/test_triangle_path.py`: unchanged, so the parity tests stay the
   oracle's business and the golden rule stays the harness's.
-- `make oracle`: never run (R7; `experiments/README.md:27-29`). The golden scene renders through Blender's Cycles and
+- `make oracle`: never run (`experiments/README.md:27-29`). The golden scene renders through Blender's Cycles and
   painterly, never the oracle.
 
 ## Interface
@@ -386,9 +386,7 @@ The two subprocesses print nothing the tests parse: the tests read `golden.json`
 
 ## Acceptance
 
-Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` → `CHECK`,
-`make test-blender` → the same target with `KNOBS`, `build/dev` → `build/q`, `.venv/bin/<tool>` → `MAIN/.venv/bin/<tool>`,
-any Python command prefixed with `PYTHONPATH="$PWD/analysis"`, `$BLENDER` → `KNOBS`' `BLENDER`).
+Run every command from the repository root. The queue translates them with the translation table and the knobs of this card's BACKLOG.md item; the card names the commands, and the item names how each one is run.
 1. `make check` exits 0. Report the doctest test-case and assertion counts, the pytest pass count and the audit's
    `RESULT: PASS` line. This card adds no C++, so the doctest counts are T-fix-TQ5a's and must not move. The pytest count
    grows by exactly the five fast tests of step 7 — `test_golden.py`'s slow test is deselected by `-m "not slow"`
@@ -407,11 +405,15 @@ any Python command prefixed with `PYTHONPATH="$PWD/analysis"`, `$BLENDER` → `K
    ```
    `cmp` prints nothing and exits 0, and the script's own output has `rule.band` `9.313225746154785e-10` and 12288
    `values_compared` per lever. (Measured at drafting: 1.7 s, and byte-identical to the committed file.)
-6. `.venv/bin/python -m pytest -q tests/blender_it -m slow` prints `2 passed`: `test_extension_it.py`'s
-   `test_the_extension_renders_the_reference_scene_bit_for_bit` and this card's
-   `test_texcoord_generated_meets_the_rule`. The count is the two files' own slow tests. If no zip can be built on the
-   host (`Makefile:79`), both skip instead; report the skip reasons and mark this command "host-only, not run" (R1), then
-   run command 7 instead.
+6. `.venv/bin/python -m pytest -q tests/blender_it -m slow` prints `5 passed`. It is the command `make blender-it` runs
+   (`Makefile:91-92`), and `-m slow` selects every slow test in the directory: `test_extension_it.py`'s
+   `test_the_extension_renders_the_reference_scene_bit_for_bit` (`:143-144`), the three tests of
+   `test_release_package.py` (its `pytestmark = pytest.mark.slow` at `:32` marks the whole module), and this card's
+   `test_texcoord_generated_meets_the_rule`. The count is those five, so another number is a finding. The run needs the
+   built module on the path, which `make` provides through `PAINTERLY_BUILD_DIR` (`tests/conftest.py:23-28`); without it
+   `test_extension_it.py` fails at collection on `_painterly` (`:67`). The two extension-driven tests skip when `BLENDER`
+   is unset or names no file, or when `build/extension/zip_path.txt` names no zip (`Makefile:79-80`); report any skip with
+   its message, not as a pass, and run command 7, which checks the Cycles side without the extension.
 7. The golden scene's Cycles half, without the extension: `render_golden.py` cannot run painterly without the installed
    extension, so this checks the Cycles side and the read-back on its own. It writes `cycles.npy` and `golden.json` and
    fails before the painterly render:
@@ -484,7 +486,7 @@ check.
    0-difference result in the README only. Opus may also want `BRIEF.md:249-250`'s example corrected in the brief.
 5. **`make blender-it` needs the extension zip, which needs a wheel builder.** The golden test renders painterly through
    the installed extension, as `test_extension_it.py` does, so it skips when `build/extension/zip_path.txt` is absent
-   (`Makefile:79`) — on this host `make wheel` is host-only (R1). The options: (a) keep one path, the extension's (this
+   (`Makefile:79`) — on this host `make wheel` is host-only (`Makefile:79-81`). The options: (a) keep one path, the extension's (this
    card), and accept that the golden scene's painterly side runs only where a wheel can be built; (b) add a second path
    that renders painterly in-process from the built `_painterly` module (`tests/blender/conftest.py`'s `MODULE_DIR`
    pattern, `:26-29`), which needs no zip but enters through `session.py` rather than the extension's `engine.py`. (b)

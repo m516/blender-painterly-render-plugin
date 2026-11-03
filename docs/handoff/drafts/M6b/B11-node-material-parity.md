@@ -421,14 +421,63 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
    - **The three export tests** — `test_the_mirror_material_exports_one_principled_node`,
      `test_the_glass_material_exports_one_principled_node`, `test_the_diffuse_material_exports_one_diffuse_node`.
      Each builds step 5's node for that kind, calls `export_graph(flatten_tree(tree))` (B8's functions) and compares
-     with a literal. The values below were produced by a prototype of B8's step 6 rules against bpy 5.2.2 (this
-     card's measurement; the prototype applies B8's row, default and link rules, and its output is quoted in full for
-     the three cases):
+     with a literal. The `defaults` pairs below are reproduced by the script that follows, which uses bpy 5.2.2 alone
+     (no painterly code): save it under `/tmp` and run it with `.venv/bin/python <file>`. It prints one header line per
+     node (`defaults N`, the count) and one `key value` line per default, in socket order; those pairs are the literal
+     block's `defaults` values, which the block groups for reading. The script does not print `params` or `links`: those
+     are derived from B8's parameter and link rules (`B8-node-table-export.md:497-510`, `PrincipledBsdfNode.inc:5-19`).
+     ```python
+     import bpy
+
+     def defaults_of(node):
+         out = {}
+         for socket in node.inputs:
+             if socket.is_unavailable or socket.is_linked or socket.type == "SHADER":
+                 continue
+             if socket.type == "VALUE":
+                 out[socket.identifier] = float(socket.default_value)
+             elif socket.type == "INT":
+                 out[socket.identifier] = int(socket.default_value)
+             elif socket.type == "BOOLEAN":
+                 out[socket.identifier] = bool(socket.default_value)
+             elif socket.type in ("RGBA", "VECTOR"):
+                 out[socket.identifier] = tuple(float(v) for v in socket.default_value[:3])
+         return out
+
+     def build(kind):
+         material = bpy.data.materials.new(kind)
+         material.use_nodes = True
+         tree = material.node_tree
+         tree.nodes.clear()
+         tree.nodes.new("ShaderNodeOutputMaterial")
+         if kind == "diffuse":
+             node = tree.nodes.new("ShaderNodeBsdfDiffuse")
+             node.inputs["Color"].default_value = (0.4, 0.4, 1.2, 1.0)
+             node.inputs["Roughness"].default_value = 0.0
+         else:
+             node = tree.nodes.new("ShaderNodeBsdfPrincipled")
+             node.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+             node.inputs["Metallic"].default_value = 1.0 if kind == "mirror" else 0.0
+             node.inputs["Roughness"].default_value = 0.0
+             if kind == "glass":
+                 node.inputs["Transmission Weight"].default_value = 1.0
+                 node.inputs["IOR"].default_value = 1.5
+         return node
+
+     for kind in ("mirror", "glass", "diffuse"):
+         node = build(kind)
+         values = defaults_of(node)
+         print(kind, node.bl_idname, "defaults", len(values))
+         for key, value in values.items():
+             print("   ", key, value)
+     ```
+     The literal block below carries those `defaults` values (the script's `Thin Wall` line is `False`, as B8's
+     BOOLEAN-to-bool rule gives), then the `params` and `links` lines:
      ```
      mirror, principled_bsdf:
        params {'distribution': 'multi_ggx', 'subsurface_method': 'random_walk'}
        defaults (30) Base Color (1.0, 1.0, 1.0) | Metallic 1.0 | Roughness 0.0 | IOR 1.5 | Alpha 1.0
-                     Thin Wall False | Normal (0.0, 0.0, 0.0) | Diffuse Roughness 0.0
+                     Thin Wall 0 | Normal (0.0, 0.0, 0.0) | Diffuse Roughness 0.0
                      Subsurface Weight 0.0 | Subsurface Radius (1.0, 0.20000000298023224, 0.10000000149011612)
                      Subsurface Scale 0.004999999888241291 | Subsurface Anisotropy 0.0
                      Specular IOR Level 0.5 | Specular Tint (1.0, 1.0, 1.0) | Anisotropic 0.0
@@ -452,9 +501,10 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
      `Specular IOR Level`, `Transmission Weight` for Principled and `Color`, `Roughness` for Diffuse — and the link
      list. The other Principled defaults are B8's export machinery's business and are pinned by B8's own tests on
      small trees; this card pins the count and the lobe-relevant values.
-     - `Thin Wall` is `False`: Blender's socket is `BOOLEAN` and B8's `_default_of` maps `BOOLEAN` to `bool`
-       (`B8-node-table-export.md:501`), so the test writes `False`. (`False == 0` in Python, so a `0` would compare
-       equal; the literal states the type the row's mapping gives.)
+     - `Thin Wall` is `0`: Blender's socket is `BOOLEAN`, and B8's `_default_of` gives `bool` for it
+       (`B8-node-table-export.md:501`), which the export turns into Cycles' `0`/`1` `INT` (`:502-503`; the Cycles
+       socket is `SOCKET_IN_INT`, `PrincipledBsdfNode.inc:27`), so the test writes `0`. (In Python `False == 0`, so
+       either literal compares equal; the literal states the type the export gives.)
      - `Roughness` 0.0 on the mirror and glass: T5.4's generator already writes it (`T5.4:22`), and it keeps the GGX
        albedo estimate at the smooth end so the lobe weight is the payload's `f0` unchanged.
    - **`test_the_node_material_scene_renders_bit_for_bit_like_the_constant_mapping`.** The scene is T5.4's own

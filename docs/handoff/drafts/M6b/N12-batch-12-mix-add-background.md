@@ -1,6 +1,6 @@
 # N12 — Node batch 12: Mix Shader, Add Shader and Background (drafted from BRIEF.md section 2, "Node batches")
 
-Milestone: M6b · Depends on: B5, B8, B9 · Parallel-safe: no
+Milestone: M6b · Depends on: B5, B8, B9, N1, N5, N6, N10, N11 · Parallel-safe: no
 
 Drafted from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "Node batches" (lines 274-293, batch 12 at `:291`), per that
 brief's section 4 (lines 303-324) and the decisions of its section 1 that touch it: decision 5 (`:52-57`, node types by
@@ -27,7 +27,7 @@ Cycles:
 - **Rule 1: the nodes' evaluators are vendored, and this card adds nothing to `kernel/`** (BRIEF.md:276). For batch 12
   the bullet is already satisfied at HEAD: `NODE_MIX_CLOSURE` (`third_party/cycles/VENDORED.toml:3589`),
   `NODE_CLOSURE_BACKGROUND` (`:3571`), `NODE_CLOSURE_WEIGHT` (`:3580`), `NODE_CLOSURE_SET_WEIGHT` (`:2887`) and
-  `NODE_CLOSURE_EMISSION` (`:2878`) are vendored, the switch lists the first four (`src/cycles/svm_nodes.toml:109-112`)
+  `NODE_CLOSURE_EMISSION` (`:2878`) are vendored, the switch lists all five (`src/cycles/svm_nodes.toml:89-90` for `NODE_CLOSURE_EMISSION` and `NODE_CLOSURE_SET_WEIGHT`, `:109-112` for `NODE_CLOSURE_BACKGROUND`, `NODE_CLOSURE_WEIGHT` and `NODE_MIX_CLOSURE`)
   and the evaluator `kernel/svm/closure.h` is vendored (`VENDORED.toml:1212`) and included (`svm_nodes.toml:30`).
   `FACTS.md:336-337` says the same ("12 Mix/Add Shader, Background: yes"). The rule is therefore a check, not a change:
   step 1's greps print the counts of step 1, and this card writes no line of `kernel/`.
@@ -41,16 +41,16 @@ Cycles:
 - **Rule 3: `node_table.py` gains batch 12's three rows** (BRIEF.md:282): `ShaderNodeMixShader` → `mix_closure`,
   `ShaderNodeAddShader` → `add_closure` and `ShaderNodeBackground` → `background_shader`, each with the Cycles UI names
   of its linkable inputs and outputs and no parameter getter, because **no member of the three nodes is a parameter**:
-  every one of them is a `SOCKET_*` member of its `NodeType` (`MixClosureNode.inc:5-9`, `AddClosureNode.inc:5-8`,
-  `BackgroundNode.inc:5-10`). The traps of the batch:
+  every one of them is a `SOCKET_*` member of its `NodeType` (`MixClosureNode.inc:5-9`, `AddClosureNode.inc:5-7`,
+  `BackgroundNode.inc:5-9`). The traps of the batch:
   - `MixClosureNode`'s two closure inputs are `Closure1` and `Closure2` (`MixClosureNode.inc:6-7`), which Blender's
     `Shader` and `Shader_001` reach only through B8's input ladder (`Shader` → `Closure` → `Closure1`,
     `Shader_001` → `Closure_001` → `Closure2`, `B8-node-table-export.md:434-435`). `AddClosureNode`'s are the same two
     names, so the same ladder serves both rows;
-  - the three nodes' outputs are `Closure` (`MixClosureNode.inc:9`, `AddClosureNode.inc:8`) and `Background`
-    (`BackgroundNode.inc:10`), and Blender calls both outputs `Shader` and `Background`, which is the output ladder's
+  - the three nodes' outputs are `Closure` (`MixClosureNode.inc:9`, `AddClosureNode.inc:7`) and `Background`
+    (`BackgroundNode.inc:9`), and Blender calls both outputs `Shader` and `Background`, which is the output ladder's
     `Shader` → `Closure` step (`B8-node-table-export.md:443`) and an exact match for `Background`;
-  - `BackgroundNode` has a `SurfaceMixWeight` input that is `SVM_INTERNAL` (`BackgroundNode.inc:8`,
+  - `BackgroundNode` has a `SurfaceMixWeight` input that is `SVM_INTERNAL` (`BackgroundNode.inc:7`,
     `SocketType::SVM_INTERNAL`), which no caller sets and Blender has no socket for, and Blender's own `Weight` input is
     `is_unavailable` (step 1's probe) — so neither is named by the row;
   - this is the batch that gives B8's **world** path its first row: B8 wrote `export_world` and
@@ -81,7 +81,7 @@ column is this clone's HEAD):
 
 | node | Blender idname | Cycles type | 1. vendor the evaluator | 2. host class fragments | 3. `node_table.py` row | 4. golden test |
 |---|---|---|---|---|---|---|
-| Mix Shader | `ShaderNodeMixShader` | `mix_closure` | nothing to do: `NODE_MIX_CLOSURE` at `VENDORED.toml:3589`, `svm_nodes.toml:112`; `kernel/svm/closure.h` at `VENDORED.toml:1212` | nothing missing: `MixClosureNode`'s 4 members (`VENDORED.toml:3904`, `:3913`, `:4012`, `:4122`) + its `node_define` (`:3670`), and `MixClosureWeightNode`'s 3 + 1 (`:2468`, `:2182`, `:2032`, `:1889`; class at `scene/shader_nodes.h:1208`) | **add** | **add** (B9 scene) |
+| Mix Shader | `ShaderNodeMixShader` | `mix_closure` | nothing to do: `NODE_MIX_CLOSURE` at `VENDORED.toml:3589`, `svm_nodes.toml:112`; `kernel/svm/closure.h` at `VENDORED.toml:1212` | nothing missing: `MixClosureNode`'s 4 members (`VENDORED.toml:3904`, `:3913`, `:4032`, `:4122`) + its `node_define` (`:3670`), and `MixClosureWeightNode`'s 3 + 1 (`:2468`, `:2182`, `:2032`, `:1889`; class at `scene/shader_nodes.h:1208`) | **add** | **add** (B9 scene) |
 | Add Shader | `ShaderNodeAddShader` | `add_closure` | nothing to do: no case of its own; `AddClosureNode::compile` emits nothing (`AddClosureNode.compile-SVMCompiler.inc`) and the SVM compiler's `generate_multi_closure` handles the node | nothing missing: `AddClosureNode`'s 4 members (`VENDORED.toml:3886`, `:3895`, `:4022`, `:4112`) + its `node_define` (`:3661`) | **add** | **add** (B9 scene) |
 | Background | `ShaderNodeBackground` | `background_shader` | nothing to do: `NODE_CLOSURE_BACKGROUND`, `NODE_CLOSURE_SET_WEIGHT` and `NODE_CLOSURE_EMISSION` at `VENDORED.toml:3571`, `:2887`, `:2878`; `kernel/svm/closure.h` at `:1212` | nothing missing: `BackgroundNode`'s 4 members (`VENDORED.toml:3868`, `:3877`, `:4012`, `:4102`) + its `node_define` (`:3652`) | **add** | **add** (doctest) |
 
@@ -123,8 +123,8 @@ bullet 4 applies to all three (steps 3-7).
 - The vendored definitions whose rows this card transcribes, each read in full:
   `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/MixClosureNode.inc` (`mix_closure`; `Fac` `:5`,
   `Closure1` `:6`, `Closure2` `:7`, output `Closure` `:9`), `node_define/AddClosureNode.inc` (`add_closure`;
-  `Closure1` `:5`, `Closure2` `:6`, output `Closure` `:8`) and `node_define/BackgroundNode.inc` (`background_shader`;
-  `Color` `:5`, `Strength` `:6`, `SurfaceMixWeight` `:8`, output `Background` `:10`).
+  `Closure1` `:5`, `Closure2` `:6`, output `Closure` `:7`) and `node_define/BackgroundNode.inc` (`background_shader`;
+  `Color` `:5`, `Strength` `:6`, `SurfaceMixWeight` `:7`, output `Background` `:9`).
 - The vendored member fragments that make the three nodes the code Cycles compiles:
   `member/MixClosureNode.constant_fold.inc` (the two bypasses: equal closure links, and `Fac` unlinked with
   `fac <= 0` or `fac >= 1`), `member/AddClosureNode.constant_fold.inc` (a missing `Closure1` or `Closure2` bypasses the
@@ -177,14 +177,15 @@ bullet 4 applies to all three (steps 3-7).
 ## Modify
 
 - `src/blender/addon/sync/shader/node_table.py` (B8's file): batch 12's three rows in `NODE_TABLE` (step 2), after B8's
-  four and batch 1's four, and the module docstring's sentence about which rows exist updated to name this batch.
+  four, batch 1's four, batch 5's two, batch 6's one, batch 10's one and batch 11's six, and the module docstring's sentence about which rows exist updated to name this batch.
 - `tests/blender/test_sync_shader_node_table.py` (B8's file): the guard test of
-  `B8-node-table-export.md:595-598`, `test_the_table_has_only_the_rows_this_card_adds`, now expects eleven idnames — B8's
-  four plus batch 1's four plus this card's three (step 8).
+  `B8-node-table-export.md:595-598`, `test_the_table_has_only_the_rows_this_card_adds`, now expects twenty-one idnames — B8's
+  four, batch 1's four, batch 5's two, batch 6's one, batch 10's one, batch 11's six (eighteen) plus this card's three (step 8).
 - `tests/blender/test_sync_shader_export.py` (B8's file, its step 13's ten tests E1-E10) and
   `tests/blender/test_sync_node_materials.py` (B8's step 14's six tests E11-E16): E7, in the export file
   (`B8-node-table-export.md:657-660`), and E16, in the node-materials file (`:705-709`), the two tests whose fixture is a
   world whose only node is `ShaderNodeBackground` (step 8).
+- `tests/blender_it/golden_scenes.py` (B9's file): two `GOLDEN_SCENES` entries, `"mix_shader"` and `"add_shader"`, whose values are step 3's builders `mix_shader_scene` and `add_shader_scene`; nothing else in the file changes. How the file reaches those builders is `## Open for Opus` 8.
 - `src/test/CMakeLists.txt`: one `target_sources(painterly_tests PRIVATE test_cycles_svm_batch_12.cpp)` line in a block
   of its own after the existing `test_cycles_svm_*` blocks (`:78-99`), with a comment naming this card.
 
@@ -202,9 +203,9 @@ bullet 4 applies to all three (steps 3-7).
   M5's. The world's node path already calls `export_world` for any graph that exports (`B8-node-table-export.md:552-558`),
   so the Background row is what makes it run; no line of those files changes.
 - `src/blender/addon/sync/shader/flatten.py`: B7's.
-- B8's three rows and batch 1's four rows: not this card's.
-- `tests/blender_it/golden_scenes.py`, `golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. This card adds one
-  module beside them and two `GOLDEN_SCENES` entries (`B9-golden-harness.md:241`).
+- B8's three rows, batch 1's four rows and the rows of batches 5, 6, 10 and 11: not this card's.
+- `tests/blender_it/golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. `golden_scenes.py` is B9's too, and `## Modify` has this card add two entries to it (`B9-golden-harness.md:241`). This card adds one
+  module beside them.
 - `tests/blender_it/test_extension_it.py` and `tests/blender_it/run_reference.py`: T4.4's.
 - `tests/core/test_api_contract.py`: it must pass unchanged, because this card adds no binding.
 - `Makefile`, `pyproject.toml`, `src/blender/CMakeLists.txt`: no new target, no new marker, no new module source.
@@ -221,16 +222,16 @@ interfaces it uses are B8's (the row), B6's (the node tuple), B9's (the two scen
 
 ```python
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
-    # ... B8's four rows and batch 1's four, unchanged.
+    # ... B8's four rows and the rows of batches 1, 5, 6, 10 and 11, unchanged.
     # MixClosureNode.inc:3-9. `Fac` is the only non-closure input; `Closure1` and `Closure2` are the two
     # closure sockets, which Blender's `Shader` and `Shader_001` reach through the input ladder
     # (Shader -> Closure -> Closure1, Shader_001 -> Closure_001 -> Closure2). No parameter: `fac` is a
     # socket (MixClosureNode.inc:5), not a member of the node's type alone.
     "ShaderNodeMixShader": NodeRow("mix_closure", ("Fac", "Closure1", "Closure2"), ("Closure",)),
-    # AddClosureNode.inc:3-8. No `Fac`: an add has no factor, and its two closures carry the same names
+    # AddClosureNode.inc:3-7. No `Fac`: an add has no factor, and its two closures carry the same names
     # as a mix's.
     "ShaderNodeAddShader": NodeRow("add_closure", ("Closure1", "Closure2"), ("Closure",)),
-    # BackgroundNode.inc:3-10. `SurfaceMixWeight` is SVM_INTERNAL (:8) and Blender's own `Weight` input is
+    # BackgroundNode.inc:3-9. `SurfaceMixWeight` is SVM_INTERNAL (:7) and Blender's own `Weight` input is
     # unavailable (step 1's probe), so the row names neither; the output is `Background`.
     "ShaderNodeBackground": NodeRow("background_shader", ("Color", "Strength"), ("Background",)),
 }
@@ -239,7 +240,7 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
 The rows have no parameter getter: `NodeRow.parameters` stays `None`, because the three `NodeType`s' non-socket members
 are none — `MixClosureNode`'s only `NODE_SOCKET_API` member is `fac`, whose socket is `Fac`
 (`scene/shader_nodes.h:1205`), `AddClosureNode` declares no member (`:1186-1194`) and `BackgroundNode`'s three are
-`color`, `strength` and `surface_mix_weight`, all three `SOCKET_IN_*` (`BackgroundNode.inc:5-8`,
+`color`, `strength` and `surface_mix_weight`, all three `SOCKET_IN_*` (`BackgroundNode.inc:5-7`,
 `scene/shader_nodes.h:809-811`). Nothing of this batch needs `enum_name` either, so `ENUM_ALIASES` does not move.
 
 **What this card consumes from B5** (`docs/handoff/drafts/M6b/B5-world-shader.md:153-171`), which the doctest of step 5
@@ -273,9 +274,9 @@ drafted interface has no such function (`## Open for Opus` 3).
      grep -c 'def export_graph' src/blender/addon/sync/shader/export.py
      grep -c 'def test_the_table_has_only_the_rows_this_card_adds' tests/blender/test_sync_shader_node_table.py
      ```
-     and this prints `8`: B8's four idnames plus batch 1's four.
+     and this prints `18`: B8's four idnames, batch 1's four, batch 5's two, batch 6's one, batch 10's one and batch 11's six.
      ```
-     grep -cE '"ShaderNode[A-Za-z]+": NodeRow\(' src/blender/addon/sync/shader/node_table.py   # 8
+     grep -cE '"ShaderNode[A-Za-z]+": NodeRow\(' src/blender/addon/sync/shader/node_table.py   # 18
      ```
      A different number means the table is not the one steps 2 and 8 assume: read it and report what is there.
    - B8's world tests are the two this card changes. Each prints `1`.
@@ -305,9 +306,9 @@ drafted interface has no such function (`## Open for Opus` 3).
      grep -c 'dest = "kernel/svm/closure.h"' third_party/cycles/VENDORED.toml                                    # 1
      grep -cE '^  "NODE_CLOSURE_BSDF",$|^  "NODE_CLOSURE_BACKGROUND",$|^  "NODE_CLOSURE_WEIGHT",$|^  "NODE_MIX_CLOSURE",$' src/cycles/svm_nodes.toml   # 4
      ```
-     `NODE_CLOSURE_SET_WEIGHT` and `NODE_CLOSURE_EMISSION` are the two cases `BackgroundNode::compile` emits besides
-     `NODE_CLOSURE_BACKGROUND` (`BackgroundNode.compile-SVMCompiler.inc`); the switch's comment above the four lines at
-     `svm_nodes.toml:108` names their origin.
+     `NODE_CLOSURE_SET_WEIGHT` is the one case `BackgroundNode::compile` emits besides `NODE_CLOSURE_BACKGROUND`
+     (`BackgroundNode.compile-SVMCompiler.inc`, `:1-28`); `NODE_CLOSURE_EMISSION` is emitted by `EmissionNode::compile`
+     (`scene/shader_nodes.cpp:3072-3099`). The `T6.5` comment at `svm_nodes.toml:88` names that origin.
    - Rule 2 holds — the three classes' fragments and `MixClosureWeightNode`'s are vendored. Each prints the count after
      it, `member` first and `node_define` second:
      ```
@@ -333,7 +334,7 @@ drafted interface has no such function (`## Open for Opus` 3).
      ```
    - The bpy facts rules 3 and 4 rest on. Save this probe as a file under `/tmp` and run it with
      `.venv/bin/python <file>`; it must print exactly the lines quoted after it (they are this card's measurement on
-     bpy 5.2.2, and the rows and the three scenes of steps 2, 4 and 6 are derived from them):
+     bpy 5.2.2, and the rows and the three scenes of steps 2, 3 and 7 are derived from them):
      ```python
      import bpy
 
@@ -377,12 +378,12 @@ drafted interface has no such function (`## Open for Opus` 3).
      What each line fixes:
      - `ShaderNodeMixShader`'s `Fac` is a float whose Blender default is `0.5`, which is Cycles' own default
      (`MixClosureNode.inc:5`, `0.5f`), so this is the one node of the batch whose two engines agree on a default;
-       `ShaderNodeAddShader` has no `Fac` at all, matching `AddClosureNode.inc:3-8`.
+       `ShaderNodeAddShader` has no `Fac` at all, matching `AddClosureNode.inc:3-7`.
      - both mixers' closure inputs are `Shader` and `Shader_001`, which the input ladder reaches as `Closure1` and
        `Closure2` (`B8-node-table-export.md:434-435`), and their output `Shader` is Cycles' `Closure` (`:443`).
      - `ShaderNodeBackground`'s `Color` default is Blender's `0.8` grey and Cycles' is `make_float3(0.8f, 0.8f, 0.8f)`
        (`BackgroundNode.inc:5`), so this is the second node of the batch whose default agrees; `Strength` is `1.0` in
-       both (`:6`). Its `Weight` input is `is_unavailable`, Cycles' `SurfaceMixWeight` is `SVM_INTERNAL` (`:8`), and the
+       both (`:6`). Its `Weight` input is `is_unavailable`, Cycles' `SurfaceMixWeight` is `SVM_INTERNAL` (`:7`), and the
        row names neither.
      - a new world's node tree is Blender's default: `ShaderNodeOutputWorld` → `ShaderNodeBackground`, and
        `get_output_node("CYCLES")` returns the `ShaderNodeOutputWorld`, which is the graph's output for
@@ -401,16 +402,16 @@ drafted interface has no such function (`## Open for Opus` 3).
    - `ShaderNodeMixShader`'s `Fac` is a socket (`SOCKET_IN_FLOAT(fac, "Fac", 0.5f)`, `MixClosureNode.inc:5`), not a
      member the row must set: the row's `inputs` names it and the export carries its default when it is unlinked
      (B8's `export_graph`, `:497-503`).
-   - `ShaderNodeBackground`'s `SurfaceMixWeight` (`BackgroundNode.inc:8`) is declared with
+   - `ShaderNodeBackground`'s `SurfaceMixWeight` (`BackgroundNode.inc:7`) is declared with
      `SocketType::SVM_INTERNAL`, so it is not linkable and no caller sets it; B8's `export_graph` never sees it because
      Blender has no such socket (step 1's probe: three inputs, one of them unavailable).
    - The docstring states rule 3, the file each row comes from and that a row's `cycles_type` is a Cycles type name, not
      a Blender idname (decision 5, BRIEF.md:52-55), and the sentence about which rows exist now names batch 12's three
-     beside B8's four and batch 1's four.
-3. `tests/blender_it/golden_batch_12_scenes.py`, the two scenes (BRIEF.md:239-246). Each builder makes one
-   `bpy.data.materials` material whose tree is: `ShaderNodeOutputMaterial` `output`; `ShaderNodeTexCoord` `coords`; two
+     beside B8's four and the rows of batches 1, 5, 6, 10 and 11.
+3. `tests/blender_it/golden_batch_12_scenes.py`, the two scenes (BRIEF.md:239-246). Each builder rewrites the one
+   `bpy.data.materials` material that `build()` gives the plane, whose tree becomes: `ShaderNodeOutputMaterial` `output`; `ShaderNodeTexCoord` `coords`; two
    `ShaderNodeEmission` nodes `emit1` and `emit2`; the batch-12 node; and the links that make it the plane's surface.
-   The plane and the camera are B9's harness's (`B9-golden-harness.md:216-228`); this module supplies the material.
+   The plane and the camera are B9's harness's (`B9-golden-harness.md:216-228`); this module replaces that material's tree.
    - `mix_shader_scene`: `ShaderNodeMixShader` `mix`; `emit1.Color = (0.25, 0.5, 0.75, 1.0)` and
      `emit2.Color = (0.5, 0.25, 0.125, 1.0)`, both `Strength` at Blender's `1.0`; `coords.Generated → emit1.Color`,
      `coords.Generated → mix.Fac`, `emit1.Emission → mix.Shader`, `emit2.Emission → mix.Shader_001`,
@@ -430,7 +431,7 @@ drafted interface has no such function (`## Open for Opus` 3).
      unlinked `Fac` of `0`/`1` (`MixClosureNode.constant_fold.inc`), and this scene links `Fac`; and
      `AddClosureNode::constant_fold` bypasses only a *missing* closure link (`AddClosureNode.constant_fold.inc`), which
      this scene does not have. Both nodes therefore reach the SVM.
-   - Each builder returns the material, so the harness can write it and step 4's export test can read it. The two scenes
+   - Each builder returns a scene, the type `GOLDEN_SCENES` takes (`B9-golden-harness.md:147`): it calls B9's `build()` (`B9-golden-harness.md:144`), which makes the plane, its material, the camera and the render settings (`:217-220`), then replaces that material's node tree with the tree above, so the builder adds no second material. Step 4's export tests read the material from the returned scene as `plane.active_material` on its one mesh object. The two scenes
      are the two mixers' golden scenes, one per node, and neither drives the other: a failing scene names one row.
 4. `tests/blender/test_sync_shader_batch_12.py`, six tests. `bpy` only, no Blender run, no `.blend` on disk outside
    `tmp_path`, and every expected value a literal compared with exact equality, so no tolerance appears.
@@ -443,7 +444,7 @@ drafted interface has no such function (`## Open for Opus` 3).
      ShaderNodeBackground:   'background_shader', inputs=['Color', 'Strength'],           outputs=['Background']
      ```
      The three files declare sockets the rows do not name — `SOCKET_ENUM`/`SOCKET_BOOLEAN` members are absent from these
-     three, but `BackgroundNode.inc:8` declares `SurfaceMixWeight` with `SocketType::SVM_INTERNAL`, which the
+     three, but `BackgroundNode.inc:7` declares `SurfaceMixWeight` with `SocketType::SVM_INTERNAL`, which the
      `SOCKET_IN_`/`SOCKET_OUT_` regexes do match and which the row deliberately omits — so the test asserts the filtered
      list, drops the `SVM_INTERNAL` entries, and says why: an internal socket is the compiler's, not a caller's.
    - `test_the_mix_row_uses_the_closure_ladder`: `socket_name("ShaderNodeMixShader", "Shader", "in") == "Closure1"`,
@@ -454,10 +455,10 @@ drafted interface has no such function (`## Open for Opus` 3).
      `('Weight', 'Weight1')` and the row names neither).
    - the three export tests, one per scene: `test_the_mix_shader_scene_exports_these_lists`,
      `test_the_add_shader_scene_exports_these_lists` and `test_the_background_world_exports_these_lists`. Each builds its
-     scene with step 3's or step 6's builder, writes it to `tmp_path` with `bpy.data.libraries.write`, loads it back with
+     scene with step 3's or step 7's builder, writes it to `tmp_path` with `bpy.data.libraries.write`, loads it back with
      `bpy.data.libraries.load` (a reloaded `.blend` keeps every socket identifier, `B8-node-table-export.md:388-389`) and
      compares `export_graph(flatten_tree(tree))` with a literal. Measured, by running an implementation of steps 2, 3 and
-     6 and B8's `export_graph` against bpy 5.2.2 (`## Open for Opus` 4):
+     7 and B8's `export_graph` against bpy 5.2.2 (`## Open for Opus` 4):
      ```
      mix_shader_scene:
        ([('texture_coordinate', {'from_dupli': False}, {}),
@@ -536,9 +537,7 @@ drafted interface has no such function (`## Open for Opus` 3).
      `painterly_tests`.
 6. `tests/blender_it/test_golden_batch_12.py`, two tests, one per mixer scene, each `@pytest.mark.slow` (CLAUDE.md
    rule 6; the harness renders twice per scene):
-   - `test_the_mix_shader_node_matches_cycles` and `test_the_add_shader_node_matches_cycles`. Each loads its builder from
-     step 3's module with `_load_by_path` (`tests/blender_it/test_extension_it.py:53-64`), registers it under its name in
-     `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs B9's `render_golden.py` as a subprocess with the isolated profile
+   - `test_the_mix_shader_node_matches_cycles` and `test_the_add_shader_node_matches_cycles`. Each names its scene by its `GOLDEN_SCENES` key (`mix_shader` or `add_shader`, which `## Modify` adds to `golden_scenes.py`; `B9-golden-harness.md:241`), runs B9's `render_golden.py` as a subprocess with the isolated profile
      of `test_extension_it.py:149-154`, reads `cycles.npy`/`painterly.npy`/`golden.json`, and asserts
      `golden_rule.meets_rule(painterly, cycles)` with `max_abs_difference` in the failure message. The rule is B9's
      (`B9-golden-harness.md:318-337`) and this card states no tolerance, no band and no expected pixel value.
@@ -552,14 +551,17 @@ drafted interface has no such function (`## Open for Opus` 3).
 8. `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py` and
    `tests/blender/test_sync_node_materials.py`, B8's three files.
    - The guard test (`test_the_table_has_only_the_rows_this_card_adds`, `B8-node-table-export.md:595-598`): its expected
-     set grows from eight idnames to eleven.
+     set grows from eighteen idnames to twenty-one.
      ```
      set(NODE_TABLE) == {"ShaderNodeOutputMaterial", "ShaderNodeOutputWorld", "ShaderNodeEmission",
                          "ShaderNodeTexCoord", "ShaderNodeValue", "ShaderNodeRGB", "ShaderNodeMath",
-                         "ShaderNodeVectorMath", "ShaderNodeMixShader", "ShaderNodeAddShader",
-                         "ShaderNodeBackground"}
+                         "ShaderNodeVectorMath", "ShaderNodeValToRGB", "ShaderNodeRGBCurve",
+                         "ShaderNodeMapping", "ShaderNodeTexImage", "ShaderNodeBsdfPrincipled",
+                         "ShaderNodeBsdfDiffuse", "ShaderNodeBsdfAnisotropic", "ShaderNodeBsdfGlass",
+                         "ShaderNodeBsdfRefraction", "ShaderNodeBsdfTransparent", "ShaderNodeMixShader",
+                         "ShaderNodeAddShader", "ShaderNodeBackground"}
      ```
-     Eleven idnames and ten Cycles rows, because B8's two output nodes share one row (`output`) and every other row is
+     Twenty-one idnames and twenty Cycles rows, because B8's two output nodes share one row (`output`) and every other row is
      one idname.
    - E7 (`test_the_background_node_has_no_row_in_this_card`, `B8-node-table-export.md:657-660`) is replaced, because
      its premise is gone: `ShaderNodeBackground` has a row now. Its successor is
@@ -576,7 +578,7 @@ drafted interface has no such function (`## Open for Opus` 3).
      two worlds of B8's E4/E15 keep working and now go through a real row instead of a fallback, which is what
      `test_the_background_world_binds_the_world_shader` (step 4) pins.
    - Nothing else in the two files changes: their ladders, their enum test and their other fixtures are B8's.
-9. `.venv/bin/ruff format` on the three new Python files and the three modified Python ones, `clang-format -i` on the new
+9. `.venv/bin/ruff format` on the three new Python files and the five modified Python ones, `clang-format -i` on the new
    C++ file, then `.venv/bin/ruff check .`, then every acceptance command.
 
 ## Acceptance
@@ -604,7 +606,7 @@ Run every command from the repository root; the queue translates them with BACKL
 7. `make blender-it` exits 0. Report its last line, the collected and passed counts, and the two golden tests' statistics
    as the harness prints them. This card states no count for the file set, because the total is B9's to fix and not this
    card's, and each test skips with B9's reason when its inputs are missing.
-8. `git status --porcelain` lists only the four Create paths and the five Modify paths above.
+8. `git status --porcelain` lists only the four Create paths and the six Modify paths above.
 
 Each check can fail, and these mutations show it (make them in your clone and put the file back):
 - name the Mix Shader's closure inputs `Shader` and `Shader_001` (Blender's identifiers) instead of `Closure1` and
@@ -690,3 +692,4 @@ mutation you ran with its first failing check.
    covered by `## Open for Opus` 5; `ShaderNodeTexSky`, `ShaderNodeHoldout`, `ShaderNodeBsdfToon` and the volume nodes are
    not extracted (`FACTS.md:336-337`) and get no row, so `PainterlyUnknownNode` reports them, which is what step 8's E7
    successor pins for the Sky Texture.
+8. **`golden_scenes.py` cannot import step 3's builders as the card stands.** B9's `render_golden.py` loads `golden_scenes.py` by path and does not put its directory on `sys.path` (`B9-golden-harness.md:247-248`), and B9 gives that file no loader for a sibling module (`:241`, "nothing else in this file"). The options: (a) the two builders are defined in `golden_scenes.py`, which changes step 3's module list; (b) `golden_scenes.py` loads `golden_batch_12_scenes.py` by path with `_load_by_path`'s pattern (`test_extension_it.py:53-64`), a loader B9 must allow; (c) B9's `render_golden.py` puts its directory on `sys.path` before loading the scenes. Opus picks one and B9's card is reconciled with it. The same gap is in N5, N6 and N10, which each add builders to their own module.

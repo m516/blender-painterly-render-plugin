@@ -1,6 +1,6 @@
 # N5 — Node batch 5: Color Ramp and RGB Curves (drafted from BRIEF.md section 2, "Node batches")
 
-Milestone: M6b · Depends on: B8, B9, B6 · Parallel-safe: no
+Milestone: M6b · Depends on: B6, B8, B9, N1 · Parallel-safe: no
 
 Drafted from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "Node batches" (lines 274-293, batch 5 at `:286`), per that
 brief's section 4 (lines 303-324) and the decisions of its section 1 that touch it: decision 5 (`:52-57`, node types by
@@ -33,9 +33,9 @@ Cycles:
   (`FACTS.md:333`: "RGBRampNode, CurvesNode, RGBCurvesNode missing"): step 1 counts 0 `VENDORED.toml` entries naming
   each. The classes' *declarations* are already vendored, because `scene/shader_nodes.h` is vendored whole
   (`VENDORED.toml:835-836`): `CurvesNode` at `third_party/cycles/scene/shader_nodes.h:1613`, `RGBCurvesNode` at
-  `:1636`, `RGBRampNode` at `:1661`. What is missing is the out-of-line code: fifteen member fragments of
+  `:1636`, `RGBRampNode` at `:1661`. What is missing is the out-of-line code: fourteen member fragments of
   `scene/shader_nodes.cpp` and two `node_define` fragments (step 3), added only through `tools/vendor_sync.py
-  add-fragment` (R6, `T6.2:57`), plus one `includes` entry in `src/cycles/fragment_units.toml` (`:8-31`) because
+  add-fragment` (R6, `T6.2:57`), plus one `includes` entry in `src/cycles/fragment_units.toml` (`:9-30`) because
   `RGBRampNode::constant_fold` and `CurvesNode::constant_fold` call `rgb_ramp_lookup()` of
   `kernel/svm/ramp_util.h`, which upstream includes at `scene/shader_nodes.cpp:37` and the generated unit does not.
 - **Rule 3: `node_table.py` gains batch 5's two rows** (BRIEF.md:282): `ShaderNodeValToRGB` → `rgb_ramp` and
@@ -99,12 +99,14 @@ bullets 3 and 4 apply to both (steps 4-8).
   which is the shape this card's two array forms copy.
 - `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),
   the scene `build` (`:216-244`), the rule (`:318-337`) and the slow test that drives it (`:338-357`).
-- The vendored definitions whose rows this card transcribes, each read in full:
+- The upstream definitions whose rows this card transcribes, each read in full (`scene/shader_nodes.cpp:7501-7515`
+  and `:7352-7367`); step 3 vendors them as the two `node_define` fragments named below, so their line numbers here are
+  the fragments' own lines (upstream minus 7500 and minus 7351):
   `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/RGBRampNode.inc` (`rgb_ramp`; parameters `Ramp`
   `:5`, `Ramp Alpha` `:6`, `Interpolate` `:7`; input `Fac` `:9`; outputs `Color` `:11`, `Alpha` `:12`) and
   `RGBCurvesNode.inc` (`rgb_curves`; parameters `Curves` `:5`, `Min X` `:6`, `Max X` `:7`, `Extrapolate` `:8`; inputs
   `Fac` `:10`, `Color` `:11`; output `Color` `:13`).
-- The vendored member fragments that make the two nodes the code Cycles compiles:
+- The upstream member definitions that make the two nodes the code Cycles compiles (step 3 vendors them as the member fragments named below):
   `third_party/cycles/fragments/scene/shader_nodes_cpp/member/RGBRampNode.constant_fold.inc` (the
   `ramp.size() != ramp_alpha.size()` guard, the `clamp(fac, 0, 1) * (ramp.size() - 1)` index and the
   `rgb_ramp_lookup`/`float_ramp_lookup` calls), `RGBRampNode.compile-SVMCompiler.inc` (`NODE_RGB_RAMP` with
@@ -147,9 +149,10 @@ bullets 3 and 4 apply to both (steps 4-8).
 
 ## Modify
 
-- `src/cycles/fragment_units.toml`: one entry in `[unit.shader_nodes]`'s `includes` (`:8-31`),
+- `tests/blender_it/golden_scenes.py` (B9's file): two `GOLDEN_SCENES` entries, `"color_ramp": color_ramp_scene` and `"rgb_curves": rgb_curves_scene` (the keys are this card's choice; the render subprocess looks a scene up by the name it is given, `B9-golden-harness.md:169`, `:241`), and one by-path load of `golden_batch_05_scenes.py` from `Path(__file__).with_name(...)` in the style of `B9-golden-harness.md:247`, so the two builder names exist in that file. That load is the one line beyond B9's "nothing else" (`B9-golden-harness.md:241`), stated here so it is not read as a violation.
+- `src/cycles/fragment_units.toml`: one entry in `[unit.shader_nodes]`'s `includes` (`:9-30`),
   `"kernel/svm/ramp_util.h"`, after the existing `"kernel/svm/math_util.h"` (`:26`), with the comment of step 3.
-- `third_party/cycles/VENDORED.toml` and the seventeen new `third_party/cycles/fragments/scene/shader_nodes_cpp/**`
+- `third_party/cycles/VENDORED.toml` and the sixteen new `third_party/cycles/fragments/scene/shader_nodes_cpp/**`
   `.inc` files of step 3 — **only** through `tools/vendor_sync.py`; a hand edit of `third_party/` is rejected by the
   auditor (R6).
 - `src/blender/_painterly.pyi` (CONTRACT, `:4`): the two array value forms of `## Interface` (step 5), as comment lines
@@ -175,7 +178,7 @@ bullets 3 and 4 apply to both (steps 4-8).
   `export.py` changes no line. A batch card that had to change `export.py` would mean B8's machinery is not row-driven.
 - `src/blender/addon/sync/shader/flatten.py`, `src/blender/addon/sync/{__init__,material,world,geometry}.py`: B7's and
   B8's. The scenes of this card are built in Blender's Python and written to `tmp_path`; they go through no scene sync.
-- `tests/blender_it/golden_scenes.py`, `golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. This card adds one
+- `tests/blender_it/golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's, and `golden_scenes.py` is B9's too, changed only as `## Modify` says. This card adds one
   module beside them and two `GOLDEN_SCENES` entries, which is what `B9-golden-harness.md:241` allows a batch card.
 - `tests/blender_it/test_extension_it.py` and `tests/blender_it/run_reference.py`: T4.4's.
 - `Makefile`, `pyproject.toml`, `src/blender/CMakeLists.txt`, `src/test/CMakeLists.txt`: no new target, no new marker,
@@ -225,8 +228,9 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeValToRGB": NodeRow(
         "rgb_ramp", ("Fac",), ("Color", "Alpha"), _color_ramp_parameters),
     # RGBCurvesNode.inc:3-13. `Curves` is a COLOR_ARRAY parameter; `Min X`, `Max X` and `Extrapolate`
-    # are scalars. `Fac` and `Color` are the two linkable inputs. The base class CurvesNode declares no
-    # socket of its own (scene/shader_nodes.h:1613-1634), so this row is the node's whole surface.
+    # are scalars. `Fac` and `Color` are the two linkable inputs. The base class CurvesNode declares six socket
+    # accessors (scene/shader_nodes.h:1618-1623: `curves`, `min_x`, `max_x`, `fac`, `value`, `extrapolate`) but registers
+    # no socket or node type; RGBCurvesNode's NODE_DEFINE registers them (scene/shader_nodes.cpp:7352-7367), so this row is the node's whole surface.
     "ShaderNodeRGBCurve": NodeRow(
         "rgb_curves", ("Fac", "Color"), ("Color",), _rgb_curves_parameters),
 }
@@ -251,6 +255,7 @@ def _color_ramp_parameters(node: bpy.types.Node) -> dict[str, object]:
 def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `Curves`, `min_x`, `max_x` and `extrapolate`: the curve's 257 samples (unitless)."""
     mapping = node.mapping
+    mapping.update()  # curvemapping_color_to_array rebuilds the tables first (blender/util.h:242)
     min_x, max_x = _curve_range(mapping)
     samples = [
         tuple(
@@ -268,7 +273,7 @@ def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
 ```
 
 `_curve_range(mapping)` is `curvemapping_minmax(mapping, 4, ...)` (`blender/util.h:161-175`,
-`blender/shader.cpp:376-377`): the smallest first point x and the largest last point x over all four curves.
+`blender/shader.cpp:375`): the smallest first point x and the largest last point x over all four curves.
 
 **What this card consumes from B9.** B9's card is drafted (`docs/handoff/drafts/M6b/B9-golden-harness.md`) and its
 surface is `GOLDEN_SCENES: dict[str, Callable[[], bpy.types.Scene]]` (`:147`), `build(**variant)` (`:144`),
@@ -410,7 +415,7 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
        getter maps exactly one of them, `CONSTANT`, to `False`; the other four interpolate.
      - `extend` has two identifiers and Cycles has one boolean (`extrapolate`, `RGBCurvesNode.inc:8`), so the getter
        maps `EXTRAPOLATED` to `True` and `HORIZONTAL` to `False`, which is upstream's own test
-       (`shader.cpp:378-379`: `(mapping.flag & CUMA_EXTEND_EXTRAPOLATE) != 0`).
+       (`shader.cpp:379`: `(mapping.flag & CUMA_EXTEND_EXTRAPOLATE) != 0`).
 2. `node_table.py`, the two rows of `## Interface`, transcribed from the vendored definitions: `cycles_type` is
    `NodeType::add`'s first argument (`RGBRampNode.inc:3`, `RGBCurvesNode.inc:3`), `inputs`/`outputs` are the
    `SOCKET_IN_*`/`SOCKET_OUT_*` UI names in file order, and the parameters are the `SOCKET_*` (non-`IN`/`OUT`) members
@@ -423,9 +428,12 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      (`:6`); the last two are `SOCKET_COLOR_ARRAY`/`SOCKET_FLOAT_ARRAY` members (`graph/node_type.h:267-274`), which
      carry no `LINKABLE` flag, so they are parameters by decision 5 and not linkable inputs.
    - `ShaderNodeRGBCurve`'s parameters are `Curves` (`RGBCurvesNode.inc:5`), `min_x` (`:6`), `max_x` (`:7`) and
-     `extrapolate` (`:8`). `CurvesNode`'s own members (`scene/shader_nodes.h:1613-1634`) are the base class's, not the
-     node's: `CurvesNode::compile(SVMCompiler &)` and its OSL twin `assert(0)` (`:7340-7348`), which is why the row
-     names no parameter of the base class.
+     `extrapolate` (`:8`). `CurvesNode`'s six socket accessors (`scene/shader_nodes.h:1618-1623`) name these same
+     sockets, so the row's parameters are reached through the base class too. The base class supplies the row's code:
+     `RGBCurvesNode::constant_fold` and its two `compile` overloads call `CurvesNode::constant_fold(folder, ...)`,
+     `CurvesNode::compile(SVMCompiler &, ShaderInput *, ShaderOutput *)` and `CurvesNode::compile(OSLCompiler &, const char *)`
+     (`scene/shader_nodes.cpp:7282-7338`; call sites `:7373`, `:7378`, `:7383`). Only the no-argument `compile(SVMCompiler &)`
+     and OSL overload at `:7340-7348` are `assert(0)`, and the row never reaches them.
    - The docstring states rule 3, the file each row comes from and that a row's `cycles_type` is a Cycles type name, not
      a Blender idname (decision 5, BRIEF.md:52-55), and the sentence about which rows exist now names batch 5's two
      beside B8's four and batch 1's four.
@@ -451,21 +459,21 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
    .venv/bin/python -I tools/vendor_sync.py add-fragment scene/shader_nodes.cpp member CurvesNode::compile \
        --params 'OSLCompiler &'
    ```
-   - Two `node_define` fragments and fifteen member fragments: `RGBRampNode`'s five (`RGBRampNode.inc` plus ctor,
-     `constant_fold` and the two `compile`s), `RGBCurvesNode`'s five, and `CurvesNode`'s five, of which the two
+   - Two `node_define` fragments and fourteen member fragments: `RGBRampNode`'s four (ctor,
+     `constant_fold` and the two `compile`s), `RGBCurvesNode`'s four, and `CurvesNode`'s six, of which the two
      `assert(0)` overloads need the bare `--params` form to be told apart from the two real ones. This prints the
      counts after the commands:
      ```
-     grep -c 'shader_nodes_cpp/member/RGBRampNode\.' third_party/cycles/VENDORED.toml        # 5
-     grep -c 'shader_nodes_cpp/member/RGBCurvesNode\.' third_party/cycles/VENDORED.toml      # 5
-     grep -c 'shader_nodes_cpp/member/CurvesNode\.' third_party/cycles/VENDORED.toml         # 5
+     grep -c 'shader_nodes_cpp/member/RGBRampNode\.' third_party/cycles/VENDORED.toml        # 4
+     grep -c 'shader_nodes_cpp/member/RGBCurvesNode\.' third_party/cycles/VENDORED.toml      # 4
+     grep -c 'shader_nodes_cpp/member/CurvesNode\.' third_party/cycles/VENDORED.toml         # 6
      grep -c 'shader_nodes_cpp/node_define/RGBRampNode"' third_party/cycles/VENDORED.toml    # 1
      grep -c 'shader_nodes_cpp/node_define/RGBCurvesNode"' third_party/cycles/VENDORED.toml  # 1
      ```
-     `CurvesNode`'s count is five and not four because the class has two further `compile` overloads that only
+     `CurvesNode`'s count is six and not four because the class has two further `compile` overloads that only
      `assert(0)`; both are vendored because the generated unit compiles every fragment of the file in upstream order,
      and a fragment left out would shift the unit's text.
-   - The `includes` entry: `src/cycles/fragment_units.toml`'s `[unit.shader_nodes]` (`:8-31`) gains
+   - The `includes` entry: `src/cycles/fragment_units.toml`'s `[unit.shader_nodes]` (`:6-31`) gains
      `"kernel/svm/ramp_util.h"`, because `RGBRampNode::constant_fold` and `CurvesNode::constant_fold` call
      `rgb_ramp_lookup` while upstream reaches it at `scene/shader_nodes.cpp:37`. Without it the unit does not compile,
      which is what `tools/gen_fragment_units.py`'s unit check reports.
@@ -493,15 +501,17 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      linear interpolation `rgb_ramp_lookup`'s `(1 - t) * a + t * b` also gives (`ramp_util.h:36-38`).
    - `test_the_rgb_curves_table_is_curvemapping_color_to_array`: `_rgb_curves_parameters`' `Curves` has 257 entries,
      each equal to `(mapping.evaluate(mapping.curves[c], mapping.evaluate(mapping.curves[3], t)) for c in range(3))`
-     at `t = min_x + i / 256 * (max_x - min_x)`, for every `i`; with the default curves `t == i / 256` and the five
-     samples at `i` = 0, 64, 128, 192, 256 are `0.0`, `0.25`, `0.5`, `0.75`, `1.0`; with a point at `(0.5, 0.25)` on
-     the first curve they are step 1's `0.0`, `0.08782973140478134`, `0.25`, `0.5255768299102783`,
-     `1.0000001192092896` — after `mapping.update()`, which the getter's own `evaluate` calls need and which the test
-     calls explicitly, because a point added without it changes no sample. `min_x` and `max_x` are all four curves'
+     at `t = min_x + i / 256 * (max_x - min_x)`, for every `i`. That comparison repeats the getter's own expression, so it
+     checks that the getter fills all 257 entries through `evaluate`, not the sampling rule; the five literal samples pin
+     the rule. With the default curves, at `i` = 0, 64, 128, 192, 256 they are `0.0`, `0.25`, `0.5`, `0.75`, `1.0`; with a
+     point at `(0.5, 0.25)` on the first curve they are step 1's `0.0`, `0.08782973140478134`, `0.25`,
+     `0.5255768299102783`, `1.0000001192092896`. The test calls `mapping.update()` itself after adding that point, because
+     `evaluate` reads the mapping's cached table and a point added after the table was read changes no sample until the
+     update (step 1's probe); `_rgb_curves_parameters` does not call it. `min_x` and `max_x` are all four curves'
      range: a point moved on the *green* curve widens them, which the test asserts
-     (`curvemapping_minmax(mapping, 4, ...)`, `blender/shader.cpp:376-377`).
+     (`curvemapping_minmax(mapping, 4, ...)`, `blender/shader.cpp:375`).
    - `test_the_scalar_parameters_are_cycles_members`: `_color_ramp_parameters`' `interpolate` is `True` for a fresh
-     ramp and `False` after `color_ramp.interpolation = "CONSTANT"`; `_rgb_curves_parameters`' `min_x`, `max_x` and
+     ramp, `True` for `EASE`, `CARDINAL` and `B_SPLINE` (each set through `color_ramp.interpolation`), and `False` after `color_ramp.interpolation = "CONSTANT"`; `_rgb_curves_parameters`' `min_x`, `max_x` and
      `extrapolate` are `0.0`, `1.0` and `True` for a fresh mapping and `False` for `extrapolate` after
      `mapping.extend = "HORIZONTAL"`.
    - the two export tests, one per scene: `test_the_color_ramp_scene_exports_these_lists` and
@@ -574,14 +584,13 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      `CurvesNode::constant_fold`'s first branch (`folder.all_inputs_constant()`) does not run, and its second
      (`!input("Fac")->link && fac == 0.0f`, `CurvesNode.constant_fold.inc`) cannot fire because `Fac` is linked and
      Blender's default is `1.0` (step 1's probe).
-   - Each builder returns the material, so the harness can write it and step 4's export test can read it. The two
+   - Each builder calls B9's `build(**variant)` (`B9-golden-harness.md:144`), sets this material as the plane's material and
+     returns the scene, because `GOLDEN_SCENES` maps a name to a scene builder (`B9-golden-harness.md:147`); step 4's export tests read the material off that scene. The two
      scenes are the two nodes' golden scenes, one per node, and no scene drives two batch-5 nodes: a failing scene then
      names one row.
 7. `tests/blender_it/test_golden_batch_05.py`, two tests, one per scene, each `@pytest.mark.slow` (CLAUDE.md rule 6;
    the harness renders twice per scene):
-   - `test_the_color_ramp_node_matches_cycles` and `test_the_rgb_curves_node_matches_cycles`. Each loads its builder
-     from step 6's module with `_load_by_path` (`tests/blender_it/test_extension_it.py:53-64`), registers it under its
-     name in `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs B9's `render_golden.py` as a subprocess with the
+   - `test_the_color_ramp_node_matches_cycles` and `test_the_rgb_curves_node_matches_cycles`. Each passes its key of the `## Modify` entries as the scene argument (`B9-golden-harness.md:169`, `:241`) and runs B9's `render_golden.py` as a subprocess with the
      isolated profile of `test_extension_it.py:149-154`, reads `cycles.npy`/`painterly.npy`/`golden.json`, and asserts
      `golden_rule.meets_rule(painterly, cycles)` with `max_abs_difference` in the failure message. The rule is B9's
      (`B9-golden-harness.md:318-337`) and this card states no tolerance, no band and no expected pixel value.
@@ -623,7 +632,7 @@ Run every command from the repository root; the queue translates them with BACKL
 6. `make blender-it` exits 0. Report its last line, the collected and passed counts, and the two golden tests'
    statistics as the harness prints them. This card states no count for the file set, because the total is B9's to fix
    and not this card's, and each test skips with B9's reason when its inputs are missing.
-7. `git status --porcelain` lists only the three Create paths and the six Modify paths above.
+7. `git status --porcelain` lists only the three Create paths and the seven Modify paths above.
 
 Each check can fail, and these mutations show it (make them in your clone and put the file back):
 - drop the `kernel/svm/ramp_util.h` include from `src/cycles/fragment_units.toml` → the `shader_nodes` unit does not
@@ -634,12 +643,12 @@ Each check can fail, and these mutations show it (make them in your clone and pu
 - read `min_x`/`max_x` from `mapping.curves[0].points` instead of all four curves → step 4's curve test fails on the
   green-curve case;
 - build the ramp's LUT at 256 midpoints (`(i + 0.5) / 256`) instead of at `i / 256` → step 4's ramp test fails on
-  `Ramp[0]` (`0.00390625` instead of `0.0`), and `colorramp_to_array`'s `float(i) / float(size)`
+  `Ramp[0]` (`0.001953125` instead of `0.0`), and `colorramp_to_array`'s `float(i) / float(size)`
   (`blender/util.h:146`) is the rule;
 - map `extend == "EXTRAPOLATED"` to `False` → step 4's parameter test fails on the default case, where Cycles'
   `extrapolate` default is `true` (`RGBCurvesNode.inc:8`);
-- forget step 5's `FLOAT_ARRAY` case → `add_shader` raises B6's `ValueError` naming `Ramp Alpha`, so both golden tests
-  of step 7 fail at the export, before any render;
+- forget step 5's `FLOAT_ARRAY` case → `add_shader` raises B6's `ValueError` naming `Ramp Alpha`, so the colour-ramp golden test of
+  step 7 fails at the export, before any render (the RGB Curves scene has no FLOAT_ARRAY);
 - forget step 8 → `make test-blender` fails B8's guard test with the two missing idnames;
 - drive either scene from a constant instead of the Texture Coordinate node → `all_inputs_constant` is true and the
   graph folds to a constant emission, so step 7 compares two folded constants and proves nothing about the node.

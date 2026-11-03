@@ -323,6 +323,8 @@ and, in `src/painterly/scene/material.h`,
          decl += [(path, i) for i in hits(path, "KernelGlobalsCPU globals;")]
      print("6 'KernelGlobalsCPU globals;' in those sources:", len(decl), "in", len(sources), "files",
            {p: sum(1 for q, _ in decl if q == p) for p in sources})
+     stack = hits("src/test/test_cycles_svm_stack_nodes.cpp", "KernelGlobalsCPU globals;")
+     print("6 'KernelGlobalsCPU globals;' in test_cycles_svm_stack_nodes.cpp:", len(stack), stack)
      scene_calls = []
      for path in test_sources:
          scene_calls += [(path, i) for i in hits(path, "scene.surface(")
@@ -346,7 +348,7 @@ and, in `src/painterly/scene/material.h`,
      shim = sorted(p for p in (root / "src/cycles/shim").rglob("*") if p.is_file())
      shim_headers = [p for p in shim if p.suffix == ".h"]
      print("7 shim files", len(shim), "| shim headers", len(shim_headers),
-           "| test_shims.py items", 3 + 2 * len(shim) + len(shim_headers),
+           "| test_shims.py items", 2 + 2 * len(shim) + 2 * len(shim_headers),
            "| span items", 1 + len(re.findall(r'^\s+"[0-9a-f]{64}",$',
                                               read("tests/core/test_shim_upstream_copies.py"), re.M)))
 
@@ -396,12 +398,13 @@ and, in `src/painterly/scene/material.h`,
      5 manager step call sites: 12 {'src/test/test_cycles_svm_closures.cpp': [93, 94, 95, 402, 403], 'src/test/test_cycles_svm_compiler.cpp': [313, 341, 354, 404, 507, 522, 523]}
      6 helper call sites: 22 in 6 files {'src/test/cycles_svm_test_scene.h': 2, 'src/test/cycles_svm_test_support.h': 1, 'src/test/test_cycles_svm_closures.cpp': 3, 'src/test/test_cycles_svm_compiler.cpp': 1, 'src/test/test_cycles_svm_images.cpp': 7, 'src/test/test_cycles_svm_textures.cpp': 8}
      6 'KernelGlobalsCPU globals;' in those sources: 22 in 4 files {'src/test/test_cycles_svm_closures.cpp': 2, 'src/test/test_cycles_svm_compiler.cpp': 1, 'src/test/test_cycles_svm_images.cpp': 7, 'src/test/test_cycles_svm_textures.cpp': 12}
+     6 'KernelGlobalsCPU globals;' in test_cycles_svm_stack_nodes.cpp: 7 [71, 416, 428, 499, 528, 560, 620]
      6 PainterlySvmTestScene hit calls: 4 {'src/test/test_cycles_svm_textures.cpp': [368, 388, 409, 431]}
      7 test_oracle_parity.py def test_: 5 | @pytest.mark.slow: 1 | parametrize: 2
      7 test_triangle_path.py def test_: 3 | @pytest.mark.slow: 1 | parametrize: 0
      7 test_api_contract.py def test_: 31 | @pytest.mark.slow: 0 | parametrize: 0
      7 DESIGN 12 x CORE_CONFIGS 4 = 48 parametrized items
-     7 shim files 19 | shim headers 12 | test_shims.py items 53 | span items 11
+     7 shim files 19 | shim headers 12 | test_shims.py items 64 | span items 11
      8 Create paths: 1 ['src/test/test_cycles_shader_manager.cpp']
      8 Modify paths: 19 ['src/painterly/scene/scene.h', 'src/painterly/scene/scene.cpp', 'src/painterly/scene/material.h', 'src/painterly/scene/device_scene.h', 'src/painterly/scene/device_scene.cpp', 'src/painterly/scene/svm/shader_manager.h', 'src/cycles/shim/scene/shader.h', 'src/cycles/shim/scene/shader.cpp', 'src/test/cycles_svm_test_support.h', 'src/test/cycles_svm_test_scene.h', 'src/test/test_cycles_svm_closures.cpp', 'src/test/test_cycles_svm_compiler.cpp', 'src/test/test_cycles_svm_images.cpp', 'src/test/test_cycles_svm_textures.cpp', 'src/test/test_cycles_svm_stack_nodes.cpp', 'src/test/smallpaint_scene_fixture.h', 'src/test/test_path.cpp', 'src/test/test_scene.cpp', 'src/test/CMakeLists.txt']
      8 'git status --porcelain' entries: 20
@@ -613,13 +616,18 @@ and, in `src/painterly/scene/material.h`,
     (`:327`). `painterly_svm_test_run` (`:341-353`) passes its own `globals`.
     `PainterlySvmTestScene::surface()` and `background()` (`cycles_svm_test_scene.h:104-130`) take
     `const KernelGlobalsCPU &globals` as their first parameter, for the same reason.
-12. The 22 call sites of step 1's output, and the 22 `KernelGlobalsCPU globals;` declarations in the four `.cpp` files
-    that hold them, which become `KernelGlobalsCPU globals = painterly_svm_test_globals();`. Each call passes the
-    `globals` in scope. In `src/test/cycles_svm_test_scene.h` the two calls are the ones in `surface()` and
-    `background()`, so they pass their new parameter on; the four `PainterlySvmTestScene` hit calls in
-    `test_cycles_svm_textures.cpp` (step 1's output) pass their `globals`. This is mechanical, and step 1's two
-    "helper call sites" and "'KernelGlobalsCPU globals;'" lines are the check that none is missed: after the change,
-    grep prints `0` for `KernelGlobalsCPU globals;` in those four files and every helper call has two arguments.
+12. The 22 call sites of step 1's output, and the 29 `KernelGlobalsCPU globals;` declarations in the five `.cpp` files
+    that `## Modify` names for this change: the 22 in the four that hold the helper's calls (step 1's
+    "'KernelGlobalsCPU globals;' in those sources" line), and the 7 in `src/test/test_cycles_svm_stack_nodes.cpp`
+    (step 1's "in test_cycles_svm_stack_nodes.cpp" line), which call `painterly_svm_test_run` and no helper. All 29
+    become `KernelGlobalsCPU globals = painterly_svm_test_globals();`, so that their budget is `MAX_CLOSURE` and not the
+    zero of a default `KernelGlobalsCPU` (`globals.h:58`). Each call passes the `globals` in scope. In
+    `src/test/cycles_svm_test_scene.h` the two calls are the ones in `surface()` and `background()`, so they pass
+    their new parameter on; the four `PainterlySvmTestScene` hit calls in `test_cycles_svm_textures.cpp` (step 1's
+    output) pass their `globals`. `src/test/test_cycles_kernel_types.cpp` is not in this card. This is mechanical:
+    step 1's "helper call sites" and "in test_cycles_svm_stack_nodes.cpp" lines are the check that none is missed,
+    and after the change grep prints `0` for `KernelGlobalsCPU globals;` in each of the five files and every helper
+    call has two arguments.
 13. `src/test/test_cycles_shader_manager.cpp`, the 9 doctests of `## Acceptance`:
     - the file header comment names BRIEF.md section 2 "B2" and TQ.4 F4 and F5;
     - the helpers `test_cycles_svm_closures.cpp:47-96` uses, copied as the four SVM test sources copy them, with
@@ -710,11 +718,12 @@ Run every command from the repository root; the queue translates them with BACKL
    the core's output with the oracle bit for bit, so any change in the constant path fails it.
 6. `.venv/bin/python -m pytest -q tests/core/test_api_contract.py` prints `31 passed`: no Python name changed (B6 owns
    them). The count is the file's own 31 `def test_`; it has no parametrize (step 1's output).
-7. `.venv/bin/python -m pytest -q tests/core/test_shims.py tests/core/test_shim_upstream_copies.py` prints `53 passed`
+7. `.venv/bin/python -m pytest -q tests/core/test_shims.py tests/core/test_shim_upstream_copies.py` prints `64 passed`
    for the first file and `11 passed` for the second: the shim markers and the ten pinned upstream spans
    (`tests/core/test_shim_upstream_copies.py:22-93`) still hold after step 7. `test_shims.py` has
-   1 + 19 + 19 + 1 + 12 + 1 = 53 items (6 `def test_`, two of them parametrized over the 19 shim files and one over the
-   12 shim headers); `test_shim_upstream_copies.py` has 10 span items plus `test_spans_are_distinct` (step 1's output).
+   1 + 19 + 19 + 1 + 12 + 12 = 64 items (6 `def test_`: :49 and :77 unparametrized, :54 and :65 over the 19 shim
+   files, :98 and :106 over the 12 shim headers); `test_shim_upstream_copies.py` has 10 span items plus
+   `test_spans_are_distinct` (step 1's output).
 8. `make audit` prints `RESULT: PASS`: no new exported symbol and no new dependency. The new members are C++ members of
    classes the module already binds, and `painterly_scene`'s new link is B1's.
 9. `git status --porcelain` lists exactly the 1 Create path and the 19 Modify paths above (step 1's output, "git status

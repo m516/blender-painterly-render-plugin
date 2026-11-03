@@ -36,7 +36,7 @@ Cycles:
   (`VENDORED.toml:835-836`, class at `third_party/cycles/scene/shader_nodes.h:413`); what is missing is the out-of-line
   code (step 3), added only through `tools/vendor_sync.py add-fragment` (R6). Batch 6's other node is the batch that is
   **already done**: `TextureCoordinateNode`'s five member fragments and its `node_define` are vendored
-  (`VENDORED.toml:231-236`, `:3067`'s node's class at `:4026-4286` in the anchor list), because B8's three rows already
+  (`VENDORED.toml:2495`, `:2504`, `:2513`, `:2062`, `:2212`, and `node_define` at `:1916`; upstream `scene/shader_nodes.cpp:4026-4286`), because B8's three rows already
   use it (`B8-node-table-export.md:400-406`, the row and `_texture_coordinate_parameters`). So `FACTS.md:334`'s
   "TexCoord, Mapping: ... / MappingNode missing" is right, and this card adds no fragment for Texture Coordinate.
   The one further thing the batch needs is the `MappingNode`'s enum: its `Type` member is a `NodeEnum` of four names
@@ -45,7 +45,7 @@ Cycles:
 - **Rule 3: `node_table.py` gains batch 6's one new row, and Texture Coordinate's row is B8's** (BRIEF.md:282): the new
   row is `ShaderNodeMapping` → `mapping`; `ShaderNodeTexCoord` → `texture_coordinate` is B8's and this card changes no
   line of it (`B8-node-table-export.md:400-406`). The trap of the batch is that **`MappingNode`'s `Vector`, `Location`,
-  `Rotation` and `Scale` are `SOCKET_IN_POINT`, not `SOCKET_IN_VECTOR`** (upstream `:1839-1842`), so B6's `POINT`
+  `Rotation` and `Scale` are `SOCKET_IN_POINT`, not `SOCKET_IN_VECTOR`** (upstream `:1841-1844`), so B6's `POINT`
   parameter and linkable-input form is the one that carries them (`B6-shader-graph-api.md:217`), and Cycles'
   `TextureMapping::Type` has four names where Blender's `vector_type` has four identifiers in a different order
   (step 1's probe: `POINT`, `TEXTURE`, `VECTOR`, `NORMAL` against Cycles' `point`, `texture`, `vector`, `normal`).
@@ -71,7 +71,7 @@ this clone's HEAD):
 
 | node | Blender idname | Cycles type | 1. vendor the evaluator | 2. host class fragments | 3. `node_table.py` row | 4. golden test |
 |---|---|---|---|---|---|---|
-| Texture Coordinate | `ShaderNodeTexCoord` | `texture_coordinate` | nothing to do: `NODE_TEX_COORD` at `VENDORED.toml:3067`, `svm_nodes.toml:95-96`; `kernel/svm/tex_coord.h` at `VENDORED.toml:1340` | nothing missing: `TextureCoordinateNode`'s five member fragments (`VENDORED.toml:231-236`) and its `node_define` (`:3070`'s entry; class at `scene/shader_nodes.h:4026-4043` upstream) | **B8's, unchanged** | **add** |
+| Texture Coordinate | `ShaderNodeTexCoord` | `texture_coordinate` | nothing to do: `NODE_TEX_COORD` at `VENDORED.toml:3067`, `svm_nodes.toml:95-96`; `kernel/svm/tex_coord.h` at `VENDORED.toml:1340` | nothing missing: `TextureCoordinateNode`'s five member fragments (`VENDORED.toml:2062`, `:2212`, `:2495`, `:2504`, `:2513`) and its `node_define` (`VENDORED.toml:1916`; `NODE_DEFINE` body at `scene/shader_nodes.cpp:4026-4043` upstream) | **B8's, unchanged** | **add** |
 | Mapping | `ShaderNodeMapping` | `mapping` | nothing to do: `NODE_MAPPING` at `VENDORED.toml:1646`, `svm_nodes.toml:68`; `kernel/svm/mapping.h` at `VENDORED.toml:771-772` | **extract** `MappingNode`: definition `node_define/MappingNode.inc` (upstream `:1830-1849`), members ctor `:1851`, `constant_fold` `:1853-1862`, `compile(SVMCompiler)` `:1864-1876`, `compile(OSLCompiler)` `:1878-1882` | **add** | **add** |
 
 So of the four bullets, bullet 1 applies to neither node (a check, step 1), bullet 2 applies to Mapping only (step 3),
@@ -103,9 +103,9 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
 - `docs/handoff/drafts/M6b/B3-shader-data.md` if it is drafted at dispatch: it owns `painterly_svm_shader_setup`
   (`BRIEF.md:139-143`) and the `generated` array this card's `Generated` scene reads. This card calls none of its
   names; it only depends on them being filled.
-- The vendored definitions whose rows this card transcribes, each read in full:
-  `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/MappingNode.inc` (`mapping`; enum `Type` `:6-11`,
-  inputs `Vector` `:13`, `Location` `:14`, `Rotation` `:15`, `Scale` `:16`, output `Vector` `:18`), and
+- The upstream definitions whose rows this card transcribes, each read in full (before step 3 vendors `MappingNode`'s as `node_define/MappingNode.inc`, `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the same text):
+  `third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/MappingNode.inc` (`mapping`; enum `Type` `:5-10`,
+  inputs `Vector` `:12`, `Location` `:13`, `Rotation` `:14`, `Scale` `:15`, output `Vector` `:17`), and
   `node_define/TextureCoordinateNode.inc` (B8's row's source, unchanged).
 - The vendored member fragments that make `MappingNode` the code Cycles compiles:
   `third_party/cycles/fragments/scene/shader_nodes_cpp/member/MappingNode.constant_fold.inc` (the
@@ -118,7 +118,7 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
   vector - location), scale)`, `VECTOR` is `transform_direction(R, vector * scale)`, `NORMAL` is
   `safe_normalize(transform_direction(R, safe_divide(vector, scale)))`).
 - `third_party/cycles/kernel/svm/tex_coord.h:92-178` (`svm_node_tex_coord_eval`'s cases, `NODE_TEXCO_OBJECT` at
-  `:102-115`, `NODE_TEXCO_NORMAL` at `:116-124`) and `:179-206` (`svm_node_tex_coord`, `svm_node_tex_coord_derivative`).
+  `:101-112`, `NODE_TEXCO_NORMAL` at `:113-122`) and `:179-206` (`svm_node_tex_coord`, `svm_node_tex_coord_derivative`).
 - `third_party/cycles/scene/constant_fold.cpp:573-593` (`ConstantFolder::fold_mapping`: the `is_zero(scale)` rule, the
   bypass when location and rotation are zero and scale is one, and the `NODE_MAPPING_TYPE_NORMAL` exception) — the rule
   a scene must not accidentally hit.
@@ -127,7 +127,7 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
   `tex_mapping.*`, which is how the texture nodes carry the same mapping).
 - Upstream `intern/cycles/blender/shader.cpp`, read in the pinned checkout (never edited, not in this repo): the
   `ShaderNodeMapping` case `:568-571` (`mapping->set_mapping_type((NodeMappingType)b_node.custom1)`), and the
-  `ShaderNodeTexCoord` case (`:1078-1093`) that B8 transcribes (`B8-node-table-export.md:385-387`).
+  `ShaderNodeTexCoord` case (`:1084-1093`) that B8 transcribes (`B8-node-table-export.md:385-387`).
 - `tests/blender/conftest.py:22`, `:44-53` and `:62-73` (the add-on package and the `addon` fixture);
   `tests/blender_it/test_extension_it.py:53-64` (`_load_by_path`), `:76-101` (the skips) and `:149-154` (the isolated
   profile).
@@ -152,6 +152,7 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
   step 3 — **only** through `tools/vendor_sync.py`; a hand edit of `third_party/` is rejected by the auditor (R6).
 - `src/blender/addon/sync/shader/node_table.py` (B8's file): batch 6's one new row in `NODE_TABLE` (step 2), after B8's
   four and batch 1's four, and the module docstring's sentence about which rows exist updated to name this batch.
+- `tests/blender_it/golden_scenes.py` (B9's file, `B9-golden-harness.md:241`): two `GOLDEN_SCENES` entries, one per step 5 builder, plus the by-path load of step 5's module that makes those builders reachable when `render_golden.py` runs it (`render_golden.py` does not put this directory on `sys.path`, `B9-golden-harness.md:247-248`); nothing else in it changes.
 - `tests/blender/test_sync_shader_node_table.py` (B8's file): the guard test of
   `B8-node-table-export.md:595-598`, `test_the_table_has_only_the_rows_this_card_adds`, now expects nine idnames —
   B8's four plus batch 1's four plus this card's one (step 8).
@@ -171,8 +172,8 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
   Coordinate's row is B8's, and this card's golden test uses it without changing it.
 - `src/blender/addon/sync/shader/flatten.py`, `src/blender/addon/sync/{__init__,material,world,geometry}.py`: B7's and
   B8's.
-- `tests/blender_it/golden_scenes.py`, `golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. This card adds one
-  module beside them and two `GOLDEN_SCENES` entries (`B9-golden-harness.md:241`).
+- `tests/blender_it/golden_rule.py`, `render_golden.py`, `test_golden.py`: B9's. This card adds one
+  module beside them (step 5); its two `GOLDEN_SCENES` entries go in `golden_scenes.py` (Modify list), as `B9-golden-harness.md:241` allows.
 - `tests/blender_it/test_extension_it.py` and `tests/blender_it/run_reference.py`: T4.4's.
 - `Makefile`, `pyproject.toml`, `src/blender/CMakeLists.txt`, `src/test/CMakeLists.txt`: no new target, no new marker,
   no new C++ source.
@@ -191,7 +192,7 @@ two interfaces it uses are B8's (the row) and B6's (the node tuple).
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # ... B8's four rows and batch 1's four, unchanged. B8's ShaderNodeTexCoord row is batch 6's other
     # node and stays exactly as B8 wrote it (B8-node-table-export.md:400-406).
-    # MappingNode.inc:3-18. `Type` is the `NodeEnum` of :6-11; the four inputs are POINT sockets, so
+    # MappingNode.inc:3-17. `Type` is the `NodeEnum` of :5-10; the four inputs are POINT sockets, so
     # B6's POINT form carries them, and the output is a POINT too. Blender's node has a `vector_type`
     # RNA and no enum socket (step 1's probe).
     "ShaderNodeMapping": NodeRow(
@@ -203,12 +204,12 @@ The getter:
 
 ```python
 def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
-    """Cycles' `mapping_type`: Blender's `vector_type` RNA as a `NodeEnum` name (MappingNode.inc:6-11)."""
+    """Cycles' `mapping_type`: Blender's `vector_type` RNA as a `NodeEnum` name (MappingNode.inc:5-10)."""
     return {"mapping_type": enum_name(node.vector_type)}
 ```
 
 `enum_name` is B8's (`B8-node-table-export.md:458-468`), so `POINT` becomes `point`, `TEXTURE` becomes `texture`,
-`VECTOR` becomes `vector` and `NORMAL` becomes `normal` — the four names of `MappingNode.inc:7-10`, in Blender's own
+`VECTOR` becomes `vector` and `NORMAL` becomes `normal` — the four names of `MappingNode.inc:6-9`, in Blender's own
 order (step 1's probe). No `ENUM_ALIASES` entry is needed, because each identifier's lowercase is already its Cycles
 name.
 
@@ -326,26 +327,26 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      (bpy prints one `DeprecationWarning` about `use_nodes` on stderr; it is not part of the output above.)
      What each line fixes:
      - `MappingNode`'s four inputs are `Vector`, `Location`, `Rotation` and `Scale` and its one output `Vector`, in
-       Cycles' order (`MappingNode.inc:13-18`); the four are `VECTOR` in bpy and `SOCKET_IN_POINT` in Cycles
-       (`:13-16`), which is why the row's names are Cycles' UI names and B6's `POINT` form is the one that carries a
+       Cycles' order (`MappingNode.inc:12-17`); the four are `VECTOR` in bpy and `SOCKET_IN_POINT` in Cycles
+       (`:12-15`), which is why the row's names are Cycles' UI names and B6's `POINT` form is the one that carries a
        value.
-     - `Scale`'s Blender default is `(1.0, 1.0, 1.0)` and Cycles' is `one_float3()` (`MappingNode.inc:16`); `Location`
-       and `Rotation` are zero in both (`:14-15`, `zero_float3()`), and `Vector`'s zero is Cycles' `zero_float3()`
-       (`:13`). The export carries Blender's values, as batch 1's card derives for `Emission`
+     - `Scale`'s Blender default is `(1.0, 1.0, 1.0)` and Cycles' is `one_float3()` (`MappingNode.inc:15`); `Location`
+       and `Rotation` are zero in both (`:13-14`, `zero_float3()`), and `Vector`'s zero is Cycles' `zero_float3()`
+       (`:12`). The export carries Blender's values, as batch 1's card derives for `Emission`
        (`N1-batch-01-value-rgb-math.md:571-578`).
      - the node's only settable RNA is `vector_type`, and its four identifiers lowercase exactly onto
-       `MappingNode.inc:7-10`'s four `NodeEnum` names, so `enum_name(node.vector_type)` needs no alias and step 4
+       `MappingNode.inc:6-9`'s four `NodeEnum` names, so `enum_name(node.vector_type)` needs no alias and step 4
        pins the mapping.
      - `ShaderNodeTexCoord`'s seven outputs are B8's row's (`B8-node-table-export.md:403-406`), and the two this
        card's scenes use, `Generated` and `Object`, are both `VECTOR`.
-2. `node_table.py`, the one new row of `## Interface`, transcribed from the vendored definition: `cycles_type` is
+2. `node_table.py`, the one new row of `## Interface`, transcribed from the upstream definition (the text `tools/vendor_sync.py extract` prints, which step 3 vendors unchanged): `cycles_type` is
    `NodeType::add`'s first argument (`MappingNode.inc:3`), `inputs`/`outputs` are the `SOCKET_IN_*`/`SOCKET_OUT_*` UI
    names in file order, and the parameter is the `SOCKET_ENUM` member a caller sets. Measured, from step 1's probe and
    the file:
    ```
    ShaderNodeMapping: 'mapping', inputs=['Vector', 'Location', 'Rotation', 'Scale'], outputs=['Vector']
    ```
-   - `MappingNode`'s parameter is `mapping_type` (`MappingNode.inc:6-11`), Cycles' `Type` enum, whose Blender source is
+   - `MappingNode`'s parameter is `mapping_type` (`MappingNode.inc:5-10`), Cycles' `Type` enum, whose Blender source is
      `vector_type` (`shader.cpp:568-571` maps `b_node.custom1`, Blender's enum integer, to the same
      `NodeMappingType`). The getter lowercases it through B8's `enum_name`.
    - `MappingNode` has no other settable member: its declaration's `NODE_SOCKET_API` list is the enum alone
@@ -371,7 +372,7 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      grep -c 'shader_nodes_cpp/node_define/MappingNode"' third_party/cycles/VENDORED.toml    # 1
      ```
    - No `includes` entry is needed: `MappingNode::constant_fold`'s `folder.fold_mapping(mapping_type)` is declared in
-     `scene/constant_fold.h:59`, which `src/cycles/fragment_units.toml:12` already lists, and `MappingNode::compile`
+     `scene/constant_fold.h:59`, which `src/cycles/fragment_units.toml:14` already lists, and `MappingNode::compile`
      uses only `compiler.input_float3`/`compiler.output`. `svm_mapping` is `constant_fold.cpp`'s business, which is a
      whole vendored source (`src/cycles/CMakeLists.txt:171`), not a fragment.
    - `third_party/cycles/VENDORED.toml` and the new `.inc` files are `vendor_sync`'s output; `make vendor-check`
@@ -385,7 +386,7 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      ShaderNodeMapping: 'mapping', inputs=['Vector', 'Location', 'Rotation', 'Scale'], outputs=['Vector']
      ```
      The file declares one further socket the row does not name, `SOCKET_ENUM(mapping_type, "Type", ...)`
-     (`MappingNode.inc:6-11`), which the `SOCKET_IN_`/`SOCKET_OUT_` regexes do not match: that is the parameter, and
+     (`MappingNode.inc:5-10`), which the `SOCKET_IN_`/`SOCKET_OUT_` regexes do not match: that is the parameter, and
      step 2's getter is what covers it.
    - `test_the_mapping_type_is_a_cycles_node_enum_name`: step 1's four measured lines, as
      `[(value, enum_name(value)) for value in ("POINT", "TEXTURE", "VECTOR", "NORMAL")] ==
@@ -395,7 +396,7 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      (`N1-batch-01-value-rgb-math.md:528-531`), so a bpy that adds a projection fails here instead of exporting a name
      Cycles' `NodeEnum::exists` rejects.
    - the two export tests, one per scene: `test_the_texture_coordinate_scene_exports_these_lists` and
-     `test_the_mapping_scene_exports_these_lists`. Each builds its scene with step 6's builder, writes it to `tmp_path`
+     `test_the_mapping_scene_exports_these_lists`. Each builds its scene with step 5's builder, writes it to `tmp_path`
      with `bpy.data.libraries.write`, loads it back with `bpy.data.libraries.load` (a reloaded `.blend` keeps every
      socket identifier, `B8-node-table-export.md:388-389`) and compares `export_graph(flatten_tree(tree))` with a
      literal. Measured, by running an implementation of steps 2-6 and B8's `export_graph` against bpy 5.2.2
@@ -415,20 +416,19 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      What each literal says:
      - the node order is the tree's own order, which the walk of `B7-flatten.md:264-282` keeps: `coords` first, then
        the batch-6 node, then `emit`, and `output` is not a node (B8's rule 4, `B8-node-table-export.md:490-495`).
-     - `texcoord_scene`'s export is B8's own fixture E1 (`B8-node-table-export.md:626-640`) with its `Color` default
-       gone, because this scene links `coords.Generated → emit.Color` where B8's fixture leaves the Emission's `Color`
-       unlinked: this card's golden test is the first render of that graph. That is deliberate: batch 6's Texture Coordinate row is B8's, so
+     - `texcoord_scene`'s export is B8's own fixture E1 (`B8-node-table-export.md:610-620`), with the same links (`coords.Generated → emit.Color`, `emit.Emission → output.Surface`) and so the same literal; B9's harness renders this graph first (`## Open for Opus` 4), and this card's golden test asserts the same rule on it. That is deliberate: batch 6's Texture Coordinate row is B8's, so
        the export needs no new literal and the golden test is what batch 6 adds for that node.
      - `mapping_scene` exports `Location`, `Rotation` and `Scale` because all three are unlinked, and not `Vector`
        (linked from `coords.Object`). `Rotation` is at Blender's zero default and is exported anyway: B8's
        `export_graph` exports every unlinked default a row names (`B8-node-table-export.md:497-503`), and Cycles'
-       default is `zero_float3()` too (`MappingNode.inc:15`), so the two engines agree on it and the literal pins it.
+       default is `zero_float3()` too (`MappingNode.inc:14`), so the two engines agree on it and the literal pins it.
      - the Emission's `Color` is linked in both scenes, so only its `Strength` is exported, at Blender's `1.0`
        (`EmissionNode.inc:6`'s Cycles default is `10.0`).
-5. `tests/blender_it/golden_batch_06_scenes.py`, the two scenes (BRIEF.md:239-246). Each builder makes one
+5. `tests/blender_it/golden_batch_06_scenes.py`, the two scenes (BRIEF.md:239-246). Each builder returns one
+   `bpy.types.Scene` (the type `GOLDEN_SCENES` maps to, `B9-golden-harness.md:147`) and makes one
    `bpy.data.materials` material whose tree is: `ShaderNodeOutputMaterial` `output`; `ShaderNodeTexCoord` `coords`;
-   the batch-6 node; `ShaderNodeEmission` `emit`; and the links that make the node drive the emission. The plane
-   itself is B9's harness's (`B9-golden-harness.md:216-228`); this module supplies the material.
+   the batch-6 node; `ShaderNodeEmission` `emit`; and the links that make the node drive the emission. The plane, the orthographic camera and the render settings are built in this module, as B9's `build` builds them
+   (`B9-golden-harness.md:216-228`), and the material is assigned to the plane.
    - `texcoord_scene`: `coords.Generated → emit.Color`, `emit.Emission → output.Surface`, the Emission's `Strength` at
      its default `1.0`. This is B9's own scene (`B9-golden-harness.md:21-25`, `texcoord_generated`) and batch 6's
      Texture Coordinate golden test: B9 renders it as its harness check, and this card's test asserts the same rule on
@@ -442,12 +442,10 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      (`constant_fold.cpp:573-593`) needs location and rotation zero and scale one — and this scene's `Location` is
      `(0.5, 0, 0)` and `Scale` is `(2, 2, 2)`, so neither the `is_zero(scale_in)` branch nor the bypass can fire. The
      node therefore stays in the SVM and its `POINT` case (`mapping_util.h:24-25`) is the one evaluated.
-   - Each builder returns the material, so the harness can write it and step 4's export test can read it.
+   - Each builder returns the `bpy.types.Scene` that `GOLDEN_SCENES` maps to (`B9-golden-harness.md:147`), so the harness can write it and render it, and step 4's export test can read the material from the plane object's material slot in it.
 6. `tests/blender_it/test_golden_batch_06.py`, two tests, one per scene, each `@pytest.mark.slow` (CLAUDE.md rule 6;
    the harness renders twice per scene):
-   - `test_the_texture_coordinate_node_matches_cycles` and `test_the_mapping_node_matches_cycles`. Each loads its
-     builder from step 5's module with `_load_by_path` (`tests/blender_it/test_extension_it.py:53-64`), registers it
-     under its name in `GOLDEN_SCENES` (`B9-golden-harness.md:241`), runs B9's `render_golden.py` as a subprocess with
+   - `test_the_texture_coordinate_node_matches_cycles` and `test_the_mapping_node_matches_cycles`. Each renders its scene by name: the subprocess reads the `GOLDEN_SCENES` entry that the Modify list adds to `golden_scenes.py` (`B9-golden-harness.md:241`), which this process's registry does not reach. It runs B9's `render_golden.py` as a subprocess with
      the isolated profile of `test_extension_it.py:149-154`, reads `cycles.npy`/`painterly.npy`/`golden.json`, and
      asserts `golden_rule.meets_rule(painterly, cycles)` with `max_abs_difference` in the failure message. The rule is
      B9's (`B9-golden-harness.md:318-337`) and this card states no tolerance, no band and no expected pixel value.
@@ -489,7 +487,7 @@ Run every command from the repository root; the queue translates them with BACKL
 5. `make blender-it` exits 0. Report its last line, the collected and passed counts, and the two golden tests'
    statistics as the harness prints them. This card states no count for the file set, because the total is B9's to fix
    and not this card's, and each test skips with B9's reason when its inputs are missing.
-6. `git status --porcelain` lists only the three Create paths and the three Modify paths above.
+6. `git status --porcelain` lists only the three Create paths, the three Modify paths above and the five new `.inc` fragment files of step 3.
 
 Each check can fail, and these mutations show it (make them in your clone and put the file back):
 - name the Mapping row's inputs `Vector`, `Location`, `Rotation`, `Scale` as `SOCKET_IN_VECTOR`-style names without
@@ -537,7 +535,7 @@ first failing check.
    with whichever is chosen.
 3. **The `mapping_scene` reads `sd->P` through `Object`, which B3 owns.** `Texture Coordinate`'s `Object` output is
    `NODE_TEXCO_OBJECT`: `shading_position<Float3Type>(sd)` then
-   `object_inverse_position_transform_if_object(kg, sd, &data)` (`kernel/svm/tex_coord.h:102-115`), and for a painterly
+   `object_inverse_position_transform_if_object(kg, sd, &data)` (`kernel/svm/tex_coord.h:101-112`), and for a painterly
    triangle hit `sd->object` is the painterly object index (decision 6, `BRIEF.md:61-63`) while the object's inverse
    transform is Cycles' `objects` array, which B3 fills (`BRIEF.md:144-146`). A render comparison therefore tests B3's
    array as much as the node. The alternatives: (a) this card's, `Object` into `Mapping`, which is the scene that
@@ -559,6 +557,6 @@ first failing check.
    material's emission is scaled by `emission_scale` is open, and this card passes no knob (decision 8); Bump, Normal
    Map and the Attribute node are out. `Texture Coordinate`'s `Normal`, `UV`, `Camera`, `Window` and `Reflection`
    outputs are B8's row's and this card's scenes do not drive them: `Normal` reads `sd->N` and the smooth-normal
-   arrays (`tex_coord.h:116-124`), `UV` needs B3's `attributes_float2` (`BRIEF.md:144-146`), and `Camera`, `Window`
+   arrays (`tex_coord.h:113-122`), `UV` needs B3's `attributes_float2` (`BRIEF.md:144-146`), and `Camera`, `Window`
    and `Reflection` need `kernel_data.cam` and the ray differentials painterly does not carry (decision 6,
    `BRIEF.md:64`). A later batch's card that needs them is where their golden tests belong.

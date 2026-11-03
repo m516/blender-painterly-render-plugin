@@ -3,8 +3,8 @@
 Milestone: M6b · Depends on: M5 T5.4 · Parallel-safe: no
 
 Drafted from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B7" (lines 212-219), per that brief's section 4 (lines
-303-324) and the decisions of its section 1 that touch it (lines 15-80): decision 5 (:52-57) fixes the socket-name rule
-this card hands to B8 by carrying Blender's `identifier` through, and decisions 8 (:75-77) and 9 (:78-79) bind its code
+303-324) and the decisions of its section 1 that touch it (lines 15-80): decision 5 (:52-57) fixes the UI-name rule that B8 applies to
+the `identifier` this card carries through, and decisions 8 (:75-77) and 9 (:78-79) bind its code
 and its expected values. Code facts are `docs/handoff/drafts/M6b/FACTS.md` §3.12 and §5, re-read at this clone's HEAD in
 every file cited below.
 `BRIEF.md` gives B7 three scope bullets (:214-216); this card splits them into rules 1-5, and gives each rule, its
@@ -40,8 +40,8 @@ card's module is pure `bpy`, imports nothing from `_painterly`, and is not yet c
   tables"), with `docs/plan.md:124` naming this module.
 - `docs/handoff/drafts/M6b/BRIEF.md` lines 212-219 (this card's mandate), :221-232 (B8, the only consumer of the
   interface below), :295-301 (the open questions this card must not decide) and :303-324 (how this card was drafted).
-- `docs/handoff/drafts/M6b/FACTS.md` §3.12 (`src/blender/addon/` as it is: `sync/__init__.py` and `sync/reference.py`
-  only, no `sync/shader/`), §5 row R8 and §6 gap 6 (M5 sync absent; B7 needs M5.T5.4).
+- `docs/handoff/drafts/M6b/FACTS.md` §3.12 (`src/blender/addon/` at HEAD: `sync/__init__.py`, `sync/reference.py`, and T5.1's `sync/camera.py` and `sync/camera_math.py`
+  (FACTS §3.12 predates T5.1), no `sync/shader/`), §5 row R8 and §6 gap 6 (M5 sync absent; B7 needs M5.T5.4).
 - `docs/handoff/research/cycles_svm_report.md` §5: the `add_nodes_inlined` row `:614`, the "Graph walk
   (`add_nodes_inlined`)" bullets `:646-655` ("Muted nodes and reroutes become one same-type `ConvertNode` proxy per
   internal link", "Groups get proxy `ConvertNode`s per input and output socket, keyed by identifier, then recurse",
@@ -53,15 +53,15 @@ card's module is pure `bpy`, imports nothing from `_painterly`, and is not yet c
   `:1370-1419`, `NodeGroupInput` `:1420-1430`, `NodeGroupOutput` `:1431-1446`, ordinary nodes `:1447-1487`, links
   `:1490-1522` — and `add_nodes` `:1525-1545`, which is the C++-only inlining step (`inline_params.target_engine_ =
   SHD_OUTPUT_CYCLES` `:1538`).
-- `src/blender/addon/sync/__init__.py` (the whole file: the M5 stub `build_scene` `:15-30`, which B8 replaces and this
-  card does not touch) and `src/blender/addon/sync/reference.py:1-20` (the module docstring: the package is `bpy`-free
-  where it can be, and `sync/` is where Blender data becomes core data).
+- `src/blender/addon/sync/__init__.py` (the whole file: `build_scene` `:21-40` builds the core `Scene` with the camera through `sync_camera`, T5.1's
+  `sync/camera.py`; B8 wires the shader sync in, and this card does not touch it) and `src/blender/addon/sync/reference.py:1-20` (the module docstring: the module is `bpy`-free, and importing it through
+  the package would run `addon/__init__.py`, which imports `bpy`).
 - `tests/blender/conftest.py:36-59`: the add-on is imported from `src/blender/addon` as the package `painterly`, with
   `submodule_search_locations=[ADDON_DIR]`, so a test imports `painterly.sync.shader.flatten`; `HAS_BPY`
   (`:32-33`) skips the whole directory when `bpy` is absent, so no test here needs its own skip.
 - `tests/blender/test_sync_*` naming: T5.2 and T5.3 create `tests/blender/test_sync_geometry.py` and
   `tests/blender/test_sync_lights_materials.py` (`docs/tasks/M5/T5.2-sync-geometry.md:39`,
-  `docs/tasks/M5/T5.3-sync-lights-world-materials.md:47`), so this card's file is
+  `docs/tasks/M5/T5.3-sync-lights-world-materials.md:50`), so this card's file is
   `tests/blender/test_sync_shader_flatten.py`.
 - `Makefile:73-74` (`test-blender` runs `pytest tests/blender -q` after `build`), `pyproject.toml` (`[tool.ruff]`
   `line-length = 100`, `target-version = "py312"`; `[tool.pytest.ini_options]` `testpaths` includes `tests`).
@@ -73,8 +73,8 @@ card's module is pure `bpy`, imports nothing from `_painterly`, and is not yet c
 - `tests/blender/test_sync_shader_flatten.py`
 
 ## Modify
-None. This card adds a package and its test and changes no existing file: `sync/__init__.py` still raises the M5 stub
-(`:15-30`) and B8 replaces it (`BRIEF.md:230`). `Makefile`, `pyproject.toml` and `tests/blender/conftest.py` already
+None. This card adds a package and its test and changes no existing file: `sync/__init__.py` is unchanged (its `build_scene` `:21-40` already builds the camera scene) and B8 wires the shader
+sync into it (`BRIEF.md:230`). `Makefile`, `pyproject.toml` and `tests/blender/conftest.py` already
 cover a new module under `src/blender/addon/` and a new `tests/blender/test_*.py` (conftest imports the whole add-on
 package by path, `tests/blender/conftest.py:48-56`; `test-blender` collects the directory, `Makefile:74`).
 
@@ -347,8 +347,32 @@ unique within a node. Turning `identifier` into Cycles' UI name is B8's (`BRIEF.
    `([(node.idname, node.name) for node in tree.nodes], sorted(links))`, where a link is
    `(from_node, from_socket, to_node, to_socket)`: the node indices are positions in the list, so the expected value pins
    the walk order, the socket identifiers and the `-1` sentinel at once, and no tolerance appears anywhere.
-   Every expected value below was produced by running an implementation of steps 3-6 against bpy 5.2.2, in this card's
-   own scratch prototype (not committed; `## Open for Opus` item 2). Each test builds exactly the fixture quoted with it.
+   The plain tree's expected value is reproduced by the script that follows: save it as `.cache/b7-derive.py` (`.cache/` is
+   git-ignored) and run `.venv/bin/python -I -s .cache/b7-derive.py`; it prints the first expected value below exactly. The
+   other expected values are derived by hand from their fixtures and the rules of steps 3-5; this card quotes no script for
+   them, which `## Open for Opus` item 2 records. Each test builds exactly the fixture quoted with it.
+   ```python
+   import bpy
+
+   material = bpy.data.materials.new("b7-plain")
+   material.use_nodes = True
+   tree = material.node_tree
+   tree.nodes.clear()
+   for name, idname in (("output", "ShaderNodeOutputMaterial"), ("coords", "ShaderNodeTexCoord"),
+                        ("scale", "ShaderNodeMath"), ("bsdf", "ShaderNodeBsdfDiffuse")):
+       tree.nodes.new(idname).name = name
+   tree.links.new(tree.nodes["coords"].outputs["Object"], tree.nodes["scale"].inputs["Value"])
+   tree.links.new(tree.nodes["scale"].outputs["Value"], tree.nodes["bsdf"].inputs["Color"])
+   tree.links.new(tree.nodes["bsdf"].outputs["BSDF"], tree.nodes["output"].inputs["Surface"])
+
+   output_name = tree.get_output_node("CYCLES").name
+   flat = [n for n in tree.nodes if n.name != output_name]
+   index = {n.name: i for i, n in enumerate(flat)}
+   links = sorted((index[l.from_node.name], l.from_socket.identifier,
+                   -1 if l.to_node.name == output_name else index[l.to_node.name], l.to_socket.identifier)
+                  for l in tree.links)
+   print(([(n.bl_idname, n.name) for n in flat], links))
+   ```
    - `test_a_plain_tree_flattens_to_its_own_nodes_and_links`. Fixture: `ShaderNodeOutputMaterial` `output`,
      `ShaderNodeTexCoord` `coords`, `ShaderNodeMath` `scale`, `ShaderNodeBsdfDiffuse` `bsdf`;
      `coords.Object → scale.Value`, `scale.Value → bsdf.Color`, `bsdf.BSDF → output.Surface`. Expected:
@@ -525,12 +549,13 @@ check.
    the qualified name; no other card's interface changes either way, and step 8's expected values are the only place the
    choice shows.
 2. **The expected values' derivation.** `AGENTS.md` requires a script that produces a committed number to be committed
-   next to its output, and this card's `allowedPaths` holds only this file, so the prototype that produced step 8's
-   expected values is not in the diff. What the card does instead: every bpy fact the rules rest on is step 1's probe,
-   quoted with its output, and every expected value follows mechanically from a fixture the card spells out and the five
-   numbered rules. The acceptance test is what pins them, and a wrong value fails it — it cannot be adjusted to the code
-   (`AGENTS.md`, "Expected values are evidence"). If Opus prefers the prototype committed, it needs a path outside this
-   card's `allowedPaths`, for example `docs/handoff/drafts/M6b/B7-derive.py`.
+   next to its output, and this card's `allowedPaths` holds only this file, so the other expected values of step 8 are not computed by a
+   script in the diff. What the card does instead: the bpy facts the rules rest on are step 1's probe, quoted with its output,
+   and those values follow by hand from a fixture the card spells out and the five numbered rules; the plain tree's value
+   also has a quoted script (step 8). The acceptance test is what pins them, and a wrong value fails it — it cannot be
+   adjusted to the code (`AGENTS.md`, "Expected values are evidence"). `AGENTS.md`'s "Measured means reproducible" asks for
+   a script per expected value; if Opus wants that, the derivations need a committed script at a path outside this card's
+   `allowedPaths`, for example `docs/handoff/drafts/M6b/B7-derive.py`.
 3. **Two bpy facts this card measured and relies on.** (a) `mix.data_type = "RGBA"` after a link to `A_Float` leaves
    `link.is_valid` `False` and `A_Float.is_unavailable` `True` — the premise of the invalid-link test; both are asserted
    before the comparison. (b) Assigning a node tree to a node inside that same tree leaves `node_tree` `None`, so bpy 5.2.2

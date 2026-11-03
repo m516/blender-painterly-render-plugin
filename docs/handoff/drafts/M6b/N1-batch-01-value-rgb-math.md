@@ -30,8 +30,8 @@ Cycles:
   line of `src/cycles/` or `third_party/cycles/` (`third_party/` is `tools/vendor_sync.py`'s alone, R6).
 - **Rule 2: the host class fragments are present, and this card adds none** (BRIEF.md:277-281). Batch 1's four host
   classes, `ValueNode`, `ColorNode`, `MathNode` and `VectorMathNode`, are extracted at HEAD (`FACTS.md:329`, "none
-  missing"): the definition and every member fragment are vendored (step 1's count of `VENDORED.toml` entries, 4 + 4 +
-  6 + 5). The three bullets BRIEF.md:277-281 names as missing — batch 5's `RGBRampNode`/`CurvesNode`/`RGBCurvesNode`,
+  missing"): every member fragment and the definition are vendored (step 1 counts 4 + 4 + 6 + 5 = 19 `member/` entries in
+  `VENDORED.toml`, plus one `node_define` entry per class). The three bullets BRIEF.md:277-281 names as missing — batch 5's `RGBRampNode`/`CurvesNode`/`RGBCurvesNode`,
   batch 6's `MappingNode`, batch 10's image classes — are not batch 1's, and no class of this batch is on that list.
 - **Rule 3: `node_table.py` gains batch 1's four rows** (BRIEF.md:282): `ShaderNodeValue` → `value`, `ShaderNodeRGB` →
   `color`, `ShaderNodeMath` → `math`, `ShaderNodeVectorMath` → `vector_math`, each with the Cycles UI names of its
@@ -119,8 +119,8 @@ bullets 3 and 4 apply to all four nodes (steps 2-6).
   from `custom1`), plus the socket ladders `:1212-1323` that B8 transcribes (`B8-node-table-export.md:422-457`).
 - `tests/blender_it/test_extension_it.py` (the harness style this card's golden test follows: `_load_by_path`
   `:53-64`, the `BLENDER` and zip skips `:76-101`, `_run` `:104-112`, the isolated profile `:149-154`) and
-  `tests/blender_it/run_reference.py:1-40` (what a Blender-side script may assume). `Makefile:91-92`
-  (`blender-it` runs `pytest tests/blender_it -m slow -q`) and `Makefile:73-74` (`test-blender` runs
+  `tests/blender_it/run_reference.py:1-40` (what a Blender-side script may assume). `Makefile:92-93`
+  (`blender-it` runs `pytest tests/blender_it -m slow -q`) and `Makefile:74-75` (`test-blender` runs
   `pytest tests/blender -q`).
 - `tests/blender/conftest.py:22` (`ADDON_DIR`), `:44-53` (the add-on is loaded as the package `painterly`, so a test
   imports `painterly.sync.shader.node_table`) and `:62-73` (the `addon` fixture).
@@ -145,11 +145,16 @@ bullets 3 and 4 apply to all four nodes (steps 2-6).
 - `src/blender/addon/sync/shader/node_table.py` (B8's file): batch 1's four rows in `NODE_TABLE` (step 2), in the order
   `ShaderNodeValue`, `ShaderNodeRGB`, `ShaderNodeMath`, `ShaderNodeVectorMath` after B8's four, and the module
   docstring's sentence about which rows exist updated to name this batch.
+- `tests/blender_it/golden_scenes.py` (B9's file): four `GOLDEN_SCENES` entries, `"value"`, `"color"`, `"math"` and
+  `"vector_math"`, each mapping to this card's builder of step 4 (`B9-golden-harness.md:241`); nothing else in that file changes.
 - `tests/blender/test_sync_shader_node_table.py` (B8's file): the guard test of
   `B8-node-table-export.md:595-598`, `test_the_table_has_only_the_rows_this_card_adds`, now expects eight idnames —
   B8's four plus this card's four (step 7). Nothing else in that file changes: its ladders, its enum test and its
   `PainterlyUnknownNode` test stay as they are, and `ShaderNodeBsdfPrincipled` is still the unknown node they use
   (batch 11's, BRIEF.md:289-290).
+- `tests/blender_it/golden_scenes.py` (B9's file): one `GOLDEN_SCENES` entry per batch-1 node (`"value": value_scene`,
+  `"color": rgb_scene`, `"math": math_scene`, `"vector_math": vector_math_scene`) and the import of the four builders from
+  `golden_batch_01_scenes.py`; nothing else in it changes. The import line is a second edit beside B9:241's "nothing else" rule, which the decision in `## Open for Opus` 1 records.
 
 ## Do not touch
 
@@ -171,8 +176,7 @@ bullets 3 and 4 apply to all four nodes (steps 2-6).
 - `NODE_TABLE` beyond this card's four rows, and every other batch's golden scene: batch 5's, 6's, 10's, 11's and 12's
   rows and scenes are `DRAFT-M6b-N5`'s (BRIEF.md:286-292), and the six non-core batches' are the items D4 defers.
 - `docs/spec.md`, `docs/plan.md`, `CLAUDE.md`, `AGENTS.md`, `BACKLOG.md`: normative or another agent's, and never a
-  code card's. `docs/handoff/` too, except this card's own file, which is the fifth path of `## Create` and
-  `## Modify` and the only doc a batch card writes: this card's whole diff is its three Create paths and its two
+  code card's. `docs/handoff/` too: a batch card writes no doc, and this card's whole diff is its three Create paths and its three
   Modify paths.
 
 ## Interface
@@ -227,24 +231,23 @@ def _vector_math_parameters(node: bpy.types.Node) -> dict[str, object]:
 `enum_name` is B8's (`B8-node-table-export.md:458-468`), so `FRACT` becomes `fraction` and every other identifier
 its own lowercase.
 
-**What this card consumes from B9.** B9's card is not drafted yet (`docs/handoff/drafts/M6b/` holds B1, B4-B8 and B10),
-so this card names what it needs and `## Open for Opus` 1 records that B9's own card is authoritative:
+**What this card consumes from B9.** B9's card is drafted (`docs/handoff/drafts/M6b/B9-golden-harness.md`), so this card
+uses its surface: `GOLDEN_SCENES`, `render_golden.py` and `golden_rule.meets_rule` (`B9-golden-harness.md:147`, `:163`, `:241`, `:338-357`):
 
 ```python
 # tests/blender_it/golden_batch_01_scenes.py
-def value_scene() -> bpy.types.Material: ...
-def rgb_scene() -> bpy.types.Material: ...
-def math_scene() -> bpy.types.Material: ...
-def vector_math_scene() -> bpy.types.Material: ...
+def value_scene() -> bpy.types.Scene: ...
+def rgb_scene() -> bpy.types.Scene: ...
+def math_scene() -> bpy.types.Scene: ...
+def vector_math_scene() -> bpy.types.Scene: ...
 
-# B9's harness, as this card calls it. One call per scene: it writes the scene's .blend into
-# `tmp_path`, renders it in Cycles and in Painterly, applies B9's pre-registered rule and returns
-# the measured statistic.
-def assert_golden(scene: bpy.types.Material, name: str, tmp_path: Path) -> None: ...
+# B9's harness (B9-golden-harness.md:144-166): this card registers one builder per node in
+# GOLDEN_SCENES (B9:241), and its test runs render_golden.py and asserts golden_rule.meets_rule
+# (B9:163, B9:338-357).
 ```
 
-The four scene builders are this card's (step 4). `assert_golden` is B9's; if B9 names it differently, only the four
-call sites of step 6 change and no expected value of this card does (`## Open for Opus` 1).
+The four scene builders are this card's (step 4). Each is registered under its node's name in B9's `GOLDEN_SCENES` (`B9-golden-harness.md:241`),
+and step 6's test runs B9's `render_golden.py` and asserts `golden_rule.meets_rule` (`B9:163`, `B9:338-357`).
 
 ## Steps
 
@@ -266,12 +269,12 @@ call sites of step 6 change and no expected value of this card does (`## Open fo
      ```
      grep -c 'def test_the_table_has_only_the_rows_this_card_adds' tests/blender/test_sync_shader_node_table.py
      ```
-   - B9 landed: this prints `1` (the harness module of `## Interface`, wherever B9 puts it under `tests/blender_it/`).
+   - B9 landed: this prints `1` (B9's `golden_scenes.py`, `B9-golden-harness.md:147`).
      ```
-     grep -rl 'def assert_golden' tests/blender_it/ | wc -l
+     grep -c 'GOLDEN_SCENES: dict' tests/blender_it/golden_scenes.py
      ```
-     If it prints `0`, B9 has not landed and this card's golden tests have nothing to call; stop and report, because
-     `BRIEF.md:283` requires them to pass B9's rule and this card may not invent that rule (`## Open for Opus` 1).
+     If it prints `0`, B9 has not landed and this card's golden tests have no `GOLDEN_SCENES` to register in; stop and report, because
+     `BRIEF.md:283` requires them to pass B9's rule and this card may not invent that rule.
    - Rule 1 holds — the evaluator cases and headers are vendored. Each prints the number after it.
      ```
      grep -c 'name = "kernel/svm/svm_h/svm_case/NODE_VALUE_F"' third_party/cycles/VENDORED.toml          # 1
@@ -476,13 +479,13 @@ call sites of step 6 change and no expected value of this card does (`## Open fo
    operation fails there instead of silently exporting a name Cycles' `NodeEnum::exists` rejects
    (`B6-shader-graph-api.md:20-21`).
 4. `tests/blender_it/golden_batch_01_scenes.py`, the four scenes (BRIEF.md:239-246). Each builder makes one
-   `bpy.data.materials` material whose tree is: `ShaderNodeOutputMaterial` `output`; `ShaderNodeTexCoord` `coords`;
+   `bpy.data.materials` material, puts it on B9's plane in a scene, and returns that scene. The material's tree is: `ShaderNodeOutputMaterial` `output`; `ShaderNodeTexCoord` `coords`;
    the batch-1 node; `ShaderNodeEmission` `emit`; and the four links that make the node drive the emission. The plane
    itself is B9's harness's (an emission plane and an orthographic camera at pixel centres, BRIEF.md:239-241); this
    module supplies the material, and `## Open for Opus` 1 records that.
    - `value_scene`: `ShaderNodeValue` `value` at `Value = 0.25`, `ShaderNodeMath` `math` of operation `MULTIPLY`;
      `coords.Generated → math.Value_001`, `value.Value → math.Value`, `math.Value → emit.Strength`,
-     `emit.Emission → output.Surface`. Why not fold: `math.Value` is linked from the Texture Coordinate node, so
+     `emit.Emission → output.Surface`. Why not fold: `math.Value_001` is linked from the Texture Coordinate node, so
      `ConstantFolder::all_inputs_constant` is false (`constant_fold.cpp:20-29`) and `fold_math`'s `X * 1 == X` rule
      cannot fire (`:466-478`, and `Value1` is not 1). The Value node itself is constant, which is why it needs no
      driver of its own: the host folds it into the Math node's `Value1` (`ValueNode.constant_fold.inc:1-4`,
@@ -505,7 +508,7 @@ call sites of step 6 change and no expected value of this card does (`## Open fo
      `DOT_PRODUCT` is the operation whose `Value` output is available and whose `Vector` output is `is_unavailable`
      (step 1's probe), so the link is `vmath.outputs["Value"]`: a scene that linked `Vector` raises `KeyError` on
      bpy 5.2.2 (measured: `bpy_prop_collection[key]: key "Vector" not found`).
-   Each builder returns the material, so the harness can write it and the export test can read it. The four scenes are
+   Each builder returns its scene, so `GOLDEN_SCENES` can register it (`B9-golden-harness.md:147`, `:241`), and the export test reads the material off that scene. The four scenes are
    the four nodes' golden scenes, one per node, and no scene drives two batch-1 nodes: a failing scene then names one
    row.
 5. `tests/blender/test_sync_shader_batch_01.py`, six tests. `bpy` only, no Blender run, no `.blend` on disk outside
@@ -584,8 +587,8 @@ call sites of step 6 change and no expected value of this card does (`## Open fo
    the harness renders twice per scene):
    - `test_the_value_node_matches_cycles`, `test_the_rgb_node_matches_cycles`,
      `test_the_math_node_matches_cycles`, `test_the_vector_math_node_matches_cycles`. Each loads its builder from
-     step 4's module with `_load_by_path` (the pattern of `tests/blender_it/test_extension_it.py:53-64`), calls B9's
-     `assert_golden(scene, name, tmp_path)` and reports the statistic it prints in the failure message. The rule is
+     step 4's module with `_load_by_path` (the pattern of `tests/blender_it/test_extension_it.py:53-64`), registers its builder in B9's `GOLDEN_SCENES`,
+     runs B9's `render_golden.py` for it, asserts `golden_rule.meets_rule(painterly, cycles)` and reports `max_abs_difference` in the failure message. The rule is
      B9's (`BRIEF.md:247-252`) and this card states no tolerance, no band and no expected pixel value: both sides of
      the comparison are renders, and the decision rule is pre-registered in B9's card as an experiment (BRIEF.md:247).
    - Each test skips with B9's own reason when its inputs are missing (`BLENDER` unset or no extension zip,
@@ -631,7 +634,7 @@ Run every command from the repository root; the queue translates them with BACKL
    (`tests/blender_it/test_extension_it.py:143`) and B9's own harness test; this card states no count for the file set,
    because the total is B9's to fix and not this card's, and each test skips with B9's reason when its inputs are
    missing (`BLENDER` unset, no extension zip), which is how T4.4's test already behaves (`:76-101`).
-6. `git status --porcelain` lists only the three Create paths and the two Modify paths above.
+6. `git status --porcelain` lists only the three Create paths and the three Modify paths above.
 
 Each check can fail, and these mutations show it (make them in your clone and put the file back):
 - read the Value node's parameter from `node.inputs` instead of `node.outputs["Value"]` → step 1's probe already
@@ -666,14 +669,11 @@ first failing check.
 
 ## Open for Opus
 
-1. **B9's harness interface.** B9's card is not drafted yet (`docs/handoff/drafts/M6b/` holds B1, B4-B8 and B10), so
-   this card's step 6 calls `assert_golden(scene, name, tmp_path)` and puts the four scene builders in
-   `tests/blender_it/golden_batch_01_scenes.py`, a file B9 does not own. The options: (a) keep it, with B9 naming its
-   own harness and this card's four call sites adjusted at dispatch; (b) B9's card names the batch cards' entry point
-   and their file layout, and this card imports it — the better order, but B9 is not drafted yet, so no draft can cite
-   it; (c) this card builds and renders without B9, which would pre-register a second comparison rule and contradict
-   BRIEF.md:247-252. No expected value of this card depends on the choice: the four export literals of step 5 are
-   `export_graph`'s, which is B8's and does not render.
+1. **B9's harness interface.** Resolved by B9's drafted card (`B9-golden-harness.md:241`, `:163`, `:338-357`): each batch
+   card registers its builder in `GOLDEN_SCENES`, and step 6's tests run B9's `render_golden.py` and assert
+   `golden_rule.meets_rule`. The four scene builders stay in `tests/blender_it/golden_batch_01_scenes.py`, which B9 does not
+   own; the one edit to `golden_scenes.py` is the registration and import named in `## Modify`. No expected value of this card
+   depends on this: the four export literals of step 5 are `export_graph`'s, which is B8's and does not render.
 2. **The expected values' derivation.** `AGENTS.md` requires a script that produces a committed number to be committed
    next to its output, and this card's `allowedPaths` holds only this file, so the prototype that produced step 5's four
    literals is not in the diff. What the card does instead: step 1's probe is quoted with its output, and each literal

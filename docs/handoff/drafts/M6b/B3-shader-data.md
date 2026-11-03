@@ -632,7 +632,7 @@ Run every command from the repository root; the queue translates them with BACKL
    (`:74-87`) × the 4 `CORE_CONFIGS` (`:91-96`) = 48 parametrized items, and 1 slow test (`:366-367`), so 52
    items; `test_triangle_path.py` holds `:156`, `:183` and the slow `:272-273`, so 3. 52 + 3 = 55 items, of which 2
    are `slow`, so the `-m slow` run selects 2 and reports `55 - 2 = 53` deselected.
-8. `git status --porcelain` lists only the three Create paths and the ten Modify bullets above (thirteen files).
+8. `git status --porcelain` lists only the three Create paths and the thirteen Modify paths above (sixteen files).
 
 Each check can fail, and these mutations show it (make them in your clone and put the file back):
 - `sd->prim = isect.prim` (mesh-local) instead of the global index → acceptance 3 and 4 fail (the UV of the
@@ -691,9 +691,6 @@ ran with its first failing check.
    If a later card lets a painterly object carry pre-applied vertices, the flag becomes meaningful.
 6. **The camera's float matrices.** `KernelCamera` holds floats and the painterly camera doubles, so
    `device_update_cycles` rounds. The doctest of step 8 compares the fields against the same `float(double)`
-   rounding, and the Window chain against the closed form at 64 pixel centres of an orthographic camera with dyadic
-   entries (measured while this card was written: 0 mismatches of 64; the same check on a perspective camera's
-   image-plane point: 0 of 64; on a perspective hit point, 36 of 64 differ in the last bit, because the ray
-   direction's `z` is not exactly -1 after the float32 normalize, so no exact claim is made for `Window` on a
-   perspective camera). If Opus wants `Window` exact on perspective cameras too, the chain has to be evaluated in
-   double, which `KernelCamera` cannot hold.
+   rounding. No exact claim is made for `Window` on any camera: no step of this card compares it with a closed form.
+   The float32 chain is the one step 5 defines. If Opus wants `Window` compared exactly, the chain has to be evaluated
+   in double, which `KernelCamera` cannot hold (`third_party/cycles/kernel/types.h:1197-1230`).

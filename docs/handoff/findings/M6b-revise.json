@@ -1,0 +1,2171 @@
+[
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 1,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 1,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 2,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 4,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B1 executability",
+  "index": 5,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B2 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B2 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B2 executability",
+  "index": 0,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B2 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B2 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B2 executability",
+  "index": 1,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B3 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B3-shader-data.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B3 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B3-shader-data.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B4 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B4-svm-trace-pixel.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B4 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B4-svm-trace-pixel.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B6 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B6-shader-graph-api.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B6 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B6-shader-graph-api.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a1.json",
+  "key": "review B6 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B6-shader-graph-api.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 executability",
+  "index": 1,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 executability",
+  "index": 4,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B7 design",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B7-flatten.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B8 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B8 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B8 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B8 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B8-node-table-export.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B9 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B9 design",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B9 design",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B9 design",
+  "index": 0,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B10 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B10 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B10 executability",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B10 executability",
+  "index": 2,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B10 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B10 executability",
+  "index": 3,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B10-image-export-x-colour.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B11 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B11-node-material-parity.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B11 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/B11-node-material-parity.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B11 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/B11-node-material-parity.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-a2.json",
+  "key": "review B9 design",
+  "index": 0,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/B9-golden-harness.md",
+  "applied": "adapted",
+  "note": "B9 executability 0's edit (panel-a2) rewrote acceptance 6's sentence, so this text is gone; the rewritten sentence cites no ruling number, which removes this defect too."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 7,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 8,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 0,
+  "entry": 9,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 4,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 4,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 4,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 4,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 4,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 4,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 5,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 5,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 5,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 6,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 7,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 8,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 8,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 0,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 0,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 1,
+  "entry": 7,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 4,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 5,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 5,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 5,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 6,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 7,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 8,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 8,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 9,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 9,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 executability",
+  "index": 9,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 design",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 design",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 design",
+  "index": 2,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N5 design",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 0,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 1,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 7,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 8,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 9,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 10,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 11,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 12,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 3,
+  "entry": 13,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 8,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 13,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 5,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 7,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 7,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 9,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 10,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 11,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 11,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 11,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 design",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 design",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 design",
+  "index": 0,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 design",
+  "index": 0,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 design",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 1,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 1,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 1,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 1,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 2,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 2,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 2,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 2,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N10 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N10-batch-10-image-texture.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 1,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 1,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 1,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 1,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 1,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 4,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 4,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 5,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 5,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 6,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 7,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 7,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 8,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 9,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 10,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 design",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 design",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 design",
+  "index": 1,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 design",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 design",
+  "index": 2,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 0,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 0,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 0,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 0,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 1,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 2,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 2,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 3,
+  "entry": 7,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 9,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 10,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 7,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 8,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 9,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 10,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 11,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 12,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 6,
+  "entry": 13,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 7,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 7,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 7,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 design",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 design",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 4,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "adapted",
+  "note": "N1 executability 0's edit 0 removed the invented `assert_golden` definition; with no such function left there is no annotation to correct."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 executability",
+  "index": 5,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "adapted",
+  "note": "N1 executability 4's edit already rewrote this sentence to say each builder returns its scene and is registered in GOLDEN_SCENES (B9:147, :241), and N1 executability 0's edit adds the golden_scenes.py registration bullet to ## Modify, so both defects are removed."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N1 design",
+  "index": 0,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md",
+  "applied": "adapted",
+  "note": "Applied with the count N1 executability 5 had already corrected: 'three Create paths and its three Modify paths' (golden_scenes.py is the third Modify path), not 'two'."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "adapted",
+  "note": "N6 executability 0's edit already replaced `VENDORED.toml:231-236` and `:3070` with the five member entries and `:1916`, and the wrong `shader_nodes.h:4026-4043` with the upstream NODE_DEFINE body `shader_nodes.cpp:4026-4043`, so the defect is removed."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 2,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "adapted",
+  "note": "N6 executability 0's edit already replaced this citation with the five member entries (:2495, :2504, :2513, :2062, :2212) and node_define :1916, so the defect is removed."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 6,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 7,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 9,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "adapted",
+  "note": "Kept N6 executability 3's `:5-10` (and `:6-9` for the four names) instead of `:6-10`: `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the fragment from `NODE_DEFINE(MappingNode)` at line 1, so `static NodeEnum type_enum;` is :5, the four inserts :6-9 and `SOCKET_ENUM(mapping_type, \"Type\", ...)` :10; the enum's definition is :5-10."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 10,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "adapted",
+  "note": "Kept N6 executability 3's `:5-10` (and `:6-9` for the four names) instead of `:6-10`: `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the fragment from `NODE_DEFINE(MappingNode)` at line 1, so `static NodeEnum type_enum;` is :5, the four inserts :6-9 and `SOCKET_ENUM(mapping_type, \"Type\", ...)` :10; the enum's definition is :5-10."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 11,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "adapted",
+  "note": "Kept N6 executability 3's `:5-10` (and `:6-9` for the four names) instead of `:6-10`: `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the fragment from `NODE_DEFINE(MappingNode)` at line 1, so `static NodeEnum type_enum;` is :5, the four inserts :6-9 and `SOCKET_ENUM(mapping_type, \"Type\", ...)` :10; the enum's definition is :5-10."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 12,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 14,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "adapted",
+  "note": "Kept N6 executability 3's `:5-10` (and `:6-9` for the four names) instead of `:6-10`: `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the fragment from `NODE_DEFINE(MappingNode)` at line 1, so `static NodeEnum type_enum;` is :5, the four inserts :6-9 and `SOCKET_ENUM(mapping_type, \"Type\", ...)` :10; the enum's definition is :5-10."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N6 executability",
+  "index": 4,
+  "entry": 15,
+  "file": "docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md",
+  "applied": "adapted",
+  "note": "Kept N6 executability 3's `:5-10` (and `:6-9` for the four names) instead of `:6-10`: `tools/vendor_sync.py extract scene/shader_nodes.cpp node_define MappingNode` prints the fragment from `NODE_DEFINE(MappingNode)` at line 1, so `static NodeEnum type_enum;` is :5, the four inserts :6-9 and `SOCKET_ENUM(mapping_type, \"Type\", ...)` :10; the enum's definition is :5-10."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 executability",
+  "index": 2,
+  "entry": 0,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N11 design",
+  "index": 0,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md",
+  "applied": "adapted",
+  "note": "N11 executability 6's edit 0 already replaced the self-refuting RANDOM_WALK_SKIN bullet with the equivalent BECKMANN-to-beckman mutation (in `_GLASS_DISTRIBUTION`), so the defect is removed."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 1,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "adapted",
+  "note": "N12 executability 3's edits already rewrote this text with the counts after batches 5, 6, 10 and 11 (eighteen idnames before this card, twenty-one after), which removes this defect too."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 2,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 3,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "adapted",
+  "note": "N12 executability 3's edits already rewrote this text with the counts after batches 5, 6, 10 and 11 (eighteen idnames before this card, twenty-one after), which removes this defect too."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 4,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "adapted",
+  "note": "N12 executability 3's edits already rewrote this text with the counts after batches 5, 6, 10 and 11 (eighteen idnames before this card, twenty-one after), which removes this defect too."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 5,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "adapted",
+  "note": "N12 executability 3's edits already rewrote this text with the counts after batches 5, 6, 10 and 11 (eighteen idnames before this card, twenty-one after), which removes this defect too."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 7,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "adapted",
+  "note": "N12 executability 3's edits already rewrote this text with the counts after batches 5, 6, 10 and 11 (eighteen idnames before this card, twenty-one after), which removes this defect too."
+ },
+ {
+  "panel": "M6b-panel-b.json",
+  "key": "review N12 executability",
+  "index": 4,
+  "entry": 8,
+  "file": "docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md",
+  "applied": "verbatim",
+  "note": ""
+ }
+]

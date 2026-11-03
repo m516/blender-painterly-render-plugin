@@ -224,7 +224,7 @@ The C++ side is B2's, and this card calls it as B2 writes it (BRIEF.md:115-116):
    - `set_linkable_input_from_python` finds the input by UI name with `node.input(ustring(ui_name))`
      (`scene/shader_graph.cpp:115-124`); `nullptr` → `ValueError` naming the input and its node. It then sets through
      `node.set(input->socket_type, …)` (`graph/node.h:96-104`), which is what `ShaderInput::set` does
-     (`scene/shader_graph.h:105-116`), for the same nine types minus `ENUM` and `TRANSFORM`; a `CLOSURE` input raises
+     (`scene/shader_graph.h:105-116`), for the seven value types of step 1's linkable-input line (`BOOLEAN`, `INT`, `FLOAT`, `COLOR`, `VECTOR`, `POINT`, `NORMAL`; `COLOR`, `VECTOR`, `POINT` and `NORMAL` are all float3 sockets, so one float3 branch serves them); a `CLOSURE` input raises
      `ValueError` naming it and saying a closure comes from a link.
    - `shader_graph_from_python`:
      1. `nodes` must be a sequence; for each entry a 3-sequence of (type name, parameters dict, defaults dict), else
@@ -340,7 +340,7 @@ The C++ side is B2's, and this card calls it as B2 writes it (BRIEF.md:115-116):
      `cycles_scene`, `painterly_scene` and `painterly_integrator`, which this file's includes need.
 6. `tests/core/test_shader_graph_api.py`, the fifteen tests `## Acceptance` 4 counts, in the style of
    `tests/core/test_api_contract.py`: a docstring that names each test's mutation, exact comparisons only, and no
-   hand-picked tolerance. It imports `_painterly` and `numpy` and nothing else; `tests/conftest.py:31-34` puts the built
+   hand-picked tolerance. It imports `_painterly` and `numpy` and nothing else; `tests/conftest.py:27-28` puts the built
    module on `sys.path`.
    - The scene helper: `_painterly.Scene()`, `set_camera_smallpaint(SIDE, SIDE)` with `SIDE = 8`, one plane
      `add_plane((0.0, 0.0, 1.0), 4.0, material, -1)`, and `_render` as `test_api_contract.py:186-192` writes it. The
@@ -480,7 +480,7 @@ Report: the doctest and pytest counts, the audit line, and every mutation you ra
 7. **The value forms the brief leaves to the card.** BRIEF.md:200-202 gives the two lists' tuple shapes and says each
    node is "(Cycles type name, parameters by member name, linkable input defaults by UI name)"; it does not say what a
    `dict[str, object]` value may be. Step 1's scan settles that from the code: the nine parameter types and the seven
-   value-taking linkable types the committed node definitions use, a `float3` for `COLOR`/`VECTOR`/`POINT` (three reals),
+   value-taking linkable types the committed node definitions use, a `float3` for `COLOR`/`VECTOR`/`POINT`/`NORMAL` (three reals),
    a `str` for `STRING`, a `bool` for `BOOLEAN`, and a `Transform` as in `## Open for Opus` 3. If Opus wants a narrower
    or a wider set — for example accepting an `int` where a `FLOAT` is expected, which `as_real` already does — only step
    3's dispatch and the eleven rejection tests move; the pyi's `object` type does not. BRIEF.md:204-205 says a wrong value

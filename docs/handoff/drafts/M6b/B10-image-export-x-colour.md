@@ -130,7 +130,7 @@ B10 adds no knob (decision 8, BRIEF.md:75-77): `add_image`'s defaults are Cycles
 
 - `src/cycles/shim/scene/scene.h`: `#include "scene/image.h"` and the `image_manager` member of `## Interface` in
   `class Scene`, with its comment (`:45-63`).
-- `src/painterly/scene/scene.h`: `#include "scene/image.h"` beside B2's `"scene/scene.h"` include, and the declaration
+- `src/painterly/scene/scene.h`: forward declarations `class ImageParams;` and `struct PainterlyImagePixels;` in the CCL namespace beside B2's forward declarations of `Scene` and `ShaderGraph` (no shim include in this header, because `python.cpp:34` includes it and B2 keeps Cycles headers out of it), and the declaration
   of `add_image` of `## Interface` after `add_material` (`:50-52`), with its comment.
 - `src/painterly/scene/scene.cpp`: the definition, after `add_material` (`:35-...`).
 - `src/painterly/scene/device_scene.cpp`: the image binding of step 6, in the block that binds the Cycles arrays.
@@ -409,7 +409,7 @@ maps `image.alpha_mode` through the table of step 8, and calls
      them: the Conclusion's first line is `DRAFT (DeepSeek) — pending Opus review.` and it gives each hypothesis as
      supported or refuted with the deciding numbers (T6.8:1883-1884; AGENTS.md; R7). The frozen text names Haiku in that
      line (`## Open for Opus` 6).
-   - `experiments/README.md`: one row in the index table (`:8-20`), in the same five columns as the others: the number,
+   - `experiments/README.md`: one row in the index table (`:8-20`), in the same six columns as the others: the number,
      the date, `colour`, H1-H4's question in one sentence (T6.8:1736), status `draft`, and a Conclusion cell that says
      the Conclusion is a draft (T6.8:1884-1885).
    - **If any of H1-H4 is refuted or inconclusive, stop here.** The export's class mapping is H2's outcome and its
@@ -444,7 +444,7 @@ maps `image.alpha_mode` through the table of step 8, and calls
     * the globals are the device scene's: KernelImageInfo::data points into the manager's pixel storage, which
     * stays valid until the manager is destroyed (image.h:191-194), and every device update rebinds, so an
     * image added after a previous update is seen by the next one. Every other image array stays empty. */
-   KernelGlobalsCPU &cycles = /* the KernelGlobalsCPU B2 binds the shader arrays into */;
+   KernelGlobalsCPU &cycles = ds.cycles_;
    cycles.image_textures.data = cycles_->image_manager->get_image_textures().data();
    cycles.image_textures.width = int(cycles_->image_manager->get_image_textures().size());
    cycles.image_info.data = cycles_->image_manager->get_image_info().data();
@@ -615,15 +615,16 @@ any Python command prefixed with `PYTHONPATH="$PWD/analysis"`, a card's `python 
 8. The README's first 150 lines are T6.8's text, verbatim. Write the two literal values step 2 chose in place of
    `NNN` and `<DATE>` in the command below (four substitutions: two in the path, two in the `sed`); it then prints
    nothing and exits 0. `1736,1885` is T6.8's fenced block, 150 lines, from its `# Experiment NNN: ...` line to its
-   `with status draft.` line:
+   last content line, `` `experiments/README.md` with status `draft`. ``:
    ```
    diff <(head -n 150 experiments/NNN-<DATE>-colour/README.md) \
         <(sed -n '1736,1885p' docs/handoff/drafts/M6a/T6.8-svm-images.md \
           | sed -e 's/NNN/NNN/g' -e 's/<DATE>/<DATE>/g')
    ```
-   If `sed` reports a shorter range, the card's line numbers are stale and the current equivalent is the block between
-   the two fence lines of T6.8's "README text" section (R2); say which range you compared.
-9. `experiments/README.md` holds one row for the run, in the index table's five columns. Write the row's number and
+   The range is exact at this HEAD: `sed -n '1736p;1885p'` prints T6.8's `# Experiment NNN: ...` line and its last content line,
+   `` `experiments/README.md` with status `draft`. ``, so `1736,1885` is 150 lines. A different range, or a `diff` that
+   reports anything, is a finding to report, not a reason to choose another range.
+9. `experiments/README.md` holds one row for the run, in the index table's six columns (`experiments/README.md:8`: `| # | Date | Slug | Question | Status | Conclusion |`). Write the row's number and
    date in place of `NNN` and `<DATE>`; this prints `1` (`experiments/README.md` holds no other row with the slug
    `colour`, its `## Index` table's other cells name their slugs differently):
    ```

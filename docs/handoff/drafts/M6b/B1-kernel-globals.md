@@ -125,13 +125,16 @@ and `src/painterly/scene/kernel_layout.h` declares
 
     /* The kernel layout that this library's translation units compile (T6.1, "Definition set"): the second record
      * that test_cycles_kernel_layout.cpp compares with painterly_tests' own. */
+    CCL_NAMESPACE_BEGIN
+    struct PainterlyKernelLayout;
     PainterlyKernelLayout painterly_scene_kernel_layout();
+    CCL_NAMESPACE_END
 
 Both are new names; no other card depends on more than these two.
 
 ## Steps
 1. Preconditions. Each must hold; otherwise stop, commit nothing and report what you saw.
-   - The tree is the one this card was written against: `grep -c 'target_compile_definitions(cycles_scene PUBLIC ccl=painterly)' src/cycles/CMakeLists.txt` prints `1`, and `grep -c 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__=${PAINTERLY_MAX_CLOSURE})' src/cycles/CMakeLists.txt` prints `1`.
+   - The tree is the one this card was written against: `grep -c 'target_compile_definitions(cycles_scene PUBLIC ccl=painterly)' src/cycles/CMakeLists.txt` prints `1`, and `grep -cF 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__=${PAINTERLY_MAX_CLOSURE})' src/cycles/CMakeLists.txt` prints `1`.
    - No production target links Cycles' scene or SVM libraries yet. `grep -c 'cycles_svm' src/painterly/kernel/CMakeLists.txt` prints `0`, and `grep -c 'cycles_scene' src/painterly/scene/CMakeLists.txt` prints `0`.
    - `grep -c 'add_test' src/test/CMakeLists.txt` prints `1` (only `painterly_tests`, `:65`), so the skew test this card
      registers is the second ctest test and only under the option.
@@ -168,7 +171,7 @@ Both are new names; no other card depends on more than these two.
    start `num_closure_left` from. Leave `bind_globals()` (`:68-85`) unchanged; it does not touch `cycles`.
    `const KernelGlobalsCPU &PainterlyDeviceScene::cycles_globals() const` returns `cycles_` and goes beside `globals()`
    (`:87-90`).
-4. `src/painterly/scene/kernel_layout.h` and `kernel_layout.cpp` (the SPDX header of `src/test/test_cpp_file_headers.py`
+4. `src/painterly/scene/kernel_layout.h` and `kernel_layout.cpp` (the SPDX header of `tests/core/test_cpp_file_headers.py`
    requires it in `src/test/` and `src/blender/` only, but every file in `src/painterly/` has it too):
    ```cpp
    /* kernel_layout.cpp */
@@ -232,7 +235,7 @@ Both are new names; no other card depends on more than these two.
      ```cmake
      # TQ.4 F3: the skew canary must be able to fail, so it is a ctest test that must fail. With
      # __KERNEL_FEATURES__=0 the probe's ShaderData is 6384 bytes against 6480 (T6.1:87-91), so the doctest exits 1 and
-     # WILL_FAIL turns that into a pass; a neutered comparison would make this ctest fail.
+     # WILL_FAIL turns that into a pass.
      add_test(NAME painterly_layout_skew
               COMMAND painterly_tests "--test-case=cycles kernel layout: two translation units agree")
      set_tests_properties(painterly_layout_skew PROPERTIES WILL_FAIL TRUE)
@@ -348,11 +351,11 @@ Run every command from the repository root; the queue translates them with BACKL
 2. `make audit` prints `RESULT: PASS`: no new exported symbol and no new dependency (BRIEF.md:29). The two new libraries
    reach the module as static archives behind `-Wl,--version-script` (`src/blender/CMakeLists.txt:23-30`).
 3. `build/dev/src/test/painterly_tests --test-case='cycles kernel globals*'` exits 0 and prints
-   `test cases: 2 | 2 passed | 0 failed` — the two cases of step 11.
+   a summary line matching `grep -cE '^\[doctest\] test cases: +2 \| +2 passed \| +0 failed \|'` (count `1` on the output piped into grep; doctest pads the counts, `.cache/src/doctest/doctest/doctest.h:6264-6270`, and a terminal run adds ANSI colours that break the match, `:4397-4398`) — the two cases of step 11.
 4. `build/dev/src/test/painterly_tests --test-case='cycles kernel layout*'` exits 0 and prints
-   `test cases: 2 | 2 passed | 0 failed`: T6.1's two cases, with the added `painterly_scene_kernel_layout()` comparison.
+   a summary line matching `grep -cE '^\[doctest\] test cases: +2 \| +2 passed \| +0 failed \|'` (count `1`, piped): T6.1's two cases, with the added `painterly_scene_kernel_layout()` comparison.
 5. `build/dev/src/test/painterly_tests --test-case='painterly scene: device_update keeps the device scene on every throwing path'`
-   exits 0 and prints `test cases: 1 | 1 passed | 0 failed`: the strong guarantee of `device_scene.cpp:94-97` still holds
+   exits 0 and prints a summary line matching `grep -cE '^\[doctest\] test cases: +1 \| +1 passed \| +0 failed \|'` (count `1`, piped): the strong guarantee of `device_scene.cpp:94-97` still holds
    with the new member.
 6. The skew canary, as a `WILL_FAIL` ctest, exits 0 and prints `100% tests passed, 0 tests failed out of 1`:
    ```
@@ -377,7 +380,7 @@ Run every command from the repository root; the queue translates them with BACKL
      `shader_data_size` and `features` checks fail.
    - In the normal build the option is OFF, so `ctest --test-dir build/q` still prints `out of 1` (only
      `painterly_tests`, `src/test/CMakeLists.txt:65`).
-7. `build/dev/src/test/painterly_tests --test-case='cycles kernel types*'` exits 0 with `test cases: 2 | 2 passed | 0 failed`:
+7. `build/dev/src/test/painterly_tests --test-case='cycles kernel types*'` exits 0 with a summary line matching `grep -cE '^\[doctest\] test cases: +2 \| +2 passed \| +0 failed \|'` (count `1`, piped):
    the 53-array `static_assert` of `src/test/test_cycles_kernel_types.cpp:25-30` still holds, so the shim still declares
    every array.
 8. `.venv/bin/python -m pytest -q tests/core/test_cycles_globals_build.py` prints `2 passed`.
@@ -396,8 +399,7 @@ Each check can fail, and these mutations show it (make them in your clone and pu
 - `__MAX_CLOSURE__` back on `cycles_kernel` only → `test_max_closure_reaches_a_cycles_util_consumer_without_cycles_kernel`
   fails;
 - drop `WILL_FAIL` from the ctest properties → acceptance 6 fails (`100% tests passed` becomes `0% tests passed`);
-- neuter the added comparison in `test_cycles_kernel_layout.cpp` (`CHECK(true)`) → the skew ctest fails, which is
-  exactly what F3 says the canary is for.
+- replace the added comparison in `test_cycles_kernel_layout.cpp` with `CHECK(false);` → acceptance 4 fails (the `cycles kernel layout*` run exits 1). The skew canary cannot show it: both records of that comparison are unskewed, so they agree under the skew, and the existing comparisons carry the skew failure.
 
 Report: the doctest and pytest counts, the audit line, the skew ctest's output, and every mutation you ran with its
 first failing check.

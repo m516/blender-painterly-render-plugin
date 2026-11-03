@@ -25,7 +25,7 @@ lobe list it produces at a hit:
 - **Rule 1: the nodes' evaluators are vendored, and this card adds nothing to `kernel/`** (BRIEF.md:276). For batch 11
   the bullet is already satisfied at HEAD: `NODE_CLOSURE_BSDF`, `NODE_CLOSURE_BACKGROUND`, `NODE_CLOSURE_WEIGHT` and
   `NODE_MIX_CLOSURE` are vendored (`third_party/cycles/VENDORED.toml:3562-3598`), the switch lists them
-  (`src/cycles/svm_nodes.toml:109-112`) and the evaluator `kernel/svm/closure.h` is vendored (`VENDORED.toml:1350`'s
+  (`src/cycles/svm_nodes.toml:109-112`) and the evaluator `kernel/svm/closure.h` is vendored (`VENDORED.toml:1211-1212`'s
   entry) and included (`svm_nodes.toml:30`). `FACTS.md:336-337` says the same ("11 BSDFs, Emission: yes"). The rule is
   therefore a check, not a change: step 1's greps print the counts of step 1.
 - **Rule 2: the host class fragments are present, and this card adds none** (BRIEF.md:277-281). `FACTS.md:336-337` says
@@ -42,20 +42,18 @@ lobe list it produces at a hit:
   `ShaderNodeEmission` → `emission`. The last is **B8's row already** (`B8-node-table-export.md:400`:
   `"ShaderNodeEmission": NodeRow("emission", ("Color", "Strength"), ("Emission",))`), so this card adds six and
   changes none of B8's. The traps of the batch:
-  - `ShaderNodeBsdfGlossy`'s `bl_idname` is `ShaderNodeBsdfAnisotropic` (step 1's probe: `bl_idname=ShaderNodeBsdfAnisotropic`,
-    `bl_label=Glossy BSDF`), which is the idname Cycles' own `add_node` tests (`blender/shader.cpp:645`). A row keyed by
+  - `ShaderNodeBsdfGlossy`'s `bl_idname` is `ShaderNodeBsdfAnisotropic` (step 1's probe prints `ShaderNodeBsdfGlossy bl_idname ShaderNodeBsdfAnisotropic`), which is the idname Cycles' own `add_node` tests (`blender/shader.cpp:645`). A row keyed by
     `ShaderNodeBsdfGlossy` would never fire, because `NODE_TABLE` is keyed by `bl_idname`
     (`B8-node-table-export.md:186`);
   - every one of the seven nodes has a **`Weight` input that is `is_unavailable`** (step 1's probe), which B8's
     `export_graph` skips (`B8-node-table-export.md:497-499`) and Cycles' `NodeType` does not have: it is Blender's
     closure-mix-weight UI, not a Cycles socket;
-  - the three distribution enums (`Glossy`, `Glass`, `Refraction`) and Principled's two (`Distribution`,
-    `Subsurface Method`) are RNA properties whose identifiers need aliases the lowercase rule misses (step 1's probe:
-    `BECKMANN` → `beckmann` matches, but `MULTI_GGX` → `multi_ggx` matches too, while Principled's `RANDOM_WALK_SKIN`
-    does not match Cycles' `random_walk_skin` only because of case) — step 4 pins each one;
-  - `PrincipledBsdfNode` has **33 inputs** (step 1's probe), of which one is `Weight` (unavailable) and the rest are
-    Cycles sockets; its `Normal`, `Tangent` and `Coat Normal` are `SOCKET_IN_NORMAL` and `SOCKET_IN_VECTOR`, so B6's
-    `NORMAL` form is the one that carries them (`B6-shader-graph-api.md:211-213`).
+  - the five distribution and subsurface enums (`Glossy`, `Glass`, `Refraction`, and Principled's `Distribution` and
+    `Subsurface Method`) are RNA properties whose identifiers lowercase onto their Cycles names (step 1's probe:
+    `BECKMANN` → `beckmann`, `MULTI_GGX` → `multi_ggx`, `RANDOM_WALK_SKIN` → `random_walk_skin`), so no alias is needed;
+    step 4 pins each one;
+  - `PrincipledBsdfNode` has **32 sockets** (step 1's probe), of which one is `Weight` (unavailable) and 31 are
+    Cycles sockets; its `Normal`, `Tangent` and `Coat Normal` are all `SOCKET_IN_NORMAL` (float3 sockets, `third_party/cycles/graph/node_type.h:373-380`), not `SOCKET_IN_VECTOR`. B6 counts `NORMAL` among its linkable types (`B6-shader-graph-api.md:166`) but names no value form for it: its float3 forms name only `COLOR`, `VECTOR` and `POINT` (`:208-210`).
 - **Rule 4: each node has a golden test, and it is the closure policy's lobe list at a hit, not an image**
   (BRIEF.md:283, `:289-290`). Seven doctest cases in a new `src/test/test_cycles_svm_batch_11.cpp`, each of which
   builds the node's graph in C++, compiles it with `PainterlyShaderManager`, evaluates it through
@@ -77,7 +75,7 @@ column is this clone's HEAD):
 
 | node | Blender idname | Cycles type | 1. vendor the evaluator | 2. host class fragments | 3. `node_table.py` row | 4. golden test |
 |---|---|---|---|---|---|---|
-| Principled | `ShaderNodeBsdfPrincipled` | `principled_bsdf` | nothing to do: `NODE_CLOSURE_BSDF` at `VENDORED.toml:3562`, `svm_nodes.toml:109`; `kernel/svm/closure.h` at `VENDORED.toml:1350` | nothing missing: definition `node_define/PrincipledBsdfNode.inc`, 12 members (`VENDORED.toml:3769-3850`, `:3992`, `:4082`), `BsdfNode::compile` `:3922-3942`, `BsdfBaseNode` `:3679-3688` | **add** | **add** |
+| Principled | `ShaderNodeBsdfPrincipled` | `principled_bsdf` | nothing to do: `NODE_CLOSURE_BSDF` at `VENDORED.toml:3562`, `svm_nodes.toml:109`; `kernel/svm/closure.h` at `VENDORED.toml:1211-1212` | nothing missing: definition `node_define/PrincipledBsdfNode.inc`, 12 members (`VENDORED.toml:3769-3850`, `:3992`, `:4082`), `BsdfNode::compile` `:3922-3942`, `BsdfBaseNode` `:3679-3688` | **add** | **add** |
 | Diffuse | `ShaderNodeBsdfDiffuse` | `diffuse_bsdf` | nothing to do | nothing missing: 3 members (`VENDORED.toml:3760`, `:3982`, `:4072`) | **add** | **add** |
 | Glossy | `ShaderNodeBsdfAnisotropic` | `glossy_bsdf` | nothing to do | nothing missing: 6 members (`VENDORED.toml:3706-3733`, `:3952`, `:4042`) | **add** | **add** |
 | Glass | `ShaderNodeBsdfGlass` | `glass_bsdf` | nothing to do | nothing missing: 3 members (`VENDORED.toml:3742`, `:3962`, `:4052`) | **add** | **add** |
@@ -111,8 +109,8 @@ bullet 3 applies to six nodes (step 2) and bullet 4 to all seven (steps 5-6).
   `export_graph` (`:485-509`, the `is_unavailable` and `SHADER` skips at `:497-499`), the row-vs-definition regexes
   (`:574-589`) and the guard test a batch card must change (`:595-598`).
 - `docs/handoff/drafts/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter types and the
-  three float3 linkable forms (`:166-176`, `:211-213`), the `ENUM` form (`:220-221`) and the `NORMAL` note.
-- `docs/handoff/drafts/M6b/B4-svm-trace-pixel.md`: the acceptance sentence that batch 11's lobe literals come from
+  three float3 linkable forms (`:166-176`, `:208-210`), the `ENUM` form (`:220-221`) and the `NORMAL` count (`:166-167`).
+- `docs/handoff/drafts/M6b/B4-svm-trace-pixel.md`: the SVM call and the collector call that the golden cases mirror
   (`:169-179`), the `describe()` comparison (`:570-584`) and the "same lobe list at every hit" note (`:637`).
 - `docs/handoff/drafts/M6a/T6.7-svm-closures.md:160-220`: the closure policy table (`:175-208`, Opus's, with the
   weight each category gets), the evaluation contract (`:209-217`) and decision 7's exactness argument
@@ -185,7 +183,7 @@ two interfaces it uses are B8's (the row) and B6's (the node tuple), and the C++
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # ... B8's four rows and batch 1's four, unchanged. B8's ShaderNodeEmission row is batch 11's
     # seventh node and stays exactly as B8 wrote it (B8-node-table-export.md:400).
-    # PrincipledBsdfNode.inc:3-67. 32 linkable inputs (33 Blender sockets, one of them `Weight`).
+    # PrincipledBsdfNode.inc:3-67. 31 linkable inputs (32 Blender sockets, one of them `Weight`; the file's 32nd `SOCKET_IN_` is the internal `SurfaceMixWeight`, `:62`).
     "ShaderNodeBsdfPrincipled": NodeRow(
         "principled_bsdf", PRINCIPLED_INPUTS, ("BSDF",), _principled_parameters),
     # DiffuseBsdfNode.inc:3-13. `Color`, `Normal`, `Roughness`; Cycles' SurfaceMixWeight is SVM_INTERNAL.
@@ -206,13 +204,12 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
 }
 ```
 
-`PRINCIPLED_INPUTS` is the 32 UI names of `PrincipledBsdfNode.inc:21-60` in file order (`Base Color`, `Metallic`,
-`Roughness`, `IOR`, `Alpha`, `Thin Wall`, `Normal`, `Diffuse Roughness`, `Subsurface Weight`, `Subsurface Radius`,
-`Subsurface Scale`, `Subsurface IOR`, `Subsurface Anisotropy`, `Specular IOR Level`, `Specular Tint`, `Anisotropic`,
+`PRINCIPLED_INPUTS` is the 31 UI names of `PrincipledBsdfNode.inc:21-60` in file order (`Base Color`, `Metallic`,
+`Roughness`, `IOR`, `Alpha`, `Thin Wall`, `Normal`, `Diffuse Roughness`, `Subsurface Weight`, `Subsurface Scale`,
+`Subsurface Radius`, `Subsurface IOR`, `Subsurface Anisotropy`, `Specular IOR Level`, `Specular Tint`, `Anisotropic`,
 `Anisotropic Rotation`, `Tangent`, `Transmission Weight`, `Sheen Weight`, `Sheen Roughness`, `Sheen Tint`,
 `Coat Weight`, `Coat Roughness`, `Coat IOR`, `Coat Tint`, `Coat Normal`, `Emission Color`, `Emission Strength`,
-`Thin Film Thickness`, `Thin Film IOR` — 31 — plus the one the file order puts between them, `Weight`, which Cycles does
-not have; step 2 counts them from the file and the row names exactly the 31).
+`Thin Film Thickness`, `Thin Film IOR`. That is 31 names: the file's 32 `SOCKET_IN_` lines less the internal `SurfaceMixWeight` (`:62`). Blender's extra socket `Weight` is not in the file; step 2 counts the file's names and the row names exactly these 31).
 
 The three getters:
 
@@ -251,8 +248,8 @@ _REFRACTION_DISTRIBUTION = {"BECKMANN": "beckmann", "GGX": "ggx"}               
 
 They are per-row tables and not entries in B8's `ENUM_ALIASES` for the reason batch 10's card gives: `ENUM_ALIASES` is
 keyed by RNA identifier alone (`B8-node-table-export.md:458-468`), and `GGX` and `BECKMANN` mean the same word in four
-different nodes whose Cycles defaults differ (`GlossyBsdfNode.inc:14` defaults to `ggx`, `GlassBsdfNode.inc:14` to
-`multi_ggx`, `RefractionBsdfNode.inc:13` to `ggx`). `## Open for Opus` 4 records the alternative.
+different nodes whose Cycles defaults differ (`PrincipledBsdfNode.inc:9` defaults to `multi_ggx`;
+`GlossyBsdfNode.inc:14`, `GlassBsdfNode.inc:14` and `RefractionBsdfNode.inc:13` to `ggx`). `## Open for Opus` 4 records the alternative.
 
 **The doctest's interface** (`src/test/test_cycles_svm_batch_11.cpp`, one case per node):
 
@@ -392,7 +389,7 @@ sides and the difference is the failure.
        (`B8-node-table-export.md:186`). Cycles' own `add_node` tests the same string (`blender/shader.cpp:645`).
      - every node has a `Weight` input that is `is_unavailable` and that Cycles' definition does not have
        (`PrincipledBsdfNode.inc` has no `Weight`), so B8's `export_graph` skips it (`:497-499`) and no row names it.
-     - `Principled` has 33 sockets and 31 of them are Cycles inputs; `Subsurface IOR` is `is_unavailable` in bpy 5.2.2
+     - `Principled` has 32 sockets and 31 of them are Cycles inputs; `Subsurface IOR` is `is_unavailable` in bpy 5.2.2
        (Blender's UI hides it for the non-subsurface methods), and B8's export skips it as well, so the row names it and
        the export carries its default only when it is available — the row is a data table and the skip is
        `export_graph`'s.
@@ -431,15 +428,15 @@ sides and the difference is the failure.
    "<cycles_type>")`, `set` the sockets it needs, `add_surface` with the node's closure output, `compile(*scene)`, then
    evaluate at `PainterlySvmTestScene::surface(0, 0)` (`src/test/cycles_svm_test_scene.h:101-119`) with
    `svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>` and collect with
-   `painterly_svm_collect`, and compare `describe()` (`test_cycles_svm_closures.cpp:150-185`) with a literal.
+   `painterly_svm_collect`, and `CHECK` that `describe()` (`test_cycles_svm_closures.cpp:150-185`) equals a literal (one `CHECK` per case).
    - The inputs are dyadic, so every weight is exact: `Color` values are multiples of `1/8` or `1/4`, `Roughness` is
-     `0.0` or `1.0` (which selects the smooth or the Oren-Nayar branch, `kernel/svm/closure.h:519-529`), `IOR` is
+     `0.0` or `1.0` (for the Diffuse BSDF, `kernel/svm/closure.h:532-538` selects the smooth or the Oren-Nayar branch by `Roughness`; Principled selects by `Diffuse Roughness` at `:516`, which stays 0), `IOR` is
      `1.5`, `Anisotropy` and `Rotation` are `0.0`, and `Fac` (where a Mix Shader appears) is `0.5`. Every product is a
      float32 product of such values widened to double, which is exact (`T6.7:218-232`).
    - `Principled`'s one table-dependent value is its diffuse weight, `Base Color × (1 − F)`, which reads the GGX lookup
      table (`FACTS.md:378`, row R4). The case recomputes it with T6.7's `reference_lookup_corner()`
-     (`src/test/test_cycles_svm_closures.cpp:186-…`, quoted at `T6.7:222-226`), repeating the float32 operations of
-     `lookup_table_read_3D` at the corner a head-on view with `Roughness` 1 reads, so no tolerance appears. `T6.7:226`
+     (`src/test/test_cycles_svm_closures.cpp:186-…`, quoted at `T6.7:222-225`), repeating the float32 operations of
+     `lookup_table_read_3D` at the corner a head-on view with `Roughness` 1 reads, so no tolerance appears. `T6.7:224`
      records that Opus checked the reference is sensitive: reading `table_ggx_gen_schlick_s` instead changes it.
    - Each case's literal is `describe()`'s text, so a failing case prints both sides. The seven cases' expected kinds
      are SPEC §6's, not this card's: Principled with `Metallic` 0 and `Transmission Weight` 0 gives a diffuse lobe
@@ -459,8 +456,7 @@ sides and the difference is the failure.
      (`SOCKET_IN_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"`, the `SOCKET_OUT_` form and `NodeType::add\("([a-z_]+)"`,
      `B8-node-table-export.md:574-589`) and compare each with the row. Expected: step 2's table. The files declare more
      sockets than the rows name (`SOCKET_ENUM(distribution, ...)`, `SOCKET_ENUM(subsurface_method, ...)` and the
-     `SOCKET_*_ARRAY` members of the texture nodes), and the `SOCKET_IN_`/`SOCKET_OUT_` regexes do not match them, so
-     the test asserts the filtered list and says so.
+     `SOCKET_*_ARRAY` members of the texture nodes), and the `SOCKET_IN_`/`SOCKET_OUT_` regexes do not match them; `SurfaceMixWeight` (`SocketType::SVM_INTERNAL`, `:62` in Principled and the same socket in each of the other five files) does match, so the test drops every socket whose declaration carries `SVM_INTERNAL` (B8's rule, `B8-node-table-export.md:584-589`) and says so.
    - `test_the_glossy_row_is_keyed_by_the_blender_idname`: `NODE_TABLE["ShaderNodeBsdfAnisotropic"].cycles_type ==
      "glossy_bsdf"` and `"ShaderNodeBsdfGlossy" not in NODE_TABLE`, which is step 1's measurement
      (`bl_idname ShaderNodeBsdfAnisotropic`). This is the test that fails if the row is keyed by the UI name.
@@ -490,10 +486,10 @@ sides and the difference is the failure.
                        "ShaderNodeBsdfAnisotropic", "ShaderNodeBsdfGlass",
                        "ShaderNodeBsdfRefraction", "ShaderNodeBsdfTransparent"}
    ```
-   Fourteen idnames and twelve Cycles rows, because B8's two output nodes share one row (`output`) and batch 11's seven
+   Fourteen idnames and thirteen Cycles rows, because B8's two output nodes share one row (`output`) and batch 11's seven
    nodes are six new rows plus B8's `emission`. B8's unknown-node case uses `ShaderNodeBsdfPrincipled`
    (`B8-node-table-export.md:600-602`), which is batch 11's, so it must name a node no batch has: `## Open for Opus` 3
-   names the candidates and this card's step uses `ShaderNodeLightPath` (step 1's probe shows bpy 5.2.2 has it and no
+   names the candidates and this card's step uses `ShaderNodeLightPath` (bpy 5.2.2 creates that node, which step 1's probe does not print, and no
    batch of `plan.md:305` names it).
 8. `.venv/bin/ruff format` on the two new Python files and the two modified ones, `clang-format -i` on the new C++ file,
    then `.venv/bin/ruff check .`, then every acceptance command.
@@ -508,8 +504,7 @@ Run every command from the repository root; the queue translates them with BACKL
    seven and the exported symbols do not move; the pytest count grows by step 4's four tests.
 2. `make audit` prints `RESULT: PASS`: no new exported symbol (no binding, no new production source) and no new
    dependency (no CMake link line changes; the one `target_sources` line adds a source to the existing test target).
-3. `build/dev/src/test/painterly_tests -tc='batch 11:*'` prints `test cases: 7 | 7 passed | 0 failed` and the assertion
-   count step 5's seven cases give. The count is the number of cases step 5 lists; if it prints another count, the
+3. `build/dev/src/test/painterly_tests -tc='batch 11:*'` prints `test cases: 7 | 7 passed | 0 failed` and `assertions: 7 | 7 passed | 0 failed`, because step 3 makes one `CHECK` per case. If it prints another count, the
    card's count is wrong and that is a finding, not a tolerance.
 4. `make test-blender` exits 0. Report its last line.
 5. `.venv/bin/python -m pytest tests/blender/test_sync_shader_batch_11.py -q` prints `4 passed`: step 4's four tests.
@@ -524,10 +519,7 @@ Each check can fail, and these mutations show it (make them in your clone and pu
   (B8's rule 6);
 - name `Weight` in a row → step 4's `Weight` test fails, and `export_graph` exports a default Cycles' `NodeType` has no
   socket for, so `add_shader` raises B6's `ValueError` naming it;
-- map Principled's `RANDOM_WALK_SKIN` with the plain lowercase rule → step 4's enum test fails (`random_walk_skin`
-  against `random_walk_skin` is equal, so this mutation needs a different one: use `enum_name` alone on
-  `MULTI_GGX`, which gives `multi_ggx` and is right, so the mutation that fails is to alias `BECKMANN` to `beckman`
-  with one `n`, which makes `glass_bsdf`'s compile reject the enum at `add_shader`);
+- alias `BECKMANN` to `beckman` (one `n`) in `_GLASS_DISTRIBUTION` → step 4's enum test fails, and `add_shader` rejects that enum for `glass_bsdf` (B6's `ENUM` rule, `B6-shader-graph-api.md:213-216`);
 - change one weight in step 5's literals by one float32 ulp → step 3's `describe()` comparison fails and prints both
   lines, which is what makes the literals exact rather than approximate;
 - forget step 6 → the seven cases are not compiled and `build/dev/src/test/painterly_tests` has no `batch 11` case, so
@@ -559,8 +551,7 @@ first failing check.
    and no image can show it, which is what `BRIEF.md:289-290` says. So this card's golden tests are C++ doctests in
    `src/test/`, not `tests/blender_it` scenes, and they run in `make check` rather than `make blender-it`. The
    alternatives: (a) this card's; (b) an image test as well, which needs a node material whose lobes painterly can
-   render and whose Cycles render is comparable — B4's acceptance 2 already does that for the constant-material
-   equivalence (`B4-svm-trace-pixel.md:169-179`), so a second one here would duplicate it; (c) the lobe list is exported
+   render and whose Cycles render is comparable — B4's acceptance 3 already compares a node material's render with its constant equivalent bit for bit (`B4-svm-trace-pixel.md:484-526`, run by `:596`), but no B4 test compares with Cycles, so (b) would add that comparison; (c) the lobe list is exported
    to Python through a debug binding, which `BRIEF.md:243-244`'s "no debug path" forbids. (a) is what the steps
    implement and what the brief asks for.
 3. **B8's unknown-node test loses its node.** `B8-node-table-export.md:600-602` uses `ShaderNodeBsdfPrincipled` as the
@@ -576,7 +567,7 @@ first failing check.
    one that never needs revisiting; the idname is one literal in one test, and Opus may prefer (b) for readability.
 4. **Four distribution enums, and `ENUM_ALIASES` is keyed by identifier alone.** The five tables of `## Interface` are
    per-row, so the same word in two nodes can map differently and Cycles' four defaults
-   (`GlossyBsdfNode.inc:14` `ggx`, `GlassBsdfNode.inc:14` `multi_ggx`, `RefractionBsdfNode.inc:13` `ggx`,
+   (`GlossyBsdfNode.inc:14` `ggx`, `GlassBsdfNode.inc:14` `ggx`, `RefractionBsdfNode.inc:13` `ggx`,
    `PrincipledBsdfNode.inc:9` `multi_ggx`) are each node's own. The alternatives: (a) this card's five tables; (b) eight
    entries in B8's `ENUM_ALIASES` (`B8-node-table-export.md:458-468`), which works today because every identifier's
    Cycles name is its lowercase — `MULTI_GGX` → `multi_ggx` and `RANDOM_WALK_SKIN` → `random_walk_skin` are exactly the

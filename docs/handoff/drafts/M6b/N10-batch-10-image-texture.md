@@ -43,7 +43,7 @@ Batch 10's node is exported, compiled and rendered through the whole M6b path, a
   - `ImageTextureNode`'s nine members (`scene/shader_nodes.cpp:295-531`): ctor `:295-299`, `clone` `:301-306`,
     `image_params` `:308-317`, `cull_tiles` `:319-381`, `attributes` `:383-396`, `shader_node_type` `:398-404`,
     `update_images` `:406-430`, `compile(SVMCompiler)` `:432-485`, `compile(OSLCompiler)` `:487-531`;
-  - `EnvironmentTextureNode`'s eight members (`:574-674`): ctor, `clone`, `image_params`, `attributes`,
+  - `EnvironmentTextureNode`'s seven members (`:574-674`): ctor, `clone`, `image_params`, `attributes`,
     `update_images`, the two `compile`s;
   - the rest of T6.8's `:839-851` list that they need, each a shim or a vendored member:
     `ImageHandle::metadata(Progress &)` with an `ImageMetaData` shim (`src/cycles/shim/scene/image.h:187-189` already
@@ -58,7 +58,7 @@ Batch 10's node is exported, compiled and rendered through the whole M6b path, a
 - **Rule 3: `node_table.py` gains batch 10's one row** (BRIEF.md:282): `ShaderNodeTexImage` → `image_texture`. The
   trap of the batch is that **most of the node's parameters are not sockets at all**: `filename`, `colorspace`,
   `alpha_type`, `projection`, `interpolation`, `extension`, `projection_blend`, `animated`, `vector` and `tiles` are
-  `NODE_SOCKET_API` members of `ImageTextureNode` (`scene/shader_nodes.h:124-140`), not `SOCKET_*` members of its
+  `NODE_SOCKET_API` members of `ImageTextureNode` (`scene/shader_nodes.h:128-137`), not `SOCKET_*` members of its
   `NodeType`, and Blender's node has no socket for any of them either (step 1's probe: one input, `Vector`). They are
   therefore the row's `parameters`, by member name, exactly as decision 5 says.
 - **Rule 4: the node has a golden test that passes B9's rule** (BRIEF.md:283). One scene, added to B9's
@@ -201,7 +201,7 @@ interfaces it uses are B8's (the row), B6's (the node tuple) and B10's (`Scene.a
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # ... B8's four rows and batch 1's four, unchanged.
     # ImageTextureNode.inc:3-60. One linkable input, `Vector`, and two outputs. Every other member of
-    # the node is a NODE_SOCKET_API parameter, not a socket (scene/shader_nodes.h:124-140): `filename`,
+    # the node is a NODE_SOCKET_API parameter, not a socket (scene/shader_nodes.h:128-137): `filename`,
     # `colorspace`, `alpha_type`, `projection`, `interpolation`, `extension`, `projection_blend`,
     # `animated`, `vector`, `tiles`. Blender's node has the same one socket (step 1's probe).
     "ShaderNodeTexImage": NodeRow(
@@ -213,7 +213,7 @@ The getter, which reads the node's `NODE_SOCKET_API` members from Blender's RNA:
 
 ```python
 def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
-    """Cycles' members of `ImageTextureNode` (scene/shader_nodes.h:124-140), by member name."""
+    """Cycles' members of `ImageTextureNode` (scene/shader_nodes.h:128-137), by member name."""
     return {
         "filename": _image_filename(node.image),
         "colorspace": _image_colorspace(node.image),
@@ -374,7 +374,7 @@ drafted interface has no such function (`## Open for Opus` 4).
        `SOCKET_OUT_FLOAT(alpha, ...)`.
      - the node's five settable RNA properties are `image`, `interpolation`, `extension`, `projection` and
        `projection_blend`, and Cycles has a member for each plus `filename`, `colorspace`, `alpha_type`, `animated`,
-       `vector` and `tiles` (`scene/shader_nodes.h:124-140`). The five RNA names lowercase onto Cycles' enum names
+       `vector` and `tiles` (`scene/shader_nodes.h:128-137`). The five RNA names lowercase onto Cycles' enum names
        except `REPEAT`/`EXTEND`/`CLIP`/`MIRROR` and `FLAT`/`BOX`/`SPHERE`/`TUBE`, which are Cycles'
        `periodic`/`clamp`/`black`/`mirror` and `flat`/`box`/`sphere`/`tube` (`ImageTextureNode.inc:26-39`) — so the row
        needs four aliases per enum, which `ENUM_ALIASES` does not have (`## Open for Opus` 5).
@@ -396,7 +396,7 @@ drafted interface has no such function (`## Open for Opus` 4).
 2. `node_table.py`, the one new row of `## Interface`, transcribed from the vendored definition: `cycles_type` is
    `NodeType::add`'s first argument (`ImageTextureNode.inc:3`), `inputs`/`outputs` are the `SOCKET_IN_*`/`SOCKET_OUT_*`
    UI names in file order, and the parameters are the `NODE_SOCKET_API` members a caller sets
-   (`scene/shader_nodes.h:124-140`). Measured, from step 1's probe and the file:
+   (`scene/shader_nodes.h:128-137`). Measured, from step 1's probe and the file:
    ```
    ShaderNodeTexImage: 'image_texture', inputs=['Vector'], outputs=['Color', 'Alpha']
    ```
@@ -426,13 +426,13 @@ drafted interface has no such function (`## Open for Opus` 4).
    .venv/bin/python -I tools/vendor_sync.py add-fragment scene/shader_nodes.cpp member \
        ImageTextureNode::compile EnvironmentTextureNode::compile --params OSLCompiler
    ```
-   - Two `node_define` fragments and fifteen member fragments: `ImageTextureNode`'s nine (ctor, `clone`,
-     `image_params`, `cull_tiles`, `attributes`, `shader_node_type`, `update_images` and the two `compile`s) and
-     `EnvironmentTextureNode`'s eight, of which the two `compile`s need `--params` to be told apart. This prints the
+   - Two `node_define` fragments and fifteen member fragments: `ImageTextureNode`'s eight (ctor, `clone`,
+     `image_params`, `attributes`, `shader_node_type`, `update_images` and the two `compile`s) and
+     `EnvironmentTextureNode`'s seven, of which the two `compile`s need `--params` to be told apart. This prints the
      counts after the commands:
      ```
-     grep -c 'shader_nodes_cpp/member/ImageTextureNode\.' third_party/cycles/VENDORED.toml        # 9
-     grep -c 'shader_nodes_cpp/member/EnvironmentTextureNode\.' third_party/cycles/VENDORED.toml  # 8
+     grep -c 'shader_nodes_cpp/member/ImageTextureNode\.' third_party/cycles/VENDORED.toml        # 8
+     grep -c 'shader_nodes_cpp/member/EnvironmentTextureNode\.' third_party/cycles/VENDORED.toml  # 7
      grep -c 'shader_nodes_cpp/node_define/ImageTextureNode"' third_party/cycles/VENDORED.toml    # 1
      grep -c 'shader_nodes_cpp/node_define/EnvironmentTextureNode"' third_party/cycles/VENDORED.toml  # 1
      ```
@@ -519,7 +519,7 @@ drafted interface has no such function (`## Open for Opus` 4).
    - Why not fold: `Vector` is linked from the Texture Coordinate node, so `ConstantFolder::all_inputs_constant` is
      false (`constant_fold.cpp:20-29`), and `ImageTextureNode` has no `constant_fold` member at all (step 3's fragment
      list has none), so the node is always compiled into the SVM. `emit.Color` is linked, so the plane's radiance is
-     the image's colour.
+     the image's colour. The builder returns the `bpy.types.Scene`, not the material, because `GOLDEN_SCENES` maps a name to a `Callable[[], bpy.types.Scene]` (`B9-golden-harness.md:147`). It builds the scene as B9's `build()` does (`B9-golden-harness.md:217-227`): the factory reset, the plane mesh, the object, the `ORTHO` camera and the render settings (Cycles at 1 spp, Raw view, EXR float32, the smallest filter width, `BRIEF.md:241`); it assigns this material to the plane, adds the image before the device update, and returns the scene.
 6. `tests/blender_it/test_golden_batch_10.py`, one test, `@pytest.mark.slow` (CLAUDE.md rule 6; the harness renders
    twice):
    - `test_the_image_texture_node_matches_cycles`. It loads the builder from step 5's module with `_load_by_path`

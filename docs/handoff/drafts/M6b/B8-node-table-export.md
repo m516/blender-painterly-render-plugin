@@ -496,11 +496,12 @@ works; `## Open for Opus` 2 names this choice.
    - `parameters = {} if row.parameters is None else dict(row.parameters(node.node))`.
    - `defaults`: for each `socket` of `node.node.inputs`, skip it when `socket.is_unavailable` or `socket.is_linked`
      or `socket.type == "SHADER"` (`shader.cpp:1461-1464`; a closure has no value form, `B6-shader-graph-api.md`
-     step 1), then `socket_name(row, node.idname, socket.identifier, "in")`; `None` → skip, else
+     step 1), then `socket_name(node.idname, socket.identifier, "in")`; `None` → skip, else
      `defaults[name] = _default_of(socket)`. `_default_of` is Cycles' `set_default_value` (`shader.cpp:223-275`) as
-     values: `VALUE` → `float`, `INT` → `int`, `BOOLEAN` → `bool`, `RGBA`/`VECTOR` → the first three floats as a
-     3-tuple, `STRING` → `str`, anything else → `None` (skipped). A boolean becomes Cycles' `0`/`1` `INT`, which the
-     `int` branch already gives, because B6's `BOOLEAN` and `INT` are one socket type.
+     values: `VALUE` → `float`, `INT` → `int`, `BOOLEAN` → `int` (`0`/`1`), `RGBA`/`VECTOR` → the first three floats as a
+     3-tuple, `STRING` → `str`, anything else → `None` (skipped). A boolean becomes Cycles' `0`/`1` `INT`, as Cycles' own
+     `set_default_value` does (`shader.cpp:239-244`), because B6's `INT` branch refuses a Python bool
+     (`python.cpp:318-320`).
    - Append `(row.cycles_type, parameters, defaults)` and record `index → len(nodes) - 1`, so a skipped node does not
      shift the exported indices.
    For each `FlatLink` in order: skip it when the from-node was not exported; resolve `from_name` with the from row's
@@ -716,7 +717,7 @@ Run every command from the repository root; the queue translates them with BACKL
 `make test-blender` → the same target with `KNOBS`, `build/dev` → `build/q`, `.venv/bin/<tool>` →
 `MAIN/.venv/bin/<tool>`, any Python command prefixed with `PYTHONPATH="$PWD/analysis"`).
 1. `make check` exits 0. Report the doctest test-case and assertion counts, the pytest pass count and the audit's
-   `RESULT: PASS` line. This card adds one binding and no doctest, so the doctest counts are T-fix-TQ5a's and must not
+   `RESULT: PASS` line. This card adds one binding and no doctest, so the doctest counts are the ones the tree reports before this card runs and must not
    move.
 2. `make audit` prints `RESULT: PASS`: no new exported symbol (the binding's lambda is in `bind_module`'s anonymous
    namespace, `python.cpp:80-997`, and `exports.map:1` still exports `PyInit__painterly` alone) and no new dependency

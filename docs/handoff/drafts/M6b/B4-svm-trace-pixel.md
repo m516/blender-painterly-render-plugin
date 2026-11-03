@@ -267,7 +267,7 @@ Two cross-card agreements this card depends on, both B3's to keep (BRIEF.md:58-6
 2. `src/painterly/kernel/closure/lobe.h`: replace the signature `:33-36` with the one under
    `## Interface` and delete the line that reads the material, `:36`
    (`const KernelPainterlyLobe *lobes = kg->lobes + m.lobe_offset;`). `num_lobes` replaces
-   `m.num_lobes` at `:37`, `:44`, `:56`, `:58`, `:64`, `:66`, `:74`. Nothing else in the function
+   `m.num_lobes` at `:37`, `:44`, `:56`, `:58`, `:64`, `:66`. Nothing else in the function
    changes: the total `:43-46`, the draw `:48-50`, the uniform branch `:54-59`, the weighted branch
    `:60-75` and the division `:77` are today's arithmetic, so a constant material's chosen lobe is
    bit-identical (BRIEF.md:69-70). Update the comment `:29-32` to say whose lobes it takes and that
@@ -591,7 +591,7 @@ Run every command from the repository root; the queue translates them with BACKL
 1. `make check` exits 0. Report the doctest test-case and assertion counts, the pytest pass count and
    the audit's `RESULT: PASS` line.
 2. `make audit` prints `RESULT: PASS`: no new exported symbol (the SVM is `ccl_device`, i.e. static on
-   the CPU, `src/test/cycles_svm_test_support.h:19-26`) and no new dependency (B4 adds no library;
+   the CPU, `third_party/cycles/util/defines.h:25`) and no new dependency (B4 adds no library;
    `cycles_svm` is INTERFACE and header-only, `src/cycles/CMakeLists.txt:128-132`).
 3. `build/dev/src/test/painterly_tests --test-case='painterly svm path: *'` exits 0 and prints
    `test cases: 8 | 8 passed | 0 failed` — the six lobe-kind cases, the zero-closure case and the
