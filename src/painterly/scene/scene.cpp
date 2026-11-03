@@ -188,6 +188,24 @@ void PainterlyScene::set_background(const double3 radiance)
   background.radiance = radiance;
 }
 
+void PainterlyScene::set_background_shader(const int shader)
+{
+  /* -1 is the constant radiance (BRIEF.md:184), so it is accepted and unbinds. An index is checked
+   * here, where the caller chooses it; device_update checks it again, because `background` is a
+   * public member and can be written directly. */
+  if (shader < -1 || (shader >= 0 && size_t(shader) >= cycles_->shaders.size())) {
+    throw std::invalid_argument(
+        "PainterlyScene::set_background_shader: shader index out of range");
+  }
+  /* BRIEF.md:47-48: Cycles compiles a shader only while it is referenced
+   * (SVMCompiler.compile_type.inc:69). Binding the same shader twice must not count twice, and
+   * nothing else tests the count than non-zero. */
+  if (shader >= 0 && shader != background.cycles_shader) {
+    cycles_->shaders[size_t(shader)]->reference();
+  }
+  background.cycles_shader = shader;
+}
+
 int PainterlyScene::add_sun(const double3 direction, const double angle, const double3 radiance)
 {
   background.add_sun(direction, angle, radiance);

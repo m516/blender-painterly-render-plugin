@@ -445,6 +445,7 @@ TEST_CASE(
   fixture.data.background.radiance = make_double3(1.0, 2.0, 3.0);
   const PainterlyGlobals kg = fixture.kg();
   std::vector<PainterlyPathVertex> scratch(Fixture::MAX_DEPTH);
+  ShaderData sd{};
 
   // No suns: a miss gives 0.0 + background * gain (SPEC §6), so (2, 4, 6).
   for (int row = 0; row < Fixture::HEIGHT; row++) {
@@ -463,12 +464,12 @@ TEST_CASE(
       make_double3(0.0, 0.0, -1.0), std::cos(SUN_HALF_ANGLE), make_double3(10.0, 20.0, 30.0)});
   fixture.globals.suns = fixture.suns.data();
   fixture.data.background.num_suns = 1;
-  const double3 inside = painterly_background_radiance(kg, make_double3(0.0, 0.0, -1.0));
+  const double3 inside = painterly_background_radiance(kg, make_double3(0.0, 0.0, -1.0), &sd);
   CHECK(inside.x == 11.0);
   CHECK(inside.y == 22.0);
   CHECK(inside.z == 33.0);
   // Outside the disk, only the background remains.
-  const double3 outside = painterly_background_radiance(kg, make_double3(1.0, 0.0, 0.0));
+  const double3 outside = painterly_background_radiance(kg, make_double3(1.0, 0.0, 0.0), &sd);
   CHECK(outside.x == 1.0);
   CHECK(outside.y == 2.0);
   CHECK(outside.z == 3.0);

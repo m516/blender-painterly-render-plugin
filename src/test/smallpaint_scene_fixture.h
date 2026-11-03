@@ -145,6 +145,9 @@ struct SmallpaintSceneFixture : KernelSceneStorage {
 
     data.background.radiance = make_double3(0.0);
     data.background.num_suns = 0;
+    /* M6b B5: no world shader, so the miss path takes the constant radiance and never reads
+     * kg->cycles (the zeroed KernelPainterlyData would otherwise name shader 0). */
+    data.background.cycles_shader = -1;
   }
 
   /* Appends a material with one constant lobe, and returns its index. cycles_shader = -1 (constant

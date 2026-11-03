@@ -142,3 +142,7 @@ target_compile_definitions(painterly_tests PRIVATE ccl=painterly)
 # M6b B4: the SVM in painterly_trace_pixel (painterly/kernel/svm/hit_material.h), the node materials' renders against
 # their constant equivalents, and the per-hit lobes against an independent SVM run (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_path.cpp)
+
+# M6b B5: the world shader on a miss (painterly/kernel/svm/background_shader.h): a Background or Gradient world evaluated by
+# the SVM, and the constant radiance without one (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_svm_world.cpp)

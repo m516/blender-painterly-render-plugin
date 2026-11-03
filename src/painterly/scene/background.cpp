@@ -27,6 +27,9 @@ void PainterlyBackground::device_update(KernelPainterlyBackground &background,
 {
   background.radiance = radiance;
   background.num_suns = int(suns.size());
+  /* The only writer of the kernel field: KernelPainterlyData's zero-initialised copy would name
+   * shader 0 on every scene that never bound a world (M6b B5). */
+  background.cycles_shader = cycles_shader;
   out_suns = suns;
 }
 

@@ -112,6 +112,12 @@ class PainterlyScene {
 
   /* The constant world radiance seen on a miss (SPEC §6). */
   void set_background(const double3 radiance);
+  /* The world shader: a shader index from add_shader, or -1 for the constant radiance of
+   * set_background (SPEC §6; BRIEF.md:184-185). Throws std::invalid_argument for an index below
+   * -1 or outside cycles_' shader list. The shader is referenced here, so Cycles compiles it
+   * (SVMCompiler.compile_type.inc:69); device_update binds it as the shader manager's
+   * background_shader. */
+  void set_background_shader(int shader);
   /* A sun: `direction` toward the sun, normalized here; `angle` the angular diameter in radians
    * (SPEC §6). Returns its index. */
   int add_sun(const double3 direction, double angle, const double3 radiance);

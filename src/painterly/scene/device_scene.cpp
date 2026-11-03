@@ -422,6 +422,29 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
         mesh_inputs.data(), mesh_inputs.size(), object_inputs.data(), object_inputs.size()));
   }
 
+  /* --- The world shader (M6b B5). The range check comes first, so that a hand-set field throws
+   * before the commit, and the write follows it, so that the manager sees the world when it
+   * compiles. --- */
+  /* The world's shader id, checked here as well as in set_background_shader: `background` is a
+   * public member of PainterlyScene. A value below -1 or outside the shader list would make the
+   * kernel fetch past `kg->cycles->shaders` (kernel_array::fetch, shim globals.h:32-36). The
+   * `>= 0` is load-bearing: size_t(-1) is SIZE_MAX, so without it the default -1 of every scene
+   * that never bound a world would throw here. */
+  if (background.cycles_shader < -1 ||
+      (background.cycles_shader >= 0 &&
+       size_t(background.cycles_shader) >= cycles_->shaders.size()))
+  {
+    throw std::invalid_argument(
+        "PainterlyScene::device_update: background shader index out of range");
+  }
+  /* The world shader the compiler tags as the background (shader_manager.h:48, :242), derived
+   * from the scene's field at every update, so that a clear() or a re-bind cannot leave a stale
+   * pointer behind. A nullptr means no shader is the background, which is Cycles' state before a
+   * world exists. */
+  static_cast<PainterlyShaderManager &>(*cycles_->shader_manager).background_shader =
+      (background.cycles_shader >= 0) ? cycles_->shaders[size_t(background.cycles_shader)] :
+                                        nullptr;
+
   /* --- The shader manager (B2, BRIEF.md section 1, decision 4): pre, post and the lookup tables,
    * in T6.7's order, on the host scene's own scratch DeviceScene. A throw here leaves `ds`
    * untouched, which is the strong guarantee. The manager runs on every update, so a

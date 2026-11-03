@@ -86,7 +86,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     PainterlyIntersection isect;
     if (!painterly_scene_intersect(kg, ray, &isect)) {
       /* A miss: the background, scaled by emission_gain (SPEC §6). */
-      const double3 background = painterly_background_radiance(kg, ray.d);
+      const double3 background = painterly_background_radiance(kg, ray.d, &sd);
       scratch[n++] = PainterlyPathVertex{
           VERTEX_END, painterly_emission_term(background, p.emission_gain), 0.0, black};
       break;

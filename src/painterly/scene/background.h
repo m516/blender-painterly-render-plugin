@@ -3,9 +3,10 @@
 
 #pragma once
 
-/* PainterlyBackground: the constant world radiance and the suns a ray that escapes the scene sees
- * (SPEC §6). device_update hands the kernel data to the device scene, which owns the arrays
- * (device_scene.h). */
+/* PainterlyBackground: the world a ray that escapes the scene sees (SPEC §6): the constant
+ * radiance and the suns, or, when cycles_shader names a shader, that shader's Background (M6b B5).
+ * device_update hands the kernel data to the device scene, which owns the arrays (device_scene.h).
+ */
 
 #include <vector>
 
@@ -20,6 +21,8 @@ class PainterlyBackground {
   /* Suns, in add_sun order. KernelPainterlySun::direction is unit and cos_half_angle is
    * cos(angle/2) (SPEC §6). */
   std::vector<KernelPainterlySun> suns;
+  /* The world shader's Cycles shader id, or -1 for the constant radiance above (SPEC §6). */
+  int cycles_shader = -1;
 
   /* SPEC §6: a sun is the angular disk of `angle` radians around `direction`, and a ray hits it
    * iff dot(normalize(d), direction) >= cos(angle / 2). The direction is normalized here, and
