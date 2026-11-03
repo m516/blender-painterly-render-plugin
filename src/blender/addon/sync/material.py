@@ -1,0 +1,243 @@
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Blender's materials → the core's constant lobe mixtures (T5.3, SPEC §6).
+
+Mirrors Cycles' reading of a material: the surface shader linked to the Cycles output node
+(``get_output_node('CYCLES')``) decides the material. Until M6 only constant values are read:
+every input that is linked to another node is not followed, and its default value is used
+instead, with a warning. M6 replaces this with node graphs evaluated per hit (SPEC §6).
+
+- The Principled BSDF becomes up to three lobes: ``diffuse``, ``mirror`` and ``glass``, weighted by
+  its Base Color, Metallic and Transmission Weight; its emission is Emission Color times Emission
+  Strength. A lobe of zero weight is dropped, but one lobe is always kept.
+- The plain shaders map one to one (see :data:`CONSTANT_SHADERS`).
+- Any other shader is grey diffuse, with a warning that names it once per sync.
+
+:class:`MaterialTable` is the mapper that :func:`sync.build_scene` gives to
+:func:`sync.geometry.sync_geometry`. It creates each material the first time the sync asks for
+it and returns the same index after that.
+"""
+
+from __future__ import annotations
+
+import warnings
+from collections.abc import Callable
+from typing import Any
+
+# Blender's default material grey: the Principled BSDF's Base Color default, 0.8 in each channel,
+# which is also Blender's own default ``Material.diffuse_color`` (RGB). T5.2's provisional mapper
+# uses the same grey, and ``sync/__init__`` re-exports it.
+DEFAULT_GREY = (0.8, 0.8, 0.8)
+
+# The colour of the world and of a scene with no world: Blender renders black there.
+BLACK = (0.0, 0.0, 0.0)
+
+# A lobe weight of zero, for the lobe an emitter keeps (SPEC §6: emission only).
+NO_WEIGHT = (0.0, 0.0, 0.0)
+
+# The output node a Cycles render reads when a tree holds several (Blender's ``get_output_node``).
+CYCLES_TARGET = "CYCLES"
+
+# The input of an output node that takes the shader, and the node types this module reads.
+SURFACE_INPUT = "Surface"
+PRINCIPLED = "ShaderNodeBsdfPrincipled"
+EMISSION = "ShaderNodeEmission"
+
+# Shader node types that map to one lobe: node type → (lobe kind, the input that holds the colour).
+# A Glass or Refraction BSDF also reads its IOR (see :func:`_constant_shader`). The Metallic BSDF
+# is Blender's own metal shader, whose tint is Base Color; the Glossy BSDF's is Color.
+CONSTANT_SHADERS = {
+    "ShaderNodeBsdfDiffuse": ("diffuse", "Color"),
+    "ShaderNodeBsdfGlossy": ("mirror", "Color"),
+    "ShaderNodeBsdfMetallic": ("mirror", "Base Color"),
+    "ShaderNodeBsdfGlass": ("glass", "Color"),
+    "ShaderNodeBsdfRefraction": ("glass", "Color"),
+    "ShaderNodeBsdfTransparent": ("transparent", "Color"),
+}
+GLASS_LOBES = frozenset({"glass"})
+
+Lobe = tuple[str, tuple[float, float, float], float]
+"""One lobe of ``_painterly.Scene.add_material``: (kind, weight RGB, ior)."""
+
+Warn = Callable[[str], None]
+
+
+class WarnOnce:
+    """Emits each distinct message once. One sync makes one of these, so each problem warns once.
+
+    A later sync makes a new one, so a problem is reported again for the next frame. That is
+    deliberate: the warning says what the frame was rendered with.
+    """
+
+    def __init__(self) -> None:
+        self._seen: set[str] = set()
+
+    def __call__(self, message: str) -> None:
+        if message in self._seen:
+            return
+        self._seen.add(message)
+        warnings.warn(message, stacklevel=2)
+
+
+def rgb(value: Any) -> tuple[float, float, float]:
+    """The first three channels of a colour value (RGB or RGBA), as Python floats."""
+    return (float(value[0]), float(value[1]), float(value[2]))
+
+
+def scaled(colour: tuple[float, float, float], factor: float) -> tuple[float, float, float]:
+    """``colour`` multiplied channel by channel by the scalar ``factor``."""
+    return (colour[0] * factor, colour[1] * factor, colour[2] * factor)
+
+
+def linked_node(socket) -> Any:
+    """The node that feeds ``socket``, or ``None`` when nothing is linked to it."""
+    if not socket.is_linked:
+        return None
+    return socket.links[0].from_node
+
+
+def output_surface_node(tree) -> Any:
+    """The node linked to the Cycles output's Surface input, or ``None``.
+
+    Args:
+        tree: a node tree (a material's or a world's ``node_tree``).
+
+    Returns:
+        The linked node, or ``None`` if the tree has no Cycles output or nothing is linked.
+    """
+    output = tree.get_output_node(CYCLES_TARGET)
+    if output is None:
+        return None
+    return linked_node(output.inputs[SURFACE_INPUT])
+
+
+def input_value(node, name: str, warn: Warn) -> Any:
+    """The default value of input ``name`` of ``node``, warning if a link feeds it.
+
+    Until M6 a linked input is not followed, so its default value is the one used.
+
+    Args:
+        node: a node of the tree being read.
+        name: the input's identifier, e.g. ``"Base Color"``.
+        warn: where the warning goes.
+
+    Returns:
+        The socket's ``default_value``.
+    """
+    socket = node.inputs[name]
+    if socket.is_linked:
+        warn(
+            f"Painterly: the input {name!r} of the node {node.name!r} is linked to another node, "
+            "which is not followed before M6; its default value is used"
+        )
+    return socket.default_value
+
+
+def _grey() -> tuple[list[Lobe], tuple[float, float, float]]:
+    """The fallback material: grey diffuse, not emitting."""
+    return [("diffuse", DEFAULT_GREY, 0.0)], NO_WEIGHT
+
+
+def _principled(node, warn: Warn) -> tuple[list[Lobe], tuple[float, float, float]]:
+    """The lobes and emission of a Principled BSDF (see the module docstring).
+
+    The weights are b·(1−m)·(1−t) for diffuse, b·m for mirror and b·(1−m)·t for glass, with
+    b = Base Color, m = Metallic and t = Transmission Weight. The glass lobe takes the IOR.
+    """
+    base = rgb(input_value(node, "Base Color", warn))
+    metallic = float(input_value(node, "Metallic", warn))
+    transmission = float(input_value(node, "Transmission Weight", warn))
+    ior = float(input_value(node, "IOR", warn))
+    emission = scaled(
+        rgb(input_value(node, "Emission Color", warn)),
+        float(input_value(node, "Emission Strength", warn)),
+    )
+
+    # The unit of the lobe weights is the Principled BSDF's own: each weight is a fraction of
+    # Base Color, and the three fractions of a pure metal or a pure glass are 1, 0 and 0.
+    diffuse = tuple(channel * (1.0 - metallic) * (1.0 - transmission) for channel in base)
+    mirror = tuple(channel * metallic for channel in base)
+    glass = tuple(channel * (1.0 - metallic) * transmission for channel in base)
+    candidates: list[Lobe] = [
+        ("diffuse", diffuse, 0.0),
+        ("mirror", mirror, 0.0),
+        ("glass", glass, ior),
+    ]
+    # A lobe is dropped only when all three of its channels are exactly zero (no tolerance).
+    kept = [lobe for lobe in candidates if any(lobe[1])]
+    return (kept or [("diffuse", NO_WEIGHT, 0.0)]), emission
+
+
+def _shader(node, warn: Warn) -> tuple[list[Lobe], tuple[float, float, float]]:
+    """The lobes and emission of the shader linked to a material or world output."""
+    kind = node.bl_idname
+    if kind == PRINCIPLED:
+        return _principled(node, warn)
+    if kind == EMISSION:
+        colour = rgb(input_value(node, "Color", warn))
+        strength = float(input_value(node, "Strength", warn))
+        return [("diffuse", NO_WEIGHT, 0.0)], scaled(colour, strength)
+    if kind in CONSTANT_SHADERS:
+        lobe_kind, colour_input = CONSTANT_SHADERS[kind]
+        colour = rgb(input_value(node, colour_input, warn))
+        ior = float(input_value(node, "IOR", warn)) if lobe_kind in GLASS_LOBES else 0.0
+        return [(lobe_kind, colour, ior)], NO_WEIGHT
+    warn(
+        f"Painterly: the shader node {node.name!r} ({kind}) is not supported before M6; "
+        "its material is rendered as grey diffuse"
+    )
+    return _grey()
+
+
+def material_lobes(material, warn: Warn) -> tuple[list[Lobe], tuple[float, float, float]]:
+    """The lobes and emission of one material, as ``_painterly.Scene.add_material`` takes them.
+
+    Args:
+        material: a ``bpy.types.Material``, or ``None`` for a face with no material.
+        warn: where the warnings go; one call per distinct message is the caller's to limit.
+
+    Returns:
+        ``(lobes, emission)``. ``None`` and a material whose Surface is unlinked are grey diffuse.
+        Blender 5.2 always evaluates a material's nodes (``Material.use_nodes`` is deprecated), so
+        there is no separate path for a material without them.
+    """
+    if material is None:
+        return _grey()
+    node = output_surface_node(material.node_tree)
+    if node is None:
+        return _grey()
+    return _shader(node, warn)
+
+
+class MaterialTable:
+    """Maps Blender materials to core material indices, adding each one on first use.
+
+    The cache is keyed by the material datablock itself, so two faces that share a material share
+    one core material. ``None`` (a face with no material) has its own entry.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` the materials are added to.
+        warn: where the warnings go. Defaults to a :class:`WarnOnce`, so each message is reported
+            once per table, which is once per sync.
+    """
+
+    def __init__(self, scene_core, warn: Warn | None = None) -> None:
+        self._scene = scene_core
+        self._index: dict[Any, int] = {}
+        self._warn = WarnOnce() if warn is None else warn
+
+    def material_index_of(self, material) -> int:
+        """The core material index of ``material``, adding the material on the first call.
+
+        Args:
+            material: a ``bpy.types.Material`` or ``None``.
+
+        Returns:
+            The index ``add_material`` returned for it.
+        """
+        index = self._index.get(material)
+        if index is None:
+            lobes, emission = material_lobes(material, self._warn)
+            index = self._scene.add_material(lobes=lobes, emission=emission)
+            self._index[material] = index
+        return index

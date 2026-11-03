@@ -1,0 +1,498 @@
+"""The Blender-scene light, world and material sync (T5.3).
+
+These tests need ``bpy`` (``make env-blender``): the lights, worlds and materials they check are
+Blender's own data, built here with the bpy API. The core is a recording stand-in
+(``_painterly.Scene`` has no getters), so each test reads what the sync asked the core for.
+
+Every expected value is either a number the test writes from the case it sets up (dyadic, so the
+float arithmetic is exact) or a value read back from Blender. No tolerance is used anywhere.
+"""
+
+from __future__ import annotations
+
+import math
+import warnings
+from types import ModuleType, SimpleNamespace
+
+import bpy
+import numpy as np
+import pytest
+from painterly.sync import light as light_sync
+from painterly.sync import material as material_sync
+from painterly.sync import world as world_sync
+from painterly.sync.geometry import SyncStats
+
+from painterly import sync
+
+# The settings the lights read from ``scene.painterly``, as plain values for the tests that do not
+# need the add-on's own property group.
+SETTINGS = SimpleNamespace(emission_scale=2.0, ghost_lights=True, area_light_segments=8)
+
+
+class RecordingScene:
+    """A ``_painterly.Scene`` stand-in that records every call and its arguments."""
+
+    def __init__(self) -> None:
+        self.materials: list[dict[str, object]] = []
+        self.spheres: list[dict[str, object]] = []
+        self.meshes: list[dict[str, object]] = []
+        self.objects: list[dict[str, object]] = []
+        self.suns: list[dict[str, object]] = []
+        self.background: tuple[float, ...] | None = None
+
+    def add_material(self, lobes, emission=(0.0, 0.0, 0.0)) -> int:
+        self.materials.append({"lobes": list(lobes), "emission": emission})
+        return len(self.materials) - 1
+
+    def add_sphere(
+        self, center, radius, material, intersection="ghost", object_id=-1, spot=None
+    ) -> int:
+        self.spheres.append(
+            {
+                "center": center,
+                "radius": radius,
+                "material": material,
+                "intersection": intersection,
+                "object_id": object_id,
+                "spot": spot,
+            }
+        )
+        return len(self.spheres) - 1
+
+    def add_mesh(self, vertices, triangles, tri_material, corner_normals=None) -> int:
+        self.meshes.append(
+            {"vertices": vertices, "triangles": triangles, "tri_material": tri_material}
+        )
+        return len(self.meshes) - 1
+
+    def add_object(self, mesh, object_to_world, object_id=-1) -> int:
+        self.objects.append(
+            {"mesh": mesh, "object_to_world": object_to_world, "object_id": object_id}
+        )
+        return object_id
+
+    def add_sun(self, direction, angle, radiance) -> int:
+        self.suns.append({"direction": direction, "angle": angle, "radiance": radiance})
+        return len(self.suns) - 1
+
+    def set_background(self, radiance) -> None:
+        self.background = tuple(radiance)
+
+
+def _depsgraph():
+    """The evaluated dependency graph of the window's scene, after any change to it."""
+    bpy.context.view_layer.update()
+    return bpy.context.evaluated_depsgraph_get()
+
+
+@pytest.fixture()
+def lights_scene(addon: ModuleType):
+    """A fresh scene as the window's scene, with a camera; every datablock made is removed after.
+
+    Yields:
+        A namespace with ``scene`` and ``new_object(name, data=None)``, which links a new object
+        into the scene's collection.
+    """
+    window = bpy.context.window
+    previous = window.scene
+    scene = bpy.data.scenes.new("T5.3 lights")
+    window.scene = scene
+    names = ("objects", "meshes", "lights", "cameras", "materials", "worlds")
+    before = {name: set(getattr(bpy.data, name)) for name in names}
+    try:
+        camera = bpy.data.objects.new("T5.3 camera", bpy.data.cameras.new("T5.3 camera"))
+        scene.collection.objects.link(camera)
+        scene.camera = camera
+
+        def new_object(name: str, data=None) -> bpy.types.Object:
+            obj = bpy.data.objects.new(name, data)
+            scene.collection.objects.link(obj)
+            return obj
+
+        yield SimpleNamespace(scene=scene, new_object=new_object)
+    finally:
+        window.scene = previous
+        bpy.data.scenes.remove(scene)
+        for name in names:
+            collection = getattr(bpy.data, name)
+            for block in [b for b in collection if b not in before[name] and b.users == 0]:
+                collection.remove(block)
+
+
+def _light(fixture, name: str, kind: str, **values) -> bpy.types.Object:
+    """A new light object of type ``kind``, with the given values set on its light datablock."""
+    data = bpy.data.lights.new(name, kind)
+    for attribute, value in values.items():
+        setattr(data, attribute, value)
+    return fixture.new_object(name, data)
+
+
+def _sync_lights(fixture, stats: SyncStats | None = None, settings=SETTINGS):
+    """Run :func:`sync.light.sync_lights` on the fixture's scene and return what it recorded."""
+    scene_core = RecordingScene()
+    stats = SyncStats() if stats is None else stats
+    light_sync.sync_lights(scene_core, _depsgraph(), settings, stats)
+    return scene_core, stats
+
+
+def test_a_point_light_is_one_ghost_sphere(lights_scene, addon: ModuleType) -> None:
+    """Centre from the light's location, radius from its soft size, emission colour·energy·scale."""
+    lamp = _light(
+        lights_scene,
+        "T5.3 point",
+        "POINT",
+        color=(1.0, 0.5, 0.25),
+        energy=120.0,
+        shadow_soft_size=0.5,
+    )
+    lamp.location = (1.0, 2.0, 3.0)
+
+    scene_core, stats = _sync_lights(lights_scene)
+
+    (sphere,) = scene_core.spheres
+    assert sphere["center"] == tuple(float(c) for c in lamp.matrix_world.translation)
+    assert sphere["radius"] == 0.5
+    assert sphere["intersection"] == "ghost"
+    assert sphere["spot"] is None
+    # 1.0·120·2.0, 0.5·120·2.0 and 0.25·120·2.0 with emission_scale = 2.0.
+    (emitter,) = scene_core.materials
+    assert emitter["emission"] == (240.0, 120.0, 60.0)
+    assert emitter["lobes"] == [("diffuse", (0.0, 0.0, 0.0), 0.0)]
+    assert sphere["material"] == 0
+    assert stats.object_ids == {lamp.name: 0}
+    assert stats.objects == 1
+
+
+def test_a_light_continues_the_object_id_counter(lights_scene, addon: ModuleType) -> None:
+    """With two ids already in ``stats``, a point light takes id 2, recorded under its name."""
+    lamp = _light(lights_scene, "T5.3 point", "POINT", shadow_soft_size=0.25)
+    stats = SyncStats(object_ids={"T5.3 other 0": 0, "T5.3 other 1": 1})
+
+    scene_core, stats = _sync_lights(lights_scene, stats)
+
+    (sphere,) = scene_core.spheres
+    assert sphere["object_id"] == 2
+    assert stats.object_ids[lamp.name] == 2
+    assert len(stats.object_ids) == 3
+
+
+def test_the_ghost_flag_of_the_light_and_the_scene_both_gate_the_ghost(
+    lights_scene, addon: ModuleType
+) -> None:
+    """A light whose ``painterly.ghost`` is off, or a scene with Ghost Lights off, is exact."""
+    lamp = _light(lights_scene, "T5.3 point", "POINT", shadow_soft_size=0.25)
+    lamp.data.painterly.ghost = False
+
+    scene_core, _ = _sync_lights(lights_scene)
+    assert scene_core.spheres[0]["intersection"] == "exact"
+
+    lamp.data.painterly.ghost = True
+    no_ghost_scene = SimpleNamespace(**{**vars(SETTINGS), "ghost_lights": False})
+    scene_core, _ = _sync_lights(lights_scene, settings=no_ghost_scene)
+    assert scene_core.spheres[0]["intersection"] == "exact"
+
+
+def test_a_spot_carries_its_cone(lights_scene, addon: ModuleType) -> None:
+    """The cone is (−Z normalized, cos(spot_size/2), spot_blend); a Z scale of 3 is divided out."""
+    spot_size = math.radians(60.0)
+    lamp = _light(
+        lights_scene,
+        "T5.3 spot",
+        "SPOT",
+        spot_size=spot_size,
+        spot_blend=0.25,
+        shadow_soft_size=0.0,
+    )
+    lamp.scale = (1.0, 1.0, 3.0)
+
+    scene_core, _ = _sync_lights(lights_scene)
+
+    (sphere,) = scene_core.spheres
+    axis, cos_half_angle, blend = sphere["spot"]
+    assert axis == (0.0, 0.0, -1.0)
+    # The core's cone is the half angle of the spot_size Blender stores (a float32).
+    assert cos_half_angle == math.cos(float(lamp.data.spot_size) / 2)
+    assert blend == 0.25
+    assert sphere["radius"] == 0.0
+
+
+def test_a_rotated_spot_axis_is_the_negated_z_column_of_its_matrix(
+    lights_scene, addon: ModuleType
+) -> None:
+    """A spot's axis is −Z of Blender's own world matrix, normalized, not the object's +Z."""
+    lamp = _light(lights_scene, "T5.3 spot", "SPOT", spot_size=0.5, spot_blend=0.0)
+    lamp.rotation_euler = (math.pi / 2, 0.0, 0.0)
+
+    scene_core, _ = _sync_lights(lights_scene)
+
+    column = -np.array(lamp.matrix_world, dtype=np.float64)[:3, 2]
+    expected = column / np.linalg.norm(column)
+    assert scene_core.spheres[0]["spot"][0] == tuple(float(c) for c in expected)
+
+
+def test_an_area_light_is_an_emissive_quad(lights_scene, addon: ModuleType) -> None:
+    """A square is 2 triangles, one material with emission colour·energy·scale, one object."""
+    lamp = _light(
+        lights_scene,
+        "T5.3 area",
+        "AREA",
+        color=(1.0, 0.5, 0.25),
+        energy=4.0,
+        shape="SQUARE",
+        size=2.0,
+    )
+    lamp.location = (0.0, 1.0, 0.0)
+    settings = SimpleNamespace(**{**vars(SETTINGS), "emission_scale": 0.5})
+
+    scene_core, stats = _sync_lights(lights_scene, settings=settings)
+
+    (mesh,) = scene_core.meshes
+    assert mesh["triangles"].shape == (2, 3)
+    assert mesh["triangles"].dtype == np.uint32
+    assert mesh["vertices"].shape == (4, 3)
+    assert mesh["vertices"].dtype == np.float32
+    # The square's corners are ±size/2 = ±1 in its own plane.
+    assert set(map(tuple, mesh["vertices"].tolist())) == {
+        (-1.0, -1.0, 0.0),
+        (1.0, -1.0, 0.0),
+        (1.0, 1.0, 0.0),
+        (-1.0, 1.0, 0.0),
+    }
+    assert np.all(mesh["tri_material"] == 0)
+    # 1.0·4·0.5, 0.5·4·0.5 and 0.25·4·0.5.
+    (emitter,) = scene_core.materials
+    assert emitter["emission"] == (2.0, 1.0, 0.5)
+    (entry,) = scene_core.objects
+    assert entry["mesh"] == 0
+    assert entry["object_id"] == 0
+    assert np.array_equal(entry["object_to_world"], np.array(lamp.matrix_world, dtype=np.float32))
+    assert stats.meshes == 1
+    assert stats.triangles == 2
+    assert stats.object_ids == {lamp.name: 0}
+
+
+def test_a_disk_is_a_fan_of_the_segment_count(lights_scene, addon: ModuleType) -> None:
+    """A disk is one centre vertex and ``segments`` rim vertices, in ``segments`` triangles."""
+    _light(lights_scene, "T5.3 disk", "AREA", shape="DISK", size=1.0)
+
+    scene_core, _ = _sync_lights(lights_scene)
+
+    (mesh,) = scene_core.meshes
+    assert mesh["vertices"].shape == (SETTINGS.area_light_segments + 1, 3)
+    assert mesh["triangles"].shape == (SETTINGS.area_light_segments, 3)
+    assert np.all(mesh["vertices"][0] == 0.0)
+
+
+def test_an_area_light_mesh_rejects_fewer_than_three_segments() -> None:
+    """A polygon needs three sides; fewer is refused rather than building a degenerate fan."""
+    with pytest.raises(ValueError):
+        light_sync.area_light_mesh("DISK", 1.0, 1.0, light_sync.MIN_AREA_LIGHT_SEGMENTS - 1)
+
+
+def test_a_sun_receives_plus_z_of_its_matrix(lights_scene, addon: ModuleType) -> None:
+    """``add_sun`` gets +Z of the sun's world matrix, its angle and colour·energy·scale; no id."""
+    sun = _light(lights_scene, "T5.3 sun", "SUN", color=(0.5, 0.5, 1.0), energy=2.0, angle=0.25)
+    sun.rotation_euler = (math.pi / 2, 0.0, 0.0)
+
+    scene_core, stats = _sync_lights(lights_scene)
+
+    (entry,) = scene_core.suns
+    assert entry["direction"] == tuple(float(c) for c in np.array(sun.matrix_world)[:3, 2])
+    assert entry["angle"] == 0.25
+    # 0.5·2·2.0, 0.5·2·2.0 and 1.0·2·2.0.
+    assert entry["radiance"] == (2.0, 2.0, 4.0)
+    assert scene_core.spheres == [] and scene_core.meshes == []
+    assert stats.object_ids == {}
+
+
+# Principled cases: (name, base colour, metallic, transmission, ior, emission colour, strength,
+# expected lobes, expected emission). Every number is a dyadic rational, so the products are exact.
+PRINCIPLED_CASES = [
+    pytest.param(
+        (0.5, 0.25, 1.0),
+        0.0,
+        0.0,
+        1.5,
+        (0.0, 0.0, 0.0, 1.0),
+        0.0,
+        [("diffuse", (0.5, 0.25, 1.0), 0.0)],
+        (0.0, 0.0, 0.0),
+        id="diffuse",
+    ),
+    pytest.param(
+        (0.5, 0.25, 1.0),
+        1.0,
+        0.0,
+        1.5,
+        (0.0, 0.0, 0.0, 1.0),
+        0.0,
+        [("mirror", (0.5, 0.25, 1.0), 0.0)],
+        (0.0, 0.0, 0.0),
+        id="metallic-one-mirror-only",
+    ),
+    pytest.param(
+        (0.5, 0.25, 1.0),
+        0.0,
+        1.0,
+        1.25,
+        (0.0, 0.0, 0.0, 1.0),
+        0.0,
+        [("glass", (0.5, 0.25, 1.0), 1.25)],
+        (0.0, 0.0, 0.0),
+        id="transmission-one-glass-only",
+    ),
+    pytest.param(
+        (0.5, 0.25, 1.0),
+        0.5,
+        0.5,
+        1.5,
+        (1.0, 0.5, 0.25, 1.0),
+        2.0,
+        [
+            ("diffuse", (0.125, 0.0625, 0.25), 0.0),
+            ("mirror", (0.25, 0.125, 0.5), 0.0),
+            ("glass", (0.125, 0.0625, 0.25), 1.5),
+        ],
+        (2.0, 1.0, 0.5),
+        id="mixed-with-emission",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("base", "metallic", "transmission", "ior", "emission_colour", "strength", "lobes", "emission"),
+    PRINCIPLED_CASES,
+)
+def test_a_principled_bsdf_maps_to_its_lobes(
+    lights_scene,
+    base,
+    metallic,
+    transmission,
+    ior,
+    emission_colour,
+    strength,
+    lobes,
+    emission,
+) -> None:
+    """Base Color, Metallic, Transmission and IOR give the lobes; the emission is their product."""
+    material = bpy.data.materials.new("T5.3 principled")
+    node = material.node_tree.nodes["Principled BSDF"]
+    node.inputs["Base Color"].default_value = (*base, 1.0)
+    node.inputs["Metallic"].default_value = metallic
+    node.inputs["Transmission Weight"].default_value = transmission
+    node.inputs["IOR"].default_value = ior
+    node.inputs["Emission Color"].default_value = emission_colour
+    node.inputs["Emission Strength"].default_value = strength
+
+    scene_core = RecordingScene()
+    table = material_sync.MaterialTable(scene_core)
+    index = table.material_index_of(material)
+
+    assert index == 0
+    (entry,) = scene_core.materials
+    assert entry["lobes"] == lobes
+    assert entry["emission"] == emission
+    # The same material is added once, however often it is asked for.
+    assert table.material_index_of(material) == index
+    assert len(scene_core.materials) == 1
+
+
+def test_a_material_without_a_surface_is_grey_diffuse(lights_scene) -> None:
+    """No material, and a material whose Surface is unlinked, both map to Blender's grey."""
+    material = bpy.data.materials.new("T5.3 unlinked")
+    material.node_tree.links.clear()
+    scene_core = RecordingScene()
+    table = material_sync.MaterialTable(scene_core)
+
+    table.material_index_of(None)
+    table.material_index_of(material)
+
+    assert [m["lobes"] for m in scene_core.materials] == [[("diffuse", sync.DEFAULT_GREY, 0.0)]] * 2
+
+
+def test_an_unsupported_node_warns_once_and_is_grey(lights_scene) -> None:
+    """Two materials with an unsupported shader give one warning naming the node, and grey lobes."""
+    scene_core = RecordingScene()
+    table = material_sync.MaterialTable(scene_core)
+    materials = []
+    for name in ("T5.3 sheen one", "T5.3 sheen two"):
+        material = bpy.data.materials.new(name)
+        tree = material.node_tree
+        sheen = tree.nodes.new("ShaderNodeBsdfSheen")
+        output = tree.get_output_node(material_sync.CYCLES_TARGET)
+        tree.links.new(sheen.outputs["BSDF"], output.inputs["Surface"])
+        materials.append(material)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for material in materials:
+            table.material_index_of(material)
+        table.material_index_of(materials[0])
+
+    messages = [str(w.message) for w in caught if "ShaderNodeBsdfSheen" in str(w.message)]
+    assert len(messages) == 1
+    assert "not supported before M6" in messages[0]
+    assert [m["lobes"] for m in scene_core.materials] == [[("diffuse", sync.DEFAULT_GREY, 0.0)]] * 2
+
+
+def test_a_world_without_nodes_is_its_viewport_colour(lights_scene) -> None:
+    """A world with no nodes gives its ``color`` as the background radiance."""
+    world = bpy.data.worlds.new("T5.3 plain world")
+    world.color = (0.25, 0.5, 0.75)
+    for node in list(world.node_tree.nodes):
+        world.node_tree.nodes.remove(node)
+    lights_scene.scene.world = world
+    scene_core = RecordingScene()
+
+    world_sync.sync_world(scene_core, lights_scene.scene)
+
+    assert scene_core.background == (0.25, 0.5, 0.75)
+
+
+def test_a_linked_background_gives_color_times_strength(lights_scene) -> None:
+    """The Background node linked to the World Output gives ``Color · Strength``."""
+    world = bpy.data.worlds.new("T5.3 background world")
+    tree = world.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputWorld")
+    background = tree.nodes.new("ShaderNodeBackground")
+    background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
+    background.inputs["Strength"].default_value = 2.0
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    lights_scene.scene.world = world
+    scene_core = RecordingScene()
+
+    world_sync.sync_world(scene_core, lights_scene.scene)
+
+    assert scene_core.background == (1.0, 0.5, 2.0)
+
+
+def test_no_world_is_black(lights_scene) -> None:
+    """A scene with no world renders black, as Blender does."""
+    lights_scene.scene.world = None
+    scene_core = RecordingScene()
+
+    world_sync.sync_world(scene_core, lights_scene.scene)
+
+    assert scene_core.background == (0.0, 0.0, 0.0)
+
+
+def test_build_scene_wires_lights_and_world_into_one_stats(lights_scene, addon: ModuleType) -> None:
+    """``build_scene`` syncs the lights into the geometry's stats, with ids that never repeat."""
+    cube_mesh = bpy.data.meshes.new("T5.3 cube")
+    cube_mesh.from_pydata(
+        ((-1.0, -1.0, -1.0), (1.0, -1.0, -1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0)),
+        [],
+        [(0, 1, 2, 3)],
+    )
+    cube_mesh.update()
+    lights_scene.new_object("T5.3 quad", cube_mesh)
+    lamp = _light(lights_scene, "T5.3 point", "POINT", shadow_soft_size=0.25)
+    stats = SyncStats()
+
+    scene_core = sync.build_scene(_depsgraph(), lights_scene.scene.painterly, 16, 16, stats)
+
+    assert scene_core is not None
+    assert stats.object_ids[lamp.name] == 1
+    assert stats.objects == len(stats.object_ids) == 2

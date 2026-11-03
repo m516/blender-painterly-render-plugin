@@ -8,7 +8,8 @@ reference scene does not need it — :mod:`sync.reference` builds that one — s
 Blender-scene path only.
 
 T5.1 builds the core scene and syncs its camera (:mod:`sync.camera`); T5.2 adds the geometry
-(:mod:`sync.geometry`); T5.3 adds the lights, the world and the materials.
+(:mod:`sync.geometry`); T5.3 adds the lights (:mod:`sync.light`), the world (:mod:`sync.world`) and
+the materials (:mod:`sync.material`).
 """
 
 from __future__ import annotations
@@ -17,11 +18,9 @@ import _painterly
 
 from .camera import sync_camera
 from .geometry import SyncStats, sync_geometry
-
-# Blender's default material grey: the material the provisional mapper gives every material until
-# T5.3's MaterialTable reads the node tree. It is Blender's own ``Material.diffuse_color`` default
-# (0.8, 0.8, 0.8, 1.0), and T5.3 uses the same grey for a material it cannot read.
-DEFAULT_GREY = (0.8, 0.8, 0.8)
+from .light import sync_lights
+from .material import DEFAULT_GREY, MaterialTable
+from .world import sync_world
 
 
 def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats | None = None):
@@ -32,9 +31,9 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
         settings: ``scene.painterly``, the add-on's render settings.
         width: the image width in pixels.
         height: the image height in pixels.
-        stats: where :func:`sync_geometry` records the object ids and counts. A caller that needs
-            them (T5.4) passes its own :class:`SyncStats`; ``None`` (the render loop's case) uses
-            a fresh one that is dropped when the function returns.
+        stats: where :func:`sync_geometry` and :func:`sync_lights` record the object ids and
+            counts. A caller that needs them (T5.4) passes its own :class:`SyncStats`; ``None``
+            (the render loop's case) uses a fresh one that is dropped when the function returns.
 
     Returns:
         A ``_painterly.Scene`` with the frame's camera and geometry.
@@ -49,15 +48,18 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
 
     scene_core = _painterly.Scene()
     sync_camera(scene_core, depsgraph, settings, width, height)
-    sync_geometry(scene_core, depsgraph, provisional_material_index_of(scene_core), stats)
+    materials = MaterialTable(scene_core)
+    sync_geometry(scene_core, depsgraph, materials.material_index_of, stats)
+    sync_lights(scene_core, depsgraph, settings, stats)
+    sync_world(scene_core, depsgraph.scene)
     return scene_core
 
 
 def provisional_material_index_of(scene_core):
-    """The pre-T5.3 material mapper: every material becomes one grey diffuse material.
+    """The T5.2 provisional material mapper: every material becomes one grey diffuse material.
 
-    T5.3 replaces this with ``MaterialTable.material_index_of``. Until then every material maps to
-    the same core material, so a scene renders as flat Blender grey.
+    :func:`build_scene` no longer uses it; T5.3's :class:`MaterialTable` replaced it. It stays
+    because the T5.2 geometry tests still pin its behaviour.
 
     Args:
         scene_core: the ``_painterly.Scene`` the materials are added to.

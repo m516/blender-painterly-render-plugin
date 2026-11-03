@@ -174,6 +174,15 @@ HAND_WRITTEN_ANNOTATIONS = {
         "(reference check)",
         default=False,
     ),
+    # The tessellation of a disk or ellipse area light: its polygon's sides (sync/light.py).
+    # The default of 32 is T5.3's card; the minimum is a triangle fan's fewest sides. An add-on
+    # knob, not a core socket, because the core takes the triangles it is given.
+    "area_light_segments": IntProperty(
+        name="Area Light Segments",
+        description="Sides of the polygon that a disk or ellipse area light is drawn with",
+        default=32,
+        min=3,
+    ),
     # The saved-settings version that version_update.py upgrades on file load.
     "data_version": IntProperty(
         name="Data Version",
@@ -215,18 +224,50 @@ class PainterlyRenderSettings(bpy.types.PropertyGroup):
         del bpy.types.Scene.painterly
 
 
-classes = (PainterlyRenderSettings,)
+class PainterlyLightSettings(bpy.types.PropertyGroup):
+    """``light.painterly``: the add-on's settings of one light (T5.3, SPEC §5).
+
+    ``ghost`` makes a point or spot light a ghost sphere. The scene's ``ghost_lights`` socket is
+    the switch for all of them, and both must be on for a light to be a ghost.
+    """
+
+    __slots__ = ()
+
+    ghost: BoolProperty(
+        name="Ghost",
+        description="Render this light as a ghost sphere (SPEC §5); Ghost Lights must also be on",
+        default=True,
+    )
+
+    @classmethod
+    def register(cls) -> None:
+        """Attach the group to every light datablock as ``light.painterly``."""
+        bpy.types.Light.painterly = PointerProperty(
+            name="Painterly Light Settings",
+            description="Painterly settings of this light",
+            type=cls,
+        )
+
+    @classmethod
+    def unregister(cls) -> None:
+        """Remove ``light.painterly``."""
+        del bpy.types.Light.painterly
+
+
+classes = (PainterlyRenderSettings, PainterlyLightSettings)
 
 
 def register() -> None:
-    """Register the property group; its ``register()`` classmethod attaches it to the scene."""
+    """Register the property groups; each one's ``register()`` classmethod attaches it."""
     from bpy.utils import register_class
 
-    register_class(PainterlyRenderSettings)
+    for cls in classes:
+        register_class(cls)
 
 
 def unregister() -> None:
-    """Undo :func:`register`; ``unregister_class()`` calls the class's ``unregister()`` first."""
+    """Undo :func:`register`, in reverse order; each class's ``unregister()`` runs first."""
     from bpy.utils import unregister_class
 
-    unregister_class(PainterlyRenderSettings)
+    for cls in reversed(classes):
+        unregister_class(cls)
