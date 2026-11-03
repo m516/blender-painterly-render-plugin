@@ -1344,6 +1344,35 @@ Card: `docs/tasks/M6b/B8-node-table-export.md`. Depends on: M6b-B5, M6b-B6, M6b-
 Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
 allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/shader/export.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_node_materials.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/geometry.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/__init__.py`, `tests/blender/test_sync_lights_materials.py`
 
+## M6b-FIX-SYNCATTR: the geometry sync passes Blender's Generated coordinates and active render UV map to add_mesh
+Why (B9's first run, 2026-11-03): B3 gave `Scene.add_mesh` the arguments `corner_uvs` and `generated`, but no card wired
+the add-on to send them. `src/blender/addon/sync/geometry.py` calls
+`add_mesh(vertices, triangles, tri_material, corner_normals)`, so a Texture Coordinate node's Generated and UV outputs
+read B3's fallback on every Blender mesh. B9's golden scene (an Emission of Generated on a plane) then misses Cycles by
+0.00389, where the band is 9.3e-10.
+Do:
+- Generated, per vertex in object space, exactly as Cycles computes it in float32
+  (`intern/cycles/blender/mesh.cpp:682-708`, `util.h:532-555`):
+  - `size = 0.5 / texspace_size` per axis, skipped where the axis is 0, and `loc` as `util.h` derives it from
+    `texspace_location` and `size`;
+  - `generated = co * size - loc`, where `co` is the vertex position, or `texspace_location + orco * texspace_size`
+    when the mesh has an ORCO layer;
+  - the texture space read from the evaluated mesh's `texspace_location` and `texspace_size`, or its `texco_mesh`
+    when one is set, as `mesh.cpp:693-696` does.
+  Compute in numpy float32 in that operation order, and write the derivation in a comment.
+- `corner_uvs`: the active render UV map (the `uv_layers` entry with `active_render`), one pair per corner of each
+  loop triangle, in the triangles' order (`mesh.cpp:288-300`). A mesh without UV maps passes none.
+- Pass both through `add_mesh`. The dedupe key does not change, because both are properties of the mesh data.
+- Tests in `tests/blender/test_sync_geometry.py`:
+  - a default cube's Generated against the formula, written out with literals for its 8 corners (its auto texture
+    space is the bounding box, so the corners map to 0 and 1);
+  - a moved and scaled texture space (`use_auto_texspace = False`);
+  - a plane's active render UV map against its UV layer, with two UV maps where the render one is not the first;
+  - a mesh with no UV map passing none.
+  Show the mutants fail: `size` without the 0.5, the UV map that is merely active, and the corner order reversed.
+Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, and the reference parity is unchanged.
+allowedPaths: `src/blender/addon/sync/geometry.py`, `tests/blender/test_sync_geometry.py`
+
 ## M6b-B9: the golden-test harness
 Card: `docs/tasks/M6b/B9-golden-harness.md`. Depends on: M6b-B8, M6b-B5.
 - Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item, on the
