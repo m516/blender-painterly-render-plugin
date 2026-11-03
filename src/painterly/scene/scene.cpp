@@ -82,13 +82,17 @@ int PainterlyScene::add_plane(const double3 normal,
 int PainterlyScene::add_mesh(const std::vector<float> &vertices,
                              const std::vector<uint32_t> &triangles,
                              const std::vector<int> &tri_material,
-                             const std::vector<float> &corner_normals)
+                             const std::vector<float> &corner_normals,
+                             const std::vector<float> &corner_uvs,
+                             const std::vector<float> &generated)
 {
   PainterlyMesh mesh;
   mesh.vertices = vertices;
   mesh.triangles = triangles;
   mesh.tri_material = tri_material;
   mesh.corner_normals = corner_normals;
+  mesh.corner_uvs = corner_uvs;
+  mesh.generated = generated;
   mesh.validate();
   meshes.push_back(std::move(mesh));
   return int(meshes.size()) - 1;

@@ -788,7 +788,9 @@ void bind_module(nb::module_ &m)
              nb::object vertices,
              nb::object triangles,
              nb::object tri_material,
-             nb::object corner_normals) {
+             nb::object corner_normals,
+             nb::object corner_uvs,
+             nb::object generated) {
             const auto vertex_array = cast_array<float>(vertices, "Scene.add_mesh: vertices");
             if (vertex_array.ndim() != 2 || vertex_array.shape(1) != PAINTERLY_POINT_FLOATS) {
               throw nb::type_error("Scene.add_mesh: vertices must have shape (V, 3)");
@@ -817,19 +819,48 @@ void bind_module(nb::module_ &m)
               corner_normal_values.assign(normal_array.data(),
                                           normal_array.data() + normal_array.size());
             }
+            std::vector<float> corner_uv_values;
+            if (!corner_uvs.is_none()) {
+              const auto uv_array = cast_array<float>(corner_uvs, "Scene.add_mesh: corner_uvs");
+              if (uv_array.ndim() != 3 || uv_array.shape(0) != triangle_array.shape(0) ||
+                  uv_array.shape(1) != PAINTERLY_TRIANGLE_CORNERS || uv_array.shape(2) != 2)
+              {
+                throw nb::type_error("Scene.add_mesh: corner_uvs must have shape (T, 3, 2)");
+              }
+              corner_uv_values.assign(uv_array.data(), uv_array.data() + uv_array.size());
+            }
+            std::vector<float> generated_values;
+            if (!generated.is_none()) {
+              const auto generated_array = cast_array<float>(generated,
+                                                             "Scene.add_mesh: generated");
+              if (generated_array.ndim() != 2 ||
+                  generated_array.shape(0) != vertex_array.shape(0) ||
+                  generated_array.shape(1) != PAINTERLY_POINT_FLOATS)
+              {
+                throw nb::type_error("Scene.add_mesh: generated must have shape (V, 3)");
+              }
+              generated_values.assign(generated_array.data(),
+                                      generated_array.data() + generated_array.size());
+            }
             std::vector<float> vertex_values(vertex_array.data(),
                                              vertex_array.data() + vertex_array.size());
             std::vector<uint32_t> triangle_values(triangle_array.data(),
                                                   triangle_array.data() + triangle_array.size());
             std::vector<int> material_values(material_array.data(),
                                              material_array.data() + material_array.size());
-            return self.add_mesh(
-                vertex_values, triangle_values, material_values, corner_normal_values);
+            return self.add_mesh(vertex_values,
+                                 triangle_values,
+                                 material_values,
+                                 corner_normal_values,
+                                 corner_uv_values,
+                                 generated_values);
           },
           nb::arg("vertices"),
           nb::arg("triangles"),
           nb::arg("tri_material"),
-          nb::arg("corner_normals") = nb::none())
+          nb::arg("corner_normals") = nb::none(),
+          nb::arg("corner_uvs") = nb::none(),
+          nb::arg("generated") = nb::none())
       .def(
           "add_object",
           [](PainterlyScene &self,

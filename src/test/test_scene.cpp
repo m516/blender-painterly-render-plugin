@@ -224,7 +224,7 @@ void add_triangle_mesh(PainterlyScene &scene,
   if (with_corner_normals) {
     normals = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};
   }
-  mesh_index = scene.add_mesh(vertices, triangles, tri_material, normals);
+  mesh_index = scene.add_mesh(vertices, triangles, tri_material, normals, {}, {});
 }
 
 }  // namespace
@@ -415,7 +415,7 @@ TEST_CASE("painterly scene: object ids are auto-assigned from the call count")
   const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
   const std::vector<uint32_t> triangles = {0, 1, 2};
   const std::vector<int> tri_material = {material};
-  const int mesh = scene.add_mesh(vertices, triangles, tri_material, {});
+  const int mesh = scene.add_mesh(vertices, triangles, tri_material, {}, {}, {});
   const int object = scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1);
   CHECK(object == 0);
   CHECK(scene.objects[0].object_id == 2);
@@ -567,25 +567,33 @@ TEST_CASE("painterly scene: an invalid mesh or material index is rejected")
   const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
 
   /* vertices must be 3 floats per vertex. */
-  CHECK_THROWS_AS(scene.add_mesh({0.0f, 0.0f}, {0, 1, 2}, {material}, {}), std::invalid_argument);
-  /* triangles must be 3 indices per triangle. */
-  CHECK_THROWS_AS(scene.add_mesh({0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}, {0, 1}, {material}, {}),
+  CHECK_THROWS_AS(scene.add_mesh({0.0f, 0.0f}, {0, 1, 2}, {material}, {}, {}, {}),
                   std::invalid_argument);
+  /* triangles must be 3 indices per triangle. */
+  CHECK_THROWS_AS(
+      scene.add_mesh({0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}, {0, 1}, {material}, {}, {}, {}),
+      std::invalid_argument);
   /* tri_material must have one entry per triangle. */
   CHECK_THROWS_AS(
-      scene.add_mesh({0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f}, {0, 1, 2}, {}, {}),
+      scene.add_mesh(
+          {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f}, {0, 1, 2}, {}, {}, {}, {}),
       std::invalid_argument);
   /* corner_normals must have 9 floats per triangle. */
   CHECK_THROWS_AS(scene.add_mesh({0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f},
                                  {0, 1, 2},
                                  {material},
-                                 {0.0f, 0.0f, 1.0f}),
+                                 {0.0f, 0.0f, 1.0f},
+                                 {},
+                                 {}),
                   std::invalid_argument);
   /* A triangle index outside the vertex array. */
-  CHECK_THROWS_AS(
-      scene.add_mesh(
-          {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f}, {0, 1, 3}, {material}, {}),
-      std::invalid_argument);
+  CHECK_THROWS_AS(scene.add_mesh({0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f},
+                                 {0, 1, 3},
+                                 {material},
+                                 {},
+                                 {},
+                                 {}),
+                  std::invalid_argument);
 
   /* A material needs at least one lobe, and a glass lobe needs ior > 0. */
   CHECK_THROWS_AS(scene.add_material({}, make_double3(0.0)), std::invalid_argument);
@@ -611,7 +619,7 @@ TEST_CASE("painterly scene: a singular object transform is rejected only with tr
   const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
   int mesh = -1;
   add_triangle_mesh(scene, false, material, mesh);
-  int empty_mesh = scene.add_mesh({}, {}, {}, {});
+  int empty_mesh = scene.add_mesh({}, {}, {}, {}, {}, {});
   /* A zero-scaled object_to_world: the 3x3 part is singular. */
   const float singular[12] = {
       0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
@@ -625,7 +633,7 @@ TEST_CASE("painterly scene: a singular object transform is rejected only with tr
    * normal_to_world. */
   scene.clear();
   const int only_material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
-  empty_mesh = scene.add_mesh({}, {}, {}, {});
+  empty_mesh = scene.add_mesh({}, {}, {}, {}, {}, {});
   scene.add_object(empty_mesh, singular, -1);
   scene.add_plane(make_double3(0.0, 0.0, 1.0), 1.0, only_material, -1);
   PainterlyDeviceScene ds2;

@@ -23,7 +23,16 @@ void PainterlyMesh::validate() const
   {
     throw std::invalid_argument("PainterlyMesh: corner_normals must have 9 floats per triangle");
   }
+  if (!corner_uvs.empty() &&
+      corner_uvs.size() != num_tris * size_t(PAINTERLY_TRIANGLE_CORNERS) * 2)
+  {
+    throw std::invalid_argument("PainterlyMesh: corner_uvs must have 6 floats per triangle");
+  }
   const uint32_t num_verts = uint32_t(num_vertices());
+  if (!generated.empty() && generated.size() != size_t(num_verts) * size_t(PAINTERLY_POINT_FLOATS))
+  {
+    throw std::invalid_argument("PainterlyMesh: generated must have 3 floats per vertex");
+  }
   for (const uint32_t index : triangles) {
     if (index >= num_verts) {
       throw std::invalid_argument("PainterlyMesh: triangle index out of range");

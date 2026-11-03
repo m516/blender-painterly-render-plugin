@@ -199,7 +199,7 @@ void build_reference_scene(PainterlyScene &scene, const bool quads, const int si
     }
     const std::vector<uint32_t> triangles = {0, 1, 2, 0, 2, 3};
     const std::vector<int> tri_material = {plane_materials[p], plane_materials[p]};
-    const int mesh = scene.add_mesh(vertices, triangles, tri_material, {});
+    const int mesh = scene.add_mesh(vertices, triangles, tri_material, {}, {}, {});
     scene.add_object(mesh, identity, object_id);
   }
 

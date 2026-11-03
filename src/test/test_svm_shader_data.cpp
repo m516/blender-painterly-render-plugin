@@ -1,0 +1,441 @@
+/* SPDX-FileCopyrightText: 2026 The Painterly Authors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* painterly_svm_shader_setup() (M6b B3, painterly/kernel/svm/shader_data.h) and the Cycles arrays
+ * that PainterlyScene::device_update fills for it (decision 6, T6.6:259-281). Every expected value
+ * is derived in the test: the dyadic closed forms are written as literals, and the other values
+ * repeat the upstream operations on the scene's own vertices.
+ *
+ * The shader table: painterly_svm_shader_setup reads cycles->shaders (the flags of the shader),
+ * which the shader manager (B2) fills later. These tests give the setup a copy of the device
+ * scene's Cycles globals with one shader table of their own. */
+
+#include <doctest/doctest.h>
+
+#include <cstdint>
+#include <vector>
+
+#include "painterly/kernel/svm/shader_data.h"
+#include "painterly/scene/device_scene.h"
+#include "painterly/scene/scene.h"
+#include "painterly/util/math_double3.h"
+
+CCL_NAMESPACE_BEGIN
+namespace {
+
+KernelPainterlyLobe diffuse_lobe()
+{
+  KernelPainterlyLobe lobe{};
+  lobe.kind = LOBE_DIFFUSE;
+  lobe.weight = make_double3(1.0);
+  return lobe;
+}
+
+/* The quad of the cases: vertices (0,0,0) (1,0,0) (0,1,0) (1,1,0), triangles (0,1,2) and (3,1,2).
+ */
+const std::vector<float> QUAD_VERTICES = {
+    0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f};
+const std::vector<uint32_t> QUAD_TRIANGLES = {0, 1, 2, 3, 1, 2};
+/* object_to_world: the translation (1, 2, 4), row-major 3x4. */
+const float TRANSLATE_1_2_4[12] = {
+    1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 2.0f, 0.0f, 0.0f, 1.0f, 4.0f};
+const double3 TRANSLATION_1_2_4 = make_double3(1.0, 2.0, 4.0);
+
+/* The painterly globals of `ds`, with its Cycles globals replaced by a copy whose shader table
+ * holds one shader with the flags `flags` (the table lives in `shader`). */
+PainterlyGlobalsCPU globals_with_shader(const PainterlyDeviceScene &ds,
+                                        KernelGlobalsCPU &cycles,
+                                        KernelShader &shader,
+                                        const int flags)
+{
+  cycles = ds.cycles_globals();
+  shader = KernelShader{};
+  shader.flags = flags;
+  cycles.shaders.data = &shader;
+  cycles.shaders.width = 1;
+  PainterlyGlobalsCPU view = ds.globals();
+  view.cycles = &cycles;
+  return view;
+}
+
+double3 quad_corner_world(const int vertex)
+{
+  const float *v = QUAD_VERTICES.data() + 3 * vertex;
+  return make_double3(double(v[0]), double(v[1]), double(v[2])) + TRANSLATION_1_2_4;
+}
+
+}  // namespace
+
+TEST_CASE("painterly svm shader data: a triangle hit carries the mesh's own data")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const int mesh = scene.add_mesh(QUAD_VERTICES, QUAD_TRIANGLES, {material, material}, {}, {}, {});
+  scene.add_object(mesh, TRANSLATE_1_2_4, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* The hit: triangle 1 of the mesh, the corners (3, 1, 2), at (u, v) = (0.25, 0.5). Its
+   * object-space point is (1 - u - v) v3 + u v1 + v v2 = 0.25 (1, 1, 0) + 0.25 (1, 0, 0) + 0.5 (0,
+   * 1, 0) = (0.5, 0.75, 0), so the world point is (1.5, 2.75, 4). The ray comes from z = 8 along
+   * -z with t = 4, so P = o + d t is (1.5, 2.75, 4) exactly. */
+  const PainterlyRay ray{make_double3(1.5, 2.75, 8.0), make_double3(0.0, 0.0, -1.0)};
+  PainterlyIntersection isect;
+  isect.t = 4.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 1;
+  isect.u = 0.25f;
+  isect.v = 0.5f;
+  /* The world geometric normal (v1 - v0) x (v2 - v0) of the world corners 3, 1, 2. */
+  const double3 c0 = quad_corner_world(3);
+  const double3 c1 = quad_corner_world(1);
+  const double3 c2 = quad_corner_world(2);
+  isect.Ng = cross(c1 - c0, c2 - c0);
+  CHECK(isect.Ng.x == 0.0);
+  CHECK(isect.Ng.y == 0.0);
+  CHECK(isect.Ng.z == -1.0);
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+
+  /* The derivation of P in double, then rounded as make_float3 does, and the closed form. */
+  const double3 P = ray.o + ray.d * isect.t;
+  CHECK(sd.P.x == float(P.x));
+  CHECK(sd.P.y == float(P.y));
+  CHECK(sd.P.z == float(P.z));
+  CHECK(sd.P.x == 1.5f);
+  CHECK(sd.P.y == 2.75f);
+  CHECK(sd.P.z == 4.0f);
+
+  /* The unit incoming direction is -d, and the ray length is t |d| = 4. */
+  CHECK(sd.wi.x == 0.0f);
+  CHECK(sd.wi.y == 0.0f);
+  CHECK(sd.wi.z == 1.0f);
+  CHECK(sd.ray_length == 4.0f);
+
+  /* The normal: unflipped and unsmoothed, so N = Ng = normalize(Ng). */
+  const double3 N = normalize(isect.Ng);
+  CHECK(sd.N.x == float(N.x));
+  CHECK(sd.N.y == float(N.y));
+  CHECK(sd.N.z == float(N.z));
+  CHECK(sd.N.z == -1.0f);
+  CHECK(sd.Ng.x == sd.N.x);
+  CHECK(sd.Ng.y == sd.N.y);
+  CHECK(sd.Ng.z == sd.N.z);
+
+  /* The object and the global triangle index, and the barycentrics in Embree's convention. */
+  CHECK(sd.object == 0);
+  CHECK(sd.prim == 1);
+  CHECK(sd.type == PRIMITIVE_TRIANGLE);
+  CHECK(sd.u == 0.25f);
+  CHECK(sd.v == 0.5f);
+  CHECK(sd.object_flag == 0);
+
+  /* surface_shader_eval()'s preparation (kernel/svm/collect.h:11-23). */
+  CHECK(sd.shader == 0);
+  CHECK(sd.flag == SD_BSDF);
+  CHECK((sd.flag & SD_BACKFACING) == 0);
+  CHECK(sd.num_closure == 0);
+  CHECK(sd.num_closure_left == MAX_CLOSURE);
+  CHECK(sd.lcg_state == 0);
+  CHECK(sd.closure_emission_background.x == 0.0f);
+  CHECK(sd.closure_emission_background.y == 0.0f);
+  CHECK(sd.closure_emission_background.z == 0.0f);
+  CHECK(sd.closure_transparent_extinction.x == 0.0f);
+  CHECK(sd.closure_transparent_extinction.y == 0.0f);
+  CHECK(sd.closure_transparent_extinction.z == 0.0f);
+
+  /* No differentials and no motion blur (decision 6). */
+  CHECK(sd.time == 0.0f);
+  CHECK(sd.ray_dP == 0.0f);
+  CHECK(sd.ray_P.x == 0.0f);
+  CHECK(sd.ray_P.y == 0.0f);
+  CHECK(sd.ray_P.z == 0.0f);
+  CHECK(sd.dP == 0.0f);
+  CHECK(sd.dI == 0.0f);
+  CHECK(sd.du.dx == 0.0f);
+  CHECK(sd.du.dy == 0.0f);
+  CHECK(sd.dv.dx == 0.0f);
+  CHECK(sd.dv.dy == 0.0f);
+  CHECK(sd.dPdu.x == 0.0f);
+  CHECK(sd.dPdu.y == 0.0f);
+  CHECK(sd.dPdu.z == 0.0f);
+  CHECK(sd.dPdv.x == 0.0f);
+  CHECK(sd.dPdv.y == 0.0f);
+  CHECK(sd.dPdv.z == 0.0f);
+}
+
+TEST_CASE("painterly svm shader data: an analytic hit has the NONE values")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  /* Sphere 0: centre (0, 0, -5), radius 1. Plane 1: y = 1, normal (0, 1, 0). */
+  scene.add_sphere(make_double3(0.0, 0.0, -5.0), 1.0, material, SPHERE_EXACT, -1, nullptr);
+  scene.add_plane(make_double3(0.0, 1.0, 0.0), -1.0, material, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* The sphere, hit at P = (0, 0, -4) by the ray from the origin along -z with t = 4. The normal
+   * is normalize(P - c) = normalize((0, 0, 1)) = (0, 0, 1). */
+  {
+    const PainterlyRay ray{make_double3(0.0), make_double3(0.0, 0.0, -1.0)};
+    PainterlyIntersection isect;
+    isect.t = 4.0;
+    isect.kind = HIT_ANALYTIC;
+    isect.index = 0;
+    ShaderData sd = {};
+    painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+    CHECK(sd.object == OBJECT_NONE);
+    CHECK(sd.prim == PRIM_NONE);
+    CHECK(sd.type == PRIMITIVE_NONE);
+    CHECK(sd.u == 0.0f);
+    CHECK(sd.v == 0.0f);
+    CHECK(sd.object_flag == 0);
+    CHECK(sd.P.x == 0.0f);
+    CHECK(sd.P.y == 0.0f);
+    CHECK(sd.P.z == -4.0f);
+    CHECK(sd.wi.z == 1.0f);
+    CHECK(sd.ray_length == 4.0f);
+    const double3 expected_normal = normalize(make_double3(0.0, 0.0, -4.0) -
+                                              make_double3(0.0, 0.0, -5.0));
+    CHECK(sd.N.x == float(expected_normal.x));
+    CHECK(sd.N.y == float(expected_normal.y));
+    CHECK(sd.N.z == float(expected_normal.z));
+    CHECK(sd.N.z == 1.0f);
+    CHECK(sd.Ng.z == sd.N.z);
+    CHECK(sd.Ng.x == sd.N.x);
+    CHECK(sd.Ng.y == sd.N.y);
+  }
+
+  /* The plane, hit at P = (0, 1, 0) by the ray from the origin along +y with t = 1. Its normal is
+   * the plane's unit normal (0, 1, 0). */
+  {
+    const PainterlyRay ray{make_double3(0.0), make_double3(0.0, 1.0, 0.0)};
+    PainterlyIntersection isect;
+    isect.t = 1.0;
+    isect.kind = HIT_ANALYTIC;
+    isect.index = 1;
+    ShaderData sd = {};
+    painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+    CHECK(sd.object == OBJECT_NONE);
+    CHECK(sd.prim == PRIM_NONE);
+    CHECK(sd.type == PRIMITIVE_NONE);
+    CHECK(sd.u == 0.0f);
+    CHECK(sd.v == 0.0f);
+    CHECK(sd.object_flag == 0);
+    CHECK(sd.P.x == 0.0f);
+    CHECK(sd.P.y == 1.0f);
+    CHECK(sd.P.z == 0.0f);
+    CHECK(sd.wi.y == -1.0f);
+    CHECK(sd.ray_length == 1.0f);
+    CHECK(sd.N.x == 0.0f);
+    CHECK(sd.N.y == 1.0f);
+    CHECK(sd.N.z == 0.0f);
+    CHECK(sd.Ng.y == sd.N.y);
+  }
+}
+
+TEST_CASE("painterly svm shader data: the device scene fills Cycles' arrays")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  /* Mesh 0: the quad, with neither UVs nor Generated. Mesh 1: one triangle with both. */
+  const int quad = scene.add_mesh(QUAD_VERTICES, QUAD_TRIANGLES, {material, material}, {}, {}, {});
+  const std::vector<float> triangle_vertices = {
+      0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  /* The corner UV pairs, corner k of the triangle = entries 2k, 2k+1. */
+  const std::vector<float> triangle_uvs = {0.25f, 0.5f, 1.0f, 0.0f, 0.0f, 0.75f};
+  /* One Generated position per vertex. */
+  const std::vector<float> triangle_generated = {
+      1.0f, 1.0f, 1.0f, 0.0f, 2.0f, 0.0f, 0.5f, 0.0f, 0.25f};
+  const int triangle = scene.add_mesh(
+      triangle_vertices, {0, 1, 2}, {material}, {}, triangle_uvs, triangle_generated);
+  /* Object 0: the quad translated by (1, 2, 4). Object 1: the triangle translated by (2, 0, -1).
+   */
+  scene.add_object(quad, TRANSLATE_1_2_4, -1);
+  const float translate_2_0_m1[12] = {
+      1.0f, 0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, -1.0f};
+  scene.add_object(triangle, translate_2_0_m1, -1);
+  /* A perspective camera: 4 x 4 pixels, raster_to_camera (x, y) -> (x / 2 - 1, 1 - y / 2, -1),
+   * identity camera_to_world. */
+  const double raster_to_camera[16] = {
+      0.5, 0.0, 0.0, -1.0, 0.0, -0.5, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0};
+  const double camera_to_world[12] = {1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+  scene.set_camera_perspective(
+      4, 4, raster_to_camera, camera_to_world, PainterlyCameraFit::FIT_HORIZONTAL);
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const KernelGlobalsCPU &cycles = ds.cycles_globals();
+
+  CHECK(cycles.objects.width == 2);
+  CHECK(cycles.object_flag.width == 2);
+  CHECK(cycles.tri_vindex.width == 3);
+  CHECK(cycles.tri_verts.width == 7);
+  CHECK(cycles.attributes_map.width == 8);
+  CHECK(cycles.attributes_float2.width == 3);
+  CHECK(cycles.attributes_float3.width == 3);
+
+  /* The objects: the vertex block of each mesh and the attribute map of each mesh. The quad starts
+   * at vertex 0 with the first map pair; the triangle starts at vertex 4 (after the quad's four),
+   * with the map at entry 2 (after the quad's terminator pair). */
+  CHECK(cycles.objects.data[0].position_offset == 0);
+  CHECK(cycles.objects.data[0].attribute_map_offset == 0);
+  CHECK(cycles.objects.data[1].position_offset == 4);
+  CHECK(cycles.objects.data[1].attribute_map_offset == 2);
+  CHECK(cycles.objects.data[0].numverts == 4);
+  CHECK(cycles.objects.data[0].numprims == 2);
+  CHECK(cycles.objects.data[1].numverts == 3);
+  CHECK(cycles.objects.data[1].numprims == 1);
+  /* tfm is the translation; itfm its inverse, the negated translation. */
+  CHECK(cycles.objects.data[0].tfm.x.w == 1.0f);
+  CHECK(cycles.objects.data[0].tfm.y.w == 2.0f);
+  CHECK(cycles.objects.data[0].tfm.z.w == 4.0f);
+  CHECK(cycles.objects.data[0].itfm.x.w == -1.0f);
+  CHECK(cycles.objects.data[0].itfm.y.w == -2.0f);
+  CHECK(cycles.objects.data[0].itfm.z.w == -4.0f);
+  CHECK(cycles.objects.data[1].itfm.x.w == -2.0f);
+  CHECK(cycles.objects.data[1].itfm.z.w == 1.0f);
+  CHECK(cycles.objects.data[1].normal_offset == ATTR_STD_NOT_FOUND);
+
+  /* The triangles: the global index of the triangle of mesh 1 is 2, and its indices are local. */
+  const uint32_t expected_vindex[3][3] = {{0, 1, 2}, {3, 1, 2}, {0, 1, 2}};
+  for (int t = 0; t < 3; t++) {
+    CHECK(cycles.tri_vindex.data[t].x == expected_vindex[t][0]);
+    CHECK(cycles.tri_vindex.data[t].y == expected_vindex[t][1]);
+    CHECK(cycles.tri_vindex.data[t].z == expected_vindex[t][2]);
+  }
+  /* The vertices: vertex i of mesh 0 is at 0 + i, of mesh 1 at 4 + i. */
+  for (int i = 0; i < 4; i++) {
+    CHECK(cycles.tri_verts.data[0 + i].x == QUAD_VERTICES[size_t(3 * i)]);
+    CHECK(cycles.tri_verts.data[0 + i].y == QUAD_VERTICES[size_t(3 * i + 1)]);
+    CHECK(cycles.tri_verts.data[0 + i].z == QUAD_VERTICES[size_t(3 * i + 2)]);
+  }
+  for (int i = 0; i < 3; i++) {
+    CHECK(cycles.tri_verts.data[4 + i].x == triangle_vertices[size_t(3 * i)]);
+    CHECK(cycles.tri_verts.data[4 + i].y == triangle_vertices[size_t(3 * i + 1)]);
+    CHECK(cycles.tri_verts.data[4 + i].z == triangle_vertices[size_t(3 * i + 2)]);
+  }
+
+  /* The attribute map. Mesh 0 has only the terminator pair. Mesh 1 has Generated (offset 0, the
+   * start of attributes_float3), UV (offset 0 - 3 * tri_offset = 0 - 3 * 2 = -6, since its corners
+   * start at attributes_float2[0] and its global triangle is 2), and the terminator pair. Each
+   * pair is two entries, the second zero. */
+  const AttributeMap &t0 = cycles.attributes_map.data[0];
+  CHECK(t0.id == ATTR_STD_NONE);
+  CHECK(t0.offset == 0);
+  CHECK(t0.element == 0);
+  CHECK(cycles.attributes_map.data[1].id == 0);
+  CHECK(cycles.attributes_map.data[2].id == uint64_t(ATTR_STD_GENERATED));
+  CHECK(cycles.attributes_map.data[2].offset == 0);
+  CHECK(cycles.attributes_map.data[2].element == ATTR_ELEMENT_VERTEX);
+  CHECK(cycles.attributes_map.data[2].type == NODE_ATTR_FLOAT3);
+  CHECK(cycles.attributes_map.data[3].id == 0);
+  CHECK(cycles.attributes_map.data[4].id == uint64_t(ATTR_STD_UV));
+  CHECK(cycles.attributes_map.data[4].offset == -6);
+  CHECK(cycles.attributes_map.data[4].element == ATTR_ELEMENT_CORNER);
+  CHECK(cycles.attributes_map.data[4].type == NODE_ATTR_FLOAT2);
+  CHECK(cycles.attributes_map.data[5].id == 0);
+  CHECK(cycles.attributes_map.data[6].id == ATTR_STD_NONE);
+  CHECK(cycles.attributes_map.data[6].element == 0);
+  CHECK(cycles.attributes_map.data[7].id == 0);
+
+  /* The corner UVs of triangle 2 (global), corner k at the index the vendored code computes:
+   * offset + 3 * global + k = -6 + 6 + k = k. */
+  for (int k = 0; k < 3; k++) {
+    const int index = cycles.attributes_map.data[4].offset + 3 * 2 + k;
+    CHECK(cycles.attributes_float2.data[index].x == triangle_uvs[size_t(2 * k)]);
+    CHECK(cycles.attributes_float2.data[index].y == triangle_uvs[size_t(2 * k + 1)]);
+  }
+  /* The Generated values of vertex v at offset + v (offset 0). */
+  for (int v = 0; v < 3; v++) {
+    const int index = cycles.attributes_map.data[2].offset + v;
+    CHECK(cycles.attributes_float3.data[index].x == triangle_generated[size_t(3 * v)]);
+    CHECK(cycles.attributes_float3.data[index].y == triangle_generated[size_t(3 * v + 1)]);
+    CHECK(cycles.attributes_float3.data[index].z == triangle_generated[size_t(3 * v + 2)]);
+  }
+
+  /* The camera. Its worldtondc maps the world point (1, 2, -4), in camera space, through the plane
+   * point (u, v) = (X / -Z, Y / -Z) = (0.25, 0.5). The raster point of (u, v) solves
+   * u = raster_x / 2 - 1 and v = 1 - raster_y / 2, so raster = (2.5, 1), and the ndc is
+   * (2 raster_x / 4 - 1, 2 raster_y / 4 - 1) = (0.25, -0.5) with z = 0. */
+  const KernelCamera &cam = cycles.data.cam;
+  CHECK(cam.type == CAMERA_PERSPECTIVE);
+  CHECK(cam.width == 4.0f);
+  CHECK(cam.height == 4.0f);
+  CHECK(cam.cameratoworld.x.x == 1.0f);
+  CHECK(cam.cameratoworld.y.y == 1.0f);
+  CHECK(cam.cameratoworld.z.z == 1.0f);
+  CHECK(cam.worldtocamera.x.x == 1.0f);
+  CHECK(cam.worldtocamera.z.z == 1.0f);
+  const float3 ndc = transform_perspective(&cam.worldtondc, make_float3(1.0f, 2.0f, -4.0f));
+  CHECK(ndc.x == 0.25f);
+  CHECK(ndc.y == -0.5f);
+  CHECK(ndc.z == 0.0f);
+
+  /* An empty scene: every Cycles array has width 0 and a null pointer. */
+  PainterlyScene empty;
+  PainterlyDeviceScene empty_ds;
+  empty.device_update(empty_ds);
+  const KernelGlobalsCPU &none = empty_ds.cycles_globals();
+  CHECK(none.objects.width == 0);
+  CHECK(none.objects.data == nullptr);
+  CHECK(none.object_flag.width == 0);
+  CHECK(none.object_flag.data == nullptr);
+  CHECK(none.tri_vindex.width == 0);
+  CHECK(none.tri_vindex.data == nullptr);
+  CHECK(none.tri_verts.width == 0);
+  CHECK(none.tri_verts.data == nullptr);
+  CHECK(none.attributes_map.width == 0);
+  CHECK(none.attributes_map.data == nullptr);
+  CHECK(none.attributes_float2.width == 0);
+  CHECK(none.attributes_float2.data == nullptr);
+  CHECK(none.attributes_float3.width == 0);
+  CHECK(none.attributes_float3.data == nullptr);
+}
+
+TEST_CASE("painterly svm shader data: add_mesh validates the two optional arrays")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<int> tri_material = {material};
+  /* One triangle has 6 UV floats; three vertices have 9 Generated floats. */
+  const std::vector<float> uvs(6, 0.0f);
+  const std::vector<float> generated(9, 0.0f);
+
+  /* A wrong number of UV floats (5 instead of 6) and of Generated floats (8 instead of 9). */
+  CHECK_THROWS_AS(
+      scene.add_mesh(vertices, triangles, tri_material, {}, std::vector<float>(5, 0.0f), {}),
+      std::invalid_argument);
+  CHECK_THROWS_AS(
+      scene.add_mesh(vertices, triangles, tri_material, {}, {}, std::vector<float>(8, 0.0f)),
+      std::invalid_argument);
+  CHECK(scene.meshes.empty());
+
+  /* The four accepted forms, with the index each returns. */
+  CHECK(scene.add_mesh(vertices, triangles, tri_material, {}, uvs, {}) == 0);
+  CHECK(scene.add_mesh(vertices, triangles, tri_material, {}, {}, generated) == 1);
+  CHECK(scene.add_mesh(vertices, triangles, tri_material, {}, uvs, generated) == 2);
+  CHECK(scene.add_mesh(vertices, triangles, tri_material, {}, {}, {}) == 3);
+  CHECK(scene.meshes[0].has_corner_uvs());
+  CHECK(!scene.meshes[0].has_generated());
+  CHECK(!scene.meshes[1].has_corner_uvs());
+  CHECK(scene.meshes[1].has_generated());
+  CHECK(scene.meshes[2].has_corner_uvs());
+  CHECK(scene.meshes[2].has_generated());
+  CHECK(!scene.meshes[3].has_corner_uvs());
+  CHECK(!scene.meshes[3].has_generated());
+}
+
+CCL_NAMESPACE_END

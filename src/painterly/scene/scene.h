@@ -62,12 +62,15 @@ class PainterlyScene {
   /* A plane n.p + d = 0 (SPEC §9). Returns the primitive's index. */
   int add_plane(const double3 normal, double d, int material, int object_id);
 
-  /* A triangle mesh (see PainterlyMesh for the layouts). Validated by
-   * PainterlyMesh::validate(). Returns its index. */
+  /* A triangle mesh (see PainterlyMesh for the layouts). corner_uvs and generated are the two
+   * optional arrays of M6b B3: a mesh without them has no UV and no Generated attribute. Validated
+   * by PainterlyMesh::validate(). Returns its index. */
   int add_mesh(const std::vector<float> &vertices,
                const std::vector<uint32_t> &triangles,
                const std::vector<int> &tri_material,
-               const std::vector<float> &corner_normals);
+               const std::vector<float> &corner_normals,
+               const std::vector<float> &corner_uvs,
+               const std::vector<float> &generated);
   /* An instance of `mesh`: a row-major 3x4 affine object_to_world of 12 floats, exactly as
    * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index. */
   int add_object(int mesh, const float object_to_world[12], int object_id);

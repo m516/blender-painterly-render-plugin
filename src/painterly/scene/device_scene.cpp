@@ -10,6 +10,7 @@
 #include "painterly/scene/scene.h"
 #include "painterly/util/math_double3.h"
 #include "util/transform.h"
+#include "util/types_uint3.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -93,6 +94,22 @@ void PainterlyDeviceScene::bind_globals()
   globals_.tri_material = array_or_null(tri_material);
   globals_.tri_corner_normals = array_or_null(tri_corner_normals);
   globals_.bvh = bvh_;
+
+  /* Cycles' arrays (M6b B3). The writes go to the Cycles globals this device scene owns. */
+  cycles_.objects.data = array_or_null(cycles_objects);
+  cycles_.objects.width = int(cycles_objects.size());
+  cycles_.object_flag.data = array_or_null(cycles_object_flag);
+  cycles_.object_flag.width = int(cycles_object_flag.size());
+  cycles_.tri_vindex.data = array_or_null(cycles_tri_vindex);
+  cycles_.tri_vindex.width = int(cycles_tri_vindex.size());
+  cycles_.tri_verts.data = array_or_null(cycles_tri_verts);
+  cycles_.tri_verts.width = int(cycles_tri_verts.size());
+  cycles_.attributes_map.data = array_or_null(cycles_attributes_map);
+  cycles_.attributes_map.width = int(cycles_attributes_map.size());
+  cycles_.attributes_float2.data = array_or_null(cycles_attributes_float2);
+  cycles_.attributes_float2.width = int(cycles_attributes_float2.size());
+  cycles_.attributes_float3.data = array_or_null(cycles_attributes_float3);
+  cycles_.attributes_float3.width = int(cycles_attributes_float3.size());
 }
 
 PainterlyGlobalsCPU PainterlyDeviceScene::globals() const
@@ -120,6 +137,18 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   std::vector<KernelPainterlyObject> new_objects;
   std::vector<KernelPainterlySun> new_suns;
   KernelPainterlyData new_data{};
+  /* Cycles' arrays and camera (M6b B3), built here and committed at the end like the others. */
+  std::vector<packed_float3> new_cycles_tri_verts;
+  std::vector<packed_uint3> new_cycles_tri_vindex;
+  std::vector<float2> new_cycles_attributes_float2;
+  std::vector<packed_float3> new_cycles_attributes_float3;
+  std::vector<AttributeMap> new_cycles_attributes_map;
+  std::vector<KernelObject> new_cycles_objects;
+  std::vector<uint> new_cycles_object_flag;
+  KernelCamera new_cycles_cam{};
+  /* Per mesh: its first attribute-map entry and its first vertex in new_cycles_tri_verts. */
+  std::vector<uint32_t> new_mesh_map_offsets;
+  std::vector<int> new_mesh_vertex_offsets;
   /* Owns the new Embree scene until the device scene takes it, so a throw after the build frees
    * it. */
   std::unique_ptr<PainterlyEmbreeScene, decltype(&painterly_embree_scene_free)> new_bvh(
@@ -155,8 +184,10 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
     new_analytic.push_back(kernel_prim);
   }
 
-  /* --- Meshes: the triangle arrays the kernel reads. The vertices and the indices go to Embree
-   * only, which copies them: the device scene keeps no vertex array (T3.21, D35). --- */
+  /* --- Meshes: the triangle arrays the kernel reads. The vertices and the indices go to Embree,
+   * which copies them. The painterly kernel arrays keep no vertex array (T3.21, D35); Cycles'
+   * triangle code reads positions from cycles_tri_verts, a copy made for it (M6b B3, decision 6).
+   * --- */
   bool any_corner_normals = false;
   for (const PainterlyMesh &mesh : meshes) {
     mesh.validate();
@@ -176,6 +207,61 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
     kernel_mesh.num_tris = num_tris;
     kernel_mesh.has_corner_normals = mesh.has_corner_normals() ? 1 : 0;
     new_meshes.push_back(kernel_mesh);
+
+    /* --- Cycles' triangle and attribute arrays of this mesh (M6b B3, decision 6). One vertex
+     * block per mesh, in mesh order, so objects[].position_offset is the mesh's first vertex; one
+     * corner block per mesh with UVs; one generated block per mesh with Generated. --- */
+    const int vertex_offset = int(new_cycles_tri_verts.size());
+    const int corner_offset = int(new_cycles_attributes_float2.size());
+    const int generated_offset = int(new_cycles_attributes_float3.size());
+    new_mesh_map_offsets.push_back(uint32_t(new_cycles_attributes_map.size()));
+    new_mesh_vertex_offsets.push_back(vertex_offset);
+    for (size_t v = 0; v < mesh.vertices.size(); v += size_t(PAINTERLY_POINT_FLOATS)) {
+      new_cycles_tri_verts.push_back(packed_float3(
+          make_float3(mesh.vertices[v], mesh.vertices[v + 1], mesh.vertices[v + 2])));
+    }
+    for (size_t t = 0; t < mesh.triangles.size(); t += size_t(PAINTERLY_TRIANGLE_CORNERS)) {
+      new_cycles_tri_vindex.push_back(
+          make_packed_uint3(mesh.triangles[t], mesh.triangles[t + 1], mesh.triangles[t + 2]));
+    }
+    if (mesh.has_corner_uvs()) {
+      for (size_t c = 0; c < mesh.corner_uvs.size(); c += 2) {
+        new_cycles_attributes_float2.push_back(
+            make_float2(mesh.corner_uvs[c], mesh.corner_uvs[c + 1]));
+      }
+    }
+    if (mesh.has_generated()) {
+      for (size_t v = 0; v < mesh.generated.size(); v += size_t(PAINTERLY_POINT_FLOATS)) {
+        new_cycles_attributes_float3.push_back(packed_float3(
+            make_float3(mesh.generated[v], mesh.generated[v + 1], mesh.generated[v + 2])));
+      }
+    }
+    /* Upstream's map (scene/geometry_attributes.cpp:144-275): per geometry, one pair per attribute
+     * (the second slot is the subdivision copy, zero) and a terminator pair {ATTR_STD_NONE,
+     * element 0} that ends the search (kernel/geom/attribute.h:42-64). A vertex element is indexed
+     * by the mesh-local vertex, so its offset is the mesh's first generated coordinate in
+     * attributes_float3 (the array's own size, not the vertex offset: a mesh without Generated
+     * adds nothing to it). A corner element is indexed by the *global* triangle, so its offset
+     * carries upstream's correction -3 * tri_offset (geometry_attributes.cpp:417-421). */
+    if (mesh.has_generated()) {
+      new_cycles_attributes_map.push_back(AttributeMap{uint64_t(ATTR_STD_GENERATED),
+                                                       generated_offset,
+                                                       uint16_t(ATTR_ELEMENT_VERTEX),
+                                                       uint8_t(NODE_ATTR_FLOAT3),
+                                                       0});
+      new_cycles_attributes_map.push_back(AttributeMap{});
+    }
+    if (mesh.has_corner_uvs()) {
+      new_cycles_attributes_map.push_back(AttributeMap{uint64_t(ATTR_STD_UV),
+                                                       corner_offset - 3 * tri_offset,
+                                                       uint16_t(ATTR_ELEMENT_CORNER),
+                                                       uint8_t(NODE_ATTR_FLOAT2),
+                                                       0});
+      new_cycles_attributes_map.push_back(AttributeMap{});
+    }
+    new_cycles_attributes_map.push_back(AttributeMap{});
+    new_cycles_attributes_map.push_back(AttributeMap{});
+
     new_tri_material.insert(
         new_tri_material.end(), mesh.tri_material.begin(), mesh.tri_material.end());
     if (any_corner_normals) {
@@ -204,6 +290,23 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
     KernelPainterlyObject kernel_object{};
     kernel_object.mesh = object.mesh;
     kernel_object.object_id = object.object_id;
+
+    /* Cycles' KernelObject (M6b B3, decision 6): the transforms as upstream's object_to_world
+     * (scene/object.cpp:575,585); the attribute map and the first vertex of the mesh. Painterly
+     * objects are instances, so object_flag stays 0: neither SD_OBJECT_TRANSFORM_APPLIED nor
+     * SD_OBJECT_NEGATIVE_SCALE is set, and Cycles' instance path maps object space with itfm. */
+    const float *m = object.object_to_world;
+    KernelObject cycles_object{};
+    cycles_object.tfm = make_transform(
+        m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
+    cycles_object.itfm = transform_inverse(cycles_object.tfm);
+    cycles_object.attribute_map_offset = new_mesh_map_offsets[size_t(object.mesh)];
+    cycles_object.position_offset = new_mesh_vertex_offsets[size_t(object.mesh)];
+    cycles_object.normal_offset = int(ATTR_STD_NOT_FOUND);
+    cycles_object.numverts = meshes[size_t(object.mesh)].num_vertices();
+    cycles_object.numprims = meshes[size_t(object.mesh)].num_triangles();
+    new_cycles_objects.push_back(cycles_object);
+    new_cycles_object_flag.push_back(0);
     if (meshes[size_t(object.mesh)].num_triangles() > 0) {
       /* Throws std::invalid_argument when the 3x3 part is singular, as
        * painterly_embree_scene_create does for an object whose mesh has triangles. */
@@ -223,6 +326,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   /* --- Camera and integrator. --- */
   integrator.device_update(new_data.integrator);
   camera.device_update(new_data.cam, double(integrator.get_jitter()));
+  camera.device_update_cycles(new_cycles_cam);
 
   /* --- The spiral frame F (SPEC §1). --- */
   double rotation[9];
@@ -312,6 +416,14 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   ds.tri_corner_normals = std::move(new_tri_corner_normals);
   ds.objects = std::move(new_objects);
   ds.suns = std::move(new_suns);
+  ds.cycles_objects = std::move(new_cycles_objects);
+  ds.cycles_object_flag = std::move(new_cycles_object_flag);
+  ds.cycles_tri_vindex = std::move(new_cycles_tri_vindex);
+  ds.cycles_tri_verts = std::move(new_cycles_tri_verts);
+  ds.cycles_attributes_map = std::move(new_cycles_attributes_map);
+  ds.cycles_attributes_float2 = std::move(new_cycles_attributes_float2);
+  ds.cycles_attributes_float3 = std::move(new_cycles_attributes_float3);
+  ds.cycles_.data.cam = new_cycles_cam;
   ds.data = new_data;
   /* Takes ownership of the new Embree scene; releases the previous one, or none when the scene has
    * no triangles. */

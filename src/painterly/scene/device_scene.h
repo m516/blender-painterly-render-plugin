@@ -45,6 +45,17 @@ class PainterlyDeviceScene {
   std::vector<int> tri_material;
   std::vector<float> tri_corner_normals;
 
+  /* Cycles' triangle and attribute arrays (BRIEF.md section 1, decision 6; T6.6:259-281): the
+   * layout the vendored triangle, attribute and texture-coordinate code reads through kg->cycles.
+   * They are Cycles' layout, and device_update builds them from the meshes and objects. */
+  std::vector<KernelObject> cycles_objects;
+  std::vector<uint> cycles_object_flag;
+  std::vector<packed_uint3> cycles_tri_vindex;
+  std::vector<packed_float3> cycles_tri_verts;
+  std::vector<AttributeMap> cycles_attributes_map;
+  std::vector<float2> cycles_attributes_float2;
+  std::vector<packed_float3> cycles_attributes_float3;
+
   /* The read-only view of this device scene for one render. Valid until the next device_update or
    * until this object is destroyed: it points into the vectors above. */
   PainterlyGlobalsCPU globals() const;
@@ -62,9 +73,10 @@ class PainterlyDeviceScene {
 
   /* Takes ownership of `scene` (which may be null) after releasing the previous one. */
   void set_bvh(PainterlyEmbreeScene *scene);
-  /* Points globals_ at data and at every array, with its size. An empty array gives a null
-   * pointer, as PainterlyGlobalsCPU's comments require. Call it after the last change to the size
-   * of an array, because a resize may move the elements. */
+  /* Points globals_ at data and at every array, with its size, and the Cycles globals at the
+   * Cycles arrays (cycles_, M6b B3). An empty array gives a null pointer, as PainterlyGlobalsCPU's
+   * comments require. Call it after the last change to the size of an array, because a resize may
+   * move the elements. */
   void bind_globals();
 
   template<typename T> static const T *array_or_null(const std::vector<T> &values)

@@ -28,6 +28,12 @@ class PainterlyMesh {
   /* PAINTERLY_TRIANGLE_CORNERS * PAINTERLY_POINT_FLOATS floats per triangle (n0, n1, n2), object
    * space, or empty for flat shading from the geometric normal. */
   std::vector<float> corner_normals;
+  /* PAINTERLY_TRIANGLE_CORNERS * 2 floats per triangle (u0, v0, u1, v1, u2, v2), the active render
+   * UV map, object space, or empty for a mesh without UVs. */
+  std::vector<float> corner_uvs;
+  /* PAINTERLY_POINT_FLOATS floats (x, y, z) per vertex, Blender's Generated texture coordinates,
+   * object space, or empty for a mesh without them. */
+  std::vector<float> generated;
 
   int num_vertices() const
   {
@@ -40,6 +46,14 @@ class PainterlyMesh {
   bool has_corner_normals() const
   {
     return !corner_normals.empty();
+  }
+  bool has_corner_uvs() const
+  {
+    return !corner_uvs.empty();
+  }
+  bool has_generated() const
+  {
+    return !generated.empty();
   }
 
   /* Checks the shapes and the index bounds, and throws std::invalid_argument with the reason

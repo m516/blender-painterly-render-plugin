@@ -980,6 +980,27 @@ def test_add_mesh_accepts_the_contract_arrays() -> None:
     assert scene.add_mesh(VERTICES, TRIANGLES, TRI_MATERIAL, corner_normals) == 1
 
 
+def test_add_mesh_accepts_and_rejects_the_uv_and_generated_arrays() -> None:
+    """corner_uvs (T, 3, 2) and generated (V, 3) are float32 arrays of the stated shapes (M6b B3).
+
+    The derivation: VERTICES has V = 3 vertices and TRIANGLES has T = 1 triangle, so the stated
+    shapes are (1, 3, 2) and (3, 3); every other shape and every float64 array is refused."""
+    scene, _material = _triangle_scene()
+    uvs = np.zeros((1, 3, 2), dtype=np.float32)
+    generated = np.zeros((3, 3), dtype=np.float32)
+    assert scene.add_mesh(VERTICES, TRIANGLES, TRI_MATERIAL, None, uvs, generated) == 0
+    with pytest.raises(TypeError):
+        scene.add_mesh(VERTICES, TRIANGLES, TRI_MATERIAL, None, uvs.astype(np.float64), generated)
+    with pytest.raises(TypeError):
+        scene.add_mesh(VERTICES, TRIANGLES, TRI_MATERIAL, None, np.zeros((1, 3), np.float32))
+    with pytest.raises(TypeError):
+        scene.add_mesh(VERTICES, TRIANGLES, TRI_MATERIAL, None, np.zeros((1, 2, 2), np.float32))
+    with pytest.raises(TypeError):
+        scene.add_mesh(VERTICES, TRIANGLES, TRI_MATERIAL, None, uvs, generated.astype(np.float64))
+    with pytest.raises(TypeError):
+        scene.add_mesh(VERTICES, TRIANGLES, TRI_MATERIAL, None, uvs, np.zeros((4, 3), np.float32))
+
+
 def test_add_mesh_rejects_wrong_dtypes() -> None:
     """Every array of add_mesh must have its exact dtype: there is no silent conversion."""
     scene, _material = _triangle_scene()

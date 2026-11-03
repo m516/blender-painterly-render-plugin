@@ -14,6 +14,9 @@
 
 CCL_NAMESPACE_BEGIN
 
+/* Cycles' camera (kernel/types.h), defined by camera.cpp; a reference needs no definition here. */
+struct KernelCamera;
+
 /* SPEC §7: the image side the `jitter` socket's fraction is measured against (Blender
  * sensor_fit, resolved by the add-on). */
 enum class PainterlyCameraFit { FIT_HORIZONTAL, FIT_VERTICAL };
@@ -71,6 +74,12 @@ class PainterlyCamera {
    *   perspective and orthographic: raster pixels, jitter * F, with F = width for FIT_HORIZONTAL
    *   and F = height for FIT_VERTICAL. */
   void device_update(KernelPainterlyCamera &cam, double jitter) const;
+
+  /* Fills the Cycles camera that the vendored TexCoord node reads (M6b B3, decision 6). Type, size
+   * and camera_to_world always; for a perspective or orthographic camera also rastertocamera and
+   * worldtondc (their chain is in camera.cpp). A smallpaint camera leaves rastertocamera and
+   * worldtondc as the caller passed them (zero): its raster_to_camera is zero by construction. */
+  void device_update_cycles(KernelCamera &cam) const;
 };
 
 CCL_NAMESPACE_END
