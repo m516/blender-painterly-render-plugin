@@ -1300,6 +1300,54 @@ Card: `docs/tasks/M6b/B6-shader-graph-api.md`. Depends on: M6b-B2, M6b-B4.
 Outcome: the card's Acceptance, translated; `CHECK` exits 0.
 allowedPaths: `src/test/test_shader_api.cpp`, `tests/core/test_shader_graph_api.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/test/CMakeLists.txt`
 
+## EXP-UNITS: experiment 014, the light and emission units against Cycles (SPEC §6's provisional mapping)
+Why (Micah, 2026-11-03, after installing the extension: "The colors are very harsh"; Opus's renders of his
+`tests/indirect-lighting.blend` and of the Cornell box): Painterly's film uses smallpaint's scale, where `L = 255` is
+white (SPEC §8, `film.py:41-43`), while a Blender scene is authored in Blender's units, where 1.0 is white.
+- A Cornell box with an Emission of strength 100 and 0.5 albedos, which Cycles renders well lit, comes out nearly
+  black in Painterly.
+- A 1000 W point light clips (SPEC §6 maps watts straight to smallpaint emission).
+- A 0.05 grey world is black.
+SPEC §6 calls the light and area-light unit mappings provisional and says a pre-registered M5 experiment decides
+them; no such experiment was ever planned. This one measures; Opus decides the mapping in SPEC §6 afterwards.
+Pre-register the experiment (README `## Background`, `## Hypothesis`, `## Method` written and committed in the
+worker's report before any measurement) in `experiments/014-<date>-units/`.
+- Inputs (not committed; Micah keeps them out of git):
+  - the Cornell box `.cache/downloads/cornell-box/Blender files/Cycles.blend`, from
+    `https://github.com/LucasReSilva/Cornell-Box` at `b4164de582689c4c06d867802f09f3fe3d399d5b`, Apache-2.0, sha256
+    `f29e06f286a23d877c70fc2f403c561c88d34dc8490b28a36d317e4147655862`;
+  - `tests/indirect-lighting.blend` (Micah's, sha256
+    `90ac4d6cc229d0a157e436f9050d6ae003c459aeeb972d2a3a768cf5f8f40f85`).
+  The README records both, and `run.sh` checks the hashes before it measures.
+- Scenes, each built from those files by the scripts with no hand edits:
+  - (S1) the Cornell box as it is, a mesh emitter. Blackbody colour: set the Emission colour to white in both engines,
+    so the comparison is not confounded by an unsupported node.
+  - (S2) S1 with the emitter's material replaced by a black diffuse, and a point light of radius r at the emitter's
+    centre, for two values of r and two powers.
+  - (S3) a world-only scene: the indirect-lighting scene with the light removed, so only its world lights Suzanne.
+  - (S4) the smallpaint reference `.blend` (`make reference-blend`), as the scale anchor that must stay exact.
+- Renders:
+  - Cycles: CPU, a sample count large enough that its own noise is reported, float EXR, view transform Standard,
+    look None, exposure 0.
+  - Painterly: `output_mode = scene_linear`, `exposure = 1`, `ghost_lights = False` for S2 (also record `True`), every
+    other knob at its default, 8 seeds of an ensemble at a fixed pass count, and object_id for region masks.
+- Observables, per scene, region (object_id) and channel:
+  - the ratio `R = mean(Cycles) / mean(Painterly)`, with its ensemble spread;
+  - for S1, separately on emitter pixels (camera rays hit the emitter) and on surfaces lit by one or more bounces.
+- Hypotheses, with their derivations written in the README:
+  - (H1) on S1's emitter pixels, `R = 255 / emission_gain` exactly;
+  - (H2) on S1's lit surfaces, R is one constant across regions and channels, within the ensemble's spread, and the
+    README reports its value relative to H1's;
+  - (H3) on S2, R is consistent with Cycles' point-light radiance `P / (4·π²·r²)` (cite Cycles' source) as against
+    SPEC §6's `P` alone;
+  - (H4) on S3, the world's R equals H1's.
+  The decision rules use `analysis/painterly_analysis/ensemble.py`'s criteria, or exact equality for H1, and no
+  hand-picked tolerance.
+- Report the numbers, not a recommendation. The Conclusion's first line is `DRAFT (Claude Haiku) — pending Opus
+  review.`
+Outcome: the experiment directory and its index row are committed, and `CHECK` exits 0 (nothing else changes).
+allowedPaths: `experiments/014-*/**`, `experiments/README.md`
+
 ## M6b-FIX-B245a: the test gaps the verifiers of B2, B4, B5 and M6a-FIX-TQ4a left (minor)
 Why (Haiku verifiers, 2026-11-03): mutants that survive, or claims no test pins.
 - B2: case 5 of `src/test/test_cycles_shader_manager.cpp` checks that a second update leaves materials, lobes and
