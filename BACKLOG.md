@@ -2943,7 +2943,15 @@ Outcome:
   `git status --porcelain` lists only allowedPaths.
 - Host only, after landing (Opus): the Windows job builds `painterly_tests` with `/UNDEBUG` and compiles the table with MSVC.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1"`
-allowedPaths: `src/test/CMakeLists.txt`, `src/test/test_cycles_svm_unsupported.cpp`, `src/painterly/scene/svm/shader_manager.h`, `src/cycles/shim/util/log.h`, `src/cycles/shim/scene/shader.cpp`, `tools/gen_svm_switch.py`, `src/cycles/svm_nodes.toml`, `tests/core/test_svm_nodes_manifest.py`, `tests/core/test_gen_svm_switch.py`, `tests/core/test_cycles_svm.py`
+allowedPaths: `src/test/CMakeLists.txt`, `src/test/test_cycles_svm_unsupported.cpp`, `src/painterly/scene/svm/shader_manager.h`, `src/cycles/shim/util/log.h`, `src/cycles/shim/scene/shader.cpp`, `tools/gen_svm_switch.py`, `src/cycles/svm_nodes.toml`, `tests/core/test_svm_nodes_manifest.py`, `tests/core/test_gen_svm_switch.py`, `tests/core/test_cycles_svm.py`, `src/test/test_cycles_svm_images.cpp`
+- Opus ruling (2026-11-03, after the first run). With the option on, `painterly_tests` aborts in M6a-FIX-SVMT's case
+  "svm images with a non-finite value in each channel alone" (`src/test/test_cycles_svm_images.cpp`). The case calls
+  `bind_images(globals, manager)` before it adds its last image, then samples that image, so
+  `kernel_array::fetch` reads index 12 of a 12-wide array. That is an out-of-bounds read, hidden while NDEBUG removed
+  the assert. The live assert has done its job. `src/test/test_cycles_svm_images.cpp` joins allowedPaths for one change
+  only: the case binds after its last `add_image`. No assertion, expected value or other line of that file changes,
+  and `git diff -U0` shows the moved lines. The item's mutation runs are part of the Outcome: report each one with
+  its first failing check.
 Depends on: M6a-FIX-SVMT, M6a-FIX-VS1.
 
 ## M6a-FIX-TQ4b: every wheel build compiles the vendored SVM, and the build regenerates what changed (TQ.4 F6, F13, F15, F16, F18, F26)
