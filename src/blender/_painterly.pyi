@@ -73,12 +73,16 @@ class Scene:
     ) -> int: ...
 
     # --- triangle meshes and instances ---
+    # corner_uvs is one UV pair per triangle corner and generated one position per vertex, both in
+    # object space (M6b B3). A mesh without them has no UV and no Generated attribute.
     def add_mesh(
         self,
         vertices: npt.NDArray[np.float32],  # (V, 3) object space
         triangles: npt.NDArray[np.uint32],  # (T, 3) vertex indices
         tri_material: npt.NDArray[np.int32],  # (T,) scene material indices
         corner_normals: npt.NDArray[np.float32] | None = None,  # (T, 3, 3) object space
+        corner_uvs: npt.NDArray[np.float32] | None = None,  # (T, 3, 2) the active render UV map
+        generated: npt.NDArray[np.float32] | None = None,  # (V, 3) Blender's texture space
     ) -> int: ...
     def add_object(
         self,
