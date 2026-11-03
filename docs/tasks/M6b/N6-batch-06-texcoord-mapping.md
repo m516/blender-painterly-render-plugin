@@ -196,7 +196,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # B6's POINT form carries them, and the output is a POINT too. Blender's node has a `vector_type`
     # RNA and no enum socket (step 1's probe).
     "ShaderNodeMapping": NodeRow(
-        "mapping", ("Vector", "Location", "Rotation", "Scale"), ("Vector",), _mapping_parameters),
+        "mapping", ("Vector", "Location", "Rotation", "Scale"), ("Vector",), _mapping_parameters
+    ),
 }
 ```
 
@@ -301,10 +302,19 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      print("mapping inputs ", [(s.identifier, s.type, s.is_unavailable) for s in mapping.inputs])
      print("mapping outputs", [(s.identifier, s.type, s.is_unavailable) for s in mapping.outputs])
      print("mapping defaults", [(s.identifier, tuple(s.default_value)) for s in mapping.inputs])
-     print("mapping rna", sorted(p.identifier for p in mapping.bl_rna.properties
-                                 if not p.is_readonly and p.identifier == "vector_type"))
-     print("vector_type", mapping.vector_type,
-           [i.identifier for i in mapping.bl_rna.properties["vector_type"].enum_items])
+     print(
+         "mapping rna",
+         sorted(
+             p.identifier
+             for p in mapping.bl_rna.properties
+             if not p.is_readonly and p.identifier == "vector_type"
+         ),
+     )
+     print(
+         "vector_type",
+         mapping.vector_type,
+         [i.identifier for i in mapping.bl_rna.properties["vector_type"].enum_items],
+     )
      for value in ("POINT", "TEXTURE", "VECTOR", "NORMAL"):
          mapping.vector_type = value
          print("vector_type", value, "->", value.lower())
@@ -560,3 +570,30 @@ first failing check.
    arrays (`tex_coord.h:113-122`), `UV` needs B3's `attributes_float2` (`BRIEF.md:144-146`), and `Camera`, `Window`
    and `Reflection` need `kernel_data.cam` and the ray differentials painterly does not carry (decision 6,
    `BRIEF.md:64`). A later batch's card that needs them is where their golden tests belong.
+
+### Opus rulings (2026-11-03, at approval)
+- No CONTRACT change.
+- Golden scenes (B9 rulings, "How a batch card registers a scene"): each builder of this card's
+  `golden_batch_NN_scenes.py` starts from B9's `build()` and replaces the node tree of that scene's one material, and
+  returns the `bpy.types.Scene`. This card's edit to `tests/blender_it/golden_scenes.py` is its `GOLDEN_SCENES` entries,
+  made through B9's `_batch_builder` (a lazy load by path). It adds no top-level import, so B9's "nothing else" rule
+  holds.
+- Expected values: no committed derivation script (B7 ruling 2, B8 ruling 1). Every literal that came from a scratch
+  prototype is re-derived by the worker on this host, with a probe or script run under MAIN's bpy 5.2.2 and quoted in
+  its report with its command and output. A value that disagrees with the code is a finding, never a value to move.
+- Order: the batches land in the order N1, N5, N6, N10, N11, N12, each on the previous one. The guard test's idname
+  set and every count that depends on earlier batches are those of that order. A worker whose branch starts from a
+  different set of landed batches recounts from its branch's start and says so.
+- Baselines ("T-fix-TQ5a", or "the tree's"): the branch's start commit, measured before the first change.
+- Queue text (translation tables, R-numbers, "host-only"): no card edit. The worker runs commands with this host's
+  knobs. On this host `make blender-it` builds the extension zip and runs, so the golden tests must run, not skip.
+- 1 and 4: (a). Texture Coordinate keeps its own golden test, beside B9's harness test (a 64 px render is cheap).
+- 2: (b). Each batch card writes its own golden test.
+- 3: (a), `Object` into `Mapping`.
+- 5: (a), with the order above.
+- 6: as the card takes it.
+- Panel `review N6 design` 1: B8's E1 links `coords.Generated` into `emit.Color`, so the card's sentence that the
+  Emission's Color is left unlinked in B8's fixture is wrong. B9's harness test is the first render of that graph. No
+  expected value changes.
+- Panel `review N6 executability` 8: the expected-values rule above.
+- Vendoring: through `tools/vendor_sync.py` only, and `make vendor-check` must pass.
