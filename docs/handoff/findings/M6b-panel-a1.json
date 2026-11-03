@@ -1,0 +1,335 @@
+[
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 executability",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card line 128 (docs/handoff/drafts/M6b/B1-kernel-globals.md, 4-space indented code block in the Interface section): \"    PainterlyKernelLayout painterly_scene_kernel_layout();\". Card line 124 introduces it as \"and `src/painterly/scene/kernel_layout.h` declares\". Card line 184 (step 4 kernel_layout.cpp snippet) wraps the definition in CCL_NAMESPACE_BEGIN/END, and card line 196 gives painterly_scene only src/test as a PRIVATE include directory.\nProbe header src/test/cycles_kernel_layout_probe.h:16 \"CCL_NAMESPACE_BEGIN\", :18 \"struct PainterlyKernelLayout {\", :147 \"PainterlyKernelLayout painterly_kernel_layout_probe();\" (inside the namespace).\nsrc/cycles/CMakeLists.txt:30-32: \"CCL_NAMESPACE_BEGIN=namespace painterly {\" and \"CCL_NAMESPACE_END=}\" (PUBLIC on cycles_util). So PainterlyKernelLayout lives in namespace painterly.\nsrc/test/test_cycles_kernel_layout.cpp:10 \"CCL_NAMESPACE_BEGIN\" (the test calls painterly_scene_kernel_layout() inside namespace painterly).\nsrc/painterly/scene/device_scene.h:19 and other scene headers use CCL_NAMESPACE_BEGIN.\nCounts: python3 count of \"    PainterlyKernelLayout painterly_scene_kernel_layout();\" in the card = 1 (proposed \"old\" is unique). Count of \"PainterlyKernelLayout\" in the card = 2 (lines 128 and 184; both are the same function).\nDefect is real: the header as written names a type that is not declared in its scope, so it does not compile.\nThe proposed fix is wrong: \"struct PainterlyKernelLayout;\" at global scope declares ::PainterlyKernelLayout, a different type from painterly::PainterlyKernelLayout. The declaration would then return the wrong type, the definition in kernel_layout.cpp (inside CCL_NAMESPACE) would be a new overload in namespace painterly, and the test's unqualified call would resolve to the undefined global function, failing at type-check or link. Corrected fix keeps the forward declaration inside the same namespace.\nNo commands were run that wrote to the repo; the only file read was the card and sources.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "    PainterlyKernelLayout painterly_scene_kernel_layout();",
+    "new": "    CCL_NAMESPACE_BEGIN\n    struct PainterlyKernelLayout;\n    PainterlyKernelLayout painterly_scene_kernel_layout();\n    CCL_NAMESPACE_END"
+   }
+  ],
+  "note": "The defect is real but the proposed fix is wrong. The struct is in namespace painterly (CCL_NAMESPACE_BEGIN = \"namespace painterly {\"), so the forward declaration and the function declaration must sit inside CCL_NAMESPACE_BEGIN/END, as the card's own .cpp snippet does. The corrected fix below wraps the declaration in that namespace; its old string occurs exactly once."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 executability",
+  "index": 1,
+  "verdict": "partly",
+  "evidence": "Card lines (docs/handoff/drafts/M6b/B1-kernel-globals.md): 351 \"`test cases: 2 | 2 passed | 0 failed` \u2014 the two cases of step 11.\"; 353 \"`test cases: 2 | 2 passed | 0 failed`: T6.1's two cases\"; 355 \"prints `test cases: 1 | 1 passed | 0 failed`:\"; 380 \"exits 0 with `test cases: 2 | 2 passed | 0 failed`:\". Each old string occurs exactly once (python count: 1,1,1,1). The card has 4 \"test cases\" occurrences in total, all of these four.\n.cache/src/doctest/doctest/doctest.h:6264-6270: totwidth = ceil(log10(max(numTestCasesPassingFilters, numAsserts)+1)); passwidth likewise; printed with std::setw(...). Color::Cyan \"[doctest] \" is emitted before the line, and the Color codes sit between \"| \" and the padded passed count (lines 6268-6269).\ndoctest.h:4397-4398: colours are disabled only when stdout is not a tty (or no_colors); on a terminal the line starts with ANSI codes.\ndoctest.h version 2.4.11 (DOCTEST_VERSION_MAJOR/MINOR/PATCH at :49-51).\nsrc/test/test_cycles_kernel_types.cpp: 53-array macro shim, 53 invocations in .cache/vendor/.../kernel/data_arrays.h (= third_party/cycles/kernel/data_arrays.h, identical), 51 KERNEL_DATA_ARRAY + 2 KERNEL_DATA_ARRAY_WRITABLE. Card's check_arrays_are_empty does 2 CHECKs per array = 106 CHECKs per call, so the globals run has at least 2+3+106 + 4+106 asserts; numAsserts is far above 99, so width 3 and the 351/353-style literal \"test cases: 2\" does not appear (line becomes \"test cases:   2 |   2 passed\").\nLayout case (src/test/test_cycles_kernel_layout.cpp:12-40): 13 CHECK lines in case 1 plus loop iterations; total run asserts \u2265 13 \u21d2 width 2, so \"test cases:  2 |  2 passed\" (the literal fails).\nKernel types case 1 (6 CHECKs) + case 2 (5 CHECKs, test_cycles_kernel_types.cpp:53-end) \u21d2 numAsserts \u2265 11 \u21d2 width 2 (line 380 fails as a literal).\ndevice_update case (src/test/test_scene.cpp:898-): 31 CHECK macros in the body (script count), so width 2 (line 355 fails as a literal).\nCommands run: python count of old strings (above); `python -I` regex count script counting CHECK macros per TEST_CASE body (output: layout case1 13, types case2 5, device_update 31); sed/grep reads of the cited files. Not run: any build (no compiler). The defect is therefore real for all four lines.\nProposed regex '^\\[doctest\\] test cases: +N \\| +N passed \\| +0 failed \\|' matches both padded and unpadded output when the output is piped, so the expected-value and counts are unchanged. But the proposal omits the pipe: on a terminal (no pipe) doctest emits ANSI codes (doctest.h:4397-4398), so both \"^\\[doctest\\]\" and \"| +N passed\" fail. The fix needs to say the grep runs on piped output.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "`test cases: 2 | 2 passed | 0 failed` \u2014 the two cases of step 11.",
+    "new": "a summary line matching `grep -cE '^\\[doctest\\] test cases: +2 \\| +2 passed \\| +0 failed \\|'` (count `1` on the output piped into grep; doctest pads the counts, `.cache/src/doctest/doctest/doctest.h:6264-6270`, and a terminal run adds ANSI colours that break the match, `:4397-4398`) \u2014 the two cases of step 11."
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "`test cases: 2 | 2 passed | 0 failed`: T6.1's two cases",
+    "new": "a summary line matching `grep -cE '^\\[doctest\\] test cases: +2 \\| +2 passed \\| +0 failed \\|'` (count `1`, piped): T6.1's two cases"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "prints `test cases: 1 | 1 passed | 0 failed`:",
+    "new": "prints a summary line matching `grep -cE '^\\[doctest\\] test cases: +1 \\| +1 passed \\| +0 failed \\|'` (count `1`, piped):"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "exits 0 with `test cases: 2 | 2 passed | 0 failed`:",
+    "new": "exits 0 with a summary line matching `grep -cE '^\\[doctest\\] test cases: +2 \\| +2 passed \\| +0 failed \\|'` (count `1`, piped):"
+   }
+  ],
+  "note": "The defect is real: all four quoted summary lines are wrong because doctest pads counts to the width of max(test cases, asserts), and each of these runs has at least 11 asserts (width 2) or 106+ (width 3). The proposed regex is correct for the counts (the ` +` absorbs padding, +0 matches setw(0) for zero failures), but it must state that grep runs on piped output, since terminal output carries ANSI codes that break the anchored match. The corrected fix below adds \"piped\" to each replacement and changes nothing else. The card was not edited."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 executability",
+  "index": 2,
+  "verdict": "partly",
+  "evidence": "Card B1 lines 233-235 (inside the cmake block of step 9): \"# TQ.4 F3: the skew canary must be able to fail, so it is a ctest test that must fail. With\" / \"# __KERNEL_FEATURES__=0 the probe's ShaderData is 6384 bytes against 6480 (T6.1:87-91), so the doctest exits 1 and\" / \"# WILL_FAIL turns that into a pass; a neutered comparison would make this ctest fail.\" Card lines 399-400: \"- neuter the added comparison in `test_cycles_kernel_layout.cpp` (`CHECK(true)`) \u2192 the skew ctest fails, which is\" / \"  exactly what F3 says the canary is for.\" Card line 240-242 (step 10): the new line is `CHECK(here == painterly_scene_kernel_layout());`. Card lines 375-377 (acceptance 6): shader_data_size and features are the checks that fail under skew. src/test/CMakeLists.txt:73-75: `if(PAINTERLY_TEST_LAYOUT_SKEW)` adds `__KERNEL_FEATURES__=0` only to painterly_test_kernel_layout_probe. The only other `__KERNEL_FEATURES__` hit is src/test/cycles_kernel_layout_probe.h:85 (the bit-12 guard). src/painterly/scene/CMakeLists.txt:13 links painterly_scene to cycles_graph, painterly_kernel and painterly_bvh with no skew definition, so painterly_scene's record is unskewed and agrees with painterly_tests' `here`. Therefore CHECK(true) changes nothing, and under the skew the WILL_FAIL ctest still exits non-zero from the existing `here == probe` checks, so WILL_FAIL reports pass. The finding is confirmed. Counts run: e1 (the 2-line old text of card 399-400) = 1; e2 (\"a neutered comparison would make this ctest fail.\") = 1; \"; a neutered comparison would make this ctest fail.\" = 1. Note: \"step 10\" appears nowhere else in the card, and the proposed replacement adds a card-internal reference (\"step 10\", \"Acceptance list\") and a ~165-character line into a CMake comment the card commits verbatim. The first proposed edit is exactly right. The second edit is replaced by a simpler one that drops the sentence.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "- neuter the added comparison in `test_cycles_kernel_layout.cpp` (`CHECK(true)`) \u2192 the skew ctest fails, which is\n  exactly what F3 says the canary is for.",
+    "new": "- replace the added comparison in `test_cycles_kernel_layout.cpp` with `CHECK(false);` \u2192 acceptance 4 fails (the `cycles kernel layout*` run exits 1). The skew canary cannot show it: both records of that comparison are unskewed, so they agree under the skew, and the existing comparisons carry the skew failure."
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "; a neutered comparison would make this ctest fail.",
+    "new": "."
+   }
+  ],
+  "note": "The defect is real: the neutered comparison (CHECK(true)) changes nothing, so the WILL_FAIL skew ctest still passes, and no listed mutation exercises the new line. The first proposed edit (CHECK(false), caught by acceptance 4) is exactly right and its old text occurs once. The second proposed edit is correct in substance, but its replacement puts a card-internal \"step 10 / Acceptance list\" reference and an overlong line into a committed CMake comment, so the corrected edit simply removes the sentence."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 executability",
+  "index": 3,
+  "verdict": "partly",
+  "evidence": "Card B1-kernel-globals.md:345 \"`build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`\"; :361 \"     export PATH=\\\"$PWD/.venv/bin:$PATH\\\"\"; :366 \"cmake -S . -B build/skew -G Ninja -DCMAKE_BUILD_TYPE=Release -DPython_EXECUTABLE=\\\"$PWD/.venv/bin/python\\\" \\\"; :383-384 pytest lines run as \".venv/bin/python -m pytest ...\". Each of the two proposed \"old\" strings appears exactly once (grep -n: lines 361 and 366 only).\nMakefile:2-4 \"VENV ?= .venv ... as it does in the offline worker clones\"; Makefile:10 \"export PATH := $(abspath $(VENV)/bin):$(PATH)\"; Makefile:21 PAINTERLY_CONFIGURE uses $(abspath $(VENV)/bin/python).\nBACKLOG.md:23 \"| `.venv/bin/<tool>` | `MAIN/.venv/bin/<tool>` |\"; BACKLOG.md:49 \"Workers run offline in fresh clones that have no `.venv`.\"; BACKLOG.md:7-11 KNOBS pass VENV=... only to `make check`.\nls -d .venv build: .venv exists in this checkout (the finding's \"ls fails\" claim is not reproducible, as it says).\nOther drafts: M6a/T6.1-vendor-kernel-types.md:626 and :649 use the same `export PATH=\"$PWD/.venv/bin:$PATH\"` pattern, so the card follows an existing convention.\nConclusion: the defect is real in part. The card's acceptance block is a raw shell block run by the queue, not a make recipe, so Makefile:10 does not put the venv on its PATH. In a fresh worker clone (no .venv, BACKLOG:49), both $PWD/.venv references point at nothing, and the BACKLOG:23 translation rule does not cover the bare PATH export. The proposed fix is wrong in two ways. (1) Deleting the PATH export removes the only place ninja and cmake come from for `cmake -G Ninja` and `ctest` in step 6; the comment's claim that make puts the venv first is false for this block. (2) `$(command -v python)` picks whatever python is on the caller's PATH, which may not be the 3.13 venv. A correct fix needs the venv location to be a variable the queue actually exports, and the queue's KNOBS (BACKLOG:7-11) do not say it exports VENV to acceptance commands, so I cannot give a complete, verified replacement.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real in part: the card hard-codes $PWD/.venv in step 6 (lines 361 and 366), while the Makefile makes the venv overridable for worker clones that have no .venv. The proposed fix is not exactly right: removing the PATH export drops ninja/cmake lookup for the raw shell block, and $(command -v python) depends on the caller's PATH. No complete replacement can be verified from the repository, so no fix is returned. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 executability",
+  "index": 4,
+  "verdict": "confirmed",
+  "evidence": "Card docs/handoff/drafts/M6b/B1-kernel-globals.md:171 reads: \"4. `src/painterly/scene/kernel_layout.h` and `kernel_layout.cpp` (the SPDX header of `src/test/test_cpp_file_headers.py`\" continuing \"requires it in `src/test/` and `src/blender/` only, but every file in `src/painterly/` has it too)\". `ls src/test` lists bitwise.h, CMakeLists.txt, cycles_*.h/.cpp, smallpaint_*; no test_cpp_file_headers.py. `ls tests/core/test_cpp_file_headers.py` returns the path. That file's docstring (lines 1-11) describes the rule, and lines 16-17 read DIRECTORIES = (\"src/test\", \"src/blender\"), SUFFIXES = (\".cpp\", \".h\"). Existing src/painterly/scene/*.h and *.cpp files all begin with \"/* SPDX-FileCopyrightText: 2026 The Painterly Authors\", so the card's parenthetical claim is accurate. Old-string count in the card: `.venv/bin/python -I -c \"...count...\"` on the scratch file containing \"(the SPDX header of `src/test/test_cpp_file_headers.py`\" printed 1. `grep -rn \"test_cpp_file_headers\" docs/handoff/drafts/M6b/` matched only card line 171. Note: src/painterly/scene/kernel_layout.{h,cpp} do not exist at HEAD, which is expected because B1 creates them.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "(the SPDX header of `src/test/test_cpp_file_headers.py`",
+    "new": "(the SPDX header of `tests/core/test_cpp_file_headers.py`"
+   }
+  ],
+  "note": "The defect is real: the cited test path is wrong, and the rule the card paraphrases is correct. The proposed single edit is exact: its old text occurs once, the replacement points to tests/core/test_cpp_file_headers.py, and no other occurrence in the M6b drafts needs changing."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 executability",
+  "index": 5,
+  "verdict": "confirmed",
+  "evidence": "Card line 134 (docs/handoff/drafts/M6b/B1-kernel-globals.md), quoted: \"`grep -c 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__=${PAINTERLY_MAX_CLOSURE})' src/cycles/CMakeLists.txt` prints `1`\". This is the only grep command in the card containing a `$` (checked with grep -n over the card).\nsrc/cycles/CMakeLists.txt:103 (cat -A): \"target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__=${PAINTERLY_MAX_CLOSURE})$\". Line 94 says the shim #errors without __MAX_CLOSURE__; line 96-97 define PAINTERLY_MAX_CLOSURE 64.\nCommands and outputs:\n- which grep -> /usr/bin/grep; grep --version -> \"ugrep 7.8.4 x86_64-pc-linux-gnu\" (the /usr/bin/grep is also ugrep, so GNU grep cannot be run here)\n- grep -c '...INTERFACE __MAX_CLOSURE__=${PAINTERLY_MAX_CLOSURE})' src/cycles/CMakeLists.txt -> 0 (reproduced)\n- grep -cF '...same pattern...' -> 1\n- grep -c '...INTERFACE __MAX_CLOSURE__=\\${PAINTERLY_MAX_CLOSURE})' -> 1 (escaped form also works)\n- grep -c 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__' card -> 1 (the proposed \"old\" text)\n- Python count of the proposed \"old\" string (written to scratchpad/wave1/tmp-B1/old-N.txt without trailing newline) in the card -> 1\n- grep -c 'INTERFACE __MAX_CLOSURE__=\\$' src/cycles/CMakeLists.txt -> 1 (escaped anchor works, unescaped mid-pattern $ fails)\n- The other greps in the card's Preconditions (cycles_scene PUBLIC ccl=painterly -> 1, add_test in src/test/CMakeLists.txt -> 1 at :65) have no `$` and print the stated values.\nProposed fix checked: replacing \"grep -c 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__\" with \"grep -cF 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__\" changes only the flag; the expected value `1` is unchanged, the fixed-string pattern matches the literal line, and the backtick code span stays intact. -F is the right choice because the pattern is a literal string, and it also prints 1 under GNU grep.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B1-kernel-globals.md",
+    "old": "grep -c 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__",
+    "new": "grep -cF 'target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__"
+   }
+  ],
+  "note": "The defect is real: under this environment's ugrep 7.8.4, the unescaped mid-pattern `$` in the card's line-134 grep prints 0 where the card says 1, while -F and the escaped \\$ both print 1. The proposed edit is a single-occurrence change (count 1), touches no expected value, and is the only grep in the card with this problem, so it is complete as proposed."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card B1-kernel-globals.md:33 \"...and the build changes add no library to the module's link line. T3.16's bit-identical parity is the check.\" Card :348-349 \"2. `make audit` prints `RESULT: PASS`: no new exported symbol and no new dependency (BRIEF.md:29). The two new libraries / reach the module as static archives behind `-Wl,--version-script` (`src/blender/CMakeLists.txt:23-30`).\" Card :208 \"`cycles_svm` is INTERFACE and header-only, so the module's link line gains no library\" (correct). Card step 5 :194 \"`target_link_libraries(painterly_scene PUBLIC cycles_graph cycles_scene painterly_kernel painterly_bvh)`\", and :197 \"`cycles_graph` stays\". HEAD: src/blender/CMakeLists.txt:18 \"target_link_libraries(_painterly PRIVATE painterly_session painterly_kernel painterly_embree)\"; src/painterly/session/CMakeLists.txt:6 \"target_link_libraries(painterly_session PUBLIC painterly_integrator painterly_scene)\"; src/painterly/scene/CMakeLists.txt:13 \"target_link_libraries(painterly_scene PUBLIC cycles_graph painterly_kernel painterly_bvh)\" (no cycles_scene); src/painterly/kernel/CMakeLists.txt:7-8 painterly_kernel INTERFACE links painterly_bvh cycles_util (no cycles_svm); src/cycles/CMakeLists.txt:101 cycles_kernel INTERFACE, :128 cycles_svm INTERFACE, :170 cycles_scene STATIC, :176 \"cycles_scene PUBLIC cycles_graph cycles_kernel\". cycles_util (STATIC, :9) and cycles_graph (STATIC, :79) are already on the module link line at HEAD via painterly_bvh/painterly_kernel and painterly_scene, so cycles_scene is the only new static archive. Commands: grep of cycles_scene in src CMake shows only src/cycles/CMakeLists.txt and src/test/CMakeLists.txt (lines 85,92,99), i.e. not on the module path at HEAD. Python count of the first old string in the card = 1; count of the second old string (\"The two new libraries\\n   reach the module as static archives\") = 1. tools/symbol_audit.py:322-326 checks readelf NEEDED (dynamic) entries only, so a static archive does not trip \"no new dependency\". Card mentions \"add no library\" or \"two new libraries\" nowhere else. Upstream/Cycles behaviour not needed for this count question.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real: at HEAD cycles_scene is not on the module's link line, and step 5 adds it PUBLIC through painterly_scene, so exactly one new static archive (cycles_scene) reaches _painterly while cycles_svm and cycles_kernel are INTERFACE and add none. Both proposed edits occur exactly once, touch only lines 33 and 348-349, leave correct statements (line 208, step 5) untouched, and produce grammatical text; no other card line makes the wrong count claim. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B1 design",
+  "index": 1,
+  "verdict": "partly",
+  "evidence": "Card B1-kernel-globals.md:344-345: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, / `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, `python -I` \u2192 `PYTHONPATH=\\\"$PWD/analysis\\\" \u2026 -P -s`).\" The card contains no `python -I` (grep), so the table row is dead text.\nCard :362-365 (5-space indent inside the acceptance-6 fence): \"# CMAKE_ARGS holds exactly the string the CHECK run gave make's CMAKE_ARGS knob ...\" / \"# source tree itself, so point ... at the staged copies under build/q/_deps-src/ ... (`Makefile:28-30`, `:46`).\"\nCard :378: \"In the normal build the option is OFF, so `ctest --test-dir build/q` still prints `out of 1`\". The card's own normal build is `build/dev` (acceptance 3-5, 7), so `build/q` here is queue translation.\nBACKLOG.md:1119 (the review instruction for these drafts): \"Every card's queue text (build/q, PYTHONPATH, host-only markers) belongs in BACKLOG.\" So the defect is real by that rule. Makefile:14-18 defines CMAKE_ARGS ?= (a real repo knob), Makefile:23-29 defines PAINTERLY_STAGE_READONLY_SOURCES (staging into $(1)/_deps-src), Makefile:46-47 is the build target; Makefile:1 has BUILD_DIR ?= build/dev. The finding's \"Makefile:28-30\" was off: staging is at :23-29. grep for \"R[0-9]\" and \"host\" in the card finds nothing, so only the three queue-text spots above apply. The same translation paragraph also sits in B2-B11 and the N cards; those are outside this finding and need the same treatment in their own reviews.\nCommands run: sed/grep on the card and BRIEF.md 295-330, BACKLOG.md 1-46 and 1110-1125, Makefile 20-48, docs/tasks/README.md (no queue text in the template); grep -rln build/q docs/handoff/drafts/M6a returned nothing, so M6a cards carry no queue text. Each proposed old string was counted with Python -I: count 1 for each. A patched copy was written to /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B1/B1-patched.md, with 16 fences before and after. The repository was not modified.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real under BACKLOG.md:1119, but the finding proposed no edits. The corrected fix removes the translation paragraph (the card keeps its own build/dev paths, and BACKLOG's table already holds the mapping), rewrites the CHECK/build/q comment in the skew canary to cite the repo's CMAKE_ARGS knob and staging code with the real Makefile lines, and changes the stray build/q in the normal-build sentence to build/dev so the card matches its own commands. The B1-only fix leaves the same paragraph in B2-B11 and the N cards, which need the same treatment. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B2 executability",
+  "index": 0,
+  "verdict": "confirmed",
+  "evidence": "Commands run (cwd = repo root):\n1. `.venv/bin/python -m pytest -q --collect-only -p no:cacheprovider tests/core/test_shims.py` gives \"64 tests collected\". Grouped by function: test_every_shim_header_defines_its_marker 12, test_shim_directory_is_not_empty 1, test_shim_has_no_vendored_counterpart 19, test_shim_markers_cpp_asserts_every_marker 12, test_shim_names_the_upstream_path_it_replaces 19, test_src_and_vendored_tree_share_no_top_level_directory 1. Sum 64.\n2. `.venv/bin/python -m pytest -q --collect-only -p no:cacheprovider tests/core/test_shim_upstream_copies.py` gives \"11 tests collected\", which matches the card's \"11 passed\".\n3. tests/core/test_shims.py read: :49 and :77 are unparametrized; :54 (SHIM_FILES) and :65 (SHIM_FILES) are parametrized over the 19 shim files; :98 and :106 (SHIM_HEADERS) are parametrized over the 12 headers. So the correct count is 1 + 19 + 19 + 1 + 12 + 12 = 64 and the card's \"one over the 12 shim headers\" is also wrong.\n4. Card B2 :349 reads `           \"| test_shims.py items\", 3 + 2 * len(shim) + len(shim_headers),` (11 leading spaces). Its formula gives 53. The fixed formula 2 + 2*19 + 2*12 = 64.\n5. Card :404 reads `     7 shim files 19 | shim headers 12 | test_shims.py items 53 | span items 11` (5 leading spaces). This is the only quoted output line.\n6. Card :713-717 reads \"prints `53 passed`\" and \"1 + 19 + 19 + 1 + 12 + 1 = 53 items (6 `def test_`, two of them parametrized over the 19 shim files and one over the 12 shim headers)\".\n7. Python check (read-only, in scratchpad check.py): each of the three proposed \"old\" strings occurs exactly once in the card (printed 1, 1, 1). After applying all three in memory, the only remaining \"53\" on a shim/passed line is none; the one other \"53\" in the card is `2 passed, 53 deselected` at :705 for test_oracle_parity and is unrelated and correct. Fixed formula evaluates to 64.\n8. Grep of the card and of BRIEF.md/FACTS.md for test_shims counts: no other card occurrence of the 53 count. FACTS.md:380 cites only the :99 and :107 line numbers, which are unaffected. Other drafts cite test_shims.py only by file or line, not by count.\nAlso: the card's :349 is inside a Python block with the same indentation as the proposed \"old\" string, so the fenced block stays valid. BRIEF.md:317-319 expected-values rule is satisfied because the card quotes the script output that produces the number.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+    "old": "           \"| test_shims.py items\", 3 + 2 * len(shim) + len(shim_headers),",
+    "new": "           \"| test_shims.py items\", 2 + 2 * len(shim) + 2 * len(shim_headers),"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+    "old": "     7 shim files 19 | shim headers 12 | test_shims.py items 53 | span items 11",
+    "new": "     7 shim files 19 | shim headers 12 | test_shims.py items 64 | span items 11"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+    "old": "7. `.venv/bin/python -m pytest -q tests/core/test_shims.py tests/core/test_shim_upstream_copies.py` prints `53 passed`\n   for the first file and `11 passed` for the second: the shim markers and the ten pinned upstream spans\n   (`tests/core/test_shim_upstream_copies.py:22-93`) still hold after step 7. `test_shims.py` has\n   1 + 19 + 19 + 1 + 12 + 1 = 53 items (6 `def test_`, two of them parametrized over the 19 shim files and one over the\n   12 shim headers); `test_shim_upstream_copies.py` has 10 span items plus `test_spans_are_distinct` (step 1's output).",
+    "new": "7. `.venv/bin/python -m pytest -q tests/core/test_shims.py tests/core/test_shim_upstream_copies.py` prints `64 passed`\n   for the first file and `11 passed` for the second: the shim markers and the ten pinned upstream spans\n   (`tests/core/test_shim_upstream_copies.py:22-93`) still hold after step 7. `test_shims.py` has\n   1 + 19 + 19 + 1 + 12 + 12 = 64 items (6 `def test_`: :49 and :77 unparametrized, :54 and :65 over the 19 shim\n   files, :98 and :106 over the 12 shim headers); `test_shim_upstream_copies.py` has 10 span items plus\n   `test_spans_are_distinct` (step 1's output)."
+   }
+  ],
+  "note": "The defect is real: test_shims.py collects 64 items, not 53, and the card's script formula, its quoted output line and acceptance 7 all carry 53. The proposed three edits are exact and complete: each old string occurs once, the formula gives 64, and the acceptance text now correctly says two parametrized tests over the 12 headers (:98 and :106), which the finding's own wording only partly captured. No other occurrence of the wrong count exists in the card."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B2 executability",
+  "index": 1,
+  "verdict": "partly",
+  "evidence": "Commands run from the repo root. (1) `grep -c 'KernelGlobalsCPU globals;'` gives stack_nodes:7, textures:12, images:7, compiler:1, closures:2, kernel_types:1, matching the finding. (2) `grep -c 'painterly_svm_test_shader_data('` on stack_nodes is 0; it calls `painterly_svm_test_run(globals, program)` at :44 and :85, :96, :129. (3) Card `## Modify` (B2-shader-manager.md:123-126) names all five .cpp files, including test_cycles_svm_stack_nodes.cpp. Step 12 (:616-622) covers only four files and says \"22 ... in the four .cpp files\" and \"grep prints 0 ... in those four files\". Step 1 \"6 'KernelGlobalsCPU globals;' in those sources\" (:398) counts helper-calling files only, so stack_nodes (7 decls at lines 71, 416, 428, 499, 528, 560, 620) is never counted. (4) Hits computed with the card's own `hits()` logic: stack 7 [71, 416, 428, 499, 528, 560, 620]; closures [124, 340]; compiler [172]; images 7; textures 12. 22 + 7 = 29. (5) `src/cycles/shim/kernel/device/cpu/globals.h:49-62`: `KernelData data = {};`, so a default KernelGlobalsCPU does zero max_closures. The finding's implied reason is therefore not that the field is garbage. The reason is that stack_nodes would get a zero closure budget unless its declaration changes. (6) Old-string counts in the card, each 1: step 12 paragraph (:616-622), the step-1 script line 324-325 `{p: sum(1 for q, _ in decl if q == p) for p in sources})`, and the step-1 output line 398. The reviewer's proposed `old` (step 12 paragraph) occurs once, so its replacement is applicable. The problem is its new text: \"29\" is not in step 1's script output, which the card says must derive every number. So the fix needs a script line and an output line for the 7.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+    "old": "           {p: sum(1 for q, _ in decl if q == p) for p in sources})",
+    "new": "           {p: sum(1 for q, _ in decl if q == p) for p in sources})\n     stack = hits(\"src/test/test_cycles_svm_stack_nodes.cpp\", \"KernelGlobalsCPU globals;\")\n     print(\"6 'KernelGlobalsCPU globals;' in test_cycles_svm_stack_nodes.cpp:\", len(stack), stack)"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+    "old": "     6 'KernelGlobalsCPU globals;' in those sources: 22 in 4 files {'src/test/test_cycles_svm_closures.cpp': 2, 'src/test/test_cycles_svm_compiler.cpp': 1, 'src/test/test_cycles_svm_images.cpp': 7, 'src/test/test_cycles_svm_textures.cpp': 12}",
+    "new": "     6 'KernelGlobalsCPU globals;' in those sources: 22 in 4 files {'src/test/test_cycles_svm_closures.cpp': 2, 'src/test/test_cycles_svm_compiler.cpp': 1, 'src/test/test_cycles_svm_images.cpp': 7, 'src/test/test_cycles_svm_textures.cpp': 12}\n     6 'KernelGlobalsCPU globals;' in test_cycles_svm_stack_nodes.cpp: 7 [71, 416, 428, 499, 528, 560, 620]"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B2-shader-manager.md",
+    "old": "12. The 22 call sites of step 1's output, and the 22 `KernelGlobalsCPU globals;` declarations in the four `.cpp` files\n    that hold them, which become `KernelGlobalsCPU globals = painterly_svm_test_globals();`. Each call passes the\n    `globals` in scope. In `src/test/cycles_svm_test_scene.h` the two calls are the ones in `surface()` and\n    `background()`, so they pass their new parameter on; the four `PainterlySvmTestScene` hit calls in\n    `test_cycles_svm_textures.cpp` (step 1's output) pass their `globals`. This is mechanical, and step 1's two\n    \"helper call sites\" and \"'KernelGlobalsCPU globals;'\" lines are the check that none is missed: after the change,\n    grep prints `0` for `KernelGlobalsCPU globals;` in those four files and every helper call has two arguments.",
+    "new": "12. The 22 call sites of step 1's output, and the 29 `KernelGlobalsCPU globals;` declarations in the five `.cpp` files\n    that `## Modify` names for this change: the 22 in the four that hold the helper's calls (step 1's\n    \"'KernelGlobalsCPU globals;' in those sources\" line), and the 7 in `src/test/test_cycles_svm_stack_nodes.cpp`\n    (step 1's \"in test_cycles_svm_stack_nodes.cpp\" line), which call `painterly_svm_test_run` and no helper. All 29\n    become `KernelGlobalsCPU globals = painterly_svm_test_globals();`, so that their budget is `MAX_CLOSURE` and not the\n    zero of a default `KernelGlobalsCPU` (`globals.h:58`). Each call passes the `globals` in scope. In\n    `src/test/cycles_svm_test_scene.h` the two calls are the ones in `surface()` and `background()`, so they pass\n    their new parameter on; the four `PainterlySvmTestScene` hit calls in `test_cycles_svm_textures.cpp` (step 1's\n    output) pass their `globals`. `src/test/test_cycles_kernel_types.cpp` is not in this card. This is mechanical:\n    step 1's \"helper call sites\" and \"in test_cycles_svm_stack_nodes.cpp\" lines are the check that none is missed,\n    and after the change grep prints `0` for `KernelGlobalsCPU globals;` in each of the five files and every helper\n    call has two arguments."
+   }
+  ],
+  "note": "The defect is real: step 12 and ## Modify disagree about the five files, and the closing grep check misses stack_nodes. The proposed fix is incomplete because its \"29\" is not derived by step 1's script, which the card says it must be. The fix also keeps a wrong rationale, which I dropped: a default KernelGlobalsCPU zero-initializes data (globals.h:58), so no garbage budget. Corrected fix: extend step 1 with a stack_nodes count line and its output, and rewrite step 12 to cover five files and cite both derived lines."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B2 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Spans read:\n- B2-shader-manager.md:680-683: \"## Acceptance\" / \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`,\" / \"`build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, `python -I` \u2192 `PYTHONPATH=\"$PWD/analysis\" \u2026 -P -s`).\" Quoted text matches the finding.\n- B2-shader-manager.md:685-686: acceptance item 1 \"`make check` exits 0. Report the doctest test-case and assertion counts...\" (the item itself is queue-neutral; no CHECK/build/q wording inside the items beyond build/dev paths in items 2-4).\n- BACKLOG.md:17-27: \"- Translating a card's commands:\" table with rows `make check` \u2192 `CHECK`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, `<venv>/bin/python -I \u2026` \u2192 `PYTHONPATH=\"$PWD/analysis\" <venv>/bin/python -P -s \u2026` (R18), plus embree/doctest, oracle-build and host-only rows. So the translation table already exists in BACKLOG.md and applies to every item.\n- BRIEF.md:303-324 (section 4): lists the card sections and says Acceptance is \"exact commands with expected outputs\"; it does not require or forbid a queue-translation sentence. docs/tasks/README.md card template has no slot for it.\n- Grep at HEAD (card): `grep -n -E \"BACKLOG|build/q|PYTHONPATH|...\"` hits only lines 682-683 for BACKLOG/build/q/PYTHONPATH. Confirmed the finding's \"only occurrences\" claim.\n- Same two-line preamble is in B1 (line 344-345), B4 (588-590), B6 (394-395), B7 (475-477), B9 (389-391), B10 (589-591), B11 (503-505), N5 (606-608), N10 (549-551), N11 (503-505), N12 (584-586). `grep -l \"Run every command from the repository root; the queue\"` returned B1, B4, B6, B7, B9, B10, B11 (the other wrap forms also present in N-cards).\n- Uniqueness check: old-N.txt (lines 682-683 plus \"\\n\\n1. `make check`\") counted once in the card: command `.venv/bin/python -I -c \"...count...\" B2-shader-manager.md old-N.txt` printed 1.\n- Scratch files: /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B2/old-N.txt and new-N.txt (created by mk.py, not in the repo).\n- `grep -c \"_deps\"` on the card: 0; `grep -n KNOBS|oracle-build`: no hits in B2.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real but low: the card restates BACKLOG.md's translation table (already applied to every item), and the restatement is incomplete and drift-prone; it does not need relocating to BACKLOG because BACKLOG already holds it. The reviewer proposed no edit, so I supplied one: keep the substantive \"Run every command from the repository root.\" and delete the queue-translation text. The same preamble also sits in B1, B4, B6, B7, B9, B10, B11 and the N cards, so a B2-only edit leaves the set inconsistent; a set-wide change is needed if the team wants it. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B3 executability",
+  "index": 0,
+  "verdict": "confirmed",
+  "evidence": "Card B3-shader-data.md, read at HEAD. ## Create (lines 127-131) lists 3 paths: shader_data.h, test_svm_shader_data.cpp, test_svm_tex_coord_hits.cpp. ## Modify (lines 132-143) has 10 bullets; the programmatic count gave create 3, modify bullets 10, modify paths 13, total 16. Two bullets name two files each: mesh.h+mesh.cpp (:133), scene.h+scene.cpp (:134), camera.h+camera.cpp (:138); device_scene.cpp (:136-137) is a single path. Line 635 reads: \"8. `git status --porcelain` lists only the three Create paths and the ten Modify bullets above (thirteen files).\" The old string from the proposed fix occurs exactly once (python count printed 1). \"thirteen\" occurs once in the card (line 635 only); \"ten Modify\" occurs only at line 635. Scanning Steps 2-13 (lines 208-608) for file paths found no edited file outside the Create/Modify lists: data_arrays.h, session.h, kernel/globals.h and cycles_svm_test_support.h are read-only references, and the pyi is a CONTRACT file written by Opus. Steps 12 and Read-first agree on the call-site counts (nine in test_scene.cpp plus one in test_triangle_diagnostics.cpp). Commands run: sed -n on the card at lines 120-150 and 625-650; grep -n on porcelain/thirteen/sixteen/files; a Python script that splits the Create and Modify sections and counts backtick paths; a grep of the Steps section for file names; and a python -I count of the old string (result 1).",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B3-shader-data.md",
+    "old": "8. `git status --porcelain` lists only the three Create paths and the ten Modify bullets above (thirteen files).",
+    "new": "8. `git status --porcelain` lists only the three Create paths and the thirteen Modify paths above (sixteen files)."
+   }
+  ],
+  "note": "The defect is real: the card's own lists name 16 paths (3 Create plus 13 Modify), but acceptance 8 says thirteen. The proposed edit is exact and complete. Its old string occurs once, it touches only line 635, and no other occurrence of the wrong count exists in the card. The new text (\"the thirteen Modify paths above (sixteen files)\") is accurate."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B3 executability",
+  "index": 1,
+  "verdict": "partly",
+  "evidence": "Card docs/handoff/drafts/M6b/B3-shader-data.md:693-698 (Open for Opus item 6) quotes \"measured while this card was written: 0 mismatches of 64; ... 0 of 64; ... 36 of 64 differ in the last bit, because the ray direction's `z` is not exactly -1 after the float32 normalize\". No command, script or input is quoted. Acceptance items 1-8 (card lines 609-635) contain no 64-point check. `grep -n \"Window\"` on the card hits only lines 385, 401, 676, 680 and 694-698; no acceptance or step computes Window values. Step 8 case 3 (card line ~545-547) says only \"the cam fields of step 5\". Old-text count via `.venv/bin/python -I` on the proposed \"old\" block: prints 1. BRIEF.md:317-319: \"Every expected value in the card is derived in the card ... by a script whose command and output the card quotes.\" Camera fields are float in upstream: third_party/cycles/kernel/types.h:1197-1230 (cameratoworld, rastertocamera, worldtondc as Transform/ProjectionTransform). Painterly ray uses double: src/painterly/kernel/camera/camera.h:57-88. The proposed fix removes the unreproducible counts (real defect, fix removes the only uncomputed numbers). Residual issues in the proposed replacement: it keeps the unsourced causal clause about z not being exactly -1 (no command reproduces it), and its \"wants Window exact on perspective cameras too\" presupposes an orthographic exact claim that no step makes any more.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B3-shader-data.md",
+    "old": "   rounding, and the Window chain against the closed form at 64 pixel centres of an orthographic camera with dyadic\n   entries (measured while this card was written: 0 mismatches of 64; the same check on a perspective camera's\n   image-plane point: 0 of 64; on a perspective hit point, 36 of 64 differ in the last bit, because the ray\n   direction's `z` is not exactly -1 after the float32 normalize, so no exact claim is made for `Window` on a\n   perspective camera). If Opus wants `Window` exact on perspective cameras too, the chain has to be evaluated in\n   double, which `KernelCamera` cannot hold.",
+    "new": "   rounding. No exact claim is made for `Window` on any camera: no step of this card compares it with a closed form.\n   The float32 chain is the one step 5 defines. If Opus wants `Window` compared exactly, the chain has to be evaluated\n   in double, which `KernelCamera` cannot hold (`third_party/cycles/kernel/types.h:1197-1230`)."
+   }
+  ],
+  "note": "The defect is real: the three counts are unreproducible, no acceptance step reads them, and BRIEF.md:317-319 requires quoted derivations for expected values. The proposed fix is almost right, but it keeps an unsourced causal explanation and the word \"too\" implies an orthographic exact check that no longer exists; the corrected fix below drops both and keeps the same single-occurrence old text."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B3 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Commands run (all read-only; scratch files only under /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B3/):\n- `sed -n 590,625p B3-shader-data.md` and `grep -nE 'queue|build/q|PYTHONPATH|host-only|BACKLOG|R[0-9]+'`: the only hits are card lines 610-611 (line 599 is CHECK_THROWS_AS). Also `grep -nE 'MAIN|host|R[0-9]+[),. ]|ruling|RULINGS|\\$BLENDER|oracle|translat|dispatch|DeepSeek|Haiku|Opus|\\.tmp'`: no queue or host-only text beyond 610-611; the other Opus hits are legitimate card content (CONTRACT, Open for Opus).\n- B3-shader-data.md:610-611 quoted: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192\" / \"`CHECK`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, `python -I` \u2192 `PYTHONPATH=\"$PWD/analysis\" \u2026 -P -s`).\"\n- Count of the old text in the card (the command in the brief): printed 1.\n- BACKLOG.md:1077-1081 (item REVIEW-M6b-a) states the same defect in the project's own words: \"every card carries queue text (the \"queue translates them with BACKLOG.md's table\" sentence, host-only markers, ruling numbers) that belongs in BACKLOG items, not cards\". So the defect is real and known.\n- BACKLOG.md:1-35 holds the translation table (\"Translating a card's commands\": make check \u2192 CHECK, build/dev \u2192 build/q, .venv/bin/<tool> \u2192 MAIN/.venv/bin/<tool>, python -I \u2192 PYTHONPATH=... -P -s), and BACKLOG items say \"Outcome: the card's Acceptance, translated\" (e.g. BACKLOG.md:74, 126). So the translation rule lives in BACKLOG and removing the card sentence loses no translation rule.\n- M6a precedent: docs/handoff/drafts/M6a/T6.1-vendor-kernel-types.md:612 reads exactly \"Run every command from the repository root.\" with no queue text.\n- The proposed fix was empty, so the defect is confirmed but the fix is missing. Corrected fix below replaces the two lines with the M6a sentence; \"old\" occurs once.\n- Same queue sentence also appears in B1 (:344-345), B2 (:682-683), B6 (:394-395), B10 (:589-591), B11 (:533-535), B9 (:389), and N5, N6, N10, N12. Those are outside this card and are not fixed here.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The finding is real: lines 610-611 are queue-translation text in B3's Acceptance, and the project's own REVIEW-M6b-a item names this defect. The proposed fix was empty, so I supplied the one-edit fix: replace the two lines with \"Run every command from the repository root.\", matching M6a T6.1:612. The BACKLOG translation table still covers the card's `make check`, `build/dev` and `.venv` commands, so no executable instruction is lost. The same sentence recurs in other M6b drafts, which need the same edit under their own cards. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B4 executability",
+  "index": 0,
+  "verdict": "confirmed",
+  "evidence": "Read at HEAD: src/painterly/kernel/closure/lobe.h:74 is `    p = painterly_luminance(chosen.weight) / total;`, which has no num_lobes. `grep -n num_lobes lobe.h` returns only lines 37, 44, 56, 58, 64, 66. Card B4-svm-trace-pixel.md line 269-270 reads \"`num_lobes` replaces `m.num_lobes` at `:37`, `:44`, `:56`, `:58`, `:64`, `:66`, `:74`. Nothing else in the function changes\". Count of the proposed \"old\" string (\"`:64`, `:66`, `:74`. Nothing else in the function\") in the card, via python -I: 1. Count of \"`:74`\" anywhere in the card: 1, so no other occurrence of the bad claim exists. Other card references to lobe.h:60-75 and :64-75 (lines 513, 47-48) describe the cumulative-sum/weighted branch and are not num_lobes replacement claims, so they are left alone. The proposed \"new\" text leaves the sentence grammatical and does not touch the total :43-46, draw :48-50, uniform :54-59, weighted :60-75 or division :77 ranges.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B4-svm-trace-pixel.md",
+    "old": "`:64`, `:66`, `:74`. Nothing else in the function",
+    "new": "`:64`, `:66`. Nothing else in the function"
+   }
+  ],
+  "note": "The finding is real: lobe.h:74 contains no m.num_lobes, and the card's list wrongly includes :74. The proposed edit is exact: its old text occurs once, it is the only occurrence of the wrong line reference, and removing `:74` leaves the rest of the sentence correct."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B4 executability",
+  "index": 1,
+  "verdict": "confirmed",
+  "evidence": "Card docs/handoff/drafts/M6b/B4-svm-trace-pixel.md:593-594 reads \"2. `make audit` prints `RESULT: PASS`: no new exported symbol (the SVM is `ccl_device`, i.e. static on / the CPU, `src/test/cycles_svm_test_support.h:19-26`)\". src/test/cycles_svm_test_support.h:19-20 is a comment: \" * One definition rule: every kernel/svm/ function and svm_eval_nodes() are ccl_device*, which is / * static on CPU (util/defines.h:25-27 and, for ccl_device_inline ...\". third_party/cycles/util/defines.h:25 reads \"#  define ccl_device static inline\" (inside #ifndef __KERNEL_GPU__, lines 22-25 region). Scratch count of the proposed \"old\" text in the card: printed 1. The wrong citation occurs once in the card (grep for 19-26 finds only line 594). Sibling card B5-world-shader.md:530 already cites \"third_party/cycles/util/defines.h:25\" for the same fact, so the proposed new text matches the drafting convention. Command run: grep -n \"One definition rule|static on CPU|kernel_array<T>::fetch\" src/test/cycles_svm_test_support.h; grep -n \"ccl_device static inline\" third_party/cycles/util/defines.h.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B4-svm-trace-pixel.md",
+    "old": "(the SVM is `ccl_device`, i.e. static on\n   the CPU, `src/test/cycles_svm_test_support.h:19-26`)",
+    "new": "(the SVM is `ccl_device`, i.e. static on\n   the CPU, `third_party/cycles/util/defines.h:25`)"
+   }
+  ],
+  "note": "The cited range is a comment that correctly states ccl_device is static on CPU and points to util/defines.h:25-27, so the card's citation is indirect rather than wrong; the authoritative definition is defines.h:25. The proposed edit is a single-occurrence replacement that changes only the citation, leaves the claim and the surrounding fenced/list structure intact, and matches B5's wording, so the fix is exact and complete."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B4 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card B4 (719 lines) line 587 \"## Acceptance\"; lines 588-590 read verbatim: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table\" / \"(`make check` \u2192 `CHECK`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`,\" / \"`python -I` \u2192 `PYTHONPATH=\\\"$PWD/analysis\\\" \u2026 -P -s`).\" Grep of B4 for queue|build/q|PYTHONPATH|host-only|MAIN|CHECK (standalone) finds only these lines (plus CHECK( and CHECKs in test prose). Old text (lines 588-590, joined with \\n, no trailing newline) occurs exactly once (python count printed 1). BACKLOG.md:17-27 already holds the translation table (make check \u2192 CHECK, build/dev \u2192 build/q, .venv/bin/<tool> \u2192 MAIN/.venv/bin/<tool>, python -I \u2192 PYTHONPATH prefix). BACKLOG.md:1119 says \"Every card's queue text (build/q, PYTHONPATH, host-only markers) belongs in BACKLOG.\" BRIEF.md:305-317 mandates only \"the queue's CHECK\" in acceptance and does not require the translation text in the card. The same preamble is in 16 M6b cards (B1-B11 incl. B4, N1, N5, N6, N10, N11, N12), so the defect is batch-wide; the finding's B4-only scope is incomplete. Not run: no build or test (none possible, no compiler).",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real as a convention: BACKLOG.md:1119 says queue text belongs in BACKLOG, which already has the table, so B4's copy duplicates it. The proposed fix is empty, so I supplied a B4 fix that replaces the three-line preamble with one sentence; the same preamble also sits in 15 other M6b cards, which need the same edit or the reviewer must decide the convention. Low severity; the card's acceptance remains runnable via BACKLOG's table. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B5 design",
+  "index": 0,
+  "verdict": "partly",
+  "evidence": "Card lines read at HEAD:\n- B5-world-shader.md:525-526: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`,\" / \"`build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, `python -I` \u2192 `PYTHONPATH=\"$PWD/analysis\" \u2026 -P -s`).\" Confirmed as queue-only text.\n- B5-world-shader.md:586: \"...at `:428`. R2's current equivalent: this card cites `:387-428` and the\". Confirmed as a queue ruling reference.\n- `grep -n -i 'queue\\|build/q\\|PYTHONPATH\\|MAIN/\\|BACKLOG' B5-world-shader.md` hits only lines 525-526; `grep -n 'R2'` hits only 586. No other ruling numbers, host-only markers or `.tmp` references in the card. The \"Open for Opus\" heading and \"make check\" / \"build/dev\" commands are card-level and stay.\n- BACKLOG.md:15-27 holds the translation table (`make check`\u2192`CHECK`, `build/dev`\u2192`build/q`, `.venv/bin/<tool>`\u2192`MAIN/.venv/bin/<tool>`, `python -I` \u2192 `PYTHONPATH=\"$PWD/analysis\" \u2026 -P -s` per R18), so the card sentence duplicates BACKLOG and can be removed without losing information.\n- BACKLOG.md:1059-1060 (REVIEW-M6b-b \"Why\"): \"every card carries queue text (the 'queue translates them with BACKLOG.md's table' sentence, host-only markers, ruling numbers) that belongs in BACKLOG items, not cards\". So the defect is real, but it is systemic: B1, B2, B4, B7, B10, B11, N1, N5, N6, N10, N11, N12 and B3 carry the same sentence, and only B5 is in scope here.\n- .tmp/ds-queue/RULINGS.md:11-14: \"**R2. Card defects.** ... the steward answers 'Apply R2: use the current equivalent and name it in the answer'.\" Confirms R2 is a queue ruling, not card content.\n- The reviewer's proposed fix was empty, so the card still has the defect. The finding is therefore partly correct: the defect is real, but the fix is missing.\nCommands run: the card-count python (`.venv/bin/python -I -c \"...count(...)\"`) on /tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/wave1/tmp-B5/old1.txt \u2192 1, and on old2.txt \u2192 1. Also `sed -n`, `cat -A`, `grep` as above. No repository file was modified.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The defect is real: queue translation text (lines 525-526) and the queue ruling reference R2 (line 586) sit in the card, and BACKLOG.md:1059-1060 already names this defect. The reviewer proposed no edits, so I give two exact edits, each old string verified to occur once in the card. Edit 1 removes the translation sentence; BACKLOG.md:15-27 already holds the same table. Edit 2 replaces \"R2's current equivalent:\" with plain text, which keeps the meaning. Note that the same sentence appears in other M6b cards (B1, B2, B4, B7, B10, B11, N1, N5, N6, N10, N11, N12); fixing them is outside this card's scope. [steward: no checker's fix validated (every old must occur exactly once in the card); for Opus's ruling]"
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B6 executability",
+  "index": 0,
+  "verdict": "confirmed",
+  "evidence": "Card B6-shader-graph-api.md:226-227 reads \"node.set(input->socket_type, \u2026) (graph/node.h:96-104) ... for the same nine types minus `ENUM` and `TRANSFORM`; a `CLOSURE` input raises\". Card :483 reads \"a `float3` for `COLOR`/`VECTOR`/`POINT` (three reals),\". Card :52 and :185 say the nine types are the parameter types. Card :166 (step 1 scan output, reproduced in the card): \"linkable inputs: {'BOOLEAN': 1, 'CLOSURE': 6, 'COLOR': 17, 'FLOAT': 91, 'INT': 1, 'NORMAL': 9, 'POINT': 8, 'VECTOR': 8}\". Card :168: \"parameters: {'BOOLEAN': 8, 'COLOR': 1, 'ENUM': 27, 'FLOAT': 3, 'INT': 3, 'POINT': 1, 'STRING': 1, 'TRANSFORM': 1, 'VECTOR': 4}\". Card :172-174 says the seven value-taking linkable types are the eight minus CLOSURE. Card :208-212 is the parameter dispatch and includes STRING. Upstream: `grep -rn SOCKET_IN_STRING third_party/cycles/fragments` gives no lines. `SOCKET_STRING(attribute, \"Attribute\", ustring());` is AttributeNode.inc:5 (a parameter). `SOCKET_IN_NORMAL` occurs 9 times in fragments (DiffuseBsdfNode.inc:6 `SOCKET_IN_NORMAL(normal, \"Normal\", zero_float3(), SocketType::LINK_NORMAL);`, plus 8 others). `Node::set` has a float3 overload (third_party/cycles/graph/node.h:94-104). So the linkable sentence names STRING (a parameter, not linkable) and omits NORMAL (a linkable float3 input), which is the defect as stated. Uniqueness: the Python count of the old text for edit 1 returned 1, and for edit 2 returned 1. Card occurrences of the wrong fact: only :227 and :483 mention the linkable value types; :52, :185 and :482 refer to parameters and are correct. The proposed seven-type list (BOOLEAN, INT, FLOAT, COLOR, VECTOR, POINT, NORMAL) matches the linkable scan line minus CLOSURE. The parameter dispatch at :208 correctly leaves NORMAL out. No other edits are needed.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B6-shader-graph-api.md",
+    "old": "for the same nine types minus `ENUM` and `TRANSFORM`; a `CLOSURE` input raises",
+    "new": "for the seven value types of step 1's linkable-input line (`BOOLEAN`, `INT`, `FLOAT`, `COLOR`, `VECTOR`, `POINT`, `NORMAL`; `COLOR`, `VECTOR`, `POINT` and `NORMAL` are all float3 sockets, so one float3 branch serves them); a `CLOSURE` input raises"
+   },
+   {
+    "file": "docs/handoff/drafts/M6b/B6-shader-graph-api.md",
+    "old": "a `float3` for `COLOR`/`VECTOR`/`POINT` (three reals),",
+    "new": "a `float3` for `COLOR`/`VECTOR`/`POINT`/`NORMAL` (three reals),"
+   }
+  ],
+  "note": "The defect is real: the linkable-input sentence at :226-227 borrows the parameter dispatch's type set, which includes STRING and excludes NORMAL, and the value-form sentence at :483 omits NORMAL. The proposed two edits are exact, each old string occurs once, and they do not touch the parameter dispatch at :208 or the parameter-type statements, which are correct as written."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B6 executability",
+  "index": 1,
+  "verdict": "confirmed",
+  "evidence": "Card line 343 (docs/handoff/drafts/M6b/B6-shader-graph-api.md): \"...`tests/conftest.py:31-34` puts the built module on `sys.path`.\" tests/conftest.py at HEAD (grep -n): line 27 `if os.environ.get(\"PAINTERLY_TEST_INSTALLED\") != \"1\":`, line 28 `    sys.path.insert(0, str(BUILD_DIR / \"src\" / \"blender\"))`, line 31 `@pytest.fixture(scope=\"session\")`, line 32 `def build_dir() -> Path:`, lines 31-34 are the build_dir fixture. Command: count of \"tests/conftest.py:31-34` puts\" in the card = 1. grep for \"167|outputs:\" shows the expected-value block at card line 167 is untouched by the edit. The other citation of tests/conftest.py:31-34 in B1-kernel-globals.md:327 correctly refers to the build_dir fixture and is not affected by this card's fix. Note the fix is in B6 only, which is the card under review.",
+  "duplicate_of": null,
+  "fix": [
+   {
+    "file": "docs/handoff/drafts/M6b/B6-shader-graph-api.md",
+    "old": "tests/conftest.py:31-34` puts",
+    "new": "tests/conftest.py:27-28` puts"
+   }
+  ],
+  "note": "The defect is real: lines 31-34 are the build_dir fixture, and the sys.path insertion is at 27-28. The proposed edit is exact: its old string occurs once, the new string cites the correct lines, no expected-value block is touched, and the sentence structure is preserved. No other occurrence of the wrong citation exists in the B6 card."
+ },
+ {
+  "source": "M6b-review-a.json",
+  "key": "review B6 design",
+  "index": 0,
+  "verdict": "disputed",
+  "evidence": "Card B6 read at HEAD:\n- B6-shader-graph-api.md:150: `PYTHONPATH=\"$PWD/analysis\" .venv/bin/python -P -s - <<'PY'` (step 1 scan). Already in the target form that BACKLOG.md:25 prescribes for a card's `<venv>/bin/python -I \u2026` (R18).\n- B6-shader-graph-api.md:394-395: \"Run every command from the repository root; the queue translates them with BACKLOG.md's table (`make check` \u2192 `CHECK`, `build/dev` \u2192 `build/q`, `.venv/bin/<tool>` \u2192 `MAIN/.venv/bin/<tool>`, `python -I` \u2192 `PYTHONPATH=\"$PWD/analysis\" \u2026 -P -s`).\" The table at BACKLOG.md:17-27 matches these mappings.\n- B6-shader-graph-api.md:447: \"(c) run B6 before B4 and let the render test fail until B4 lands, which the queue's dependency rule does not allow.\" BACKLOG.md states that a `Depends on:` line names items that must land first and that \"This backlog's `Depends on:` lines are the ones that count.\" B6's header is `Depends on: B2, B4, T3.15`.\n- BACKLOG.md exists at HEAD and is live (it is the file the brief's CHECK definition depends on). The \"retired queue\" premise is not supported.\n- BRIEF.md:317 (section 4) tells drafters to cite \"the queue's CHECK\" in acceptance, so referencing the queue is mandated by the brief.\n- Scope check: the same translation paragraph appears in about 18 M6b drafts (grep for \"queue translates\" over docs/handoff/drafts/M6b/ lists B1-B11, N1, N5, N6, N10, N11, N12), and the PYTHONPATH form appears in B11:244 and others. This is a brief-level convention, not a B6 defect. Removing it from B6 alone would make B6 inconsistent with its siblings.\n- No command was run beyond grep/sed/ls reads. The 'old' strings in the proposed fix were not applicable since the fix list is empty.",
+  "duplicate_of": null,
+  "fix": null,
+  "note": "The finding is not a card defect: BACKLOG.md is a live file at HEAD, BRIEF section 4 mandates citing the queue's CHECK, the PYTHONPATH line already uses the form BACKLOG R18 prescribes, and \"the queue's dependency rule\" maps to BACKLOG's Depends-on semantics. The same paragraph is a systemic convention across the M6b drafts, so any change belongs to the brief or template owner, not this card. Proposed fix was empty, so no edit is offered."
+ }
+]
