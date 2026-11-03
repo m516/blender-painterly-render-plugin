@@ -143,16 +143,17 @@ def render_pixels(out_dir: Path, label: str, scene, size: int) -> np.ndarray:
         bpy.data.images.remove(image)
 
 
-def cycles_facts(scene, golden) -> dict[str, object]:
+def cycles_facts(scene, golden, name: str) -> dict[str, object]:
     """The Cycles-side facts the rule's derivation names (card step 3).
 
+    ``name`` is the golden scene's registry name (the ``GOLDEN_SCENES`` key), recorded as ``scene``.
     ``cycles_filter_width_hard_min`` is the property's own hard minimum, so the test can check that
     the stored width is the smallest one Blender allows.
     """
     cycles = scene.cycles
     hard_min = type(cycles).bl_rna.properties["filter_width"].hard_min
     return {
-        "scene": "texcoord_generated",
+        "scene": name,
         "size": golden.SIZE,
         "passes": golden.PASSES,
         "exposure": golden.EXPOSURE,
@@ -195,7 +196,7 @@ def main(argv: list[str]) -> int:
 
     cycles = render_pixels(out_dir, "cycles", scene, golden.SIZE)
     np.save(out_dir / "cycles.npy", cycles)
-    meta = cycles_facts(scene, golden)
+    meta = cycles_facts(scene, golden, name)
     meta["alpha_values"] = sorted({float(a) for a in cycles[..., 3].ravel()})
     (out_dir / "golden.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 

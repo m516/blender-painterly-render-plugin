@@ -6,8 +6,9 @@ Rule 1: :data:`NODE_TABLE` maps a Blender node's ``bl_idname`` to a :class:`Node
 the Cycles type name (``NodeType::add``'s first argument, e.g. ``"emission"``, which is a Cycles
 type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the node's linkable
 inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
-transcribed from the vendored node definition named beside it. The table holds the core six
-batches' rows only; a node outside them has no row and :func:`export_graph` reports it.
+transcribed from the vendored node definition named beside it. The table holds B8's four rows and
+batch 1's four (N1: Value, RGB, Math and Vector Math); a node outside them has no row and
+:func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -131,6 +132,57 @@ def _texture_coordinate_parameters(node: bpy.types.Node) -> dict[str, object]:
     return parameters
 
 
+def _value_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `value` member (unitless): the float Blender stores on the node's Value output.
+
+    Args:
+        node: a ``ShaderNodeValue``.
+
+    Returns:
+        ``{"value": float}``, read from the output socket default as Cycles' ``add_node`` does
+        (``shader.cpp:432-436``).
+    """
+    return {"value": float(node.outputs["Value"].default_value)}
+
+
+def _color_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `value` member as a float3: the RGB of the node's Color output, alpha dropped.
+
+    Args:
+        node: a ``ShaderNodeRGB``.
+
+    Returns:
+        ``{"value": (r, g, b)}``, read from the output socket default (``shader.cpp:421-425``).
+    """
+    return {"value": tuple(float(channel) for channel in node.outputs["Color"].default_value)[:3]}
+
+
+def _math_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `math_type` (a NodeEnum name) and `use_clamp`.
+
+    Args:
+        node: a ``ShaderNodeMath``; its ``operation`` is Cycles' ``custom1``
+            (``shader.cpp:538-542``).
+
+    Returns:
+        ``{"math_type": str, "use_clamp": bool}``.
+    """
+    return {"math_type": enum_name(node.operation), "use_clamp": bool(node.use_clamp)}
+
+
+def _vector_math_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `math_type` (a NodeEnum name); Vector Math has no clamp.
+
+    Args:
+        node: a ``ShaderNodeVectorMath``; its ``operation`` is Cycles' ``custom1``
+            (``shader.cpp:544-548``).
+
+    Returns:
+        ``{"math_type": str}``.
+    """
+    return {"math_type": enum_name(node.operation)}
+
+
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
@@ -150,6 +202,23 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
         (),
         ("Generated", "Normal", "UV", "Object", "Camera", "Window", "Reflection"),
         _texture_coordinate_parameters,
+    ),
+    # ValueNode.inc:3-6. `value` is a parameter (SOCKET_FLOAT), not a linkable input: Blender has no
+    # input socket for it, and Cycles reads it from the node's output socket default
+    # (blender/shader.cpp:185-192, :432-436).
+    "ShaderNodeValue": NodeRow("value", (), ("Value",), _value_parameters),
+    # ColorNode.inc:3-6. The same shape for the colour: SOCKET_COLOR `value`, output `Color`
+    # (shader.cpp:177-185, :421-425).
+    "ShaderNodeRGB": NodeRow("color", (), ("Color",), _color_parameters),
+    # MathNode.inc:3-55. `math_type` is the `Type` enum and `use_clamp` the `Use Clamp` boolean; the
+    # three inputs are floats and the one output a float.
+    "ShaderNodeMath": NodeRow("math", ("Value1", "Value2", "Value3"), ("Value",), _math_parameters),
+    # VectorMathNode.inc:3-49. No clamp: Cycles' definition has no such member (step 1's probe).
+    "ShaderNodeVectorMath": NodeRow(
+        "vector_math",
+        ("Vector1", "Vector2", "Vector3", "Scale"),
+        ("Value", "Vector"),
+        _vector_math_parameters,
     ),
 }
 

@@ -251,7 +251,14 @@ def _batch_builder(module_file: str, name: str) -> Callable[[], bpy.types.Scene]
 
 
 # The node name -> builder registry. A batch card adds `"<node>": _batch_builder(...)` here.
-GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {"texcoord_generated": build}
+GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
+    "texcoord_generated": build,
+    # Batch 1 (N1): golden_batch_01_scenes.py, loaded by path when its scene is called.
+    "value": _batch_builder("golden_batch_01_scenes.py", "value_scene"),
+    "color": _batch_builder("golden_batch_01_scenes.py", "rgb_scene"),
+    "math": _batch_builder("golden_batch_01_scenes.py", "math_scene"),
+    "vector_math": _batch_builder("golden_batch_01_scenes.py", "vector_math_scene"),
+}
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
 # build()'s keywords; the experiment names them L1-L10, N1-N5, F1 and C1-C4 (step 4 of the card).
