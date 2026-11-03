@@ -42,6 +42,13 @@ LobeKind = Literal["diffuse", "mirror", "glass", "transparent"]
 # (kind, weight, ior); ior is ignored unless kind is "glass"
 Lobe = tuple[LobeKind, tuple[float, float, float], float]
 
+ImageColorspace = Literal["scene_linear", "scene_linear_srgb", "data", "converted"]
+# (types_image.h:60-68, lowercased: the alpha type of ImageParams, not Blender's alpha_mode
+# spelling.)
+ImageAlphaType = Literal["unassociated", "associated", "channel_packed", "ignore", "auto"]
+ImageInterpolation = Literal["linear", "closest", "cubic", "smart"]  # types_image.h:23-29
+ImageExtension = Literal["repeat", "extend", "clip", "mirror"]  # types_image.h:79-91
+
 class Scene:
     def __init__(self) -> None: ...
     def clear(self) -> None: ...
@@ -95,6 +102,23 @@ class Scene:
         corner_normals: npt.NDArray[np.float32] | None = None,  # (T, 3, 3) object space
         corner_uvs: npt.NDArray[np.float32] | None = None,  # (T, 3, 2) the active render UV map
         generated: npt.NDArray[np.float32] | None = None,  # (V, 3) Blender's texture space
+    ) -> int: ...
+    # --- images for shader graphs (BRIEF.md:259-262) ---
+    # `pixels` is (H, W, 4): uint8 for a byte image, float32 for a float image, row 0 at v = 0,
+    # which is Blender's `Image.pixels` order (image.h:95-98). `colorspace` is the class of the
+    # image's colour space (image.h:46-77); "converted" needs `converted`, the (H, W, 4) float32
+    # pixels converted to scene linear by the caller (image.h:57-75). `alpha_type` is ImageParams'
+    # (image.h:33-40). Returns the image's index into the kernel array image_textures, dense from
+    # 0. Raises TypeError for a wrong dtype or shape, ValueError for an unknown name or for
+    # `converted` missing or given where it does not belong.
+    def add_image(
+        self,
+        pixels: npt.NDArray[np.uint8] | npt.NDArray[np.float32],
+        colorspace: ImageColorspace = "scene_linear",
+        alpha_type: ImageAlphaType = "auto",
+        interpolation: ImageInterpolation = "linear",
+        extension: ImageExtension = "clip",
+        converted: npt.NDArray[np.float32] | None = None,
     ) -> int: ...
     def add_object(
         self,
