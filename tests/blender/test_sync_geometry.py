@@ -18,6 +18,7 @@ with the datablocks the test made.
 
 from __future__ import annotations
 
+import warnings
 from types import ModuleType
 
 import _painterly
@@ -57,6 +58,28 @@ SUBSURF_LEVELS = 2
 GRID_COLUMNS = 1000
 GRID_ROWS = 500
 GRID_TRIANGLES = 2 * GRID_COLUMNS * GRID_ROWS
+
+# The probe of TQ.6 A3: this many linked bevelled curves share one datablock. The old key exported
+# each one (200 ``add_mesh`` calls), and the sync now exports the shared mesh once.
+CURVE_PROBE_COUNT = 200
+
+# The linked duplicates of the card's curve test: one ``add_mesh`` for all of them.
+LINKED_DUPLICATES = 3
+
+# The bevel depth of the test curves, in Blender units; any positive depth makes a bevelled tube.
+BEVEL_DEPTH = 0.1
+
+# The collection-instance test's offsets. They are binary fractions, so the instanced object's
+# world translation, the instancer's plus the object's own, is exact in float32.
+INSTANCER_LOCATION = (3.0, -4.0, 1.0)
+INSTANCED_LOCATION = (0.5, 0.0, 0.0)
+
+# The Blender object types that the sync skips with a warning, each with its warning's name.
+UNSUPPORTED_NAMES = {"CURVES": "hair", "POINTCLOUD": "point cloud", "VOLUME": "volume"}
+
+# The hair objects of the skip-warning test. Two of them show that the warning names one object
+# and is still emitted once per type; the point cloud and the volume are one object each.
+HAIR_OBJECTS = 2
 
 
 class RecordingScene:
@@ -125,7 +148,16 @@ def geometry_scene(addon: ModuleType):
     window.scene = scene
     before = {
         name: set(getattr(bpy.data, name))
-        for name in ("objects", "meshes", "curves", "materials", "collections")
+        for name in (
+            "objects",
+            "meshes",
+            "curves",
+            "materials",
+            "collections",
+            "hair_curves",
+            "pointclouds",
+            "volumes",
+        )
     }
     try:
         camera_data = bpy.data.cameras.new("T5.2 camera")
@@ -632,3 +664,214 @@ def test_a_million_triangles_export_in_the_plans_time(geometry_scene) -> None:
         f"\nT5.2 export: {stats.triangles} triangles in {stats.seconds:.3f} s "
         f"(plan target < 2 s, docs/plan.md M5)"
     )
+
+
+def _bevelled_curve(name: str) -> bpy.types.Curve:
+    """A bevelled two-point Bezier curve datablock named ``name``, built without an operator."""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = BEVEL_DEPTH
+    spline = curve.splines.new("BEZIER")
+    spline.bezier_points.add(1)
+    for index, point in enumerate(spline.bezier_points):
+        point.co = (float(index), 0.0, 0.0)
+        point.handle_left_type = "AUTO"
+        point.handle_right_type = "AUTO"
+    return curve
+
+
+def test_objects_sharing_a_mesh_keep_their_own_materials(geometry_scene) -> None:
+    """Objects of one mesh that map different materials are separate meshes (A2, G7).
+
+    The cube's slot follows the mesh (red). The duplicate links its slot to the object (blue), so
+    it maps a different material and gets its own ``add_mesh``. A third object links blue at
+    object level too, so it maps the same materials as the duplicate and shares its mesh.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    red = bpy.data.materials.new("T5.2 red")
+    blue = bpy.data.materials.new("T5.2 blue")
+    cube.data.materials.append(red)
+    duplicate = geometry_scene("T5.2 duplicate", cube.data)
+    third = geometry_scene("T5.2 third", cube.data)
+    for linked in (duplicate, third):
+        linked.material_slots[0].link = "OBJECT"
+        linked.material_slots[0].material = blue
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+    scene_indices = {red.name: 10, blue.name: 20}
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: scene_indices[material.name], stats)
+
+    assert stats.meshes == 2
+    assert len(scene_core.meshes) == 2
+    by_name = dict(zip(stats.object_ids, scene_core.objects, strict=True))
+    assert by_name[duplicate.name]["mesh"] == by_name[third.name]["mesh"]
+    assert by_name[cube.name]["mesh"] != by_name[duplicate.name]["mesh"]
+    cube_materials = scene_core.meshes[by_name[cube.name]["mesh"]]["tri_material"]
+    duplicate_materials = scene_core.meshes[by_name[duplicate.name]["mesh"]]["tri_material"]
+    assert set(np.unique(cube_materials)) == {10}
+    assert set(np.unique(duplicate_materials)) == {20}
+
+
+def test_three_linked_curve_duplicates_share_one_add_mesh(geometry_scene) -> None:
+    """Linked curve duplicates are one ``add_mesh`` and several ``add_object`` calls (A3)."""
+    curve = _bevelled_curve("T5.2 curve")
+    for index in range(LINKED_DUPLICATES):
+        geometry_scene(f"T5.2 curve {index}", curve)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    assert stats.objects == LINKED_DUPLICATES
+    assert stats.meshes == 1
+    assert len(scene_core.meshes) == 1
+    assert len(scene_core.objects) == LINKED_DUPLICATES
+    assert {entry["mesh"] for entry in scene_core.objects} == {0}
+    assert stats.triangles == len(scene_core.meshes[0]["triangles"]) > 0
+
+
+def test_two_hundred_linked_bevelled_curves_share_one_mesh(geometry_scene) -> None:
+    """The TQ.6 A3 probe: 200 linked bevelled curves give one mesh, not 200.
+
+    The printed line is the probe's ``stats.meshes`` and ``stats.triangles``. Measured with this
+    test's settings (``BEVEL_DEPTH``, a two-point Bezier, default resolution), the pre-fix sync at
+    ``aded22c`` gives 200 meshes and 57 600 triangles (288 per curve). TQ.6 A3 quotes 33 600
+    triangles for its own probe, whose bevel and resolution are not recorded, so the two figures
+    are not comparable; this test's probe is the one reported.
+    """
+    curve = _bevelled_curve("T5.2 probe curve")
+    for index in range(CURVE_PROBE_COUNT):
+        geometry_scene(f"T5.2 probe {index}", curve)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    print(
+        f"\nT5.2 curve probe ({CURVE_PROBE_COUNT} linked curves): "
+        f"stats.meshes={stats.meshes} stats.triangles={stats.triangles} "
+        f"stats.objects={stats.objects}"
+    )
+    assert stats.objects == CURVE_PROBE_COUNT
+    assert stats.meshes == 1
+    assert stats.triangles == len(scene_core.meshes[0]["triangles"]) > 0
+
+
+def test_a_text_object_is_exported_and_its_duplicate_shares_its_mesh(geometry_scene) -> None:
+    """A text object is exported from ``to_mesh``, and its duplicate shares that mesh (G4)."""
+    text = bpy.data.curves.new("T5.2 text", "FONT")
+    geometry_scene("T5.2 text", text)
+    geometry_scene("T5.2 text duplicate", text)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    assert stats.objects == 2
+    assert stats.meshes == 1
+    assert stats.triangles > 0
+    assert len(scene_core.meshes) == 1
+
+
+def test_a_collection_instance_takes_its_instancers_matrix_world(geometry_scene) -> None:
+    """A collection instance's transform is the depsgraph instance's ``matrix_world`` (G8).
+
+    The instanced object sits at its own location, but its instance is placed by the instancer, so
+    the instance's translation is the sum of the two locations and differs from the object's own.
+    """
+    collection = bpy.data.collections.new("T5.2 instanced")
+    instanced = _cube_object(geometry_scene, "T5.2 instanced cube")
+    instanced.location = INSTANCED_LOCATION
+    bpy.context.scene.collection.objects.unlink(instanced)
+    collection.objects.link(instanced)
+    bpy.context.scene.collection.children.link(collection)
+    instancer = geometry_scene("T5.2 instancer", None)
+    instancer.instance_type = "COLLECTION"
+    instancer.instance_collection = collection
+    instancer.location = INSTANCER_LOCATION
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    # The depsgraph entries are valid only inside their iteration, so the instance's key and its
+    # matrix are read here, inside it.
+    [(key, instance_matrix)] = [
+        (sync.geometry.object_key(inst), np.array(inst.matrix_world, dtype=np.float32))
+        for inst in depsgraph.object_instances
+        if inst.is_instance and inst.parent.name == instancer.name
+    ]
+    entry = dict(zip(stats.object_ids, scene_core.objects, strict=True))[key]
+    assert np.array_equal(entry["object_to_world"], instance_matrix)
+    expected_translation = np.array(INSTANCER_LOCATION) + np.array(INSTANCED_LOCATION)
+    assert np.array_equal(entry["object_to_world"][:3, 3], expected_translation)
+    assert not np.array_equal(entry["object_to_world"][:3, 3], np.array(INSTANCED_LOCATION))
+
+
+def test_a_modifier_stack_keys_its_object_so_each_duplicate_keeps_its_own_mesh(
+    geometry_scene,
+) -> None:
+    """An object with a modifier stack is keyed by the object, not its data (L4).
+
+    The cube's subdivision makes its evaluated mesh larger than the bare duplicate's, which shares
+    the cube's data block. Each object's exported triangles are its own evaluated count.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    duplicate = geometry_scene("T5.2 duplicate", cube.data)
+    modifier = cube.modifiers.new("subdivision", "SUBSURF")
+    modifier.levels = SUBSURF_LEVELS
+    modifier.render_levels = SUBSURF_LEVELS
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    entries = dict(zip(stats.object_ids, scene_core.objects, strict=True))
+    subdivided = len(_evaluated_mesh(cube, depsgraph).loop_triangles)
+    bare = len(_evaluated_mesh(duplicate, depsgraph).loop_triangles)
+    assert subdivided > bare
+    assert stats.meshes == 2
+    assert len(scene_core.meshes[entries[cube.name]["mesh"]]["triangles"]) == subdivided
+    assert len(scene_core.meshes[entries[duplicate.name]["mesh"]]["triangles"]) == bare
+
+
+def test_hair_point_clouds_and_volumes_warn_once_per_type_and_are_skipped(geometry_scene) -> None:
+    """Hair, point clouds and volumes are skipped, each type warned about once (A6).
+
+    Two objects of the first type and one of each other type are visible; the warnings name one
+    object per type, and nothing of those types reaches the core.
+    """
+    names: dict[str, list[str]] = {}
+    for object_type, data_block in (
+        ("CURVES", bpy.data.hair_curves.new("T5.2 hair data")),
+        ("POINTCLOUD", bpy.data.pointclouds.new("T5.2 point cloud data")),
+        ("VOLUME", bpy.data.volumes.new("T5.2 volume data")),
+    ):
+        copies = HAIR_OBJECTS if object_type == "CURVES" else 1
+        names[object_type] = [f"T5.2 {UNSUPPORTED_NAMES[object_type]} {i}" for i in range(copies)]
+        for name in names[object_type]:
+            geometry_scene(name, data_block)
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+    stats = sync.geometry.SyncStats()
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        sync.sync_geometry(scene_core, depsgraph, lambda material: 0, stats)
+
+    messages = [str(warning.message) for warning in caught if "Painterly" in str(warning.message)]
+    assert len(messages) == len(UNSUPPORTED_NAMES)
+    for object_type, keyword in UNSUPPORTED_NAMES.items():
+        of_type = [message for message in messages if keyword in message]
+        assert len(of_type) == 1, object_type
+        assert sum(name in of_type[0] for name in names[object_type]) == 1, object_type
+    assert stats.objects == 0
+    assert scene_core.objects == []
+    assert scene_core.meshes == []

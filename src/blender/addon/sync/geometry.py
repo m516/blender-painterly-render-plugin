@@ -9,8 +9,9 @@ exported once and shared by all the objects that reference it.
 - An **object** is an instance: a real object, or a duplicate that a collection, particle or
   geometry-nodes instancer made of one. :func:`object_key` names it the way Cycles' ``ObjectKey``
   does (``blender/id_map.h``): by the object itself, or by parent, object and persistent id.
-- A **mesh** is deduplicated by the original datablock's name and the identity of the evaluated
-  data, so a linked duplicate costs one ``add_mesh`` and several ``add_object`` calls.
+- A **mesh** is exported once per :func:`_mesh_key`: its original datablock, the scene material of
+  each of its slots, and, for an object with a modifier stack, the object itself. A linked
+  duplicate costs one ``to_mesh`` and one ``add_mesh``, and several ``add_object`` calls.
 - The arrays go through ``foreach_get`` into preallocated numpy arrays of the exact dtype the
   binding accepts (``_painterly.pyi``). A dtype that differs even in signedness takes Blender's
   slow per-element path instead of the memcpy one, which is the difference the plan's
@@ -28,6 +29,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .material import WarnOnce
+
 if TYPE_CHECKING:
     from _painterly import Scene
 
@@ -44,15 +47,20 @@ TYPE_MESH = "MESH"
 
 # The ``Object.type`` values :func:`sync_geometry` exports: the types whose evaluated data
 # ``Object.to_mesh`` turns into a triangulatable mesh (Cycles' ``object_can_have_geometry`` lists
-# the same ones). A light, camera, empty or armature has no geometry, and T5.3 syncs lights.
-# ``CURVES`` (hair) and ``POINTCLOUD`` are geometry in Cycles, but Blender 5.2's ``to_mesh``
-# refuses them ("Object does not have geometry data"), and the core has triangle meshes only.
-#
+# the same ones). A light, camera, empty, armature, lattice or speaker has no render geometry of
+# its own, and T5.3 syncs lights, so these are skipped silently.
+GEOMETRY_TYPES = frozenset({TYPE_MESH, "CURVE", "SURFACE", "META", "FONT"})
+
+# The ``Object.type`` values that are geometry in Cycles but that the core cannot hold: hair
+# (``CURVES``), point clouds and volumes. Blender 5.2's ``to_mesh`` refuses them, and the core has
+# triangle meshes only, so they are skipped, with one warning per type naming one object (A6). The
+# value is the name the warning gives the type.
+UNSUPPORTED_TYPES = {"CURVES": "hair", "POINTCLOUD": "point cloud", "VOLUME": "volume"}
+
 # Blender also yields the mesh a non-mesh object generates (a curve's bevel, a text's glyphs) as
 # a second, ``is_instance`` entry of that same object. Its ``visible_get`` is false — Blender
 # draws it as part of the object, not on its own — so the visibility test drops it and the object
 # is exported once, from ``to_mesh``, as Cycles does.
-GEOMETRY_TYPES = frozenset({TYPE_MESH, "CURVE", "SURFACE", "META", "FONT"})
 
 
 ObjectKey = str | tuple[str, str, tuple[int, ...]]
@@ -197,39 +205,84 @@ def _mesh_arrays(mesh) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     )
 
 
-def _triangle_materials(
-    mesh, obj, material_index_of, slot_material_index: np.ndarray
-) -> np.ndarray:
+def _slot_scene_indices(obj, material_index_of) -> np.ndarray:
+    """The scene material index of each material slot of ``obj``, in slot order.
+
+    A slot's material is the object's own when the slot's link is ``OBJECT`` and the data block's
+    otherwise, which ``obj.material_slots`` resolves. An object with no slots uses its data block's
+    material list, and a data block with no materials has one empty slot, which is passed on as
+    ``None``: T5.3's ``MaterialTable`` maps that to Blender's default grey.
+
+    Each slot is mapped once, so a caching mapper (T5.3's ``MaterialTable``) is asked once per slot.
+
+    Args:
+        obj: the evaluated object the mesh is exported for.
+        material_index_of: ``material -> scene material index``.
+
+    Returns:
+        The (S,) int32 scene material indices, one per slot, where S is at least 1.
+    """
+    materials = [slot.material for slot in obj.material_slots]
+    if not materials:
+        materials = list(getattr(obj.original.data, "materials", ())) or [None]
+    indices = np.zeros(len(materials), dtype=np.int32)
+    for slot, material in enumerate(materials):
+        indices[slot] = material_index_of(material)
+    return indices
+
+
+def _mesh_key(obj, key: ObjectKey, scene_indices: np.ndarray) -> tuple:
+    """The deduplication key of the core mesh that ``obj`` exports to.
+
+    Two instances share a core mesh when their keys are equal, which is when they would export the
+    same arrays:
+
+    - the original data block (``obj.original.data``), which is the same object for every linked
+      duplicate. It is the block itself, not its name, so it is never confused with another block
+      of the same name in a linked library, and it lives for the whole sync, so it is never
+      confused with a freed temporary. Blender's ``to_mesh`` result is a new wrapper each time, so
+      its ``id()`` would not identify the mesh;
+    - the scene material index of each slot (:func:`_slot_scene_indices`), because the triangles'
+      materials are mapped through them: an object that links a different material at object level
+      maps different materials and gets its own mesh (Cycles re-syncs a mesh whose used shaders
+      differ, ``blender/geometry.cpp``);
+    - the object's :data:`ObjectKey`, but only when the object has a modifier stack. A stack can
+      change the evaluated geometry away from its data block's, so such an object is its own key.
+
+    Args:
+        obj: the evaluated object of the instance.
+        key: the instance's :data:`ObjectKey`, from :func:`object_key`.
+        scene_indices: the object's slot indices from :func:`_slot_scene_indices`.
+
+    Returns:
+        A hashable tuple.
+    """
+    return (
+        obj.original.data,
+        tuple(int(index) for index in scene_indices),
+        key if obj.modifiers else None,
+    )
+
+
+def _triangle_materials(scene_indices: np.ndarray, slot_material_index: np.ndarray) -> np.ndarray:
     """The per-triangle scene material indices of one mesh.
 
     Blender stores a face's material as a slot index, and the slots belong to the object (a link
     to ``DATA`` means the mesh's own slot list). Cycles clamps a slot index into the shaders the
     object uses (``blender/mesh.cpp``, ``clamp_material_index``); the core has no such clamp, so
-    the whole slot list is mapped. An empty slot has no material to map, so it is passed on as
-    ``None``: T5.3's ``MaterialTable`` maps that to Blender's default grey, and T5.2's provisional
-    mapper ignores its argument.
+    the whole slot list is mapped.
 
     Args:
-        mesh: the evaluated ``Mesh``, for its own material slots.
-        obj: the object the mesh is exported for, whose slots are the ones Blender renders with.
-        material_index_of: ``material -> scene material index``, called once per slot, so a
-            caching mapper (T5.3's ``MaterialTable``) is asked once per distinct material.
+        scene_indices: the (S,) int32 scene material index of each slot, from
+            :func:`_slot_scene_indices`.
         slot_material_index: the (T,) int32 slot indices of the triangles.
 
     Returns:
         The (T,) int32 scene material indices.
     """
-    materials = [slot.material for slot in obj.material_slots] or list(mesh.materials)
-    if not materials:
-        # No slots at all: every face has material index 0, and Blender renders its default
-        # material, which T5.3's table maps from ``None`` to the same grey.
-        materials = [None]
-    scene_index = np.zeros(len(materials), dtype=np.int32)
-    for slot, material in enumerate(materials):
-        scene_index[slot] = material_index_of(material)
     # A slot index outside the slot list cannot occur for an evaluated mesh, but the lookup array
     # must not be indexed out of bounds if it does: clamp it the way Cycles does.
-    return scene_index[np.clip(slot_material_index, 0, len(materials) - 1)]
+    return scene_indices[np.clip(slot_material_index, 0, len(scene_indices) - 1)]
 
 
 def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncStats) -> None:
@@ -237,14 +290,15 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
 
     The instances are visited in ``depsgraph.object_instances`` order, which is the order of the
     object ids. Each instance's ``matrix_world`` is copied while the entry is valid; the entry is
-    only valid during the iteration.
+    only valid during the iteration. A hair, point-cloud or volume object is skipped, and each such
+    type is reported once through a :class:`WarnOnce`, naming one visible object of that type.
 
     Args:
         scene_core: the ``_painterly.Scene`` being built.
         depsgraph: Blender's evaluated dependency graph of the frame being rendered.
-        material_index_of: ``material -> scene material index``. Until T5.3's ``MaterialTable``
-            replaces it, :func:`sync.build_scene` passes a mapper that gives every material the
-            same grey material.
+        material_index_of: ``material -> scene material index``, called once per material slot of
+            each instance. :func:`sync.build_scene` passes ``MaterialTable.material_index_of``
+            (T5.3), which caches, so a material is mapped to one index.
         stats: the :class:`SyncStats` to fill. Its ``object_ids`` give the object-id counter, so
             a caller that syncs several things into one scene passes the same object.
 
@@ -253,19 +307,21 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
     """
     start = time.perf_counter()
 
-    # The deduplication key is the original datablock's name and the identity of the evaluated
-    # data, as the card says. ``id()`` is kept alive by the depsgraph for the whole iteration, so
-    # it is unique for the entries that share it. The name is the *data* block's, not the
-    # object's: two linked duplicates have different object names and one mesh, and the card's
-    # first test asks for one ``add_mesh`` from exactly that pair.
-    mesh_ids: dict[tuple[str, int], int] = {}
+    # Core mesh id by :func:`_mesh_key`. A key is looked up before ``to_mesh`` is called, so each
+    # distinct mesh is evaluated once, however many instances share it.
+    mesh_ids: dict[tuple, int] = {}
+    unsupported: dict[str, str] = {}
     objects = 0
     meshes = 0
     triangles = 0
 
     for inst in depsgraph.object_instances:
         obj = inst.object
-        if obj.type not in GEOMETRY_TYPES or not _visible(inst, depsgraph):
+        if obj.type not in GEOMETRY_TYPES:
+            if obj.type in UNSUPPORTED_TYPES and _visible(inst, depsgraph):
+                unsupported.setdefault(obj.type, obj.name)
+            continue
+        if not _visible(inst, depsgraph):
             continue
         # Only valid inside the iteration, so it is copied before anything else happens. Blender
         # hands matrices out in Fortran order (mathutils is column-major), and ``add_object``
@@ -275,36 +331,40 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
         if key in stats.object_ids:
             raise ValueError(f"Painterly: the object key {key!r} was synced twice")
 
-        if obj.type == TYPE_MESH:
-            mesh = obj.data
-            owned_mesh = False
-        else:
-            mesh = obj.to_mesh()
-            owned_mesh = True
-        try:
-            if mesh is None:
-                continue
-            mesh_key = (obj.original.data.name, id(mesh))
-            mesh_id = mesh_ids.get(mesh_key)
-            if mesh_id is None:
+        scene_indices = _slot_scene_indices(obj, material_index_of)
+        mesh_key = _mesh_key(obj, key, scene_indices)
+        mesh_id = mesh_ids.get(mesh_key)
+        if mesh_id is None:
+            # A mesh object's evaluated mesh is its own; every other type's is a temporary
+            # ``to_mesh`` result, released again once it is exported.
+            owned_mesh = obj.type != TYPE_MESH
+            mesh = obj.to_mesh() if owned_mesh else obj.data
+            try:
+                if mesh is None:
+                    continue
                 vertices, triangle_indices, slot_material_index, corner_normals = _mesh_arrays(mesh)
-                triangle_materials = _triangle_materials(
-                    mesh, obj, material_index_of, slot_material_index
-                )
+                triangle_materials = _triangle_materials(scene_indices, slot_material_index)
                 mesh_id = scene_core.add_mesh(
                     vertices, triangle_indices, triangle_materials, corner_normals
                 )
                 mesh_ids[mesh_key] = mesh_id
                 meshes += 1
                 triangles += len(triangle_materials)
-        finally:
-            if owned_mesh:
-                obj.to_mesh_clear()
+            finally:
+                if owned_mesh:
+                    obj.to_mesh_clear()
 
         object_id = len(stats.object_ids)
         scene_core.add_object(mesh_id, matrix_world, object_id=object_id)
         stats.object_ids[key] = object_id
         objects += 1
+
+    warn = WarnOnce()
+    for object_type, name in unsupported.items():
+        warn(
+            f"Painterly: the {UNSUPPORTED_TYPES[object_type]} object {name!r} is not synced; "
+            "the core has triangle meshes only, so every object of this type is skipped"
+        )
 
     stats.objects += objects
     stats.meshes += meshes
