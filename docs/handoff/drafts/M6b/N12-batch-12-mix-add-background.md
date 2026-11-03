@@ -104,7 +104,7 @@ bullet 4 applies to all three (steps 3-7).
 - `docs/spec.md:190-207` (SPEC §6: the lobe kinds, the selection rule, `two_sided`, and `:202` "M6 evaluates Blender node
   graphs per hit into the same lobe list"), `:51` ("Only diffuse events advance K"), `:169` ("A miss returns the
   world/background radiance") and `:226` (the world and `emission_gain`).
-- `docs/handoff/drafts/M6b/B5-world-shader.md`: the Goal (`:9-27`: `KernelPainterlyBackground::cycles_shader`,
+- `docs/tasks/M6b/B5-world-shader.md`: the Goal (`:9-27`: `KernelPainterlyBackground::cycles_shader`,
   `set_background_shader`, `painterly_svm_background_setup`, `painterly_svm_background_radiance` and the suns), the
   kernel declarations (`:153-171`) and its four doctests (`:427`). This card consumes its two names and changes no line.
 - `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
@@ -243,7 +243,7 @@ are none — `MixClosureNode`'s only `NODE_SOCKET_API` member is `fac`, whose so
 `color`, `strength` and `surface_mix_weight`, all three `SOCKET_IN_*` (`BackgroundNode.inc:5-7`,
 `scene/shader_nodes.h:809-811`). Nothing of this batch needs `enum_name` either, so `ENUM_ALIASES` does not move.
 
-**What this card consumes from B5** (`docs/handoff/drafts/M6b/B5-world-shader.md:153-171`), which the doctest of step 5
+**What this card consumes from B5** (`docs/tasks/M6b/B5-world-shader.md:153-171`), which the doctest of step 5
 calls and changes no line of:
 
 ```cpp

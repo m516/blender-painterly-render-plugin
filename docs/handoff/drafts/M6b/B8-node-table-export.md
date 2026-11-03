@@ -74,7 +74,7 @@ except the one binding, so no image, no K and no parity test moves.
 - `docs/handoff/drafts/M6b/B7-flatten.md`: the interface this card consumes — `OUTPUT_NODE: Final = -1` (`:100-101`),
   `PainterlyUnsupportedNode` `:103-107`, `FlatNode`/`FlatLink`/`FlattenedTree` `:109-126`, `flatten_tree` `:129`, and
   its step 8 for the style of a fixture's expected value.
-- `docs/handoff/drafts/M6b/B6-shader-graph-api.md` `## Interface` (the two `add_shader`/`add_node_material`
+- `docs/tasks/M6b/B6-shader-graph-api.md` `## Interface` (the two `add_shader`/`add_node_material`
   declarations this card calls) and its `## Open for Opus` 3 (the Python form of a `TRANSFORM` parameter: three or four
   rows of four reals, row-major), 7 (the nine value types) and 8 (why this card is `Parallel-safe: no`).
 - The three vendored node definitions whose rows this card writes, each read in full:

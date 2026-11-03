@@ -108,9 +108,9 @@ bullet 3 applies to six nodes (step 2) and bullet 4 to all seven (steps 5-6).
   B8's `ShaderNodeEmission` row (`:400`), the socket ladders (`:422-457`), the four `ENUM_ALIASES` (`:458-468`),
   `export_graph` (`:485-509`, the `is_unavailable` and `SHADER` skips at `:497-499`), the row-vs-definition regexes
   (`:574-589`) and the guard test a batch card must change (`:595-598`).
-- `docs/handoff/drafts/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter types and the
+- `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter types and the
   three float3 linkable forms (`:166-176`, `:208-210`), the `ENUM` form (`:220-221`) and the `NORMAL` count (`:166-167`).
-- `docs/handoff/drafts/M6b/B4-svm-trace-pixel.md`: the SVM call and the collector call that the golden cases mirror
+- `docs/tasks/M6b/B4-svm-trace-pixel.md`: the SVM call and the collector call that the golden cases mirror
   (`:169-179`), the `describe()` comparison (`:570-584`) and the "same lobe list at every hit" note (`:637`).
 - `docs/handoff/drafts/M6a/T6.7-svm-closures.md:160-220`: the closure policy table (`:175-208`, Opus's, with the
   weight each category gets), the evaluation contract (`:209-217`) and decision 7's exactness argument

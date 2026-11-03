@@ -95,7 +95,7 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
   B8's `ShaderNodeTexCoord` row and its getter (`:400-414`), the socket ladders (`:422-457`), the four `ENUM_ALIASES`
   (`:458-468`), `export_graph` (`:485-509`), the row-vs-definition regexes (`:574-589`) and the guard test a batch card
   must change (`:595-598`).
-- `docs/handoff/drafts/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types and
+- `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types and
   the three float3 linkable forms `COLOR`, `VECTOR` and `POINT` (`:166-176`, `:211-213`), and the "no Python form"
   `ValueError` (`:221-222`).
 - `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),

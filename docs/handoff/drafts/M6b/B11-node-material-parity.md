@@ -73,7 +73,7 @@ Blender scene's materials are, and adds the tests that say the two material path
   `material_index_of` (`:232-236`), `SyncStats.warnings` (`:226-228`), the fallback and its one warning (`:535-551`),
   and the test device this card reuses to force the constant path: `monkeypatch.setattr(material_module,
   "export_material", _raise_unknown)` (B8's E12, `:684-686`).
-- `docs/handoff/drafts/M6b/B6-shader-graph-api.md` `## Interface`: `Scene.add_shader(nodes, links) -> int` and
+- `docs/tasks/M6b/B6-shader-graph-api.md` `## Interface`: `Scene.add_shader(nodes, links) -> int` and
   `Scene.add_node_material(shader: int) -> int`, and the node form "one node is (Cycles type name, parameters by
   member name, linkable input defaults by UI name); one link is (from node, output UI name, to node, input UI name);
   to-node -1 is the graph's output".

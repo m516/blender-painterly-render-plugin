@@ -1273,6 +1273,33 @@ Card: `docs/tasks/M6b/B3-shader-data.md`. Depends on: M6b-B1.
 Outcome: the card's Acceptance, translated; `CHECK` exits 0.
 allowedPaths: `src/painterly/kernel/svm/shader_data.h`, `src/test/test_svm_shader_data.cpp`, `src/test/test_svm_tex_coord_hits.cpp`, `src/painterly/scene/mesh.h`, `src/painterly/scene/mesh.cpp`, `src/painterly/scene/scene.h`, `src/painterly/scene/scene.cpp`, `src/painterly/scene/device_scene.h`, `src/painterly/scene/device_scene.cpp`, `src/painterly/scene/camera.h`, `src/painterly/scene/camera.cpp`, `src/test/CMakeLists.txt`, `src/blender/python.cpp`, `src/test/test_scene.cpp`, `src/test/test_triangle_diagnostics.cpp`, `tests/core/test_api_contract.py`
 
+## M6b-B4: the SVM in painterly_trace_pixel
+Card: `docs/tasks/M6b/B4-svm-trace-pixel.md`. Depends on: M6b-B2, M6b-B3.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item. A
+  CONTRACT change, where the card has one, is a steward commit at the start of the card's branch and lands with it.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK` exits 0.
+allowedPaths: `src/painterly/kernel/svm/hit_material.h`, `src/test/test_svm_path.cpp`, `src/painterly/kernel/closure/lobe.h`, `src/painterly/kernel/integrator/path.h`, `src/test/CMakeLists.txt`, `src/test/test_path.cpp`, `src/test/test_triangle_diagnostics.cpp`
+
+## M6b-B5: the world shader on misses
+Card: `docs/tasks/M6b/B5-world-shader.md`. Depends on: M6b-B4.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item. A
+  CONTRACT change, where the card has one, is a steward commit at the start of the card's branch and lands with it.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK` exits 0.
+allowedPaths: `src/painterly/kernel/svm/background_shader.h`, `src/test/test_svm_world.cpp`, `src/painterly/kernel/integrator/path.h`, `src/painterly/kernel/light/background.h`, `src/painterly/scene/background.cpp`, `src/painterly/scene/background.h`, `src/painterly/scene/device_scene.cpp`, `src/painterly/scene/scene.cpp`, `src/painterly/scene/scene.h`, `src/test/CMakeLists.txt`, `src/test/smallpaint_scene_fixture.h`, `src/test/test_path.cpp`
+
+## M6b-B6: the _painterly shader-graph API
+Card: `docs/tasks/M6b/B6-shader-graph-api.md`. Depends on: M6b-B2, M6b-B4.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item. A
+  CONTRACT change, where the card has one, is a steward commit at the start of the card's branch and lands with it.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK` exits 0.
+allowedPaths: `src/test/test_shader_api.cpp`, `tests/core/test_shader_graph_api.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/test/CMakeLists.txt`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always

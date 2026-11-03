@@ -94,7 +94,7 @@ bullets 3 and 4 apply to both (steps 4-8).
   the three rows B8 writes (`:390-407`), the socket ladders (`:422-457`), the four `ENUM_ALIASES` (`:458-468`),
   `export_graph` (`:485-509`), the row-vs-definition test's regexes (`:574-589`) and the guard test a batch card must
   change (`:595-598`).
-- `docs/handoff/drafts/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types, the
+- `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types, the
   sentence that anything else has no Python form (`:160-176`, `:221-222`) and the `TRANSFORM` value form (`:217-219`),
   which is the shape this card's two array forms copy.
 - `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`, `GOLDEN_SCENES` at `:147`),

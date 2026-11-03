@@ -110,7 +110,7 @@ fragments (step 3), and bullets 3 and 4 apply (steps 2, 5-7).
 - `docs/handoff/drafts/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),
   B8's three rows (`:390-407`), the socket ladders (`:422-457`), `export_graph` (`:485-509`), the row-vs-definition
   regexes (`:574-589`) and the guard test a batch card must change (`:595-598`).
-- `docs/handoff/drafts/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types and
+- `docs/tasks/M6b/B6-shader-graph-api.md`: the two methods (`:96-109`), the nine parameter socket types and
   the `STRING` form (`:166-176`, `:216`), the `ENUM` form and its `NodeEnum::exists` check (`:220-221`), and the "no
   Python form" `ValueError` (`:221-222`).
 - `docs/handoff/drafts/M6b/B9-golden-harness.md`: the harness's public names (`:135-151`), the scene `build`
