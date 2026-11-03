@@ -1358,6 +1358,16 @@ Card: `docs/tasks/M6b/N1-batch-01-value-rgb-math.md`. Depends on: M6b-B8, M6b-B9
 Outcome: the card's Acceptance, translated; `CHECK`, `make test-blender` and `make blender-it` exit 0.
 allowedPaths: `tests/blender/test_sync_shader_batch_01.py`, `tests/blender_it/golden_batch_01_scenes.py`, `tests/blender_it/test_golden_batch_01.py`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender/test_sync_shader_node_table.py`
 
+## M6b-N5: node batch 5, Color Ramp and RGB Curves
+Card: `docs/tasks/M6b/N5-batch-05-ramp-curves.md`. Depends on: M6b-B6, M6b-B8, M6b-B9, M6b-N1.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
+  panel findings left for Opus. Its CONTRACT change (the `add_shader` comment in the pyi) is a steward commit at the
+  start of the card's branch and lands with it. Vendoring goes through `tools/vendor_sync.py` only.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `tests/blender/test_sync_shader_batch_05.py`, `tests/blender_it/golden_batch_05_scenes.py`, `tests/blender_it/test_golden_batch_05.py`, `tests/blender_it/golden_scenes.py`, `src/cycles/fragment_units.toml`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always

@@ -225,14 +225,14 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # RGBRampNode.inc:3-12. `Ramp` and `Ramp Alpha` are COLOR_ARRAY and FLOAT_ARRAY parameters and
     # `Interpolate` a boolean one; Blender's Color Ramp has one linkable input, `Fac`, and two
     # outputs. A Color Ramp without its table emits no SVM node (RGBRampNode.compile-SVMCompiler.inc).
-    "ShaderNodeValToRGB": NodeRow(
-        "rgb_ramp", ("Fac",), ("Color", "Alpha"), _color_ramp_parameters),
+    "ShaderNodeValToRGB": NodeRow("rgb_ramp", ("Fac",), ("Color", "Alpha"), _color_ramp_parameters),
     # RGBCurvesNode.inc:3-13. `Curves` is a COLOR_ARRAY parameter; `Min X`, `Max X` and `Extrapolate`
     # are scalars. `Fac` and `Color` are the two linkable inputs. The base class CurvesNode declares six socket
     # accessors (scene/shader_nodes.h:1618-1623: `curves`, `min_x`, `max_x`, `fac`, `value`, `extrapolate`) but registers
     # no socket or node type; RGBCurvesNode's NODE_DEFINE registers them (scene/shader_nodes.cpp:7352-7367), so this row is the node's whole surface.
     "ShaderNodeRGBCurve": NodeRow(
-        "rgb_curves", ("Fac", "Color"), ("Color",), _rgb_curves_parameters),
+        "rgb_curves", ("Fac", "Color"), ("Color",), _rgb_curves_parameters
+    ),
 }
 ```
 
@@ -241,6 +241,7 @@ The two getters, each returning every parameter of its node including the table:
 ```python
 # The table's length: RAMP_TABLE_SIZE + 1 samples (kernel/types.h:35, blender/util.h:139-140).
 RAMP_SAMPLES = 257
+
 
 def _color_ramp_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `interpolate`, `Ramp` and `Ramp Alpha`: the ramp's 257 samples at i/256 (unitless)."""
@@ -251,6 +252,7 @@ def _color_ramp_parameters(node: bpy.types.Node) -> dict[str, object]:
         "Ramp": tuple(tuple(float(channel) for channel in sample[:3]) for sample in samples),
         "Ramp Alpha": tuple(float(sample[3]) for sample in samples),
     }
+
 
 def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `Curves`, `min_x`, `max_x` and `extrapolate`: the curve's 257 samples (unitless)."""
@@ -345,11 +347,21 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
      tree.nodes.clear()
 
      ramp = tree.nodes.new("ShaderNodeValToRGB")
-     print("ramp inputs ", [(s.identifier, s.type) for s in ramp.inputs],
-           "outputs", [(s.identifier, s.type) for s in ramp.outputs])
+     print(
+         "ramp inputs ",
+         [(s.identifier, s.type) for s in ramp.inputs],
+         "outputs",
+         [(s.identifier, s.type) for s in ramp.outputs],
+     )
      print("ramp fac default", ramp.inputs["Fac"].default_value)
-     print("ramp elements", [(e.position, tuple(e.color)) for e in ramp.color_ramp.elements],
-           "interpolation", ramp.color_ramp.interpolation, "hue", ramp.color_ramp.hue_interpolation)
+     print(
+         "ramp elements",
+         [(e.position, tuple(e.color)) for e in ramp.color_ramp.elements],
+         "interpolation",
+         ramp.color_ramp.interpolation,
+         "hue",
+         ramp.color_ramp.hue_interpolation,
+     )
      lut = [tuple(ramp.color_ramp.evaluate(i / 256.0)) for i in range(257)]
      print("ramp lut len", len(lut), "first", lut[0], "last", lut[256])
      print("ramp lut at 64, 128, 192", lut[64], lut[128], lut[192])
@@ -357,23 +369,50 @@ calls no `assert_golden`, because B9's drafted interface has no such function (`
 
      curves = tree.nodes.new("ShaderNodeRGBCurve")
      mapping = curves.mapping
-     print("curves inputs ", [(s.identifier, s.type) for s in curves.inputs],
-           "outputs", [(s.identifier, s.type) for s in curves.outputs])
-     print("curves fac default", curves.inputs["Fac"].default_value,
-           "color default", tuple(curves.inputs["Color"].default_value))
-     print("mapping: curves", len(mapping.curves), "extend", mapping.extend,
-           "use_clip", mapping.use_clip, "clip", mapping.clip_min_x, mapping.clip_max_x)
-     print("mapping points", [[(p.location[0], p.location[1]) for p in c.points] for c in mapping.curves])
-     print("identity curve at 0,64,128,192,256",
-           [mapping.evaluate(mapping.curves[0], i / 256.0) for i in (0, 64, 128, 192, 256)])
-     print("identity curve is exactly i/256",
-           all(mapping.evaluate(mapping.curves[0], i / 256.0) == i / 256.0 for i in range(257)))
+     print(
+         "curves inputs ",
+         [(s.identifier, s.type) for s in curves.inputs],
+         "outputs",
+         [(s.identifier, s.type) for s in curves.outputs],
+     )
+     print(
+         "curves fac default",
+         curves.inputs["Fac"].default_value,
+         "color default",
+         tuple(curves.inputs["Color"].default_value),
+     )
+     print(
+         "mapping: curves",
+         len(mapping.curves),
+         "extend",
+         mapping.extend,
+         "use_clip",
+         mapping.use_clip,
+         "clip",
+         mapping.clip_min_x,
+         mapping.clip_max_x,
+     )
+     print(
+         "mapping points", [[(p.location[0], p.location[1]) for p in c.points] for c in mapping.curves]
+     )
+     print(
+         "identity curve at 0,64,128,192,256",
+         [mapping.evaluate(mapping.curves[0], i / 256.0) for i in (0, 64, 128, 192, 256)],
+     )
+     print(
+         "identity curve is exactly i/256",
+         all(mapping.evaluate(mapping.curves[0], i / 256.0) == i / 256.0 for i in range(257)),
+     )
      mapping.curves[0].points.new(0.5, 0.25)
      mapping.update()
-     print("3-point curve at 0,64,128,192,256",
-           [mapping.evaluate(mapping.curves[0], i / 256.0) for i in (0, 64, 128, 192, 256)])
-     print("interpolation items",
-           [i.identifier for i in ramp.color_ramp.bl_rna.properties["interpolation"].enum_items])
+     print(
+         "3-point curve at 0,64,128,192,256",
+         [mapping.evaluate(mapping.curves[0], i / 256.0) for i in (0, 64, 128, 192, 256)],
+     )
+     print(
+         "interpolation items",
+         [i.identifier for i in ramp.color_ramp.bl_rna.properties["interpolation"].enum_items],
+     )
      print("extend items", [i.identifier for i in mapping.bl_rna.properties["extend"].enum_items])
      ```
      ```
@@ -709,3 +748,33 @@ first failing check.
    the same file and are in none of the twelve batches (`plan.md:305` as quoted at `FACTS.md:39-43`), so this card adds
    no row for them and `PainterlyUnknownNode` reports them; `NODE_FLOAT_CURVE` is vendored (step 1) and stays
    unexercised by a node until a later batch needs it.
+
+### Opus rulings (2026-11-03, at approval)
+- CONTRACT: the `add_shader` comment block of `## Interface` (the two array value forms) replaces B6's comment on
+  `add_shader` in `src/blender/_painterly.pyi`. The signature is unchanged. It arrives as a steward commit at the start
+  of this card's branch, written over B6's text as it landed, and lands with the worker's commit. Do not edit
+  `_painterly.pyi`.
+- Golden scenes (B9 rulings, "How a batch card registers a scene"): each builder of this card's
+  `golden_batch_NN_scenes.py` starts from B9's `build()` and replaces the node tree of that scene's one material, and
+  returns the `bpy.types.Scene`. This card's edit to `tests/blender_it/golden_scenes.py` is its `GOLDEN_SCENES` entries,
+  made through B9's `_batch_builder` (a lazy load by path). It adds no top-level import, so B9's "nothing else" rule
+  holds.
+- Expected values: no committed derivation script (B7 ruling 2, B8 ruling 1). Every literal that came from a scratch
+  prototype is re-derived by the worker on this host, with a probe or script run under MAIN's bpy 5.2.2 and quoted in
+  its report with its command and output. A value that disagrees with the code is a finding, never a value to move.
+- Order: the batches land in the order N1, N5, N6, N10, N11, N12, each on the previous one. The guard test's idname
+  set and every count that depends on earlier batches are those of that order. A worker whose branch starts from a
+  different set of landed batches recounts from its branch's start and says so.
+- Baselines ("T-fix-TQ5a", or "the tree's"): the branch's start commit, measured before the first change.
+- Queue text (translation tables, R-numbers, "host-only"): no card edit. The worker runs commands with this host's
+  knobs. On this host `make blender-it` builds the extension zip and runs, so the golden tests must run, not skip.
+- 1: (a), the two array value forms in B6's helper. `Depends on:` names B6.
+- 2: (b). Each batch card writes its own golden test, as this card does. N1's card does the same and calls no
+  `assert_golden`.
+- 3: as the expected-values rule above (panel `review N5 design` 1): the LUT samples come from a quoted bpy probe.
+- 4: the golden scenes only. The evaluator doctest is not in v1.
+- 5: (a), with the order above.
+- 6: as the card takes it.
+- Vendoring: the `third_party/` fragments and `VENDORED.toml` change only through `tools/vendor_sync.py`, and
+  `make vendor-check` must pass.
+- Panel `review N5 design` 4: the queue-text rule above.
