@@ -246,14 +246,31 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
      ```python
      S = ("mean.R", "mean.G", "mean.B", "structure_std", "pattern_corr", "lag1.x", "lag1.y")
      from painterly_analysis import ensemble as e, metrics
+
      keys = [f"r{r}.{s}" for r in (0, 1, 2, 3, 4, 5, 6, 7, 9) for s in S] + [
-         "all.pattern_corr", "all.block_rmse", "all.clip_fraction", "all.spectral_slope"]
+         "all.pattern_corr",
+         "all.block_rmse",
+         "all.clip_fraction",
+         "all.spectral_slope",
+     ]
      d = metrics.diffuse_key_family(keys)
      f = metrics.realization_free_key_family(d)
-     print("diffuse", len(d), "realization_free", len(f),
-           "r3-r7", len([k for k in f if k.split(".")[0] in {"r3", "r4", "r5", "r6", "r7"}]))
-     print("min_attainable", repr(e.min_attainable_pvalue(8, 8, "two-sided")),
-           "alpha/26", repr(e.DEFAULT_ALPHA / 26), "alpha/20", repr(e.DEFAULT_ALPHA / 20))
+     print(
+         "diffuse",
+         len(d),
+         "realization_free",
+         len(f),
+         "r3-r7",
+         len([k for k in f if k.split(".")[0] in {"r3", "r4", "r5", "r6", "r7"}]),
+     )
+     print(
+         "min_attainable",
+         repr(e.min_attainable_pvalue(8, 8, "two-sided")),
+         "alpha/26",
+         repr(e.DEFAULT_ALPHA / 26),
+         "alpha/20",
+         repr(e.DEFAULT_ALPHA / 20),
+     )
      ```
      ```
      diffuse 46 realization_free 26 r3-r7 20
@@ -297,6 +314,7 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
    ```python
    import bpy
 
+
    def principled(name, base, **values):
        material = bpy.data.materials.new(name)
        tree = material.node_tree
@@ -311,12 +329,16 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
        tree.links.new(node.outputs["BSDF"], output.inputs["Surface"])
        return material, node
 
+
    material, node = principled("probe", (1.0, 1.0, 1.0), Metallic=1.0, Roughness=0.0)
    print("mirror Base Color:", tuple(node.inputs["Base Color"].default_value))
    print("Specular IOR Level:", node.inputs["Specular IOR Level"].default_value)
    print("distribution:", node.distribution, "| subsurface_method:", node.subsurface_method)
-   print("enum ids:", [i.identifier for i in node.bl_rna.properties["distribution"].enum_items],
-         [i.identifier for i in node.bl_rna.properties["subsurface_method"].enum_items])
+   print(
+       "enum ids:",
+       [i.identifier for i in node.bl_rna.properties["distribution"].enum_items],
+       [i.identifier for i in node.bl_rna.properties["subsurface_method"].enum_items],
+   )
 
    material, node = principled("probe2", (6.0 / 10, 6.0 / 10, 6.0 / 10), Roughness=0.0)
    print("a plane's Base Color:", tuple(node.inputs["Base Color"].default_value))
@@ -327,8 +349,12 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
    tree.nodes.new("ShaderNodeOutputMaterial")
    shader = tree.nodes.new("ShaderNodeBsdfDiffuse")
    shader.inputs["Color"].default_value = (4.0 / 10, 4.0 / 10, 12.0 / 10, 1.0)
-   print("a diffuse Color:", tuple(shader.inputs["Color"].default_value),
-         "| Roughness:", shader.inputs["Roughness"].default_value)
+   print(
+       "a diffuse Color:",
+       tuple(shader.inputs["Color"].default_value),
+       "| Roughness:",
+       shader.inputs["Roughness"].default_value,
+   )
    print("diffuse inputs:", [(s.identifier, s.type, s.is_unavailable) for s in shader.inputs])
 
    emission = bpy.data.materials.new("probe4")
@@ -337,13 +363,21 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
    tree.nodes.new("ShaderNodeOutputMaterial")
    shader = tree.nodes.new("ShaderNodeEmission")
    shader.inputs["Strength"].default_value = 120.0
-   print("an emission Strength:", shader.inputs["Strength"].default_value,
-         "| Color:", tuple(shader.inputs["Color"].default_value))
+   print(
+       "an emission Strength:",
+       shader.inputs["Strength"].default_value,
+       "| Color:",
+       tuple(shader.inputs["Color"].default_value),
+   )
    print("emission inputs:", [(s.identifier, s.type, s.is_unavailable) for s in shader.inputs])
 
    light = bpy.data.lights.new("probe light", type="POINT")
-   print("a point light has node_tree:", hasattr(light, "node_tree"),
-         "| material slots:", hasattr(light, "material_slots"))
+   print(
+       "a point light has node_tree:",
+       hasattr(light, "node_tree"),
+       "| material slots:",
+       hasattr(light, "material_slots"),
+   )
    ```
    ```
    mirror Base Color: (1.0, 1.0, 1.0, 1.0)
@@ -429,6 +463,7 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
      ```python
      import bpy
 
+
      def defaults_of(node):
          out = {}
          for socket in node.inputs:
@@ -443,6 +478,7 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
              elif socket.type in ("RGBA", "VECTOR"):
                  out[socket.identifier] = tuple(float(v) for v in socket.default_value[:3])
          return out
+
 
      def build(kind):
          material = bpy.data.materials.new(kind)
@@ -463,6 +499,7 @@ T5.4's, unchanged and called as it is (`T5.4:83-87`): the target `reference-blen
                  node.inputs["Transmission Weight"].default_value = 1.0
                  node.inputs["IOR"].default_value = 1.5
          return node
+
 
      for kind in ("mirror", "glass", "diffuse"):
          node = build(kind)
@@ -688,3 +725,19 @@ first failing check.
    is B4's per-lobe work and, for the images, B9's golden harness (BRIEF.md:237-255). The statistical test proves the
    reference look against the oracle, on the ensemble's band, and nothing about a node outside these three. The
    card says so in the test file's header comment rather than implying more.
+
+### Opus rulings (2026-11-03, at approval)
+- No CONTRACT change. `MaterialTable`'s signature is B8's as ruled (B8 ruling 2: `MaterialTable(scene_core, warn=None,
+  stats=None)`), and this card's tests pass `stats=` by keyword.
+- 1: B8 is named in `Depends on:`, as the card takes it.
+- 2: (a). Light node graphs stay out of v1, and the Emission node is proved equivalent in the exact test.
+- 3: T5.4's seed block, unchanged. B11 does not touch `test_reference_blend.py`.
+- 4: the Diffuse BSDF, as the card takes it.
+- 5: pin the world. The generator sets `scene.world = None`, so `sync_world` gives black with no warning, and step 6's
+  warning-count test asserts that no warning names the world. This is one line in `tools/make_reference_scene.py`. The
+  parity does not move, because no ray misses.
+- 6: as the card takes it.
+- Acceptance 1: the doctest baseline is the branch's start commit. Acceptance 5 is not host-only here: on this host
+  `make blender-it` builds the extension zip and runs, so the worker runs it and reports everything the item lists.
+  A skip is reported as a skip, not a pass.
+- Panel `review B11 design` 0 (queue text): no card change. The worker runs commands with this host's knobs.
