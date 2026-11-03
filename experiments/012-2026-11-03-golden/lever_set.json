@@ -1,0 +1,247 @@
+{
+  "scene": {
+    "size_px": 64,
+    "passes": 1,
+    "exposure": 1.0,
+    "samples": 1,
+    "pixel_filter_type": "BLACKMAN_HARRIS",
+    "filter_width_set": 0.01,
+    "filter_width_stored": 0.009999999776482582,
+    "view_transform": "Raw",
+    "ortho_scale": 2.0,
+    "world_units_per_pixel": 0.03125
+  },
+  "reference_render": {
+    "min": 3.063748590648174e-05,
+    "max": 0.0038909316062927246,
+    "mean_per_channel": [
+      0.001960784501102708,
+      0.0019607845605627006,
+      0.001960784421100925
+    ],
+    "distinct_values_per_channel": [
+      146,
+      113,
+      2
+    ],
+    "zeros": 0,
+    "nans": 0,
+    "alpha_values": [
+      1.0
+    ],
+    "row0_r_first_four": [
+      3.063748954446055e-05,
+      9.191199933411554e-05,
+      0.00015318651276174933,
+      0.0002144610189134255
+    ]
+  },
+  "levers": {
+    "L1": {
+      "name": "baked",
+      "variant": {
+        "baked": true
+      },
+      "changed": 1537,
+      "max_abs_difference": 2.3283064365386963e-10,
+      "values_compared": 12288
+    },
+    "L2": {
+      "name": "seed 1",
+      "variant": {
+        "seed": 1
+      },
+      "changed": 0,
+      "max_abs_difference": 0.0,
+      "values_compared": 12288
+    },
+    "L3": {
+      "name": "seed 2",
+      "variant": {
+        "seed": 2
+      },
+      "changed": 0,
+      "max_abs_difference": 0.0,
+      "values_compared": 12288
+    },
+    "L4": {
+      "name": "seed 3",
+      "variant": {
+        "seed": 3
+      },
+      "changed": 0,
+      "max_abs_difference": 0.0,
+      "values_compared": 12288
+    },
+    "L5": {
+      "name": "vertex x +1 ulp",
+      "variant": {
+        "vertex_ulp": 1
+      },
+      "changed": 5190,
+      "max_abs_difference": 4.656612873077393e-10,
+      "values_compared": 12288
+    },
+    "L6": {
+      "name": "vertex x -1 ulp",
+      "variant": {
+        "vertex_ulp": -1
+      },
+      "changed": 4993,
+      "max_abs_difference": 4.656612873077393e-10,
+      "values_compared": 12288
+    },
+    "L7": {
+      "name": "camera x +1 ulp",
+      "variant": {
+        "camera_dx_ulp": 1
+      },
+      "changed": 2540,
+      "max_abs_difference": 4.656612873077393e-10,
+      "values_compared": 12288
+    },
+    "L8": {
+      "name": "camera x -1 ulp",
+      "variant": {
+        "camera_dx_ulp": -1
+      },
+      "changed": 3455,
+      "max_abs_difference": 4.656612873077393e-10,
+      "values_compared": 12288
+    },
+    "L9": {
+      "name": "camera y +1 ulp",
+      "variant": {
+        "camera_dy_ulp": 1
+      },
+      "changed": 3567,
+      "max_abs_difference": 4.656612873077393e-10,
+      "values_compared": 12288
+    },
+    "L10": {
+      "name": "camera y -1 ulp",
+      "variant": {
+        "camera_dy_ulp": -1
+      },
+      "changed": 4865,
+      "max_abs_difference": 5.820766091346741e-10,
+      "values_compared": 12288
+    }
+  },
+  "not_levers": {
+    "N1": {
+      "name": "camera x +filter_width/2",
+      "variant": {
+        "camera_dx": 0.00015625
+      },
+      "changed": 5759,
+      "max_abs_difference": 3.066379576921463e-07,
+      "values_compared": 12288
+    },
+    "N2": {
+      "name": "camera x -filter_width/2",
+      "variant": {
+        "camera_dx": -0.00015625
+      },
+      "changed": 4592,
+      "max_abs_difference": 3.066379576921463e-07,
+      "values_compared": 12288
+    },
+    "N3": {
+      "name": "camera y +filter_width/2",
+      "variant": {
+        "camera_dy": 0.00015625
+      },
+      "changed": 5845,
+      "max_abs_difference": 3.066379576921463e-07,
+      "values_compared": 12288
+    },
+    "N4": {
+      "name": "camera y -filter_width/2",
+      "variant": {
+        "camera_dy": -0.00015625
+      },
+      "changed": 6276,
+      "max_abs_difference": 3.0687078833580017e-07,
+      "values_compared": 12288
+    },
+    "N5": {
+      "name": "filter type BOX",
+      "variant": {
+        "filter_type": "BOX"
+      },
+      "changed": 8343,
+      "max_abs_difference": 2.9802322387695312e-08,
+      "values_compared": 12288
+    }
+  },
+  "filter_control": {
+    "F1": {
+      "name": "filter type GAUSSIAN",
+      "variant": {
+        "filter_type": "GAUSSIAN"
+      },
+      "changed": 0,
+      "max_abs_difference": 0.0,
+      "values_compared": 12288
+    }
+  },
+  "rule": {
+    "band": 9.313225746154785e-10,
+    "values_with_spread": 8881,
+    "band_over_max": 2.3935722054565785e-07,
+    "float32_spacing_at_max": 2.3283064365386963e-10,
+    "band_in_float32_ulps_at_max": 4.0,
+    "float32_spacing_at_min": 3.637978807091713e-12,
+    "band_in_float32_ulps_at_min": 256.0,
+    "band_is_a_power_of_two": true
+  },
+  "stand_ins": {
+    "C1": {
+      "name": "constant 0.5 grey",
+      "variant": {
+        "constant": 0.5
+      },
+      "changed": 8343,
+      "max_abs_difference": 0.0019301471766084433,
+      "values_compared": 12288,
+      "band_units": 2072479.75
+    },
+    "C2": {
+      "name": "TexCoord UV",
+      "variant": {
+        "socket": "UV"
+      },
+      "changed": 12288,
+      "max_abs_difference": 0.0038909316062927246,
+      "values_compared": 12288,
+      "band_units": 4177856.0
+    },
+    "C3": {
+      "name": "TexCoord Object",
+      "variant": {
+        "socket": "Object"
+      },
+      "changed": 12288,
+      "max_abs_difference": 0.003890931147907395,
+      "values_compared": 12288,
+      "band_units": 4177855.5078125
+    },
+    "C4": {
+      "name": "camera x +1 px",
+      "variant": {
+        "camera_dx": 0.03125
+      },
+      "changed": 4336,
+      "max_abs_difference": 0.0038909316062927246,
+      "values_compared": 12288,
+      "band_units": 4177856.0
+    }
+  },
+  "pixel_centre": {
+    "sample_offset_x_px": 2.4413748178631067e-06,
+    "sample_offset_y_px": 3.415567334741354e-06,
+    "exact_ramp_max_abs_difference": 5.820766091346741e-10,
+    "exact_ramp_band_units": 0.625
+  }
+}

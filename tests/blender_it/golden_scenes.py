@@ -1,0 +1,285 @@
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The golden scenes of the node golden test (B9), built inside Blender.
+
+A golden scene is one emission plane, driven by one node, seen by an orthographic camera at pixel
+centres. ``build()`` makes the scene of Texture Coordinate's Generated output, and its keyword
+variants are the registered levers, non-levers, filter controls and stand-ins of
+``experiments/012-2026-11-03-golden/measure_levers.py``. ``GOLDEN_SCENES`` maps a node's name to its
+builder: a batch card adds one entry and nothing else in this file.
+
+This module needs ``bpy`` and runs inside Blender only (``render_golden.py`` and the experiment
+load it by path). ``golden_rule.py`` is the pure-numpy half and imports nothing from here.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+
+import bpy
+import numpy as np
+
+# The image is square and a power of two, so Generated's ramp is exact: each pixel's centre is
+# (x + 0.5) / SIZE, a dyadic rational (texcoord_generated's ramp, measured in the experiment).
+SIZE = 64
+
+# film.py:111's `passes` and `exposure`: the film's own unit and identity, as the rule maps them.
+PASSES = 1
+EXPOSURE = 1.0
+
+# A float32 OpenEXR written with color_mode RGBA carries four channels (film.py:RGBA_CHANNELS).
+RGBA_CHANNELS = 4
+
+# The plane spans ORTHO_SCALE world units across the image, so one pixel is ORTHO_SCALE / SIZE.
+ORTHO_SCALE = 2.0
+WORLD_UNITS_PER_PIXEL = ORTHO_SCALE / SIZE
+
+# Cycles' smallest pixel filter width, in pixels: the property's hard minimum (measured, step 4's
+# `scene.filter_width_stored`). At this width the filter is a delta, so its type cannot matter.
+FILTER_WIDTH = 0.01
+
+# The filter type the scene leaves at Cycles' default (`## Open for Opus` 3, ruling (a)).
+DEFAULT_FILTER_TYPE = "BLACKMAN_HARRIS"
+
+# Cycles' seed of the one sample. Every lever of a seed (L2-L4) is measured against this one.
+SEED = 0
+
+# The plane's corners, in its own space: a quad, drawn as two triangles. The node reads Generated,
+# which Cycles derives from the mesh's texture space, so the mesh needs no UV map.
+PLANE = ((-1.0, -1.0, 0.0), (1.0, -1.0, 0.0), (1.0, 1.0, 0.0), (-1.0, 1.0, 0.0))
+TRIANGLES = ((0, 1, 2), (0, 2, 3))
+
+# The object's location and the camera's offset above it, in world units. The camera looks down -Z
+# at the plane, and the offset only has to put the plane inside the ortho frustum.
+LOCATION = (0.3, -0.7, 0.5)
+CAMERA_OFFSET_Z = 5.5
+
+# The variant keywords of build(), with their defaults. Anything else is a TypeError.
+VARIANT_DEFAULTS: dict[str, object] = {
+    # The object's transform written into the vertices; the object transform is then the identity.
+    "baked": False,
+    "seed": SEED,
+    # Camera offsets in world units, and in float32 ulps of the camera's own coordinate.
+    "camera_dx": 0.0,
+    "camera_dy": 0.0,
+    "camera_dx_ulp": 0,
+    "camera_dy_ulp": 0,
+    # Every vertex's x moved by this many float32 ulps.
+    "vertex_ulp": 0,
+    "filter_type": DEFAULT_FILTER_TYPE,
+    # Which Texture Coordinate output drives the Emission's Color.
+    "socket": "Generated",
+    # A constant Emission Color (grey) instead of a link, or None for the link.
+    "constant": None,
+}
+
+
+def moved(value: float, steps: int) -> float:
+    """Move ``value`` by ``steps`` float32 ulps.
+
+    bpy stores transforms in float32, so one ulp is one step of ``np.nextafter`` on the float32
+    value toward +inf (positive steps) or -inf (negative steps). This is a definition, not a
+    tolerance: one float32 ulp is the smallest change a float32 coordinate can carry.
+
+    Args:
+        value: the coordinate, a float that float32 represents exactly or rounds to.
+        steps: how many ulps to move; the sign gives the direction, 0 returns the float32 value.
+
+    Returns:
+        The moved coordinate as a Python float holding a float32 value.
+    """
+    towards = np.float32(np.inf) if steps >= 0 else np.float32(-np.inf)
+    coordinate = np.float32(value)
+    for _ in range(abs(steps)):
+        coordinate = np.nextafter(coordinate, towards)
+    return float(coordinate)
+
+
+def _options(variant: dict[str, object]) -> dict[str, object]:
+    """The variant keywords over their defaults; an unknown keyword is a TypeError."""
+    unknown = sorted(set(variant) - set(VARIANT_DEFAULTS))
+    if unknown:
+        raise TypeError(f"golden_scenes.build: unknown variant keyword(s) {unknown}")
+    return {**VARIANT_DEFAULTS, **variant}
+
+
+def _plane_mesh(options: dict[str, object]) -> bpy.types.Mesh:
+    """The quad as a mesh, baked into the object's location when ``baked`` is on.
+
+    A baked corner is the float32 sum of the corner and LOCATION, which is what the object
+    transform would give (the object is then at the origin). ``vertex_ulp`` moves x last.
+    """
+    vertex_ulp = int(options["vertex_ulp"])  # type: ignore[call-overload]
+    offset = LOCATION if options["baked"] else (0.0, 0.0, 0.0)
+    vertices = []
+    for corner in PLANE:
+        position = [float(np.float32(c + o)) for c, o in zip(corner, offset, strict=True)]
+        position[0] = moved(position[0], vertex_ulp)
+        vertices.append(tuple(position))
+    mesh = bpy.data.meshes.new("GoldenPlane")
+    mesh.from_pydata(vertices, [], TRIANGLES)
+    mesh.update()
+    return mesh
+
+
+def _material(options: dict[str, object]) -> bpy.types.Material:
+    """Output <- Emission <- Texture Coordinate, or a constant Emission Color (``constant``).
+
+    Material Output and Emission are B8's node-table rows, and Texture Coordinate is B8's third;
+    the Emission's Strength keeps its default 1.0 (BRIEF.md:253-254).
+    """
+    material = bpy.data.materials.new("GoldenMaterial")
+    material.use_nodes = True
+    tree = material.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputMaterial")
+    emission = tree.nodes.new("ShaderNodeEmission")
+    tree.links.new(emission.outputs["Emission"], output.inputs["Surface"])
+    if options["constant"] is None:
+        coords = tree.nodes.new("ShaderNodeTexCoord")
+        tree.links.new(coords.outputs[str(options["socket"])], emission.inputs["Color"])
+    else:
+        grey = float(options["constant"])  # type: ignore[arg-type]
+        emission.inputs["Color"].default_value = (grey, grey, grey, 1.0)
+    return material
+
+
+def _camera(options: dict[str, object]) -> bpy.types.Object:
+    """An orthographic camera of ORTHO_SCALE above the plane, looking down -Z.
+
+    Its x and y are LOCATION's plus the variant's ulp steps and world-unit offsets; the z is the
+    offset above the plane.
+    """
+    camera_data = bpy.data.cameras.new("GoldenCamera")
+    camera_data.type = "ORTHO"
+    camera_data.ortho_scale = ORTHO_SCALE
+    camera = bpy.data.objects.new("GoldenCamera", camera_data)
+    camera.location = (
+        moved(LOCATION[0], int(options["camera_dx_ulp"])) + float(options["camera_dx"]),  # type: ignore[arg-type]
+        moved(LOCATION[1], int(options["camera_dy_ulp"])) + float(options["camera_dy"]),  # type: ignore[arg-type]
+        LOCATION[2] + CAMERA_OFFSET_Z,
+    )
+    return camera
+
+
+def build(**variant: object) -> bpy.types.Scene:
+    """The golden scene of Texture Coordinate's Generated output, with one variant applied.
+
+    The order is the card's: a factory reset with an empty scene; the plane's mesh and object; the
+    material; the camera; then the render settings. The settings are Cycles' one sample at the
+    smallest filter width, Raw, a float32 OpenEXR (BRIEF.md:240-244).
+
+    Args:
+        **variant: keywords of ``VARIANT_DEFAULTS`` (the levers, non-levers, filter controls and
+            stand-ins); none gives the reference scene.
+
+    Returns:
+        The scene of the current Blender session, ready to render or save.
+    """
+    options = _options(variant)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+
+    mesh = _plane_mesh(options)
+    obj = bpy.data.objects.new("GoldenPlane", mesh)
+    obj.location = (0.0, 0.0, 0.0) if options["baked"] else LOCATION
+    obj.data.materials.append(_material(options))
+    scene.collection.objects.link(obj)
+
+    camera = _camera(options)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+
+    render = scene.render
+    render.engine = "CYCLES"
+    render.resolution_x = SIZE
+    render.resolution_y = SIZE
+    render.resolution_percentage = 100
+    # film.py:111's float32 output: the EXR stores the Cycles float32 values unchanged.
+    render.image_settings.file_format = "OPEN_EXR"
+    render.image_settings.color_depth = "32"
+    render.image_settings.color_mode = "RGBA"
+
+    cycles = scene.cycles
+    cycles.device = "CPU"
+    cycles.samples = 1
+    cycles.use_denoising = False
+    cycles.seed = int(options["seed"])  # type: ignore[call-overload]
+    cycles.filter_width = FILTER_WIDTH
+    cycles.pixel_filter_type = str(options["filter_type"])
+
+    # Raw is the view transform the engine never changes (spec.md:277-280); exposure 0 and gamma 1
+    # are Blender's identities for a Raw view.
+    view = scene.view_settings
+    view.view_transform = "Raw"
+    view.look = "None"
+    view.exposure = 0.0
+    view.gamma = 1.0
+    return scene
+
+
+def _batch_builder(module_file: str, name: str) -> Callable[[], bpy.types.Scene]:
+    """A builder that loads a batch card's module by path when it is called, then runs it.
+
+    A batch module (``golden_batch_NN_scenes.py``, beside this file) defines a function named
+    after its node that takes no arguments and returns a scene built from ``build()``. Loading at
+    call time keeps this module free of a top-level batch import, so there is no import cycle.
+
+    Args:
+        module_file: the batch module's file name, beside this file.
+        name: the function of that module that builds the scene, the node's name.
+
+    Returns:
+        The lazy builder, which the registry maps the node's name to.
+    """
+
+    def builder() -> bpy.types.Scene:
+        path = Path(__file__).resolve().parent / module_file
+        spec = importlib.util.spec_from_file_location(path.stem, path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"no module spec for {path}")
+        module: ModuleType = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        scene_builder: Callable[[], bpy.types.Scene] = getattr(module, name)
+        return scene_builder()
+
+    return builder
+
+
+# The node name -> builder registry. A batch card adds `"<node>": _batch_builder(...)` here.
+GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {"texcoord_generated": build}
+
+# The registered variants of the experiment's lever set, one entry per variant. Each value is
+# build()'s keywords; the experiment names them L1-L10, N1-N5, F1 and C1-C4 (step 4 of the card).
+LEVERS: dict[str, dict[str, object]] = {
+    "L1": {"baked": True},
+    "L2": {"seed": 1},
+    "L3": {"seed": 2},
+    "L4": {"seed": 3},
+    "L5": {"vertex_ulp": 1},
+    "L6": {"vertex_ulp": -1},
+    "L7": {"camera_dx_ulp": 1},
+    "L8": {"camera_dx_ulp": -1},
+    "L9": {"camera_dy_ulp": 1},
+    "L10": {"camera_dy_ulp": -1},
+}
+NOT_LEVERS: dict[str, dict[str, object]] = {
+    "N1": {"camera_dx": FILTER_WIDTH / 2 * WORLD_UNITS_PER_PIXEL},
+    "N2": {"camera_dx": -FILTER_WIDTH / 2 * WORLD_UNITS_PER_PIXEL},
+    "N3": {"camera_dy": FILTER_WIDTH / 2 * WORLD_UNITS_PER_PIXEL},
+    "N4": {"camera_dy": -FILTER_WIDTH / 2 * WORLD_UNITS_PER_PIXEL},
+    "N5": {"filter_type": "BOX"},
+}
+FILTER_CONTROL: dict[str, dict[str, object]] = {
+    "F1": {"filter_type": "GAUSSIAN"},
+}
+STAND_INS: dict[str, dict[str, object]] = {
+    "C1": {"constant": 0.5},
+    "C2": {"socket": "UV"},
+    "C3": {"socket": "Object"},
+    "C4": {"camera_dx": WORLD_UNITS_PER_PIXEL},
+}
