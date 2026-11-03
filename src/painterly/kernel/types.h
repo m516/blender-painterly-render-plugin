@@ -156,6 +156,7 @@ struct KernelPainterlyBackground {
   double3
       radiance; /* Constant world radiance on a miss, before emission_gain. M6: world shader. */
   int num_suns; /* Suns live in PainterlyGlobalsCPU::suns. */
+  int cycles_shader; /* The world shader's Cycles shader id; -1: the constant radiance above. */
 };
 
 struct KernelPainterlyData {
