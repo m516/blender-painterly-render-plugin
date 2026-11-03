@@ -911,3 +911,27 @@ its first failing check.
 - 6: copy the four helpers, as the card does; M6a-FIX-TQ4c de-duplicates them later.
 - 7: the strong guarantee covers `ds` only, as decision 4 asks.
 - Panel `review B2 design` 0 (queue text): no card change; the worker runs commands with this host's knobs.
+
+### Opus rulings (2026-11-03, after the first run)
+The first run ended unresolved on two points where the card had gone stale once B3 landed:
+- TQ.4 F5, step 6: B3's `src/test/test_svm_tex_coord_hits.cpp:47-49` calls `device_update_pre`, `device_update_post` and
+  `device_update_lookup_tables` directly. It joins this card's allowedPaths, and its three calls become the one entry
+  point `manager.device_update(&scene.dscene, &scene, progress)`. Then the steps become protected, as step 6 says.
+- Step 13 case 4 and acceptance mutation 5: since B3, every `throw` of `PainterlyScene::device_update` comes before the
+  manager, and the manager is the last step that can throw. Its arrays reach `ds` only by `steal_data` in the commit,
+  after it. The strong guarantee therefore holds by construction, and "copy instead of `steal_data`, then throw after
+  the copy" is an equivalent mutant: no throw follows the commit. It is dropped. Case 4 instead makes the manager throw.
+  First it runs a good update with a node material, so `ds` holds compiled arrays. Then it runs an update in which the
+  manager throws `std::runtime_error` (ruling 3), using the test-only subclass the card describes or any input the card
+  rules a throw for. After the throw, `ds`'s materials, its three Cycles arrays and their data pointers are unchanged.
+  The mutation that replaces mutation 5 commits the Cycles arrays before the manager runs, and case 4 must fail under
+  it.
+- From the verifiers, fold into the same commit:
+  - call `painterly_cycles_shader_node_types()` before the first `NodeType::find` of the test file, as step 13 says;
+  - test the range check `material.shader >= shaders.size()` with a doctest expecting `std::invalid_argument`, or drop
+    the check;
+  - drop the second `target_link_libraries` line that step 14 says is not needed;
+  - fix the `test_cycles_svm_compiler.cpp` comment that has an empty argument.
+- Card text: deleting the `cycles_shader = material.shader` line fails cases 3 and 5, not case 1, because
+  `KernelPainterlyMaterial{}` zeroes it. Moving the `max_closures` write fails case 8 only. Report the measured first
+  failing checks.
