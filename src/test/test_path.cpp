@@ -522,7 +522,8 @@ TEST_CASE("painterly lobe selection: one lobe is unchanged, a zero-luminance lob
   for (int row = 0; row < Fixture::HEIGHT; row++) {
     for (int col = 0; col < Fixture::WIDTH; col++) {
       // One lobe: returned unchanged, with no draw (p = 1).
-      const KernelPainterlyLobe a = painterly_select_lobe(&kg, single, row, col, 0, 0);
+      const KernelPainterlyLobe a = painterly_select_lobe(
+          &kg, lobes.data() + single.lobe_offset, single.num_lobes, row, col, 0, 0);
       CHECK(a.kind == LOBE_MIRROR);
       CHECK(a.weight.x == 0.5);
       CHECK(a.weight.y == 0.25);
@@ -530,14 +531,22 @@ TEST_CASE("painterly lobe selection: one lobe is unchanged, a zero-luminance lob
 
       // The zero-luminance lobe is never chosen, and the chosen lobe has p = 1, so its weight is
       // unchanged.
-      const KernelPainterlyLobe b = painterly_select_lobe(&kg, zero_and_mirror, row, col, 0, 0);
+      const KernelPainterlyLobe b = painterly_select_lobe(&kg,
+                                                          lobes.data() +
+                                                              zero_and_mirror.lobe_offset,
+                                                          zero_and_mirror.num_lobes,
+                                                          row,
+                                                          col,
+                                                          0,
+                                                          0);
       CHECK(b.kind == LOBE_MIRROR);
       CHECK(b.weight.x == 1.0);
       CHECK(b.weight.y == 1.0);
       CHECK(b.weight.z == 1.0);
 
       // Two equal lobes: p = 1/2 for each, so the weight doubles. Both kinds occur over pixels.
-      const KernelPainterlyLobe c = painterly_select_lobe(&kg, equal_pair, row, col, 0, 0);
+      const KernelPainterlyLobe c = painterly_select_lobe(
+          &kg, lobes.data() + equal_pair.lobe_offset, equal_pair.num_lobes, row, col, 0, 0);
       CHECK(c.weight.x == 2.0);
       CHECK(c.weight.y == 2.0);
       CHECK(c.weight.z == 2.0);

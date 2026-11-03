@@ -1,0 +1,64 @@
+/* SPDX-FileCopyrightText: 2026 The Painterly Authors
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+
+#pragma once
+
+/* The material of one hit, as painterly_trace_pixel samples it (SPEC §6; card M6b B4). A constant
+ * material gives its flattened lobes; a node material gives the closure collector's lobes and
+ * emission, from one SVM evaluation at the hit (painterly/kernel/svm/collect.h, "Contract"). */
+
+#include "svm_eval_nodes.h"
+
+#include "painterly/kernel/globals.h"
+#include "painterly/kernel/svm/collect.h"
+#include "painterly/kernel/svm/shader_data.h"
+#include "painterly/kernel/types.h"
+#include "painterly/util/math_double3.h"
+
+CCL_NAMESPACE_BEGIN
+
+/* The lobes of one hit, and its emission before emission_gain (SPEC §6). lobes points into
+ * kg->lobes for a constant material and into `svm` for a node material, so both must outlive the
+ * use. */
+struct PainterlyHitMaterial {
+  const KernelPainterlyLobe *lobes;
+  int num_lobes;    /* >= 1 */
+  double3 emission; /* Before emission_gain (SPEC §6). */
+};
+
+/* B4 (BRIEF.md:161-168). For a constant material (material.cycles_shader < 0) this is
+ * kg->lobes + material.lobe_offset, material.num_lobes and material.emission, which is exactly
+ * what painterly_trace_pixel read before this card, so its output cannot change. For a node
+ * material it evaluates the shader at the hit and collects:
+ *   painterly_svm_shader_setup -> svm_eval_nodes<surface mask> -> painterly_svm_collect.
+ * `ray` is the ray as it was before the hit (Opus ruling 2): painterly_svm_shader_setup computes
+ * P = ray.o + ray.d * isect.t from it. `sd` and `svm` are the caller's scratch, one per
+ * painterly_trace_pixel call and reused for every bounce. They are overwritten here on every
+ * node-material hit and are not read before that, so no bounce can see an earlier hit's closures.
+ * The evaluation follows collect.h's contract: surface mask, SHADER_TYPE_SURFACE, path_visibility
+ * 0, path_flag 0, and the setup's num_closure 0, num_closure_left kernel_data.max_closures,
+ * lcg_state 0. The SVM draws no random number, so K is untouched (SPEC §2, §6; BRIEF.md:65-66). */
+ccl_device_inline PainterlyHitMaterial
+painterly_hit_material(PainterlyGlobals kg,
+                       const PainterlyRay &ray,
+                       const PainterlyIntersection &isect,
+                       const KernelPainterlyMaterial &material,
+                       ccl_private ShaderData *sd,
+                       ccl_private PainterlySvmMaterial *svm)
+{
+  if (material.cycles_shader < 0) {
+    return PainterlyHitMaterial{
+        kg->lobes + material.lobe_offset, material.num_lobes, material.emission};
+  }
+
+  /* Zero first, so nothing of the previous hit survives: ShaderData is 6480 B and holds the
+   * closure array (third_party/cycles/kernel/types.h:1095). */
+  *sd = ShaderData{};
+  painterly_svm_shader_setup(kg, ray, isect, material.cycles_shader, sd);
+  svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
+      kg->cycles, nullptr, sd, nullptr, PathRayVisibility(0), uint32_t(0));
+  painterly_svm_collect(sd, svm);
+  return PainterlyHitMaterial{svm->lobes, svm->num_lobes, svm->emission};
+}
+
+CCL_NAMESPACE_END

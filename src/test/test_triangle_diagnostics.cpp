@@ -358,8 +358,9 @@ int walk(const PainterlyGlobals kg,
     ray.o = ray.o + ray.d * isect.t;
     const int material = (isect.kind == HIT_TRIANGLE) ? painterly_triangle_material(kg, isect) :
                                                         kg->analytic[isect.index].material;
+    const KernelPainterlyMaterial &hit_material = kg->materials[material];
     const KernelPainterlyLobe chosen = painterly_select_lobe(
-        kg, kg->materials[material], row, col, pass, depth);
+        kg, kg->lobes + hit_material.lobe_offset, hit_material.num_lobes, row, col, pass, depth);
     switch (chosen.kind) {
       case LOBE_DIFFUSE:
         painterly_diffuse_bounce(p, N, K, row, col, pass, depth, &ray);

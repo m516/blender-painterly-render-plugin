@@ -29,19 +29,25 @@ ccl_device_inline double painterly_luminance(const double3 w)
 /* SPEC §6. One lobe: returned unchanged, with p = 1 and no RNG draw, so it is bit-exact. Several
  * lobes: lobe k is chosen with probability p_k = lum(w_k) / sum_j lum(w_j), from u =
  * rng_unit(seed, PURPOSE_CLOSURE, depth, row, col, pass). When every luminance is 0 the choice is
- * uniform. The returned weight is w_k / p_k. */
-ccl_device_inline KernelPainterlyLobe painterly_select_lobe(
-    PainterlyGlobals kg, const KernelPainterlyMaterial &m, int row, int col, int pass, int depth)
+ * uniform. The returned weight is w_k / p_k. `lobes` is the hit's lobe list, `num_lobes` >= 1: a
+ * constant material's (kg->lobes + lobe_offset) or a node material's, from the SVM at the hit
+ * (painterly/kernel/integrator/path.h). kg is read only for the seed. */
+ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
+                                                            const KernelPainterlyLobe *lobes,
+                                                            const int num_lobes,
+                                                            int row,
+                                                            int col,
+                                                            int pass,
+                                                            int depth)
 {
-  const KernelPainterlyLobe *lobes = kg->lobes + m.lobe_offset;
-  if (m.num_lobes == 1) {
+  if (num_lobes == 1) {
     return lobes[0];
   }
 
   /* The total is summed in lobe order, and the cumulative sums below use the same order, so the
    * final cumulative sum equals the total bit for bit. */
   double total = 0.0;
-  for (int k = 0; k < m.num_lobes; k++) {
+  for (int k = 0; k < num_lobes; k++) {
     total = total + painterly_luminance(lobes[k].weight);
   }
 
@@ -53,17 +59,17 @@ ccl_device_inline KernelPainterlyLobe painterly_select_lobe(
   double p;
   if (total == 0.0) {
     /* Uniform choice. u < 1 (SPEC §2), so floor(u * N) lies in [0, N). */
-    const int k = int(u * m.num_lobes);
+    const int k = int(u * num_lobes);
     chosen = lobes[k];
-    p = 1.0 / m.num_lobes;
+    p = 1.0 / num_lobes;
   }
   else {
     /* u < 1 and the rounding of u * total is monotonic, so x < total: the search below always
      * stops at some lobe k with lum(w_k) > 0. */
     const double x = u * total;
-    int k = m.num_lobes - 1;
+    int k = num_lobes - 1;
     double cumulative = 0.0;
-    for (int i = 0; i < m.num_lobes; i++) {
+    for (int i = 0; i < num_lobes; i++) {
       cumulative = cumulative + painterly_luminance(lobes[i].weight);
       if (x < cumulative) {
         k = i;

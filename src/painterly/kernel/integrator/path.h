@@ -22,6 +22,7 @@
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/light/background.h"
 #include "painterly/kernel/light/spot.h"
+#include "painterly/kernel/svm/hit_material.h"
 #include "painterly/kernel/types.h"
 #include "painterly/util/math_double3.h"
 
@@ -71,6 +72,13 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
   const double3 black = make_double3(0.0);
   PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, pass, true);
   int n = 0;
+  /* B4: one ShaderData and one collector result per call, reused for every bounce (BRIEF.md:168).
+   * The SVM writes the closures into sd, and the collector reads that same object in place: a
+   * microfacet closure's Fresnel payload is a pointer into sd->closure (collect.h:21-23). Neither
+   * is initialised here: painterly_hit_material overwrites both before anything reads them, and a
+   * constant material never reads them at all. */
+  ShaderData sd;
+  PainterlySvmMaterial svm;
 
   /* Forward walk. depth >= max_depth returns 0 before intersecting (SPEC §6;
    * smallpaint_painterly.cpp:190), so the loop bound is max_depth. */
@@ -92,25 +100,31 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     const double3 N = triangle ?
                           painterly_triangle_shading_normal(kg, isect, ray, p.two_sided != 0) :
                           painterly_analytic_normal(*prim, P);
-    ray.o = P;
 
     const int material_index = triangle ? painterly_triangle_material(kg, isect) : prim->material;
     const KernelPainterlyMaterial &mat = kg->materials[material_index];
+    /* B4: the lobes and the emission of this hit, constant or from the SVM (BRIEF.md:163-166).
+     * The SVM gets the ray as it was before the hit, because painterly_svm_shader_setup computes
+     * P = ray.o + ray.d * t from it (Opus ruling 2). So ray.o becomes P only after the call. */
+    const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm);
+    ray.o = P;
 
-    /* Emission. A spot ghost sphere scales it by the cone falloff at its normal (SPEC §5). */
-    double3 E = mat.emission;
+    /* Emission. A spot ghost sphere scales it by the cone falloff at its normal (SPEC §5). The
+     * attenuation applies to whichever emission the hit has (Opus ruling 4). */
+    double3 E = hit.emission;
     if (prim != nullptr && prim->spot.enabled) {
       E = E * painterly_spot_attenuation(prim->spot, N);
     }
     const double3 e_term = painterly_emission_term(E, p.emission_gain);
 
-    if (!p.continue_after_emitter && painterly_is_emitter(mat.emission)) {
+    if (!p.continue_after_emitter && painterly_is_emitter(hit.emission)) {
       /* The emitter absorbs the path (SPEC §6, knob continue_after_emitter). */
       scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
       break;
     }
 
-    const KernelPainterlyLobe lobe = painterly_select_lobe(kg, mat, row, col, pass, depth);
+    const KernelPainterlyLobe lobe = painterly_select_lobe(
+        kg, hit.lobes, hit.num_lobes, row, col, pass, depth);
     bool path_ends = false;
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {

@@ -117,3 +117,7 @@ target_sources(painterly_tests PRIVATE test_cycles_shader_manager.cpp)
 # M6b B1 (TQ.4 F6(c), step 8 of the card): ccl=painterly is PRIVATE to the targets whose sources include a Cycles file that
 # needs the bare token. Four of the sources above include scene/shader_nodes.h.
 target_compile_definitions(painterly_tests PRIVATE ccl=painterly)
+
+# M6b B4: the SVM in painterly_trace_pixel (painterly/kernel/svm/hit_material.h), the node materials' renders against
+# their constant equivalents, and the per-hit lobes against an independent SVM run (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_svm_path.cpp)
