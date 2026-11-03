@@ -205,7 +205,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # `colorspace`, `alpha_type`, `projection`, `interpolation`, `extension`, `projection_blend`,
     # `animated`, `vector`, `tiles`. Blender's node has the same one socket (step 1's probe).
     "ShaderNodeTexImage": NodeRow(
-        "image_texture", ("Vector",), ("Color", "Alpha"), _image_texture_parameters),
+        "image_texture", ("Vector",), ("Color", "Alpha"), _image_texture_parameters
+    ),
 }
 ```
 
@@ -319,36 +320,74 @@ drafted interface has no such function (`## Open for Opus` 4).
      print("teximage inputs ", [(s.identifier, s.type) for s in node.inputs])
      print("teximage outputs", [(s.identifier, s.type) for s in node.outputs])
      print("teximage defaults", [(s.identifier, tuple(s.default_value)) for s in node.inputs])
-     print("teximage rna", sorted(p.identifier for p in node.bl_rna.properties
-                                  if not p.is_readonly and p.identifier in (
-                                      "image", "interpolation", "extension", "projection",
-                                      "projection_blend")))
-     print("teximage values", node.image, node.interpolation, node.extension, node.projection,
-           node.projection_blend)
-     print("interpolation items", [i.identifier for i in node.bl_rna.properties["interpolation"].enum_items])
+     print(
+         "teximage rna",
+         sorted(
+             p.identifier
+             for p in node.bl_rna.properties
+             if not p.is_readonly
+             and p.identifier
+             in ("image", "interpolation", "extension", "projection", "projection_blend")
+         ),
+     )
+     print(
+         "teximage values",
+         node.image,
+         node.interpolation,
+         node.extension,
+         node.projection,
+         node.projection_blend,
+     )
+     print(
+         "interpolation items",
+         [i.identifier for i in node.bl_rna.properties["interpolation"].enum_items],
+     )
      print("extension items", [i.identifier for i in node.bl_rna.properties["extension"].enum_items])
      print("projection items", [i.identifier for i in node.bl_rna.properties["projection"].enum_items])
 
      image = bpy.data.images.new("probe", 4, 4)
      node.image = image
-     print("byte image: is_float", image.is_float, "alpha_mode", image.alpha_mode,
-           "colorspace", image.colorspace_settings.name, "source", image.source,
-           "filepath", repr(image.filepath), "pixels", len(image.pixels))
+     print(
+         "byte image: is_float",
+         image.is_float,
+         "alpha_mode",
+         image.alpha_mode,
+         "colorspace",
+         image.colorspace_settings.name,
+         "source",
+         image.source,
+         "filepath",
+         repr(image.filepath),
+         "pixels",
+         len(image.pixels),
+     )
      image.pixels.foreach_set([0.125] * 64)
      print("byte image pixel 0", list(image.pixels)[0])
 
      floats = bpy.data.images.new("floats", 4, 4, float_buffer=True)
      floats.colorspace_settings.name = "sRGB"
      floats.pixels.foreach_set([0.125] * 64)
-     print("float image: is_float", floats.is_float, "alpha_mode", floats.alpha_mode,
-           "colorspace", floats.colorspace_settings.name, "pixel 0", list(floats.pixels)[0])
+     print(
+         "float image: is_float",
+         floats.is_float,
+         "alpha_mode",
+         floats.alpha_mode,
+         "colorspace",
+         floats.colorspace_settings.name,
+         "pixel 0",
+         list(floats.pixels)[0],
+     )
      print("alpha_mode items", [i.identifier for i in floats.bl_rna.properties["alpha_mode"].enum_items])
 
      env = tree.nodes.new("ShaderNodeTexEnvironment")
      print("texenv inputs ", [(s.identifier, s.type) for s in env.inputs])
      print("texenv outputs", [(s.identifier, s.type) for s in env.outputs])
-     print("texenv values", env.interpolation, env.projection,
-           [i.identifier for i in env.bl_rna.properties["projection"].enum_items])
+     print(
+         "texenv values",
+         env.interpolation,
+         env.projection,
+         [i.identifier for i in env.bl_rna.properties["projection"].enum_items],
+     )
      ```
      ```
      teximage inputs  [('Vector', 'VECTOR')]
@@ -663,3 +702,46 @@ failing check.
    (`T6.8:130-140`), so the row exports no `tiles` and `ImageManager::get_use_texture_cache()` is false
    (`src/cycles/shim/scene/image.h:203-206`). `Image Texture`'s `Box`, `Sphere` and `Tube` projections compile
    (`NODE_TEX_IMAGE_BOX` is vendored) but the card's scene uses `Flat`; a box-projection golden scene is a later card's.
+
+### Opus rulings (2026-11-03, at approval, after B10 landed)
+B10's `PainterlyScene::add_image` returns an index, and `ImageManager::add_image` returns the `ImageHandle` behind it.
+This card needs a handle on each Image Texture node, and the card as drafted leaves two gaps, which these rulings close
+with a scope larger than the card's `## Modify`:
+- 1, the handle reaches the node:
+  - `PainterlyScene` keeps the `ImageHandle` of every `add_image` call in a vector beside the index and adds
+    `const ImageHandle &image_handle(int image) const`. It throws `std::invalid_argument` for an index it did not give.
+    `clear()` empties the vector with the manager.
+  - `add_shader`'s binding (`src/blender/python.cpp`, B6's `set_parameter_from_python`) accepts, on a node whose type is
+    an `ImageSlotTextureNode` (`image_texture`, `environment_texture`), the reserved parameter name `image`: an int,
+    a `Scene.add_image` index. It sets `node->handle = scene.image_handle(image)`. On any other node, `image` is an
+    unknown parameter (`ValueError`, as today).
+  - The export (`src/blender/addon/sync/shader/export.py`): the row's getter returns the node's `bpy.types.Image`
+    under `image`. `export_material` and `export_world` take an optional `images: dict[bpy.types.Image, int]`, swap
+    each `bpy.types.Image` parameter for `export_image(scene_core, image)`, and add each image once per dict. Whoever
+    calls them (`MaterialTable`, `sync_world`) holds one dict per sync, so one sync adds each image once.
+  - A node with no image (`node.image is None`) exports no `image`. The node then has no handle, which is the next
+    bullet's error.
+  - CONTRACT: `_painterly.pyi`'s `add_shader` comment gains one sentence saying an image node's `image` parameter is a
+    `Scene.add_image` index. It is a steward commit at the start of this card's branch.
+- 1, `update_images` (step 3's open question, option (a) as narrowed here):
+  - Do not vendor `ImageTextureNode::update_images`, `EnvironmentTextureNode::update_images` or `cull_tiles`. Their
+    upstream bodies call `add_image(filename, …)`, the texture cache, tiles and the scene's geometry, which the shim
+    does not have and T6.8 decision 2 excludes.
+  - Define both `update_images` overrides in a new shim source, `src/cycles/shim/scene/image_slot_nodes.cpp`, built into
+    `cycles_scene` (`src/cycles/CMakeLists.txt`). Each throws `std::runtime_error` naming the node when the handle is
+    empty, and otherwise does nothing: no image has tiles or mipmaps, so no derivatives are needed.
+  - Step 3's commands and counts drop the two `update_images` fragments, and the worker re-derives the counts.
+- 2: (a). The image's values keep Cycles' radiance inside the golden band's domain (B9 rulings), and the test asserts
+  it.
+- 3: (b) in its smallest form. B10's `sync/image.py` gains `alpha_type_of(image)`, and `export_image` uses it as well.
+- 4: (b). This card writes its own golden test.
+- 5: (b). The row's getter maps its own node's enums with a private table, and B8's `ENUM_ALIASES` does not change.
+- 6: no committed derivation script. Every prototype literal is re-derived on this host with a quoted probe.
+- 7: (a), the Environment Texture node vendored without a row.
+- 8: as the card takes it.
+- Tests beyond the card's:
+  - a doctest that `update_images` throws on an empty handle;
+  - a binding test that `image` is rejected on a non-image node;
+  - an export test that one sync adds a shared image once;
+  - a test that `clear()` resets the image handles.
+- Baselines are the branch's start. Queue text: no card edit, and the worker runs commands with this host's knobs.

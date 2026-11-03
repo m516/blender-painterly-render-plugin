@@ -1493,6 +1493,17 @@ Card: `docs/tasks/M6b/N6-batch-06-texcoord-mapping.md`. Depends on: M6b-B3, M6b-
 Outcome: the card's Acceptance, translated; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
 allowedPaths: `tests/blender/test_sync_shader_batch_06.py`, `tests/blender_it/golden_batch_06_scenes.py`, `tests/blender_it/test_golden_batch_06.py`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender/test_sync_shader_node_table.py`
 
+## M6b-N10: node batch 10, Image Texture
+Card: `docs/tasks/M6b/N10-batch-10-image-texture.md`. Depends on: M6b-B3, M6b-B8, M6b-B9, M6b-B10, M6b-N6 (batch order).
+- Opus approved the card on 2026-11-03, after B10 landed. Its `### Opus rulings` section closes the two gaps the draft
+  left: image handles kept by the scene and set through `add_shader`'s `image` parameter, and the shim's own
+  `update_images`. Its CONTRACT change (one sentence in the `add_shader` comment of the pyi) is a steward commit at the
+  start of the card's branch. Vendoring goes through `tools/vendor_sync.py` only.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `tests/blender/test_sync_shader_batch_10.py`, `tests/blender_it/golden_batch_10_scenes.py`, `tests/blender_it/test_golden_batch_10.py`, `tests/blender_it/golden_scenes.py`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/shader/export.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/image.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_image.py`, `src/blender/python.cpp`, `src/blender/_painterly.pyi`, `src/painterly/scene/scene.h`, `src/painterly/scene/scene.cpp`, `src/cycles/shim/scene/image_slot_nodes.cpp`, `src/cycles/CMakeLists.txt`, `src/test/test_scene_image.cpp`, `tests/core/test_add_image.py`
+
 ## M6b-N11: node batch 11, the BSDFs and Emission
 Card: `docs/tasks/M6b/N11-batch-11-bsdfs.md`. Depends on: M6b-B4, M6b-B8, M6b-B9, M6b-N6 (batch order; N10 may follow).
 - Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
