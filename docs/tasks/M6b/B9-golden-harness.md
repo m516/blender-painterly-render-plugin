@@ -537,7 +537,9 @@ check.
   `test_reference_blend.py`'s slow test once it lands), with no skip.
 - Panel `review B9 design` 1: the experiment's Conclusion reads "DRAFT (Claude Haiku) — pending Opus review", since a
   Haiku worker runs it. The "(R1)" tags cite the old queue's rulings and need no action.
-- The band's domain (decided at N1's first run, 2026-11-03). Experiment 012 measured `BAND = 2^-30` on a scene whose
+- The band's domain (decided at N1's first run, 2026-11-03; bound corrected at N1's landing: the reference scene's own
+  float32 maximum is 0.9921875596046448, so a test of B9's own scene asserts `<= 0.9921875596046448`, and a batch scene
+  may keep the stricter dyadic 0.9921875). Experiment 012 measured `BAND = 2^-30` on a scene whose
   Cycles radiance stays in [0, 0.9921875]: the reference ramp's maximum output 0.0038909316 is 0.9921875 / 255. There
   the band spans 4 to 256 float32 steps of the output, and above that range it spans fewer. N1's Vector Math scene,
   which is brighter, measured 2.5 band units, a difference of a few float32 roundings. Every golden scene therefore
