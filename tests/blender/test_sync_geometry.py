@@ -94,13 +94,23 @@ class RecordingScene:
         self.materials.append({"lobes": lobes, "emission": emission})
         return len(self.materials) - 1
 
-    def add_mesh(self, vertices, triangles, tri_material, corner_normals=None) -> int:
+    def add_mesh(
+        self,
+        vertices,
+        triangles,
+        tri_material,
+        corner_normals=None,
+        corner_uvs=None,
+        generated=None,
+    ) -> int:
         self.meshes.append(
             {
                 "vertices": vertices,
                 "triangles": triangles,
                 "tri_material": tri_material,
                 "corner_normals": corner_normals,
+                "corner_uvs": corner_uvs,
+                "generated": generated,
             }
         )
         return len(self.meshes) - 1
@@ -875,3 +885,135 @@ def test_hair_point_clouds_and_volumes_warn_once_per_type_and_are_skipped(geomet
     assert stats.objects == 0
     assert scene_core.objects == []
     assert scene_core.meshes == []
+
+
+# The Generated coordinates of the cube's eight corners, in CUBE_VERTICES order, with the texture
+# space Blender makes automatically: the box is the bounding box, centre 0 and half-size 1. Cycles'
+# mapping is (co - 0) / (2 · 1) + 0.5, so each corner lands on 0 or 1 (mesh.cpp:682-708).
+CUBE_GENERATED_AUTO = (
+    (0.0, 0.0, 0.0),
+    (1.0, 0.0, 0.0),
+    (1.0, 1.0, 0.0),
+    (0.0, 1.0, 0.0),
+    (0.0, 0.0, 1.0),
+    (1.0, 0.0, 1.0),
+    (1.0, 1.0, 1.0),
+    (0.0, 1.0, 1.0),
+)
+
+# A moved and scaled texture space: centre (0.25, -0.5, 1.0), half-size (2.0, 4.0, 0.5). Each
+# axis's size is 0.5 / half-size (0.25, 0.125, 1.0), and loc = centre · size - 0.5 is
+# (-0.4375, -0.5625, 0.5), so generated = co · size - loc. Every value is a binary fraction, so
+# float32 holds it exactly and the literals are exact.
+TEXSPACE_MOVED_LOCATION = (0.25, -0.5, 1.0)
+TEXSPACE_MOVED_SIZE = (2.0, 4.0, 0.5)
+CUBE_GENERATED_MOVED = (
+    (0.1875, 0.4375, -1.5),
+    (0.6875, 0.4375, -1.5),
+    (0.6875, 0.6875, -1.5),
+    (0.1875, 0.6875, -1.5),
+    (0.1875, 0.4375, 0.5),
+    (0.6875, 0.4375, 0.5),
+    (0.6875, 0.6875, 0.5),
+    (0.1875, 0.6875, 0.5),
+)
+
+# The render-UV test's plane: its UV maps' values per loop. The map called "Painted" is the active
+# one for editing, and "Render" is the active render map, so the two differ and the second is not
+# the first (the card's "not the first" case). Every value is a binary fraction.
+PLANE_PAINTED_UVS = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+PLANE_RENDER_UVS = ((0.25, 0.5), (0.75, 0.5), (0.75, 1.0), (0.25, 1.0))
+
+
+def test_a_cube_generated_maps_its_corners_to_zero_and_one(geometry_scene) -> None:
+    """The default cube's Generated coordinates are the literal corner table, not the positions.
+
+    The cube's auto texture space is its bounding box, so the premise is checked first; the
+    Generated table then follows from ``(co - 0) / 2 + 0.5`` for each of the eight corners.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    depsgraph = _depsgraph()
+    evaluated = _evaluated_mesh(cube, depsgraph)
+    assert tuple(evaluated.texspace_location) == (0.0, 0.0, 0.0)
+    assert tuple(evaluated.texspace_size) == (1.0, 1.0, 1.0)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    assert exported["generated"].dtype == np.float32
+    assert exported["generated"].shape == (8, 3)
+    assert np.array_equal(exported["generated"], np.array(CUBE_GENERATED_AUTO, dtype=np.float32))
+
+
+def test_a_moved_and_scaled_texture_space_maps_the_cube_corners(geometry_scene) -> None:
+    """A texture space that is not automatic moves and scales the Generated coordinates.
+
+    The literal table is ``co · size - loc`` with size and loc derived in the comment above
+    ``CUBE_GENERATED_MOVED``; a half-size of zero on an axis keeps that axis's size at 0 (not
+    covered here, the cube's sizes are all non-zero).
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    cube.data.use_auto_texspace = False
+    cube.data.texspace_location = TEXSPACE_MOVED_LOCATION
+    cube.data.texspace_size = TEXSPACE_MOVED_SIZE
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    assert np.array_equal(exported["generated"], np.array(CUBE_GENERATED_MOVED, dtype=np.float32))
+
+
+def test_a_plane_exports_its_active_render_uv_map(geometry_scene) -> None:
+    """``corner_uvs`` is the render UV map, gathered per triangle corner in the triangles' order.
+
+    The plane has two UV maps; "Painted" is the one active for editing and "Render" the one with
+    ``active_render``, which is the second, so the render map is not the first and not the active
+    one. The expected corners are read per element from the loop triangles and the literal UVs.
+    """
+    mesh = bpy.data.meshes.new("T5.2 uv plane")
+    mesh.from_pydata(
+        ((-1.0, -1.0, 0.0), (1.0, -1.0, 0.0), (1.0, 1.0, 0.0), (-1.0, 1.0, 0.0)),
+        [],
+        [(0, 1, 2, 3)],
+    )
+    mesh.update()
+    painted = mesh.uv_layers.new(name="Painted")
+    render = mesh.uv_layers.new(name="Render")
+    for layer, uvs in ((painted, PLANE_PAINTED_UVS), (render, PLANE_RENDER_UVS)):
+        for loop, uv in zip(layer.data, uvs, strict=True):
+            loop.uv = uv
+    render.active_render = True
+    mesh.uv_layers.active = painted
+    plane = geometry_scene("T5.2 uv plane", mesh)
+    depsgraph = _depsgraph()
+    evaluated = _evaluated_mesh(plane, depsgraph)
+    assert evaluated.uv_layers.active.name == "Painted"
+    assert evaluated.uv_layers.active_render.name == "Render"
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    expected = [
+        [PLANE_RENDER_UVS[loop] for loop in triangle.loops] for triangle in evaluated.loop_triangles
+    ]
+    assert len(expected) == 2
+    assert exported["corner_uvs"].dtype == np.float32
+    assert exported["corner_uvs"].shape == (2, 3, 2)
+    assert np.array_equal(exported["corner_uvs"], np.array(expected, dtype=np.float32))
+
+
+def test_a_mesh_without_a_uv_map_passes_no_corner_uvs(geometry_scene) -> None:
+    """A cube with no UV layer passes ``corner_uvs=None``, and its Generated is still passed."""
+    _cube_object(geometry_scene, "T5.2 cube")
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    assert exported["corner_uvs"] is None
+    assert exported["generated"] is not None

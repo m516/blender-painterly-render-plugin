@@ -41,6 +41,15 @@ POINT_FLOATS = 3
 # How many corners one core triangle has (``_painterly.pyi``: ``triangles`` is (T, 3)).
 TRIANGLE_CORNERS = 3
 
+# How many floats one texture coordinate takes (``_painterly.pyi``: ``corner_uvs`` is (T, 3, 2)).
+UV_FLOATS = 2
+
+# Cycles maps the texture-space box onto [0, 1]^3 (``intern/cycles/blender/util.h:532-555``): per
+# axis ``size = 0.5 / texspace_size``, and ``loc = texspace_location * size - 0.5``. The 0.5 is that
+# mapping's definition (half a unit of the unit cube), not a tuned value. It is float32, the type
+# Cycles computes the Generated coordinates in.
+TEXSPACE_HALF = np.float32(0.5)
+
 # Blender's ``Object.type`` for the one geometry type whose evaluated data is a mesh already
 # (``DNA_object_types.h``). Every other type goes through ``Object.to_mesh``.
 TYPE_MESH = "MESH"
@@ -163,22 +172,106 @@ def _foreach_get(collection, attribute: str, array: np.ndarray) -> None:
     collection.foreach_get(attribute, array)
 
 
-def _mesh_arrays(mesh) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """The four geometry arrays of ``mesh``, in the core's exact dtypes.
+def _texture_space(mesh) -> tuple[np.ndarray, np.ndarray]:
+    """The texture-space ``loc`` and ``size`` of ``mesh``, as Cycles derives them.
+
+    Cycles' ``intern/cycles/blender/util.h:532-555`` reads the mesh's ``texspace_location`` and
+    ``texspace_size`` (the box's centre and half-size), then:
+
+    - ``size = 0.5 / texspace_size`` per axis, where the axis is non-zero; a zero axis keeps 0;
+    - ``loc = texspace_location * size - 0.5``, componentwise.
+
+    Every operation is float32, in the order written, as Cycles' float3 arithmetic does it.
+
+    Args:
+        mesh: an evaluated ``Mesh``, whose texture space is its own (not its ``texture_mesh``).
+
+    Returns:
+        ``(loc, size)``: two (3,) float32 arrays.
+    """
+    location = np.array(mesh.texspace_location, dtype=np.float32)
+    texspace = np.array(mesh.texspace_size, dtype=np.float32)
+    size = texspace.copy()
+    nonzero = texspace != 0
+    size[nonzero] = TEXSPACE_HALF / texspace[nonzero]
+    loc = location * size - TEXSPACE_HALF
+    return loc, size
+
+
+def _generated(vertices: np.ndarray, mesh) -> np.ndarray:
+    """Blender's Generated coordinate of every vertex, in object space, as Cycles computes it.
+
+    Cycles (``intern/cycles/blender/mesh.cpp:682-708``) gives each vertex
+    ``generated = co * size - loc``, where ``co`` is the vertex position and ``size``, ``loc`` are
+    :func:`_texture_space`. Derivation, with the box's centre ``c`` and half-size ``h``:
+
+    - ``size = 0.5 / h`` and ``loc = c * size - 0.5``, so
+      ``generated = co * (0.5 / h) - (c * (0.5 / h) - 0.5)``, which is ``(co - c) / (2h) + 0.5``
+      in exact arithmetic: the box's low face maps to 0 and its high face to 1, and an
+      axis of zero size stays at 0 in ``size`` and ``loc``.
+    - The ORCO branch of ``mesh.cpp:693-696`` would take ``co = c + orco * h`` from the ORCO
+      layer of ``vert_data``. Python exposes no such layer, so the vertex position is always
+      ``co``; a mesh that has an ORCO layer in Cycles is therefore not matched here.
+
+    The arithmetic is float32 in Cycles' order (``co * size``, then ``- loc``), so each step rounds
+    once as Cycles' does; numpy's float32 operations are IEEE single precision with no fused
+    multiply-add.
+
+    Args:
+        vertices: the (V, 3) float32 object-space vertex positions of ``mesh``.
+        mesh: the evaluated ``Mesh`` the positions belong to.
+
+    Returns:
+        The (V, 3) float32 Generated coordinates, one per vertex.
+    """
+    loc, size = _texture_space(mesh)
+    return vertices * size - loc
+
+
+def _corner_uvs(mesh, loop_indices: np.ndarray) -> np.ndarray | None:
+    """The active render UV map of ``mesh``, one pair per corner of each loop triangle.
+
+    Cycles takes the render UV map (``default_uv_map_name``, ``mesh.cpp:288-300``), which Blender
+    marks with ``active_render``, not the one that is active for editing. The per-loop UVs are
+    gathered through the loop triangles' loop indices, so the corners are in the triangles' order.
+
+    Args:
+        mesh: an evaluated ``Mesh`` with its loop triangles calculated.
+        loop_indices: the (T * 3,) uint32 loop index of every triangle corner, from
+            :func:`_mesh_arrays`.
+
+    Returns:
+        The (T, 3, 2) float32 corner UVs, or ``None`` when the mesh has no UV map.
+    """
+    layer = mesh.uv_layers.active_render
+    if layer is None:
+        return None
+    uv = np.empty(len(layer.data) * UV_FLOATS, dtype=np.float32)
+    _foreach_get(layer.data, "uv", uv)
+    per_loop = uv.reshape(-1, UV_FLOATS)
+    gathered = np.take(per_loop, loop_indices, axis=0)
+    return gathered.reshape(-1, TRIANGLE_CORNERS, UV_FLOATS)
+
+
+def _mesh_arrays(mesh) -> tuple[np.ndarray, ...]:
+    """The geometry arrays of ``mesh``, in the core's exact dtypes.
 
     Every ``foreach_get`` writes straight into a preallocated array of the dtype the core takes
     (``_painterly.pyi``), with no intermediate array and no cast copy: ``co`` float32;
     ``loop_triangles``' ``vertices`` and ``loops`` uint32; its ``material_index`` int32 (a signed
-    property, so int32 is its fast path); ``corner_normals``' ``vector`` float32.
+    property, so int32 is its fast path); ``corner_normals``' ``vector`` float32; the render UV
+    map's ``uv`` float32.
 
     Args:
         mesh: an evaluated ``Mesh``.
 
     Returns:
-        ``(vertices, triangles, triangle_material_index, corner_normals)``: the (V, 3) float32
-        vertex coordinates, the (T, 3) uint32 vertex indices, the (T,) int32 per-triangle
-        material slot indices (the mesh's own slots, not the scene's), and the (T, 3, 3) float32
-        corner normals gathered through the triangles' loops.
+        ``(vertices, triangles, triangle_material_index, corner_normals, corner_uvs, generated)``:
+        the (V, 3) float32 vertex coordinates, the (T, 3) uint32 vertex indices, the (T,) int32
+        per-triangle material slot indices (the mesh's own slots, not the scene's), the (T, 3, 3)
+        float32 corner normals gathered through the triangles' loops, the (T, 3, 2) float32 corner
+        UVs of the active render UV map (``None`` without a UV map), and the (V, 3) float32
+        Generated coordinates (:func:`_generated`).
     """
     mesh.calc_loop_triangles()
     vertices = np.empty(len(mesh.vertices) * POINT_FLOATS, dtype=np.float32)
@@ -200,11 +293,14 @@ def _mesh_arrays(mesh) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     # through numpy's contiguous-axis path rather than a per-index gather.
     per_loop_normals = corner_normals.reshape(-1, POINT_FLOATS)
     gathered = np.take(per_loop_normals, loop_indices, axis=0)
+    vertices = vertices.reshape(-1, POINT_FLOATS)
     return (
-        vertices.reshape(-1, POINT_FLOATS),
+        vertices,
         vertex_indices.reshape(-1, TRIANGLE_CORNERS),
         material_index,
         gathered.reshape(-1, TRIANGLE_CORNERS, POINT_FLOATS),
+        _corner_uvs(mesh, loop_indices),
+        _generated(vertices, mesh),
     )
 
 
@@ -345,10 +441,22 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
             try:
                 if mesh is None:
                     continue
-                vertices, triangle_indices, slot_material_index, corner_normals = _mesh_arrays(mesh)
+                (
+                    vertices,
+                    triangle_indices,
+                    slot_material_index,
+                    corner_normals,
+                    corner_uvs,
+                    generated,
+                ) = _mesh_arrays(mesh)
                 triangle_materials = _triangle_materials(scene_indices, slot_material_index)
                 mesh_id = scene_core.add_mesh(
-                    vertices, triangle_indices, triangle_materials, corner_normals
+                    vertices,
+                    triangle_indices,
+                    triangle_materials,
+                    corner_normals,
+                    corner_uvs=corner_uvs,
+                    generated=generated,
                 )
                 mesh_ids[mesh_key] = mesh_id
                 meshes += 1
