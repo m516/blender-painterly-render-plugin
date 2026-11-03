@@ -128,11 +128,110 @@ KernelPainterlyLobe diffuse_lobe()
   return lobe;
 }
 
-/* The bytes of a kernel array, compared as memcmp (the structs have no operator==). */
+/* Bit-for-bit equality of one scalar or float4, a type with no padding: its bytes are its value.
+ * A double compares through its own bytes, so 0.0 and -0.0 differ and a NaN equals the same NaN.
+ */
+template<typename T> bool same_bits(const T &a, const T &b)
+{
+  return std::memcmp(&a, &b, sizeof(T)) == 0;
+}
+
+template<typename T, size_t N> bool same_bits(const T (&a)[N], const T (&b)[N])
+{
+  return std::memcmp(a, b, sizeof(a)) == 0;
+}
+
+/* The bytes of a kernel array, compared as memcmp. Use it only for element types with no padding
+ * (sizeof equals the sum of the member sizes), where equal bytes mean equal values: int, uint,
+ * float, float2, packed_uint3, packed_float3, KernelPainterlySun, KernelPainterlyObject,
+ * KernelPainterlyMesh and AttributeMap (whose `pad` is a named member, zeroed by every
+ * AttributeMap that device_scene.cpp builds). A padded element type gets same_elements with a
+ * field-wise comparator below instead. */
 template<typename T> bool same_bytes(const std::vector<T> &a, const std::vector<T> &b)
 {
   return a.size() == b.size() &&
          (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0);
+}
+
+/* Element-wise equality by `same`, for padded element types. Each comparator reads the members
+ * one by one, so the padding bytes are never read. */
+template<typename T>
+bool same_elements(const std::vector<T> &a,
+                   const std::vector<T> &b,
+                   bool (*same)(const T &, const T &))
+{
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < a.size(); i++) {
+    if (!same(a[i], b[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* KernelPainterlySpotProfile (painterly/kernel/types.h) has 4 bytes of padding after `enabled`,
+ * since its double3 starts at offset 8. KernelPainterlyAnalytic holds it, so the analytic array
+ * compares field by field. */
+bool same_double3(const double3 &a, const double3 &b)
+{
+  return same_bits(a.x, b.x) && same_bits(a.y, b.y) && same_bits(a.z, b.z);
+}
+
+bool same_spot(const KernelPainterlySpotProfile &a, const KernelPainterlySpotProfile &b)
+{
+  return a.enabled == b.enabled && same_double3(a.direction, b.direction) &&
+         same_bits(a.cos_half_angle, b.cos_half_angle) && same_bits(a.blend, b.blend);
+}
+
+bool same_analytic(const KernelPainterlyAnalytic &a, const KernelPainterlyAnalytic &b)
+{
+  return a.type == b.type && a.intersection == b.intersection && a.material == b.material &&
+         a.object_id == b.object_id && same_double3(a.a, b.a) && same_bits(a.b, b.b) &&
+         same_spot(a.spot, b.spot);
+}
+
+/* KernelPainterlyLobe: 4 bytes of padding after `kind`. */
+bool same_lobe(const KernelPainterlyLobe &a, const KernelPainterlyLobe &b)
+{
+  return a.kind == b.kind && same_double3(a.weight, b.weight) && same_bits(a.ior, b.ior);
+}
+
+/* KernelPainterlyMaterial: 4 bytes of padding after `cycles_shader` at the end. */
+bool same_material(const KernelPainterlyMaterial &a, const KernelPainterlyMaterial &b)
+{
+  return a.lobe_offset == b.lobe_offset && a.num_lobes == b.num_lobes &&
+         same_double3(a.emission, b.emission) && a.cycles_shader == b.cycles_shader;
+}
+
+/* KernelObject (kernel/types.h:1412) has 20 bytes of padding (sizeof 256, members 236): 4 bytes
+ * before `light_set_membership`, 4 before `shadow_set_membership`, and 12 at the end. Every one of
+ * its 31 members is compared here, in declaration order. */
+bool same_kernel_object(const KernelObject &a, const KernelObject &b)
+{
+  return same_bits(a.tfm.x, b.tfm.x) && same_bits(a.tfm.y, b.tfm.y) &&
+         same_bits(a.tfm.z, b.tfm.z) && same_bits(a.itfm.x, b.itfm.x) &&
+         same_bits(a.itfm.y, b.itfm.y) && same_bits(a.itfm.z, b.itfm.z) &&
+         same_bits(a.volume_density, b.volume_density) && same_bits(a.pass_id, b.pass_id) &&
+         same_bits(a.random_number, b.random_number) && same_bits(a.color, b.color) &&
+         same_bits(a.alpha, b.alpha) && a.particle_index == b.particle_index &&
+         same_bits(a.dupli_generated, b.dupli_generated) && same_bits(a.dupli_uv, b.dupli_uv) &&
+         a.num_geom_steps == b.num_geom_steps && a.num_tfm_steps == b.num_tfm_steps &&
+         a.numverts == b.numverts && a.numprims == b.numprims &&
+         a.attribute_map_offset == b.attribute_map_offset && a.motion_offset == b.motion_offset &&
+         a.position_offset == b.position_offset && a.normal_offset == b.normal_offset &&
+         same_bits(a.cryptomatte_object, b.cryptomatte_object) &&
+         same_bits(a.cryptomatte_asset, b.cryptomatte_asset) &&
+         same_bits(a.shadow_terminator_shading_offset, b.shadow_terminator_shading_offset) &&
+         same_bits(a.shadow_terminator_geometry_offset, b.shadow_terminator_geometry_offset) &&
+         same_bits(a.ao_distance, b.ao_distance) && a.lightgroup == b.lightgroup &&
+         a.visibility == b.visibility && a.primitive_type == b.primitive_type &&
+         same_bits(a.velocity_scale, b.velocity_scale) &&
+         a.light_set_membership == b.light_set_membership &&
+         a.receiver_light_set == b.receiver_light_set &&
+         a.shadow_set_membership == b.shadow_set_membership &&
+         a.blocker_shadow_set == b.blocker_shadow_set;
 }
 
 }  // namespace
@@ -324,15 +423,17 @@ TEST_CASE(
                        "PainterlyShaderManager: shader 1 has no graph",
                        std::runtime_error);
 
-  CHECK(same_bytes(ds.analytic, analytic));
-  CHECK(same_bytes(ds.materials, materials));
-  CHECK(same_bytes(ds.lobes, lobes));
+  /* Padded element types (analytic, materials, lobes, cycles_objects) compare field by field;
+   * the rest are padding-free and compare as bytes. */
+  CHECK(same_elements(ds.analytic, analytic, same_analytic));
+  CHECK(same_elements(ds.materials, materials, same_material));
+  CHECK(same_elements(ds.lobes, lobes, same_lobe));
   CHECK(same_bytes(ds.suns, suns));
   CHECK(same_bytes(ds.objects, objects));
   CHECK(same_bytes(ds.meshes, meshes));
   CHECK(same_bytes(ds.tri_material, tri_material));
   CHECK(same_bytes(ds.tri_corner_normals, tri_corner_normals));
-  CHECK(same_bytes(ds.cycles_objects, cycles_objects));
+  CHECK(same_elements(ds.cycles_objects, cycles_objects, same_kernel_object));
   CHECK(same_bytes(ds.cycles_object_flag, cycles_object_flag));
   CHECK(same_bytes(ds.cycles_tri_vindex, cycles_tri_vindex));
   CHECK(same_bytes(ds.cycles_tri_verts, cycles_tri_verts));
@@ -411,15 +512,17 @@ TEST_CASE("cycles shader manager: a scene of constant materials compiles no shad
   const std::vector<packed_float3> cycles_attributes_float3 = ds.cycles_attributes_float3;
   const KernelPainterlyData data = ds.data;
   scene.device_update(ds);
-  CHECK(same_bytes(ds.analytic, analytic));
-  CHECK(same_bytes(ds.materials, materials));
-  CHECK(same_bytes(ds.lobes, lobes));
+  /* The second update rebuilds every array, so each padded element is a fresh object whose
+   * padding is not guaranteed equal to the first one's: they compare field by field. */
+  CHECK(same_elements(ds.analytic, analytic, same_analytic));
+  CHECK(same_elements(ds.materials, materials, same_material));
+  CHECK(same_elements(ds.lobes, lobes, same_lobe));
   CHECK(same_bytes(ds.suns, suns));
   CHECK(same_bytes(ds.objects, objects));
   CHECK(same_bytes(ds.meshes, meshes));
   CHECK(same_bytes(ds.tri_material, tri_material));
   CHECK(same_bytes(ds.tri_corner_normals, tri_corner_normals));
-  CHECK(same_bytes(ds.cycles_objects, cycles_objects));
+  CHECK(same_elements(ds.cycles_objects, cycles_objects, same_kernel_object));
   CHECK(same_bytes(ds.cycles_object_flag, cycles_object_flag));
   CHECK(same_bytes(ds.cycles_tri_vindex, cycles_tri_vindex));
   CHECK(same_bytes(ds.cycles_tri_verts, cycles_tri_verts));
