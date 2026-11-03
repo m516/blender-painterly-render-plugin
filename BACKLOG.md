@@ -1243,6 +1243,16 @@ allowedPaths: `docs/handoff/drafts/M6b/B1-kernel-globals.md`, `docs/handoff/draf
 `docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md`, `docs/handoff/findings/M6b-revise.json`
 Depends on: PANEL-M6b-a1, PANEL-M6b-a2, PANEL-M6b-b.
 
+## M6b-B1: kernel globals and the build
+Card: `docs/tasks/M6b/B1-kernel-globals.md`. Depends on: REVISE-M6b.
+- Opus approved the card on 2026-11-03. Its CONTRACT member (`PainterlyGlobalsCPU::cycles` in
+  `src/painterly/kernel/globals.h`) landed with the approval, and its `### Opus rulings` section rules on every
+  `## Open for Opus` item and on the panel findings that were left for Opus.
+- Since 2026-11-02 the DeepSeek queue is retired: a Claude Haiku worker implements the card in its own worktree, with
+  this host's knobs in place of `KNOBS`, and Opus lands it after two independent checks.
+Outcome: the card's Acceptance 1-10, translated; `CHECK` and `make audit` exit 0.
+allowedPaths: `src/painterly/scene/kernel_layout.h`, `src/painterly/scene/kernel_layout.cpp`, `src/test/test_cycles_globals.cpp`, `tests/core/test_cycles_globals_build.py`, `src/painterly/scene/device_scene.h`, `src/painterly/scene/device_scene.cpp`, `src/painterly/scene/CMakeLists.txt`, `src/painterly/kernel/CMakeLists.txt`, `src/cycles/CMakeLists.txt`, `src/cycles/shader_node_registry.h`, `src/test/CMakeLists.txt`, `src/test/test_cycles_kernel_layout.cpp`, `src/blender/python.cpp`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always

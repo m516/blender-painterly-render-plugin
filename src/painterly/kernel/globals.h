@@ -37,6 +37,12 @@ struct KernelPainterlyMesh {
   int has_corner_normals; /* 0: flat shading from the geometric normal. */
 };
 
+/* Cycles' kernel globals (src/cycles/shim/kernel/device/cpu/globals.h; vendored Cycles shares this
+ * namespace). This header holds only a pointer to it, so a declaration is enough: a translation
+ * unit that includes this header does not include Cycles' kernel headers through it, and so needs
+ * none of their definition set (T6.1). */
+struct KernelGlobalsCPU;
+
 struct PainterlyGlobalsCPU {
   const KernelPainterlyData *data = nullptr;
 
@@ -65,6 +71,13 @@ struct PainterlyGlobalsCPU {
   /* Opaque triangle BVH (painterly/bvh/embree.h PainterlyEmbreeScene). Null when the scene has no
    * triangles. */
   const void *bvh = nullptr;
+
+  /* Cycles' kernel globals of the same device scene (M6b, BRIEF.md decision 1): the KernelData and
+   * the arrays that the shader VM reads. PainterlyDeviceScene points it at the KernelGlobalsCPU it
+   * owns, which it binds empty until the shader manager (B2) and the ShaderData arrays (B3) fill
+   * it. Valid while that device scene lives. Null only in a PainterlyGlobalsCPU that no device
+   * scene built. */
+  const KernelGlobalsCPU *cycles = nullptr;
 };
 
 using PainterlyGlobals = const PainterlyGlobalsCPU *;

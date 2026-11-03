@@ -30,7 +30,7 @@ re-read at this clone's HEAD in the files cited below.
   `std::call_once` before any `NodeType::find`, and the registry header says what that call does.
 
 Nothing renders differently: the new member is a pointer into the device scene, the empty `KernelGlobalsCPU` is read by
-nothing yet, and the build changes add no library to the module's link line. T3.16's bit-identical parity is the check.
+nothing yet, and the build adds one static archive to the module's link line, `cycles_scene` (through `painterly_scene`); `cycles_svm` and `cycles_kernel` are INTERFACE and add none. T3.16's bit-identical parity is the check.
 
 ## Read first
 - `CLAUDE.md` rules 1, 2 and 3; `AGENTS.md` "Expected values are evidence"; `docs/architecture.md:57-70` ("Dependency
@@ -348,8 +348,8 @@ Run every command from the repository root; the queue translates them with BACKL
 `build/dev` → `build/q`, `.venv/bin/<tool>` → `MAIN/.venv/bin/<tool>`, `python -I` → `PYTHONPATH="$PWD/analysis" … -P -s`).
 1. `make check` exits 0. Report the doctest test-case and assertion counts, the pytest pass count and the audit's
    `RESULT: PASS` line.
-2. `make audit` prints `RESULT: PASS`: no new exported symbol and no new dependency (BRIEF.md:29). The two new libraries
-   reach the module as static archives behind `-Wl,--version-script` (`src/blender/CMakeLists.txt:23-30`).
+2. `make audit` prints `RESULT: PASS`: no new exported symbol and no new dependency (BRIEF.md:29). The one new static archive, `cycles_scene`,
+   reaches the module as a static archive behind `-Wl,--version-script` (`src/blender/CMakeLists.txt:23-30`).
 3. `build/dev/src/test/painterly_tests --test-case='cycles kernel globals*'` exits 0 and prints
    a summary line matching `grep -cE '^\[doctest\] test cases: +2 \| +2 passed \| +0 failed \|'` (count `1` on the output piped into grep; doctest pads the counts, `.cache/src/doctest/doctest/doctest.h:6264-6270`, and a terminal run adds ANSI colours that break the match, `:4397-4398`) — the two cases of step 11.
 4. `build/dev/src/test/painterly_tests --test-case='cycles kernel layout*'` exits 0 and prints
@@ -438,3 +438,19 @@ first failing check.
 6. **F11 has no test at B1.** Nothing in the module calls `NodeType::find` yet, so the `std::call_once` call is checked by
    its source line, by `make audit` and by the module importing cleanly (`tests/core/test_api_contract.py`). B6, the first
    Python path to a node graph, is where it becomes observable.
+
+### Opus rulings (2026-11-03, at approval)
+- CONTRACT: `src/painterly/kernel/globals.h` now declares `struct KernelGlobalsCPU;` (a declaration, not an include)
+  and gives `PainterlyGlobalsCPU` the member `const KernelGlobalsCPU *cycles = nullptr;` with its comment. It landed
+  with this card's approval; do not edit it.
+- 1: (a), as the card takes: `kernel_layout.cpp` includes the probe header through a PRIVATE `src/test` include.
+- 2: the single definition on `cycles_util`, as the card takes. T6.1 is a done record and is not edited.
+- 3: accepted as a known gap; the depfile check is not this card's.
+- 4: keep both writers. They are idempotent, and B2's `device_update_common` write stays as B2 specifies.
+- 5 and 6: noted; no step changes.
+- Panel `review B1 design` 0 (the link line gains one static archive, `cycles_scene`): applied here, as both checkers
+  confirmed the reviewer's two edits.
+- Panel `review B1 executability` 3 (the hard-coded `.venv` in step 6) and `review B1 design` 1 (queue text): no card
+  change. The worker runs commands with this host's knobs (`VENV`, `BUILD_DIR`, `CMAKE_ARGS`), as BACKLOG.md's item for
+  this card says.
+
