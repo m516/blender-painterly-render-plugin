@@ -778,3 +778,21 @@ first failing check.
 - Vendoring: the `third_party/` fragments and `VENDORED.toml` change only through `tools/vendor_sync.py`, and
   `make vendor-check` must pass.
 - Panel `review N5 design` 4: the queue-text rule above.
+
+### Opus rulings (2026-11-03, after the first run)
+- The vendored OSL compile members (`RGBRampNode.compile-OSLCompiler.inc`,
+  `CurvesNode.compile-OSLCompiler_compiler_const_char_name.inc`) call `OSLCompiler::parameter_array` and
+  `parameter_color_array`, which the shim lacks. `src/cycles/shim/scene/osl.h` joins this card's allowedPaths for one
+  change: the two members with upstream's signatures (`scene/osl.h:185-186`), as no-op stubs beside
+  `parameter_color`, each with a comment saying Painterly compiles no OSL. Nothing else in the shim changes.
+- The RGB Curves golden scene must exercise the curve. Drive the node's `Color` from Generated (through Separate and
+  Combine XYZ if a component is needed), and leave `Fac` at 1. Choose the curve's points (dyadic) so the output varies
+  across the plane in every channel and stays inside the band's domain.
+  - Restore N1's per-channel non-degeneracy assertion.
+  - Show that the identity-table mutation of `_rgb_curves_parameters` now fails the golden test.
+  - The card's step 6 claim that a white `Color` tests "the curve alone" is superseded.
+- Accepted deviations, to be recorded in the commit message:
+  - the parameter keys are member names (`ramp`, `ramp_alpha`, `interpolate`, `curves`, `min_x`, `max_x`,
+    `extrapolate`), as decision 5 and the other rows use;
+  - Emission Strength 0.5 in both scenes, which keeps them inside the domain.
+- Never leave the work uncommitted when the tree is green, and never commit it red.

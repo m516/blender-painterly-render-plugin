@@ -1482,7 +1482,7 @@ Card: `docs/tasks/M6b/N5-batch-05-ramp-curves.md`. Depends on: M6b-B6, M6b-B8, M
 - A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
   independent checks.
 Outcome: the card's Acceptance, translated; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
-allowedPaths: `tests/blender/test_sync_shader_batch_05.py`, `tests/blender_it/golden_batch_05_scenes.py`, `tests/blender_it/test_golden_batch_05.py`, `tests/blender_it/golden_scenes.py`, `src/cycles/fragment_units.toml`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`
+allowedPaths: `tests/blender/test_sync_shader_batch_05.py`, `tests/blender_it/golden_batch_05_scenes.py`, `tests/blender_it/test_golden_batch_05.py`, `tests/blender_it/golden_scenes.py`, `src/cycles/fragment_units.toml`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `src/cycles/shim/scene/osl.h`
 
 ## M6b-N6: node batch 6, Texture Coordinate and Mapping
 Card: `docs/tasks/M6b/N6-batch-06-texcoord-mapping.md`. Depends on: M6b-B3, M6b-B8, M6b-B9, M6b-N5 (batch order).
