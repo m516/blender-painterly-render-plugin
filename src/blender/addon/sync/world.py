@@ -3,8 +3,11 @@
 """Blender's world → the core's background radiance (T5.3, SPEC §6).
 
 The background is the radiance a ray that misses every object sees. Until M6 it is one constant
-colour: the Background node linked to the Cycles World Output, as ``color · strength``, or else the
-world's viewport colour. A world with no nodes, or no world at all, is black, as Blender renders it.
+colour, read as Cycles reads a world (``intern/cycles/blender/shader.cpp:1772-1797``): the
+Background node linked to the Cycles World Output, as ``color · strength``. A world whose output
+has no shader linked is black. Only a world with no node tree uses its viewport colour, and so
+does a world whose linked shader is not a Background (with a warning). No world at all is black.
+The view layer's ``world_override``, when set, replaces the scene's world (``shader.cpp:1772``).
 """
 
 from __future__ import annotations
@@ -33,17 +36,19 @@ def world_radiance(world, warn) -> tuple[float, float, float]:
 
     Returns:
         The radiance: the Background node's ``Color · Strength`` when one is linked to the Cycles
-        World Output, else the world's ``color``.
+        World Output; black when the output has no shader linked; the world's ``color`` when the
+        world has no node tree, or when the linked shader is not a Background (with a warning).
     """
     viewport_colour = rgb(world.color)
-    # Blender 5.2 always evaluates a world's node tree (``World.use_nodes`` is deprecated), so a
-    # world with no tree is the viewport colour, as is one whose output has no shader.
+    # Blender 5.2 always evaluates a world's node tree (``World.use_nodes`` is deprecated), so this
+    # branch is the one Cycles takes for a world with no tree (``shader.cpp:1795-1797``).
     if world.node_tree is None:
         return viewport_colour
     output = world.node_tree.get_output_node(CYCLES_TARGET)
     node = None if output is None else linked_node(output.inputs[SURFACE_INPUT])
     if node is None:
-        return viewport_colour
+        # Cycles' output then has no shader, and the background renders black.
+        return BLACK
     if node.bl_idname != BACKGROUND:
         warn(
             f"Painterly: the world's shader node {node.name!r} ({node.bl_idname}) is not "
@@ -55,16 +60,19 @@ def world_radiance(world, warn) -> tuple[float, float, float]:
     return scaled(colour, strength)
 
 
-def sync_world(scene_core, scene) -> None:
-    """Set the core's background radiance from the scene's world.
+def sync_world(scene_core, scene, world_override=None) -> None:
+    """Set the core's background radiance from the world the frame renders with.
 
     Args:
         scene_core: the ``_painterly.Scene`` being built.
         scene: the scene whose ``world`` is the background, e.g. ``depsgraph.scene``.
+        world_override: the view layer's ``world_override`` (``depsgraph.view_layer``), or ``None``
+            when it is unset. When set it replaces ``scene.world``, as Cycles reads it
+            (``intern/cycles/blender/shader.cpp:1772``).
 
     Returns:
         None. The background is set on ``scene_core`` with ``set_background``.
     """
-    world = scene.world
+    world = scene.world if world_override is None else world_override
     radiance = BLACK if world is None else world_radiance(world, WarnOnce())
     scene_core.set_background(radiance)

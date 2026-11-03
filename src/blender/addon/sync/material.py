@@ -44,11 +44,14 @@ PRINCIPLED = "ShaderNodeBsdfPrincipled"
 EMISSION = "ShaderNodeEmission"
 
 # Shader node types that map to one lobe: node type → (lobe kind, the input that holds the colour).
-# A Glass or Refraction BSDF also reads its IOR (see :func:`_constant_shader`). The Metallic BSDF
-# is Blender's own metal shader, whose tint is Base Color; the Glossy BSDF's is Color.
+# A Glass or Refraction BSDF also reads its IOR (see :func:`_shader`). The Metallic BSDF is
+# Blender's own metal shader, whose tint is Base Color. The Glossy BSDF (labelled "Glossy BSDF" in
+# the UI) has the bpy 5.2.2 idname ``ShaderNodeBsdfAnisotropic``, which
+# ``nodes.new("ShaderNodeBsdfGlossy")`` gives; Cycles maps that idname to its Glossy BSDF
+# (``intern/cycles/blender/shader.cpp:645``).
 CONSTANT_SHADERS = {
     "ShaderNodeBsdfDiffuse": ("diffuse", "Color"),
-    "ShaderNodeBsdfGlossy": ("mirror", "Color"),
+    "ShaderNodeBsdfAnisotropic": ("mirror", "Color"),
     "ShaderNodeBsdfMetallic": ("mirror", "Base Color"),
     "ShaderNodeBsdfGlass": ("glass", "Color"),
     "ShaderNodeBsdfRefraction": ("glass", "Color"),

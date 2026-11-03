@@ -14,6 +14,7 @@ import math
 import warnings
 from types import ModuleType, SimpleNamespace
 
+import _painterly
 import bpy
 import numpy as np
 import pytest
@@ -397,8 +398,135 @@ def test_a_principled_bsdf_maps_to_its_lobes(
     assert len(scene_core.materials) == 1
 
 
-def test_a_material_without_a_surface_is_grey_diffuse(lights_scene) -> None:
-    """No material, and a material whose Surface is unlinked, both map to Blender's grey."""
+# Blender's default grey, written as the literal the tests check (never read from the module under
+# test). bpy 5.2.2: nodes["Principled BSDF"].inputs["Base Color"].default_value is
+# (0.8, 0.8, 0.8, 1.0) (float32 0.800000011920929 per channel), and Material.diffuse_color is the
+# same. The mapper's grey is the Python float 0.8 in each channel, the value Blender's float32
+# default rounds from.
+BLENDER_DEFAULT_GREY = (0.8, 0.8, 0.8)
+
+# The Glossy BSDF's colour and the Glass IOR used by the constant-shader cases. Both are dyadic, so
+# they are exact in float32, the type of a node socket's default_value.
+SHADER_COLOUR = (0.5, 0.25, 1.0)
+GLASS_IOR = 1.25
+
+# Constant shader cases: (node type given to nodes.new, its input values, the lobes the sync gives).
+# The Glossy case is created by nodes.new("ShaderNodeBsdfGlossy"), which bpy 5.2.2 gives the idname
+# ShaderNodeBsdfAnisotropic (checked by test_the_glossy_node_has_the_anisotropic_idname).
+CONSTANT_SHADER_CASES = [
+    pytest.param(
+        "ShaderNodeBsdfDiffuse",
+        {"Color": (*SHADER_COLOUR, 1.0)},
+        [("diffuse", SHADER_COLOUR, 0.0)],
+        id="diffuse",
+    ),
+    pytest.param(
+        "ShaderNodeBsdfGlossy",
+        {"Color": (*SHADER_COLOUR, 1.0)},
+        [("mirror", SHADER_COLOUR, 0.0)],
+        id="glossy",
+    ),
+    pytest.param(
+        "ShaderNodeBsdfMetallic",
+        {"Base Color": (*SHADER_COLOUR, 1.0)},
+        [("mirror", SHADER_COLOUR, 0.0)],
+        id="metallic",
+    ),
+    pytest.param(
+        "ShaderNodeBsdfGlass",
+        {"Color": (*SHADER_COLOUR, 1.0), "IOR": GLASS_IOR},
+        [("glass", SHADER_COLOUR, GLASS_IOR)],
+        id="glass",
+    ),
+    pytest.param(
+        "ShaderNodeBsdfRefraction",
+        {"Color": (*SHADER_COLOUR, 1.0), "IOR": GLASS_IOR},
+        [("glass", SHADER_COLOUR, GLASS_IOR)],
+        id="refraction",
+    ),
+    pytest.param(
+        "ShaderNodeBsdfTransparent",
+        {"Color": (*SHADER_COLOUR, 1.0)},
+        [("transparent", SHADER_COLOUR, 0.0)],
+        id="transparent",
+    ),
+]
+
+
+def _shader_material(name: str, node_type: str, inputs: dict) -> bpy.types.Material:
+    """A material whose Cycles output's Surface is a new ``node_type`` node with ``inputs`` set.
+
+    The default Principled BSDF is removed, so the output reads only the new node.
+    """
+    material = bpy.data.materials.new(name)
+    tree = material.node_tree
+    tree.nodes.remove(tree.nodes["Principled BSDF"])
+    node = tree.nodes.new(node_type)
+    for socket_name, value in inputs.items():
+        node.inputs[socket_name].default_value = value
+    output = tree.get_output_node(material_sync.CYCLES_TARGET)
+    tree.links.new(node.outputs[0], output.inputs["Surface"])
+    return material
+
+
+def _lobes_of(material) -> tuple[list, tuple]:
+    """The lobes and emission the sync gives ``material``, from a fresh :class:`MaterialTable`."""
+    scene_core = RecordingScene()
+    material_sync.MaterialTable(scene_core).material_index_of(material)
+    (entry,) = scene_core.materials
+    return entry["lobes"], entry["emission"]
+
+
+def test_the_glossy_node_has_the_anisotropic_idname(lights_scene) -> None:
+    """bpy 5.2.2 names a new Glossy BSDF ShaderNodeBsdfAnisotropic, the idname Cycles maps to it."""
+    tree = bpy.data.materials.new("T5.3 glossy idname").node_tree
+    node = tree.nodes.new("ShaderNodeBsdfGlossy")
+
+    assert node.bl_idname == "ShaderNodeBsdfAnisotropic"
+
+
+@pytest.mark.parametrize(("node_type", "inputs", "lobes"), CONSTANT_SHADER_CASES)
+def test_a_constant_shader_maps_to_its_lobe(lights_scene, node_type, inputs, lobes) -> None:
+    """Each CONSTANT_SHADERS row gives its lobe kind, its colour and, for glass, its IOR."""
+    material = _shader_material(f"T5.3 {node_type}", node_type, inputs)
+
+    entry_lobes, emission = _lobes_of(material)
+
+    assert entry_lobes == lobes
+    assert emission == (0.0, 0.0, 0.0)
+
+
+def test_an_emission_shader_scales_its_colour_by_strength(lights_scene) -> None:
+    """An Emission node is one zero-weight diffuse lobe; its emission is colour times strength."""
+    material = _shader_material(
+        "T5.3 emission",
+        "ShaderNodeEmission",
+        {"Color": (0.5, 0.25, 1.0, 1.0), "Strength": 2.0},
+    )
+
+    lobes, emission = _lobes_of(material)
+
+    assert lobes == [("diffuse", (0.0, 0.0, 0.0), 0.0)]
+    # 0.5·2.0, 0.25·2.0 and 1.0·2.0, exact in float64.
+    assert emission == (1.0, 0.5, 2.0)
+
+
+def test_an_all_black_principled_is_black_diffuse(lights_scene) -> None:
+    """A Principled BSDF with every lobe weight zero keeps one black diffuse lobe, not grey."""
+    material = bpy.data.materials.new("T5.3 all black")
+    node = material.node_tree.nodes["Principled BSDF"]
+    node.inputs["Base Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    node.inputs["Metallic"].default_value = 0.0
+    node.inputs["Transmission Weight"].default_value = 0.0
+
+    lobes, emission = _lobes_of(material)
+
+    assert lobes == [("diffuse", (0.0, 0.0, 0.0), 0.0)]
+    assert emission == (0.0, 0.0, 0.0)
+
+
+def test_no_material_and_an_unlinked_surface_are_blenders_default_grey(lights_scene) -> None:
+    """A face with no material, and a material whose Surface is unlinked, are the default grey."""
     material = bpy.data.materials.new("T5.3 unlinked")
     material.node_tree.links.clear()
     scene_core = RecordingScene()
@@ -407,7 +535,28 @@ def test_a_material_without_a_surface_is_grey_diffuse(lights_scene) -> None:
     table.material_index_of(None)
     table.material_index_of(material)
 
-    assert [m["lobes"] for m in scene_core.materials] == [[("diffuse", sync.DEFAULT_GREY, 0.0)]] * 2
+    expected = [("diffuse", BLENDER_DEFAULT_GREY, 0.0)]
+    assert [m["lobes"] for m in scene_core.materials] == [expected, expected]
+
+
+def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
+    """A Principled Base Color fed by a node warns naming the input, and the default is used."""
+    material = bpy.data.materials.new("T5.3 linked base")
+    tree = material.node_tree
+    principled = tree.nodes["Principled BSDF"]
+    principled.inputs["Base Color"].default_value = (*SHADER_COLOUR, 1.0)
+    rgb_node = tree.nodes.new("ShaderNodeRGB")
+    tree.links.new(rgb_node.outputs["Color"], principled.inputs["Base Color"])
+    messages: list[str] = []
+    scene_core = RecordingScene()
+
+    material_sync.MaterialTable(scene_core, warn=messages.append).material_index_of(material)
+
+    assert len(messages) == 1
+    assert "'Base Color'" in messages[0]
+    assert "is linked to another node" in messages[0]
+    # Base Color is the default SHADER_COLOUR, so the diffuse lobe takes it.
+    assert scene_core.materials[0]["lobes"] == [("diffuse", SHADER_COLOUR, 0.0)]
 
 
 def test_an_unsupported_node_warns_once_and_is_grey(lights_scene) -> None:
@@ -416,12 +565,7 @@ def test_an_unsupported_node_warns_once_and_is_grey(lights_scene) -> None:
     table = material_sync.MaterialTable(scene_core)
     materials = []
     for name in ("T5.3 sheen one", "T5.3 sheen two"):
-        material = bpy.data.materials.new(name)
-        tree = material.node_tree
-        sheen = tree.nodes.new("ShaderNodeBsdfSheen")
-        output = tree.get_output_node(material_sync.CYCLES_TARGET)
-        tree.links.new(sheen.outputs["BSDF"], output.inputs["Surface"])
-        materials.append(material)
+        materials.append(_shader_material(name, "ShaderNodeBsdfSheen", {}))
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -432,21 +576,65 @@ def test_an_unsupported_node_warns_once_and_is_grey(lights_scene) -> None:
     messages = [str(w.message) for w in caught if "ShaderNodeBsdfSheen" in str(w.message)]
     assert len(messages) == 1
     assert "not supported before M6" in messages[0]
-    assert [m["lobes"] for m in scene_core.materials] == [[("diffuse", sync.DEFAULT_GREY, 0.0)]] * 2
+    expected = [("diffuse", BLENDER_DEFAULT_GREY, 0.0)]
+    assert [m["lobes"] for m in scene_core.materials] == [expected, expected]
 
 
-def test_a_world_without_nodes_is_its_viewport_colour(lights_scene) -> None:
-    """A world with no nodes gives its ``color`` as the background radiance."""
-    world = bpy.data.worlds.new("T5.3 plain world")
+def test_a_world_with_no_node_tree_is_its_viewport_colour() -> None:
+    """A world with no node tree gives its ``color``. Blender 5.2 makes no such world, so a stub."""
+    world = SimpleNamespace(color=(0.25, 0.5, 0.75), node_tree=None)
+
+    assert world_sync.world_radiance(world, lambda message: None) == (0.25, 0.5, 0.75)
+
+
+def test_a_world_whose_output_has_no_shader_is_black(lights_scene) -> None:
+    """A world with a Background node but no link to the World Output renders black (A4)."""
+    world = bpy.data.worlds.new("T5.3 unlinked world")
     world.color = (0.25, 0.5, 0.75)
-    for node in list(world.node_tree.nodes):
-        world.node_tree.nodes.remove(node)
+    world.node_tree.links.clear()
     lights_scene.scene.world = world
     scene_core = RecordingScene()
 
     world_sync.sync_world(scene_core, lights_scene.scene)
 
-    assert scene_core.background == (0.25, 0.5, 0.75)
+    assert scene_core.background == (0.0, 0.0, 0.0)
+
+
+def test_a_world_with_no_world_output_is_black(lights_scene) -> None:
+    """A world whose tree has no Cycles World Output has no shader for the background: black."""
+    world = bpy.data.worlds.new("T5.3 no output world")
+    world.color = (0.25, 0.5, 0.75)
+    tree = world.node_tree
+    for node in list(tree.nodes):
+        if node.bl_idname == "ShaderNodeOutputWorld":
+            tree.nodes.remove(node)
+    lights_scene.scene.world = world
+    scene_core = RecordingScene()
+
+    world_sync.sync_world(scene_core, lights_scene.scene)
+
+    assert scene_core.background == (0.0, 0.0, 0.0)
+
+
+def test_an_unsupported_world_shader_warns_once_and_is_the_viewport_colour(lights_scene) -> None:
+    """A world shader that is not a Background gives the viewport colour, with one warning."""
+    world = bpy.data.worlds.new("T5.3 sheen world")
+    world.color = (0.25, 0.5, 0.75)
+    tree = world.node_tree
+    for node in list(tree.nodes):
+        if node.bl_idname == "ShaderNodeBackground":
+            tree.nodes.remove(node)
+    sheen = tree.nodes.new("ShaderNodeBsdfSheen")
+    output = tree.get_output_node("CYCLES")
+    tree.links.new(sheen.outputs["BSDF"], output.inputs["Surface"])
+    messages: list[str] = []
+
+    radiance = world_sync.world_radiance(world, messages.append)
+
+    assert radiance == (0.25, 0.5, 0.75)
+    assert len(messages) == 1
+    assert "ShaderNodeBsdfSheen" in messages[0]
+    assert "the world's viewport colour is used" in messages[0]
 
 
 def test_a_linked_background_gives_color_times_strength(lights_scene) -> None:
@@ -468,6 +656,35 @@ def test_a_linked_background_gives_color_times_strength(lights_scene) -> None:
     assert scene_core.background == (1.0, 0.5, 2.0)
 
 
+def test_the_view_layer_world_override_replaces_the_scene_world(lights_scene) -> None:
+    """With a world_override set on the view layer, the background is the override's (A10)."""
+    scene_world = bpy.data.worlds.new("T5.3 scene world")
+    tree = scene_world.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputWorld")
+    background = tree.nodes.new("ShaderNodeBackground")
+    background.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    override = bpy.data.worlds.new("T5.3 override world")
+    tree = override.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputWorld")
+    background = tree.nodes.new("ShaderNodeBackground")
+    background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
+    background.inputs["Strength"].default_value = 2.0
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    lights_scene.scene.world = scene_world
+    bpy.context.view_layer.world_override = override
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    world_sync.sync_world(scene_core, depsgraph.scene, depsgraph.view_layer.world_override)
+
+    assert scene_core.background == (1.0, 0.5, 2.0)
+
+
 def test_no_world_is_black(lights_scene) -> None:
     """A scene with no world renders black, as Blender does."""
     lights_scene.scene.world = None
@@ -476,6 +693,108 @@ def test_no_world_is_black(lights_scene) -> None:
     world_sync.sync_world(scene_core, lights_scene.scene)
 
     assert scene_core.background == (0.0, 0.0, 0.0)
+
+
+class SpyScene(_painterly.Scene):
+    """The real core scene, which also keeps the background and the material lobes it was given."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.background_seen: tuple[float, ...] | None = None
+        self.lobes_seen: list[list] = []
+
+    def set_background(self, radiance) -> None:
+        self.background_seen = tuple(radiance)
+        super().set_background(radiance)
+
+    def add_material(self, lobes, emission=(0.0, 0.0, 0.0)) -> int:
+        self.lobes_seen.append(list(lobes))
+        return super().add_material(lobes=lobes, emission=emission)
+
+
+def _build_spy_scene(fixture, monkeypatch) -> SpyScene:
+    """Run :func:`sync.build_scene` on the fixture's scene with the core's Scene as a SpyScene."""
+    monkeypatch.setattr(_painterly, "Scene", SpyScene)
+    return sync.build_scene(_depsgraph(), fixture.scene.painterly, 16, 16)
+
+
+def test_build_scene_sets_the_background_of_the_scene_world(
+    lights_scene, addon: ModuleType, monkeypatch
+) -> None:
+    """build_scene gives the core the scene world's background (I1)."""
+    world = bpy.data.worlds.new("T5.3 build world")
+    tree = world.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputWorld")
+    background = tree.nodes.new("ShaderNodeBackground")
+    background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
+    background.inputs["Strength"].default_value = 2.0
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    lights_scene.scene.world = world
+
+    scene_core = _build_spy_scene(lights_scene, monkeypatch)
+
+    assert scene_core.background_seen == (1.0, 0.5, 2.0)
+
+
+def test_build_scene_takes_the_view_layer_world_override(
+    lights_scene, addon: ModuleType, monkeypatch
+) -> None:
+    """build_scene gives the core the view layer's world_override, not the scene world (A10).
+
+    The scene world is white with strength 1 and the override is (0.5, 0.25, 1.0) with strength 2,
+    so the background is the override's (1.0, 0.5, 2.0) and a build that ignores the override
+    gives (1.0, 1.0, 1.0).
+    """
+    scene_world = bpy.data.worlds.new("T5.3 build scene world")
+    tree = scene_world.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputWorld")
+    background = tree.nodes.new("ShaderNodeBackground")
+    background.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    background.inputs["Strength"].default_value = 1.0
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    override = bpy.data.worlds.new("T5.3 build override world")
+    tree = override.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputWorld")
+    background = tree.nodes.new("ShaderNodeBackground")
+    background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
+    background.inputs["Strength"].default_value = 2.0
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    lights_scene.scene.world = scene_world
+    bpy.context.view_layer.world_override = override
+    try:
+        scene_core = _build_spy_scene(lights_scene, monkeypatch)
+    finally:
+        bpy.context.view_layer.world_override = None
+
+    assert scene_core.background_seen == (1.0, 0.5, 2.0)
+
+
+def test_build_scene_maps_each_material_with_the_material_table(
+    lights_scene, addon: ModuleType, monkeypatch
+) -> None:
+    """build_scene maps a face's material through MaterialTable, so a Glossy is a mirror (I3)."""
+    glossy = _shader_material(
+        "T5.3 build glossy", "ShaderNodeBsdfGlossy", {"Color": (*SHADER_COLOUR, 1.0)}
+    )
+    mesh = bpy.data.meshes.new("T5.3 build quad")
+    mesh.from_pydata(
+        ((-1.0, -1.0, -1.0), (1.0, -1.0, -1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0)),
+        [],
+        [(0, 1, 2, 3)],
+    )
+    mesh.update()
+    mesh.materials.append(glossy)
+    lights_scene.new_object("T5.3 build quad", mesh)
+
+    scene_core = _build_spy_scene(lights_scene, monkeypatch)
+
+    assert scene_core.lobes_seen == [[("mirror", SHADER_COLOUR, 0.0)]]
 
 
 def test_build_scene_wires_lights_and_world_into_one_stats(lights_scene, addon: ModuleType) -> None:

@@ -51,15 +51,16 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
     materials = MaterialTable(scene_core)
     sync_geometry(scene_core, depsgraph, materials.material_index_of, stats)
     sync_lights(scene_core, depsgraph, settings, stats)
-    sync_world(scene_core, depsgraph.scene)
+    sync_world(scene_core, depsgraph.scene, depsgraph.view_layer.world_override)
     return scene_core
 
 
 def provisional_material_index_of(scene_core):
     """The T5.2 provisional material mapper: every material becomes one grey diffuse material.
 
-    :func:`build_scene` no longer uses it; T5.3's :class:`MaterialTable` replaced it. It stays
-    because the T5.2 geometry tests still pin its behaviour.
+    A helper kept only for the T5.2 geometry tests (``tests/blender/test_sync_geometry.py``), which
+    pin its behaviour. :func:`build_scene` does not use it; T5.3's :class:`MaterialTable` replaced
+    it.
 
     Args:
         scene_core: the ``_painterly.Scene`` the materials are added to.
