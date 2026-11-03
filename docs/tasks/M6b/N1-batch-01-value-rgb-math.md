@@ -203,8 +203,11 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeMath": NodeRow("math", ("Value1", "Value2", "Value3"), ("Value",), _math_parameters),
     # VectorMathNode.inc:3-49. No clamp: Cycles' definition has no such member (step 1's probe).
     "ShaderNodeVectorMath": NodeRow(
-        "vector_math", ("Vector1", "Vector2", "Vector3", "Scale"), ("Value", "Vector"),
-        _vector_math_parameters),
+        "vector_math",
+        ("Vector1", "Vector2", "Vector3", "Scale"),
+        ("Value", "Vector"),
+        _vector_math_parameters,
+    ),
 }
 ```
 
@@ -215,13 +218,16 @@ def _value_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `value` member (unitless): the float Blender stores on the node's Value output."""
     return {"value": float(node.outputs["Value"].default_value)}
 
+
 def _color_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `value` member as a float3: the RGB of the node's Color output, alpha dropped."""
     return {"value": tuple(float(channel) for channel in node.outputs["Color"].default_value)[:3]}
 
+
 def _math_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `math_type` (a NodeEnum name) and `use_clamp`."""
     return {"math_type": enum_name(node.operation), "use_clamp": bool(node.use_clamp)}
+
 
 def _vector_math_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `math_type` (a NodeEnum name); Vector Math has no clamp."""
@@ -240,6 +246,7 @@ def value_scene() -> bpy.types.Scene: ...
 def rgb_scene() -> bpy.types.Scene: ...
 def math_scene() -> bpy.types.Scene: ...
 def vector_math_scene() -> bpy.types.Scene: ...
+
 
 # B9's harness (B9-golden-harness.md:144-166): this card registers one builder per node in
 # GOLDEN_SCENES (B9:241), and its test runs render_golden.py and asserts golden_rule.meets_rule
@@ -348,27 +355,38 @@ and step 6's test runs B9's `render_golden.py` and asserts `golden_rule.meets_ru
 
      value = tree.nodes.new("ShaderNodeValue")
      value.outputs["Value"].default_value = 0.25
-     print("value:", {"value": value.outputs["Value"].default_value},
-           "| inputs:", [s.identifier for s in value.inputs])
+     print(
+         "value:",
+         {"value": value.outputs["Value"].default_value},
+         "| inputs:",
+         [s.identifier for s in value.inputs],
+     )
 
      rgb = tree.nodes.new("ShaderNodeRGB")
      rgb.outputs["Color"].default_value = (0.25, 0.5, 0.75, 1.0)
-     print("rgb:", {"value": tuple(rgb.outputs["Color"].default_value)},
-           "| inputs:", [s.identifier for s in rgb.inputs])
+     print(
+         "rgb:",
+         {"value": tuple(rgb.outputs["Color"].default_value)},
+         "| inputs:",
+         [s.identifier for s in rgb.inputs],
+     )
 
      math = tree.nodes.new("ShaderNodeMath")
      math.operation = "MULTIPLY"
      print("math:", {"math_type": math.operation, "use_clamp": math.use_clamp})
-     print("math FRACT ->", math.bl_rna.properties["operation"].enum_items["FRACT"].identifier,
-           "| enum name", "fract")
+     print(
+         "math FRACT ->",
+         math.bl_rna.properties["operation"].enum_items["FRACT"].identifier,
+         "| enum name",
+         "fract",
+     )
      print("math input defaults:", [(s.identifier, s.default_value) for s in math.inputs])
      math.operation = "MULTIPLY_ADD"
      print("math MULTIPLY_ADD inputs:", [(s.identifier, s.is_unavailable) for s in math.inputs])
      math.operation = "ADD"
      vmath = tree.nodes.new("ShaderNodeVectorMath")
      vmath.operation = "DOT_PRODUCT"
-     print("vector math:", {"math_type": vmath.operation}, "| has use_clamp:",
-           "use_clamp" in dir(vmath))
+     print("vector math:", {"math_type": vmath.operation}, "| has use_clamp:", "use_clamp" in dir(vmath))
 
      for node in (value, rgb, math, vmath):
          print("inputs ", node.bl_idname, [(s.identifier, s.is_unavailable) for s in node.inputs])
@@ -381,15 +399,19 @@ and step 6's test runs B9's `render_golden.py` and asserts `golden_rule.meets_ru
      for identifier in ("Value", "Color"):
          print("out ladder", identifier, (identifier,))
 
-     for idname, filename in (("ShaderNodeMath", "MathNode.inc"),
-                              ("ShaderNodeVectorMath", "VectorMathNode.inc")):
+     for idname, filename in (
+         ("ShaderNodeMath", "MathNode.inc"),
+         ("ShaderNodeVectorMath", "VectorMathNode.inc"),
+     ):
          identifiers = rna_operations(idname)
          names = node_enum(filename)
          lowered = [identifier.lower() for identifier in identifiers]
-         print(f"{idname}: RNA {len(identifiers)}, NodeEnum {len(names)}, lowercase alone "
-               f"{len([name for name in lowered if name in names])}, "
-               f"unmapped {[name for name in lowered if name not in names]}, "
-               f"unused {[name for name in names if name not in lowered]}")
+         print(
+             f"{idname}: RNA {len(identifiers)}, NodeEnum {len(names)}, lowercase alone "
+             f"{len([name for name in lowered if name in names])}, "
+             f"unmapped {[name for name in lowered if name not in names]}, "
+             f"unused {[name for name in names if name not in lowered]}"
+         )
      ```
      ```
      value: {'value': 0.25} | inputs: []
@@ -726,3 +748,28 @@ first failing check.
    no knob (decision 8, `BRIEF.md:75-77`); Bump, Normal Map and the Attribute node are out, so none of the four rows
    names a normal input. The golden scenes' emission uses Cycles' own `emission` node, which B8 already has a row for
    (`B8-node-table-export.md:400`), and this card changes no line of it.
+
+### Opus rulings (2026-11-03, at approval)
+- No CONTRACT change.
+- Golden scenes (B9 rulings, "How a batch card registers a scene"): each builder of this card's
+  `golden_batch_NN_scenes.py` starts from B9's `build()` and replaces the node tree of that scene's one material, and
+  returns the `bpy.types.Scene`. This card's edit to `tests/blender_it/golden_scenes.py` is its `GOLDEN_SCENES` entries,
+  made through B9's `_batch_builder` (a lazy load by path). It adds no top-level import, so B9's "nothing else" rule
+  holds.
+- Expected values: no committed derivation script (B7 ruling 2, B8 ruling 1). Every literal that came from a scratch
+  prototype is re-derived by the worker on this host, with a probe or script run under MAIN's bpy 5.2.2 and quoted in
+  its report with its command and output. A value that disagrees with the code is a finding, never a value to move.
+- Order: the batches land in the order N1, N5, N6, N10, N11, N12, each on the previous one. The guard test's idname
+  set and every count that depends on earlier batches are those of that order. A worker whose branch starts from a
+  different set of landed batches recounts from its branch's start and says so.
+- Baselines ("T-fix-TQ5a", or "the tree's"): the branch's start commit, measured before the first change.
+- Queue text (translation tables, R-numbers, "host-only"): no card edit. The worker runs commands with this host's
+  knobs. On this host `make blender-it` builds the extension zip and runs, so the golden tests must run, not skip.
+- 1: settled by the golden-scene rule above. Panel `review N1 executability` 0, 3, 4 and 5 are settled by the same rule:
+  the four builders return a Scene built on B9's `build()`, and `golden_scenes.py` gains the four lazy entries.
+- 2: as the expected-values rule above (panel `review N1 executability` 2).
+- 3: (a), `Parallel-safe: no`, with the order above.
+- 4: (a). The `FunctionNodeInput*` nodes are out of v1 and fall back with one warning.
+- 5 and 6: (a), as the card takes them.
+- 7: as the card takes it.
+- Panel `review N1 design` 1: the queue-text rule above.

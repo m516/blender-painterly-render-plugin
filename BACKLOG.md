@@ -1348,6 +1348,16 @@ Outcome: the card's Acceptance, translated; `CHECK`, `make test-blender` and `ma
 `tests/blender_it/test_reference_blend.py` unchanged.
 allowedPaths: `tests/blender/test_reference_node_materials.py`, `tools/make_reference_scene.py`
 
+## M6b-N1: node batch 1, Value, RGB, Math and Vector Math
+Card: `docs/tasks/M6b/N1-batch-01-value-rgb-math.md`. Depends on: M6b-B8, M6b-B9.
+- Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item and on the
+  panel findings left for Opus, and states the rules every batch card shares (golden scenes built on B9's `build()` and
+  registered lazily, re-derived literals, the order N1, N5, N6, N10, N11, N12). No CONTRACT change.
+- A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
+  independent checks.
+Outcome: the card's Acceptance, translated; `CHECK`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `tests/blender/test_sync_shader_batch_01.py`, `tests/blender_it/golden_batch_01_scenes.py`, `tests/blender_it/test_golden_batch_01.py`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender/test_sync_shader_node_table.py`
+
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
 timeout at `max_seconds = floor(duration<double>(steady_clock::duration::max()))`, 9223372036 s, and calls it always

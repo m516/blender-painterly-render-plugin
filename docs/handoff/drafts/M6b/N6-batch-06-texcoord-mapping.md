@@ -14,7 +14,7 @@ output.
 
 `BRIEF.md:274-283` gives every node of the six core batches the same four bullets; this card turns each bullet into a
 rule in `## Goal`, states for each of batch 6's two nodes whether the bullet applies, and gives every expected value
-its derivation. Its shape is batch 1's card (`docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`, the template
+its derivation. Its shape is batch 1's card (`docs/tasks/M6b/N1-batch-01-value-rgb-math.md`, the template
 `BACKLOG.md:1062-1070` and FOLLOWUPS:93-94 name).
 
 ## Goal
@@ -88,7 +88,7 @@ bullet 3 applies to Mapping only (step 2), and bullet 4 applies to both (steps 5
   `PainterlyIntersection`, `painterly_triangle_shading_normal`, `painterly_analytic_normal`, and "there is no stored P,
   UV or global primitive id"), §3.7 (`:253-266`) and §6 gaps 4 and 5 (the missing UV/attribute arrays and the
   unvendored `shader_data.h`).
-- `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
+- `docs/tasks/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
   (`:186-204`), the getters (`:209-225`), the export literals of `## Steps` 5 (`:540-567`), the guard test's new
   expected set (`:594-608`) and `## Acceptance` (`:612-634`).
 - `docs/tasks/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),

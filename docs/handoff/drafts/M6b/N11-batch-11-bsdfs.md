@@ -101,7 +101,7 @@ bullet 3 applies to six nodes (step 2) and bullet 4 to all seven (steps 5-6).
 - `docs/spec.md:190-207` (SPEC §6: the four lobe kinds, the selection rule, `p`, "Selection never touches K", the
   `two_sided` flip, and `:202` "M6 evaluates Blender node graphs per hit into the same lobe list"),
   `:51` ("Only diffuse events advance K") and `:168-171` (emission first, `L = 0 + (E·emission_gain)`).
-- `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
+- `docs/tasks/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
   (`:186-204`), the getters (`:209-225`), the guard test's new expected set (`:594-608`) and `## Acceptance`
   (`:612-634`).
 - `docs/tasks/M6b/B8-node-table-export.md`: `NodeRow` and the six names `node_table.py` exports (`:172-201`),

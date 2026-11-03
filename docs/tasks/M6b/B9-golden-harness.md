@@ -517,6 +517,12 @@ check.
   `bpy.types.Scene`, and is registered by name in `GOLDEN_SCENES` of `tests/blender_it/golden_scenes.py`. A batch card
   that adds a golden scene modifies `golden_scenes.py` (it is in that card's Modify list) and adds no second registry.
   `render_golden.py` runs as a subprocess and loads `golden_scenes.py` by path.
+- How a batch card registers a scene (decided at N1's approval, 2026-11-03): a batch builder starts from `build()` (the
+  plane, the camera and the film of this card) and replaces the node tree of that scene's one material with its own
+  tree. Its module is `tests/blender_it/golden_batch_NN_scenes.py`. `GOLDEN_SCENES` registers it lazily, with a
+  function that loads that module by path when it is called, so `golden_scenes.py` never imports a batch module at the
+  top level and there is no import cycle. Write `GOLDEN_SCENES` and a small `_batch_builder(module_file, name)` helper
+  so that a batch card's whole edit to this file is its entries.
 - 1: the pattern. The worker takes the next free experiment number and the run's date.
 - 2: `2.0**-30` in `golden_rule.py`. The JSON keeps the measured decimal, and the agreement test pins the two together.
 - 3: (a), Cycles' default filter type, as measured.

@@ -14,7 +14,7 @@ project's `bpy` 5.2.2 by the probe of step 1, quoted with its output.
 
 `BRIEF.md:274-283` gives every node of the six core batches the same four bullets; this card turns each bullet into a
 rule in `## Goal`, states for batch 10's node whether the bullet applies, and gives every expected value its
-derivation. Its shape is batch 1's card (`docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`, the template
+derivation. Its shape is batch 1's card (`docs/tasks/M6b/N1-batch-01-value-rgb-math.md`, the template
 `BACKLOG.md:1062-1070` and FOLLOWUPS:93-94 name).
 
 ## Goal
@@ -100,7 +100,7 @@ fragments (step 3), and bullets 3 and 4 apply (steps 2, 5-7).
   `PainterlyImagePixels`, `PainterlyImageMetaData`, `ImageHandle`, `ImageManager`), §3.13 (`:335-336`, batch 10's
   line), §3.10 (`:291-301`), §3.7 (`:253-266`, `cycles_scene` holds `shim/scene/image.cpp`) and §5 row R5
   (`:379`: "colour-space classification must come from Python").
-- `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
+- `docs/tasks/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
   (`:186-204`), the getters (`:209-225`), the export literals of `## Steps` 5 (`:540-567`), the guard test's new
   expected set (`:594-608`) and `## Acceptance` (`:612-634`).
 - `docs/tasks/M6b/B10-image-export-x-colour.md`: the CONTRACT `add_image` (`:176-208`), the C++

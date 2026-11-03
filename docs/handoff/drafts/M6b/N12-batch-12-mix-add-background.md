@@ -15,7 +15,7 @@ prototype of step 1's second half.
 
 `BRIEF.md:274-283` gives every node of the six core batches the same four bullets; this card turns each bullet into a
 rule in `## Goal`, states for each of batch 12's three nodes whether the bullet applies, and gives every expected value
-its derivation. Its shape is batch 1's card (`docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`, the template
+its derivation. Its shape is batch 1's card (`docs/tasks/M6b/N1-batch-01-value-rgb-math.md`, the template
 `BACKLOG.md:1062-1070` and FOLLOWUPS:93-94 name) and batch 11's (`N11-batch-11-bsdfs.md`), the batch whose nodes are also
 closures.
 
@@ -107,7 +107,7 @@ bullet 4 applies to all three (steps 3-7).
 - `docs/tasks/M6b/B5-world-shader.md`: the Goal (`:9-27`: `KernelPainterlyBackground::cycles_shader`,
   `set_background_shader`, `painterly_svm_background_setup`, `painterly_svm_background_radiance` and the suns), the
   kernel declarations (`:153-171`) and its four doctests (`:427`). This card consumes its two names and changes no line.
-- `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
+- `docs/tasks/M6b/N1-batch-01-value-rgb-math.md`: the table of `## Goal` (`:70-75`), the rows literal
   (`:186-204`), the getters (`:209-225`), the export literals of `## Steps` 5 (`:540-567`), the guard test's new
   expected set (`:594-608`) and `## Acceptance` (`:612-634`).
 - `docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md`: the shape of a closure batch's card — the `## Goal` table (`:78-86`),
