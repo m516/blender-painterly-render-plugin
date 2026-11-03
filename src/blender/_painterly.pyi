@@ -46,12 +46,24 @@ class Scene:
     def __init__(self) -> None: ...
     def clear(self) -> None: ...
 
-    # --- materials: lobe mixtures (SPEC §6). M6 adds add_shader (SVM node graphs). ---
+    # --- materials: lobe mixtures (SPEC §6), and SVM node graphs. ---
     def add_material(
         self,
         lobes: list[Lobe],  # at least one lobe
         emission: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> int: ...
+    # One node is (Cycles type name, parameters by member name, linkable input defaults by UI
+    # name). One link is (from node, output UI name, to node, input UI name); to-node -1 is the
+    # graph's output. Unknown type, parameter, socket or enum names raise ValueError naming them;
+    # a wrong value type raises TypeError. Returns the shader index.
+    def add_shader(
+        self,
+        nodes: list[tuple[str, dict[str, object], dict[str, object]]],
+        links: list[tuple[int, str, int, str]],
+    ) -> int: ...
+    # A material whose lobes and emission come from `shader` (BRIEF.md:35). Returns the material
+    # index.
+    def add_node_material(self, shader: int) -> int: ...
 
     # --- analytic primitives, kept in call order (SPEC §5, §9) ---
     def add_sphere(
