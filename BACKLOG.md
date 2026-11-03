@@ -2197,6 +2197,33 @@ Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 - The verify adds the card's Blender targets to `CHECK`, whose `make check` runs no Blender test (`check: lint build test`).
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check test-blender blender-it VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1"`
 
+## M5-FIX-T54a: T5.4's sign test derives its tolerance, and its comments say what was measured
+Why (Haiku verifiers of T5.4, 2026-11-03, minor): `tests/core/test_reference_scene_math.py` derives about 3 units of
+float32 round-off per entry, then sets `DIRECTION_TOLERANCE = 16 * FLOAT32_UNIT_ROUNDOFF` "with a margin", which is not
+a derived bound (CLAUDE.md rule 2). Its comment gives 1.93e-3 as the flipped sign's worst error, but the middle pixels
+give 5.0e-3. In `tests/blender_it/test_reference_blend.py`, the 64 px object-id check runs with the 400 px half-pixel
+shift, which is 0.08 px there, and nothing says so. Its "differing plane-edge pixels" count includes background pixels
+(oracle id -1), and the final report does not name `r5.structure_std` (d = -1.31, not rejected).
+Do: derive the tolerance in the comment from the error terms the comment lists, and do not choose it from the
+measurement. Correct the two measured figures. State the 0.08 px offset of the 64 px check in its docstring. Count
+background pixels apart from plane-edge pixels. No expected value and no decision rule changes.
+Outcome: `CHECK` and `make blender-it` exit 0.
+allowedPaths: `tests/core/test_reference_scene_math.py`, `tests/blender_it/test_reference_blend.py`
+
+## M6b-FIX-B3a: ShaderData tests for a non-unit ray, the smallpaint and orthographic cameras, and the second mesh
+Why (Haiku verifiers of B3, 2026-11-03, minor): every test ray in `src/test/test_svm_shader_data.cpp` and
+`src/test/test_svm_tex_coord_hits.cpp` has |d| = 1, so `ray_length = t * |d|` can become `t` and every test passes.
+Ruling 3(a) (a smallpaint camera zeroes `rastertocamera` and `worldtondc`; an orthographic camera has type
+`CAMERA_ORTHOGRAPHIC`) has no test. The shader-data triangle case hits only the first mesh, so a mesh-local `prim`
+fails only the texture-coordinate test. `camera.h`'s comment on `device_update_cycles` says the smallpaint path leaves
+the matrices "as the caller passed them", but it sets them to zero. Card step 7's Generated offset (the mesh's first
+vertex) is wrong. The code's `generated_offset`, the start of the mesh's block in `attributes_float3`, is right.
+Do: add a case with a dyadic |d| = 2 ray (`ray_length == 2t`, and `wi` the unit vector), a case for each of the two
+cameras, and a shader-data hit on the second mesh's triangle. Fix the comment. In the B3 card, add one line under the
+rulings that step 7's offset is `attributes_float3`'s block start, as landed.
+Outcome: `CHECK` exits 0, and each new case fails under the mutation it targets (report them).
+allowedPaths: `src/test/test_svm_shader_data.cpp`, `src/test/test_svm_tex_coord_hits.cpp`, `src/painterly/scene/camera.h`, `docs/tasks/M6b/B3-shader-data.md`
+
 ## M6a-T6.1: vendor Cycles kernel/types.h with a CPU KernelGlobals shim
 Card: `docs/handoff/drafts/M6a/T6.1-vendor-kernel-types.md`. Vendoring runs only through `tools/vendor_sync.py`, as
 the card says.
