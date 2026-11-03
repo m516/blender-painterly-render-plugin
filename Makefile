@@ -29,7 +29,7 @@ define PAINTERLY_STAGE_READONLY_SOURCES
 set -e; set --; for a in $(CMAKE_ARGS); do case "$$a" in -DFETCHCONTENT_SOURCE_DIR_*=*) n=$${a#-DFETCHCONTENT_SOURCE_DIR_}; n=$${n%%=*}; d=$${a#*=}; if [ -d "$$d" ] && [ ! -w "$$d" ]; then s="$(1)/_deps-src/$$n"; if [ ! -e "$$s" ]; then mkdir -p "$$(dirname "$$s")"; cp -a "$$d" "$$s"; chmod -R u+w "$$s"; fi; a="-DFETCHCONTENT_SOURCE_DIR_$$n=$$s"; fi;; esac; set -- "$$@" "$$a"; done
 endef
 
-.PHONY: env env-blender blender build oracle wheel extension blender-it test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
+.PHONY: env env-blender blender build oracle wheel extension reference-blend blender-it test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
 
 # `uv sync` is exact by default and removes every package outside the groups it is given, so `make env` would uninstall the blender group's bpy that `make env-blender` installed; `--inexact` is uv's "Do not remove extraneous packages present in the environment" (`uv sync --help`).
 env:
@@ -86,10 +86,19 @@ extension:
 	@test -x $(BLENDER) || $(MAKE) blender
 	$(VENV)/bin/python tools/build_extension.py --blender $(BLENDER)
 
+# The reference scene of SPEC §9 authored in Blender (T5.4): build/scenes/smallpaint_reference.blend, generated
+# and not committed (tests/data/scenes/README.md). --python-exit-code 1 makes a raising script fail the target,
+# including its generation-time socket assertion. Like `extension`, it fetches Blender only when the executable is
+# missing, so an offline clone that passes BLENDER=<prepared install> fetches nothing.
+reference-blend: build
+	@test -x $(BLENDER) || $(MAKE) blender
+	$(BLENDER) -b --factory-startup --python-exit-code 1 --python tools/make_reference_scene.py -- $(BUILD_DIR) build/scenes/smallpaint_reference.blend
+
 # The end-to-end integration test of T4.4: install the zip into an isolated Blender profile, render the reference
 # scene through the installed extension, and compare with the oracle bit for bit. `build` provides the
 # smallpaint_oracle that the test runs. Without a zip (no wheel can be built) the test skips, so this target is green.
-blender-it: extension build
+# T5.4's parity test (tests/blender_it/test_reference_blend.py) needs the .blend, so reference-blend comes first.
+blender-it: extension build reference-blend
 	$(VENV)/bin/python -m pytest tests/blender_it -m slow -q
 
 lint:
