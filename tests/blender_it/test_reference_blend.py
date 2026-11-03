@@ -17,7 +17,10 @@ profile, then open the ``.blend`` with ``run_reference_blend.py``:
   (``sync.build_scene`` with a ``SyncStats``), maps them to SPEC §9 ids by object name, and compares
   them with the oracle's ``object_id``. The interior plane pixels, those whose oracle id is a plane
   and whose 3×3 oracle neighbourhood holds the same id, must agree exactly. The sphere edges
-  legitimately differ, so their number is reported, not asserted.
+  legitimately differ, and so do background pixels (oracle id −1) and plane-edge pixels, so their
+  counts are reported, not asserted. At 64 px the render carries the 400 px half-pixel shift of
+  T5.4, which is HALF_PIXEL / IMAGE_SIZE of the image side, so it is 0.08 px here (64 / 800 px),
+  not a half pixel. The pixel centres of this check are therefore 0.08 px off the corner grid.
 
 Both tests are slow and skip when their inputs are missing, so ``make test-slow`` and ``make check``
 stay green on a machine without them:
@@ -108,6 +111,9 @@ PLANE_IDS = (3, 4, 5, 6, 7, 8)
 SPHERE_IDS = (0, 1, 2, 9)
 # The plane regions whose realization-free keys are hard-asserted (the card: r3-r7).
 ASSERTED_PLANE_REGIONS = (3, 4, 5, 6, 7)
+# The oracle's object id of a background pixel, where the unjittered primary ray hits nothing
+# (src/app/smallpaint_oracle.cpp:395 writes -1).
+BACKGROUND_ID = -1
 _REGION_KEY = re.compile(r"r(\d+)\.")
 
 
@@ -239,13 +245,11 @@ def reference_jitter() -> float:
 
 
 def _print_table(
-    blender_runs: list[dict[str, float]],
-    oracle_runs: list[dict[str, float]],
+    effects: dict[str, dict[str, float | None]],
     comparison: ensemble.Comparison,
     keys: list[str],
 ) -> None:
     """The table of the comparison: both ensembles' means, the effect and the p-value per key."""
-    effects = ensemble.effect_summary(blender_runs, oracle_runs, keys)
     print(
         f"{'key':<22}{'mean blender':>14}{'sd blender':>12}{'mean oracle':>13}{'sd oracle':>11}"
         f"{'rel diff':>12}{'cohen d':>11}{'p':>12}  rejected"
@@ -278,7 +282,8 @@ def test_the_reference_blend_renders_the_look_of_the_oracle(
 
     The decision is the card's: ``compare_ensembles`` at ``alpha = 0.01`` on
     ``metrics.realization_free_key_family(metrics.diffuse_key_family(keys))``. The plane regions
-    ``r3``-``r7`` must reject nothing. The table is printed for every key.
+    ``r3``-``r7`` must reject nothing. The table is printed for every key, and the report names the
+    plane key with the largest ``|Cohen's d|`` (the largest plane effect, asserted or not).
     """
     monkeypatch.setenv("PAINTERLY_CACHE", str(CACHE_DIR))
     reference8 = read_ppm(REFERENCE_PPM)
@@ -351,11 +356,25 @@ def test_the_reference_blend_renders_the_look_of_the_oracle(
         for suffix in (".mean.R", ".mean.G", ".mean.B", ".structure_std"):
             assert f"r{region}{suffix}" in keys, f"r{region}{suffix} is not in the family"
     comparison = ensemble.compare_ensembles(blender_runs, oracle_runs, keys, alpha=ALPHA)
-    _print_table(blender_runs, oracle_runs, comparison, keys)
+    effects = ensemble.effect_summary(blender_runs, oracle_runs, keys)
+    _print_table(effects, comparison, keys)
 
     reported = sorted({key for key in keys if comparison.rejected[key]})
     print(f"rejected keys at alpha={ALPHA}: {reported or 'none'}")
     print(f"smallest attainable p: {comparison.min_attainable_p:.4g}")
+    # The largest plane effect: the plane key of the family with the largest |Cohen's d| (a key
+    # with no Cohen's d is left out), named with its effect and its decision.
+    plane_d = {
+        key: effects[key]["cohen_d"]
+        for key in keys
+        if _region_of(key) in ASSERTED_PLANE_REGIONS and effects[key]["cohen_d"] is not None
+    }
+    if plane_d:
+        largest = max(plane_d, key=lambda key: abs(plane_d[key]))
+        print(
+            f"largest plane effect: {largest} (cohen d {plane_d[largest]:.4g}, "
+            f"rejected {comparison.rejected[largest]})"
+        )
 
     asserted = [key for key in keys if _region_of(key) in ASSERTED_PLANE_REGIONS]
     rejected_planes = [key for key in asserted if comparison.rejected[key]]
@@ -424,10 +443,13 @@ def test_the_reference_blend_primary_hits_match_the_oracle_on_the_interior_plane
     )
 
     sphere_edge_differing = int(np.count_nonzero(differing & np.isin(oracle_ids, SPHERE_IDS)))
-    other_differing = int(np.count_nonzero(differing & ~np.isin(oracle_ids, SPHERE_IDS)))
+    plane_edge = differing & np.isin(oracle_ids, PLANE_IDS) & ~interior_planes
+    plane_edge_differing = int(np.count_nonzero(plane_edge))
+    background_differing = int(np.count_nonzero(differing & (oracle_ids == BACKGROUND_ID)))
     print(
         f"primary hits at {OBJECT_ID_SIZE} px: "
         f"{int(np.count_nonzero(interior_planes))} interior plane "
         f"pixels compared, 0 mismatches; differing sphere-edge pixels: {sphere_edge_differing}; "
-        f"differing plane-edge pixels: {other_differing}"
+        f"differing plane-edge pixels: {plane_edge_differing}; "
+        f"differing background pixels: {background_differing}"
     )

@@ -35,17 +35,34 @@ SIZE = make_reference_scene.IMAGE_SIZE
 # smallpaint's fovx = PI/4 is a float (smallpaint_painterly.cpp:174), and tan is taken in double.
 SMALLPAINT_TAN = math.tan(float(np.float32(math.pi / 4)))
 
-# The tolerance on a unit direction, derived from float32 round-off. Blender stores the shift and
-# its projection matrix as float32, with unit roundoff u = 2^-24. A pixel's camera x (or y) is
-# a·X + b, with a = 2/400 and X ≤ 400, so |a·X| ≤ 2, and b = −1 + 2·shift ≈ −1. Each entry's
-# rounding therefore gives at most (2 + 1)·u = 3u of absolute error. The rest of Blender's
-# computation adds a few more roundings of the same size, and the normalisation (norm ≥ 1) does not
-# amplify them. The tolerance is 16u = 2^-20, which covers those roundings with a margin.
-# smallpaint's tan(float(π/4)) differs from 1 by about 4.4e-8, inside the same bound. A flipped
-# sign moves the camera-plane point by 2·(2·0.5/400) = 5e-3, which leaves a unit direction about
-# 2e-3 away (measured 1.93e-3 for the worst pixel), roughly 2000 times the tolerance.
+# The tolerance on a unit direction, derived from float32 round-off. u = 2^-24 is the float32 unit
+# round-off, and every error below is in units of u. A pixel's unnormalised camera point is
+# p = (x, y, −1), with x = a·X + b_x and y = a·Y + b_y, where a = 2/400 = 0.005 and the raster
+# coordinates satisfy X, Y ≤ 399.5. The error terms of each component are:
+#   shift:  the shift is rounded to float32, and b = −1 + 2·shift moves by 2·|shift| = 0.0025
+#           (the same on both axes, since |shift| = 1/800);
+#   scale:  the entry a is rounded to float32, so a·X moves by at most
+#           a·X_max = 0.005·399.5 = 1.9975;
+#   offset: the entries b_x = −1.0025 and b_y = −0.9975 are rounded to float32, at most 1.0025 and
+#           0.9975;
+#   fovx:   smallpaint's tan(float32(π/4)) = 1 + 0.7334·u (the constant is a float,
+#           smallpaint_painterly.cpp:174), which moves the reference point by
+#           |e| · 0.7334 ≤ 0.7334 on each axis, where e = (2·row − 400)/400 has |e| ≤ 1.
+# The x terms sum to 1.9975 + 1.0025 + 0.0025 + 0.7334 = 3.7359, and the y terms to 3.7309. The z
+# component is exactly −1 in both (its entries and raster coordinate are exact), so
+# ‖p − p0‖₂ ≤ sqrt(3.7359² + 3.7309²)·u = 5.2797u. Since |p0| ≥ 1, the normalised directions satisfy
+# ‖p/|p| − p0/|p0|‖₂ ≤ 2‖p − p0‖₂/|p0| ≤ 10.56u. The world rotation is a signed permutation, which
+# keeps the ∞-norm, and ‖·‖∞ ≤ ‖·‖₂. The float64 arithmetic (the matrix product, the normalisation,
+# the tan and the reference's arithmetic) is about a dozen roundings of magnitude ≤ 2, each at most
+# 2^-52, so it adds at most 2^-48 = 2^-24·u. The bound is 10.56u + 2^-24·u < 11u, and the
+# tolerance is DIRECTION_TOLERANCE = 11u, the least integer multiple of u above the closed form.
+# Measured with this file's six CHECKED_PIXELS: the worst unflipped error is 7.96e-8 = 1.34u, at
+# pixel (200, 200), and it is 1.48u over all 400 × 400 pixels. A flipped sign of either shift moves
+# the camera-plane point by 2·(2·0.5/400) = 5e-3. The worst checked pixel is then the middle pair
+# (199, 199) and (200, 200), at 5.00e-3 (about 7600 DIRECTION_TOLERANCE). The four corners give
+# 1.93e-3 each (about 2900 DIRECTION_TOLERANCE).
 FLOAT32_UNIT_ROUNDOFF = 2.0**-24
-DIRECTION_TOLERANCE = 16 * FLOAT32_UNIT_ROUNDOFF
+DIRECTION_TOLERANCE = 11 * FLOAT32_UNIT_ROUNDOFF
 
 # Pixels checked: the four corners, and the two pixels at the middle of the image (400 px has no
 # pixel centred on the image centre, so the two central pixels straddle it).
