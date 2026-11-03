@@ -769,3 +769,27 @@ files' duration, and every mutation you ran with its first failing check.
 - Acceptance 6: the test file is unchanged, and its pass count equals its count at the branch's start.
 - Panel `review B10 design` 0 (queue framing): no card change. The worker runs commands with this host's knobs, and
   `report_blocked` means: stop, commit what the card says, and report the blocker in the final report.
+
+### Opus rulings (2026-11-03, after the first run)
+X-colour (experiment 013) ran under its frozen Method: H1 and H2 supported, H3 and H4 refuted. Ruling 1 stopped the
+card. Opus has read the results, and rules on the export:
+- H3(c) fails on Blender's own float EXR round trip: `Image.save()` of a float image, then `images.load()`, gives 13 of
+  24 channels whose bits differ. H3(a) holds: bytes are exact as round(255 · p), with row 0 at the bottom. H4's
+  control and (b)-(e) hold, and its (a) is the configuration that renders H3(c)'s saved EXR.
+- The export reads `Image.pixels` in memory and never saves or reloads a file. Its premises are H1, H2 (the classes),
+  H3(a) (bytes and row order) and H4(b)-(e) (Cycles' storage and sampling model), and all of them hold. The refutations
+  bear on Blender's EXR save path, which the export does not use. So the export goes ahead.
+  - The experiment's verdicts do not change: they are what the frozen rules decide.
+  - The Conclusion says which observables the export rests on, and that a float image read back from an EXR file is not
+    bit-exact through `Image.pixels`. A golden scene therefore uses an image made in memory, as N10's does.
+- Reproducibility: the export's `src/blender/addon/sync/image.py` is committed with the experiment, so `run.sh` runs
+  from the commit (ruling 5). Re-run it and show `results.json` is unchanged, apart from fields that record the run
+  itself, such as the date. Name every changed field.
+- Results: remove the claim of an exploratory run that gave H3 "0 of 24" and H4 supported. No committed artefact
+  reproduces it, and a verifier measured 13 and 17 under the same settings. Keep the note that H4's renders set
+  `exr_codec = "NONE"`, an unfrozen setting.
+- The first run's round 0 (`1030c19`, reachable by its hash) holds an implementation of the export and the C++. Use it
+  as a starting point: its code is unverified. Its experiment files are superseded by `03d03c1`'s, because round 0
+  changed the frozen save method after the fact.
+- The verifiers found that the converted-source path of the binding has no test: storing a converted byte source as
+  FLOAT4 passes every check. Add a test that fails under that mutation.
