@@ -125,6 +125,10 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_closures.cpp)
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
 
+# M6b B6: the graph of Scene.add_shader, built with Cycles' own calls and rendered bit for bit against its constant
+# equivalent (cycles_scene, painterly_scene).
+target_sources(painterly_tests PRIVATE test_shader_api.cpp)
+
 # M6b B3: the ShaderData of a painterly hit (painterly/kernel/svm/shader_data.h), the Cycles arrays the device scene
 # fills for it, and the Texture Coordinate node evaluated on it (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_shader_data.cpp test_svm_tex_coord_hits.cpp)

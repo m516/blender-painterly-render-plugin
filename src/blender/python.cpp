@@ -29,6 +29,8 @@
 #include <vector>
 
 #include "cycles/shader_node_registry.h"
+#include "graph/node.h"
+#include "graph/node_type.h"
 #include "painterly/integrator/buffers.h"
 #include "painterly/kernel/sample/sampler.h"
 #include "painterly/kernel/types.h"
@@ -37,7 +39,9 @@
 #include "painterly/session/session.h"
 #include "painterly/util/math_double3.h"
 #include "painterly/util/types_double3.h"
+#include "scene/shader_graph.h"
 #include "selftest.h"
+#include "util/transform.h"
 
 namespace nb = nanobind;
 
@@ -600,6 +604,273 @@ double3 double3_from_python(nb::handle value, const std::string &what)
   return make_double3(x, y, z);
 }
 
+// A (x, y, z) sequence of reals as a float3 socket value, converted as double3_from_python does.
+float3 float3_socket_from_python(nb::handle value, const std::string &what)
+{
+  const double3 converted = double3_from_python(value, what);
+  return make_float3(float(converted.x), float(converted.y), float(converted.z));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shader graphs (Scene.add_shader, card M6b B6). A node is (Cycles type name, parameters by member
+// name, linkable input defaults by UI name); a link is (from node, output UI name, to node, input
+// UI name). Socket names follow T6.4's rule (docs/tasks/M6b/B2 and BRIEF.md:52-55).
+// ---------------------------------------------------------------------------------------------
+
+// The tuple shapes of the pyi's add_shader (src/blender/_painterly.pyi, class Scene).
+constexpr size_t kNodeTupleSize = 3;
+constexpr size_t kLinkTupleSize = 4;
+// The pyi's to-node -1: the graph's output node (scene/shader_graph.cpp:243-246).
+constexpr long long kOutputNodeIndex = -1;
+
+// util/transform.h:52-65: a Transform is three float4 rows, so make_transform takes twelve floats.
+constexpr size_t kTransformRows = 3;
+constexpr size_t kTransformCols = 4;
+// A 4x4 has one more row, the affine's (0, 0, 0, 1), which is validated and ignored.
+constexpr size_t kTransformRowsWithAffineRow = kTransformRows + 1;
+
+// A row-major sequence of three or four rows of four reals as a Transform (Texture Coordinate's
+// ob_tfm is the only one the vendored definitions use). make_transform takes the twelve floats of
+// the first three rows; the fourth row of a 4x4 is validated and ignored, as Transform has none.
+Transform transform_socket_from_python(nb::handle value, const std::string &what)
+{
+  nb::sequence rows;
+  if (!nb::try_cast<nb::sequence>(value, rows) ||
+      (nb::len(rows) != kTransformRows && nb::len(rows) != kTransformRowsWithAffineRow))
+  {
+    throw nb::type_error((what + ": expected three or four rows of four reals").c_str());
+  }
+  std::array<float, kTransformRows * kTransformCols> cells{};
+  for (size_t row = 0; row < nb::len(rows); row++) {
+    nb::sequence values;
+    if (!nb::try_cast<nb::sequence>(rows[row], values) || nb::len(values) != kTransformCols) {
+      throw nb::type_error((what + ": expected rows of four reals").c_str());
+    }
+    for (size_t col = 0; col < kTransformCols; col++) {
+      const float converted = float(as_real(values[col], what));
+      if (row < kTransformRows) {
+        cells[kTransformCols * row + col] = converted;
+      }
+    }
+  }
+  return make_transform(cells[0],
+                        cells[1],
+                        cells[2],
+                        cells[3],
+                        cells[4],
+                        cells[5],
+                        cells[6],
+                        cells[7],
+                        cells[8],
+                        cells[9],
+                        cells[10],
+                        cells[11]);
+}
+
+// The value of one node parameter (BRIEF.md:52-55: a parameter is a socket without a ShaderInput,
+// set by member name, an enum by its NodeEnum name). The nine socket types are the ones the
+// committed node definitions use; anything else is a socket this API has no Python form for.
+void set_parameter_from_python(ShaderNode &node,
+                               const SocketType &socket,
+                               nb::handle value,
+                               const std::string &what)
+{
+  switch (socket.type) {
+    case SocketType::BOOLEAN:
+      // bool only: nb::cast<bool> would raise std::bad_cast, which nanobind reports as
+      // RuntimeError.
+      if (!PyBool_Check(value.ptr())) {
+        throw nb::type_error((what + " must be a bool").c_str());
+      }
+      node.set(socket, value.ptr() == Py_True);
+      return;
+    case SocketType::INT:
+      node.set(socket, int(as_integer(value, what)));
+      return;
+    case SocketType::FLOAT:
+      node.set(socket, float(as_real(value, what)));
+      return;
+    case SocketType::COLOR:
+    case SocketType::VECTOR:
+    case SocketType::POINT:
+    case SocketType::NORMAL:
+      node.set(socket, float3_socket_from_python(value, what));
+      return;
+    case SocketType::STRING:
+      if (!PyUnicode_Check(value.ptr())) {
+        throw nb::type_error((what + " must be a string").c_str());
+      }
+      node.set(socket, ustring(nb::cast<std::string>(value)));
+      return;
+    case SocketType::ENUM: {
+      if (!PyUnicode_Check(value.ptr())) {
+        throw nb::type_error((what + " must be an enum name string").c_str());
+      }
+      const std::string name = nb::cast<std::string>(value);
+      // Node::set(SocketType, ustring) asserts on an unknown name and sets nothing in a release
+      // build (graph/node.cpp:105-113), so the name is checked before the set.
+      if (!socket.enum_values->exists(ustring(name))) {
+        throw nb::value_error((what + " has no enum item \"" + name + "\"").c_str());
+      }
+      node.set(socket, ustring(name));
+      return;
+    }
+    case SocketType::TRANSFORM:
+      node.set(socket, transform_socket_from_python(value, what));
+      return;
+    default:
+      throw nb::value_error((what + ": socket type " +
+                             SocketType::type_name(socket.type).string() + " has no Python form")
+                                .c_str());
+  }
+}
+
+// The value of one unlinked linkable input, by UI name (BRIEF.md:54). A closure input has no value
+// form: it is supplied by a link only (SOCKET_IN_CLOSURE registers default_value = nullptr).
+void set_linkable_input_from_python(ShaderNode &node,
+                                    const std::string &ui_name,
+                                    nb::handle value,
+                                    const std::string &what)
+{
+  ShaderInput *input = node.input(ustring(ui_name));
+  if (input == nullptr) {
+    throw nb::value_error((what + ": node has no linkable input \"" + ui_name + "\"").c_str());
+  }
+  const SocketType &socket = input->socket_type;
+  const std::string label = what + " input \"" + ui_name + "\"";
+  switch (socket.type) {
+    case SocketType::CLOSURE:
+      throw nb::value_error((label + " is a closure, which comes from a link only").c_str());
+    case SocketType::BOOLEAN:
+    case SocketType::INT:
+    case SocketType::FLOAT:
+    case SocketType::COLOR:
+    case SocketType::VECTOR:
+    case SocketType::POINT:
+    case SocketType::NORMAL:
+      set_parameter_from_python(node, socket, value, label);
+      return;
+    default:
+      throw nb::value_error((label + ": socket type " +
+                             SocketType::type_name(socket.type).string() + " has no Python form")
+                                .c_str());
+  }
+}
+
+// The graph of one Scene.add_shader call. Every node, parameter, default, link and index is
+// checked here, before the caller's scene sees the graph, so a rejected call adds no shader.
+std::unique_ptr<ShaderGraph> shader_graph_from_python(nb::handle nodes, nb::handle links)
+{
+  nb::sequence node_list;
+  if (!nb::try_cast<nb::sequence>(nodes, node_list)) {
+    throw nb::type_error("Scene.add_shader: nodes must be a list of nodes");
+  }
+  nb::sequence link_list;
+  if (!nb::try_cast<nb::sequence>(links, link_list)) {
+    throw nb::type_error("Scene.add_shader: links must be a list of links");
+  }
+
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  std::vector<ShaderNode *> created;
+  for (size_t i = 0; i < nb::len(node_list); i++) {
+    const std::string what = "Scene.add_shader: node " + std::to_string(i);
+    nb::sequence entry;
+    if (!nb::try_cast<nb::sequence>(node_list[i], entry) || nb::len(entry) != kNodeTupleSize) {
+      throw nb::type_error((what + " is (type name, parameters, defaults)").c_str());
+    }
+    if (!PyUnicode_Check(entry[0].ptr())) {
+      throw nb::type_error((what + ": the type name must be a string").c_str());
+    }
+    const std::string type_name = nb::cast<std::string>(entry[0]);
+    const NodeType *type = NodeType::find(ustring(type_name));
+    if (type == nullptr) {
+      throw nb::value_error(("Scene.add_shader: unknown node type \"" + type_name + "\"").c_str());
+    }
+    if (!PyDict_Check(entry[1].ptr()) || !PyDict_Check(entry[2].ptr())) {
+      throw nb::type_error((what + ": parameters and defaults must be dicts").c_str());
+    }
+    ShaderNode *node = graph->create_node(type);
+    created.push_back(node);
+
+    // Parameters: found by member name. A linkable input is not a parameter (it has a ShaderInput
+    // and belongs in the defaults).
+    const nb::dict parameters = nb::borrow<nb::dict>(entry[1]);
+    for (const auto [key_handle, value] : parameters) {
+      if (!PyUnicode_Check(key_handle.ptr())) {
+        throw nb::type_error((what + ": parameter names must be strings").c_str());
+      }
+      const std::string key = nb::cast<std::string>(key_handle);
+      const SocketType *socket = type->find_input(ustring(key));
+      if (socket == nullptr) {
+        throw nb::value_error(
+            (what + ": node type " + type_name + " has no parameter \"" + key + "\"").c_str());
+      }
+      if (socket->flags & SocketType::LINKABLE) {
+        throw nb::value_error(
+            (what + ": \"" + key + "\" is a linkable input, so it belongs in the defaults")
+                .c_str());
+      }
+      set_parameter_from_python(*node, *socket, value, what + " parameter \"" + key + "\"");
+    }
+
+    // Defaults of the unlinked linkable inputs, found by UI name.
+    const nb::dict defaults = nb::borrow<nb::dict>(entry[2]);
+    for (const auto [key_handle, value] : defaults) {
+      if (!PyUnicode_Check(key_handle.ptr())) {
+        throw nb::type_error((what + ": input names must be strings").c_str());
+      }
+      set_linkable_input_from_python(*node, nb::cast<std::string>(key_handle), value, what);
+    }
+  }
+
+  for (size_t i = 0; i < nb::len(link_list); i++) {
+    const std::string what = "Scene.add_shader: link " + std::to_string(i);
+    nb::sequence entry;
+    if (!nb::try_cast<nb::sequence>(link_list[i], entry) || nb::len(entry) != kLinkTupleSize) {
+      throw nb::type_error((what + " is (from node, output, to node, input)").c_str());
+    }
+    if (!PyUnicode_Check(entry[1].ptr()) || !PyUnicode_Check(entry[3].ptr())) {
+      throw nb::type_error((what + ": socket names must be strings").c_str());
+    }
+    const long long from_index = as_integer(entry[0], what + ": from node");
+    const long long to_index = as_integer(entry[2], what + ": to node");
+    const std::string output_name = nb::cast<std::string>(entry[1]);
+    const std::string input_name = nb::cast<std::string>(entry[3]);
+    if (from_index < 0 || size_t(from_index) >= created.size()) {
+      throw nb::value_error(
+          (what + ": from node " + std::to_string(from_index) + " is out of range").c_str());
+    }
+    ShaderNode *to_node = nullptr;
+    if (to_index == kOutputNodeIndex) {
+      /* The output node is nodes[0], as ShaderGraph::output() casts it (shader_graph.cpp:243-246).
+       * The cast is not written here: OutputNode is incomplete in this translation unit. */
+      to_node = graph->nodes[0];
+    }
+    else if (to_index >= 0 && size_t(to_index) < created.size()) {
+      to_node = created[size_t(to_index)];
+    }
+    else {
+      throw nb::value_error(
+          (what + ": to node " + std::to_string(to_index) + " is out of range").c_str());
+    }
+    ShaderNode *from_node = created[size_t(from_index)];
+    ShaderOutput *output = from_node->output(ustring(output_name));
+    if (output == nullptr) {
+      throw nb::value_error((what + ": node " + std::to_string(from_index) + " has no output \"" +
+                             output_name + "\"")
+                                .c_str());
+    }
+    ShaderInput *input = to_node->input(ustring(input_name));
+    if (input == nullptr) {
+      throw nb::value_error(
+          (what + ": node " + std::to_string(to_index) + " has no input \"" + input_name + "\"")
+              .c_str());
+    }
+    graph->connect(output, input);
+  }
+  return graph;
+}
+
 // The (3, 4) or (4, 4) row-major object_to_world of the pyi, as the 3x4 affine the core stores. A
 // 4x4's last row is the affine's (0, 0, 0, 1), so its first three rows are the 3x4.
 std::array<float, 12> object_to_world_from_python(nb::handle value, const std::string &what)
@@ -727,6 +998,19 @@ void bind_module(nb::module_ &m)
           },
           nb::arg("lobes"),
           nb::arg("emission") = nb::make_tuple(0.0, 0.0, 0.0))
+      .def(
+          "add_shader",
+          [](PainterlyScene &self, nb::object nodes, nb::object links) {
+            /* The whole graph is built and validated before the scene sees it, so a rejected call
+             * adds no shader (BRIEF.md:204-205, and the dense indices of pyi:7). */
+            return self.add_shader(shader_graph_from_python(nodes, links));
+          },
+          nb::arg("nodes"),
+          nb::arg("links"))
+      .def(
+          "add_node_material",
+          [](PainterlyScene &self, const int shader) { return self.add_node_material(shader); },
+          nb::arg("shader"))
       .def(
           "add_sphere",
           [](PainterlyScene &self,
