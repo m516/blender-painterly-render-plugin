@@ -1212,6 +1212,10 @@ void bind_module(nb::module_ &m)
           },
           nb::arg("radiance"))
       .def(
+          "set_background_shader",
+          [](PainterlyScene &self, const int shader) { self.set_background_shader(shader); },
+          nb::arg("shader"))
+      .def(
           "set_spiral_object",
           [](PainterlyScene &self, nb::object rotation) {
             const std::vector<double> values = matrix_from_python<double>(

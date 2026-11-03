@@ -85,6 +85,7 @@ class SyncStats:
             accumulated, in seconds.
         object_ids: the core ``object_id`` of every synced instance, by :data:`ObjectKey`. T5.3's
             lights continue the counter this dict's length gives.
+        warnings: one entry per node-graph fallback to the constant mapping (BRIEF.md:230-232).
     """
 
     objects: int = 0
@@ -92,6 +93,8 @@ class SyncStats:
     triangles: int = 0
     seconds: float = 0.0
     object_ids: dict[ObjectKey, int] = field(default_factory=dict)
+    # one entry per fallback (BRIEF.md:230-232)
+    warnings: list[str] = field(default_factory=list)
 
 
 def object_key(inst) -> ObjectKey:

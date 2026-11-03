@@ -13,6 +13,10 @@ instead, with a warning. M6 replaces this with node graphs evaluated per hit (SP
 - The plain shaders map one to one (see :data:`CONSTANT_SHADERS`).
 - Any other shader is grey diffuse, with a warning that names it once per sync.
 
+B8 adds the node path: a material whose node tree the node table can export (see
+:mod:`sync.shader.export`) becomes a node material, and any other material falls back to the
+constant mapping above with one warning naming the node that the table lacks (BRIEF.md:230-232).
+
 :class:`MaterialTable` is the mapper that :func:`sync.build_scene` gives to
 :func:`sync.geometry.sync_geometry`. It creates each material the first time the sync asks for
 it and returns the same index after that.
@@ -22,7 +26,14 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from .shader.export import export_material
+from .shader.flatten import PainterlyUnsupportedNode, flatten_tree
+from .shader.node_table import PainterlyUnknownNode
+
+if TYPE_CHECKING:
+    from .geometry import SyncStats
 
 # Blender's default material grey: the Principled BSDF's Base Color default, 0.8 in each channel,
 # which is also Blender's own default ``Material.diffuse_color`` (RGB). T5.2's provisional mapper
@@ -216,18 +227,30 @@ class MaterialTable:
     """Maps Blender materials to core material indices, adding each one on first use.
 
     The cache is keyed by the material datablock itself, so two faces that share a material share
-    one core material. ``None`` (a face with no material) has its own entry.
+    one core material. ``None`` (a face with no material) has its own entry. A material is first
+    exported as a node graph (B8); one that cannot be is added with the constant mapping, and its
+    fallback is cached like any other, so its warning is emitted once.
 
     Args:
         scene_core: the ``_painterly.Scene`` the materials are added to.
-        warn: where the warnings go. Defaults to a :class:`WarnOnce`, so each message is reported
-            once per table, which is once per sync.
+        warn: where the constant mapping's own warnings go. Defaults to a :class:`WarnOnce`, so each
+            message is reported once per table, which is once per sync.
+        stats: the :class:`~sync.geometry.SyncStats` whose ``warnings`` receive each node-graph
+            fallback's message. ``None`` keeps the messages in :attr:`warnings` instead. Each
+            fallback is also emitted once through ``warn``, so the user sees it in the console.
+
+    Attributes:
+        warnings: the fallback messages, when no ``stats`` was given; empty otherwise.
     """
 
-    def __init__(self, scene_core, warn: Warn | None = None) -> None:
+    def __init__(
+        self, scene_core, warn: Warn | None = None, stats: SyncStats | None = None
+    ) -> None:
         self._scene = scene_core
         self._index: dict[Any, int] = {}
         self._warn = WarnOnce() if warn is None else warn
+        self.stats = stats
+        self.warnings: list[str] = []
 
     def material_index_of(self, material) -> int:
         """The core material index of ``material``, adding the material on the first call.
@@ -236,11 +259,41 @@ class MaterialTable:
             material: a ``bpy.types.Material`` or ``None``.
 
         Returns:
-            The index ``add_material`` returned for it.
+            The index ``add_material`` (or ``add_node_material``) returned for it.
         """
         index = self._index.get(material)
         if index is None:
-            lobes, emission = material_lobes(material, self._warn)
-            index = self._scene.add_material(lobes=lobes, emission=emission)
+            index = self._node_material_index(material)
+            if index is None:
+                lobes, emission = material_lobes(material, self._warn)
+                index = self._scene.add_material(lobes=lobes, emission=emission)
             self._index[material] = index
         return index
+
+    def _node_material_index(self, material) -> int | None:
+        """The index of the material's node graph, or ``None`` when it takes the constant mapping.
+
+        Args:
+            material: a ``bpy.types.Material`` or ``None``.
+
+        Returns:
+            The index ``export_material`` returned, or ``None`` when the material has no Cycles
+            output or its graph holds a node the table cannot export (a fallback, with a warning).
+        """
+        tree = None if material is None else material.node_tree
+        if tree is None or tree.get_output_node(CYCLES_TARGET) is None:
+            return None
+        try:
+            return export_material(self._scene, flatten_tree(tree))
+        except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
+            self._record(f"{error}; {material.name} uses the constant mapping")
+            return None
+
+    def _record(self, message: str) -> None:
+        """Keep one fallback message in the stats (or the table, with no stats) and warn once.
+
+        Args:
+            message: the fallback's message, naming the node and the material.
+        """
+        (self.warnings if self.stats is None else self.stats.warnings).append(message)
+        self._warn(message)

@@ -1,0 +1,176 @@
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The node table and its socket ladders (B8, ``sync/shader/node_table.py``) on bpy 5.2.2.
+
+The table and the two ladders are pure data; only the enum test needs bpy, for the RNA
+``operation`` enum of the Math and Vector Math nodes. Every expected value is a literal compared
+with exact equality. The rows are checked against the vendored node definitions, which are read
+from ``third_party/`` and never written.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import bpy
+import pytest
+from painterly.sync.shader.node_table import (
+    ENUM_ALIASES,
+    NODE_TABLE,
+    PainterlyUnknownNode,
+    cycles_type,
+    enum_name,
+    input_candidates,
+    output_candidates,
+    socket_name,
+)
+
+# tests/blender/<this file> → the repository root.
+REPO = Path(__file__).resolve().parents[2]
+NODE_DEFINE = REPO / "third_party/cycles/fragments/scene/shader_nodes_cpp/node_define"
+
+SOCKET_IN = re.compile(r'SOCKET_IN_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"([^;]*);')
+SOCKET_OUT = re.compile(r'SOCKET_OUT_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
+NODE_TYPE = re.compile(r'NodeType::add\("([a-z_]+)"')
+ENUM_INSERT = re.compile(r'type_enum\.insert\("([a-z0-9_]+)"')
+
+
+def _definition(name: str) -> tuple[str, list[str], list[str], list[str]]:
+    """A vendored node definition: (Cycles type, unfiltered inputs, filtered inputs, outputs).
+
+    The filtered inputs drop the ``SVM_INTERNAL`` sockets, which the compiler sets and no caller
+    does (``SocketType::SVM_INTERNAL``), so they are not linkable and not in the table's rows.
+    """
+    text = (NODE_DEFINE / f"{name}.inc").read_text()
+    declared = SOCKET_IN.findall(text)
+    unfiltered = [socket for socket, _ in declared]
+    filtered = [socket for socket, rest in declared if "SVM_INTERNAL" not in rest]
+    return NODE_TYPE.search(text).group(1), unfiltered, filtered, SOCKET_OUT.findall(text)
+
+
+def test_the_rows_are_the_vendored_node_definitions() -> None:
+    """Each row names the Cycles type and the sockets of its vendored definition, exactly."""
+    expected = {
+        "ShaderNodeOutputMaterial": ("output", ["Surface", "Volume", "Displacement", "Normal"], []),
+        "ShaderNodeOutputWorld": ("output", ["Surface", "Volume", "Displacement", "Normal"], []),
+        "ShaderNodeEmission": ("emission", ["Color", "Strength"], ["Emission"]),
+        "ShaderNodeTexCoord": (
+            "texture_coordinate",
+            [],
+            ["Generated", "Normal", "UV", "Object", "Camera", "Window", "Reflection"],
+        ),
+    }
+    definitions = {
+        "ShaderNodeOutputMaterial": "OutputNode",
+        "ShaderNodeOutputWorld": "OutputNode",
+        "ShaderNodeEmission": "EmissionNode",
+        "ShaderNodeTexCoord": "TextureCoordinateNode",
+    }
+    for idname, (cycles, inputs, outputs) in expected.items():
+        kind, _, filtered, found_outputs = _definition(definitions[idname])
+        assert kind == cycles
+        assert found_outputs == outputs
+        row = NODE_TABLE[idname]
+        assert (row.cycles_type, list(row.inputs), list(row.outputs)) == (cycles, inputs, outputs)
+        assert filtered == list(row.inputs)
+    # The unfiltered list of Emission keeps its two mix weights, so a vendored change shows here.
+    _, emission_unfiltered, _, _ = _definition("EmissionNode")
+    assert emission_unfiltered == ["Color", "Strength", "SurfaceMixWeight", "VolumeMixWeight"]
+    _, output_unfiltered, _, _ = _definition("OutputNode")
+    assert output_unfiltered == ["Surface", "Volume", "Displacement", "Normal"]
+
+
+def test_the_input_socket_ladder_is_cycles_own() -> None:
+    """The input ladder of shader.cpp:1212-1281, measured on bpy 5.2.2 (B8 step 3)."""
+    ladders = [
+        ("ShaderNodeMixShader", "Shader", ("Shader", "Closure", "Closure1")),
+        ("ShaderNodeMixShader", "Shader_001", ("Shader_001", "Closure_001", "Closure2")),
+        ("ShaderNodeMath", "Value", ("Value", "Value1")),
+        ("ShaderNodeMath", "Value_001", ("Value_001", "Value2")),
+        ("ShaderNodeMath", "Value_002", ("Value_002", "Value3")),
+        ("ShaderNodeMix", "A_Color", ("A_Color", "A", "A1")),
+        ("ShaderNodeMix", "Factor_Float", ("Factor_Float", "Factor", "Factor1")),
+        ("ShaderNodeTexImage", "Vector", ("Vector", "Vector1")),
+        ("ShaderNodeOutputMaterial", "Surface", ("Surface", "Surface1")),
+    ]
+    for idname, identifier, expected in ladders:
+        assert input_candidates(idname, identifier) == expected
+
+
+def test_the_output_socket_ladder_is_cycles_own() -> None:
+    """The output ladder of shader.cpp:1283-1323, measured on bpy 5.2.2 (B8 step 3)."""
+    ladders = [
+        ("ShaderNodeMixShader", "Shader", ("Shader", "Closure")),
+        ("ShaderNodeMix", "Result_Color", ("Result_Color", "Result")),
+        ("ShaderNodeMix", "Result_Float", ("Result_Float", "Result")),
+        ("ShaderNodeMix", "Result_Vector", ("Result_Vector", "Result")),
+        ("FunctionNodeInputVector", "Vector", ("Vector", "Color")),
+        ("ShaderNodeMath", "Value", ("Value",)),
+    ]
+    for idname, identifier, expected in ladders:
+        assert output_candidates(idname, identifier) == expected
+
+
+def _operation_summary(idname: str, definition: str) -> str:
+    """The enum guard's line for one node: the RNA operations against the NodeEnum names."""
+    enum = set(ENUM_INSERT.findall((NODE_DEFINE / f"{definition}.inc").read_text()))
+    node = bpy.data.materials.new(f"enum guard {idname}").node_tree.nodes.new(idname)
+    rna = [item.identifier for item in node.bl_rna.properties["operation"].enum_items]
+    lower_alone = [identifier for identifier in rna if identifier.lower() in enum]
+    aliases = sorted(identifier for identifier in rna if identifier in ENUM_ALIASES)
+    mapped = {identifier: enum_name(identifier) for identifier in rna}
+    unmapped = sorted(identifier for identifier in rna if mapped[identifier] not in enum)
+    unused = sorted(name for name in enum if name not in set(mapped.values()))
+    return (
+        f"{idname}: RNA {len(rna)}, NodeEnum {len(enum)}, lowercase alone {len(lower_alone)}, "
+        f"aliases {aliases}, unmapped {unmapped}, unused {unused}"
+    )
+
+
+def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
+    """The enum guard of B8 step 5, measured on bpy 5.2.2, and the four aliases it requires."""
+    assert _operation_summary("ShaderNodeMath", "MathNode") == (
+        "ShaderNodeMath: RNA 41, NodeEnum 41, lowercase alone 37, aliases "
+        "['FRACT', 'INVERSE_SQRT', 'SMOOTH_MAX', 'SMOOTH_MIN'], unmapped [], unused []"
+    )
+    assert _operation_summary("ShaderNodeVectorMath", "VectorMathNode") == (
+        "ShaderNodeVectorMath: RNA 30, NodeEnum 30, lowercase alone 30, aliases [], "
+        "unmapped [], unused []"
+    )
+    assert ENUM_ALIASES == {
+        "FRACT": "fraction",
+        "INVERSE_SQRT": "inversesqrt",
+        "SMOOTH_MAX": "smoothmax",
+        "SMOOTH_MIN": "smoothmin",
+    }
+    assert enum_name("ADD") == "add"
+
+
+def test_the_table_has_only_the_rows_this_card_adds() -> None:
+    """Four idnames and three Cycles rows: the two output nodes share one row (B8 step 12)."""
+    assert set(NODE_TABLE) == {
+        "ShaderNodeOutputMaterial",
+        "ShaderNodeOutputWorld",
+        "ShaderNodeEmission",
+        "ShaderNodeTexCoord",
+    }
+    assert {row.cycles_type for row in NODE_TABLE.values()} == {
+        "output",
+        "emission",
+        "texture_coordinate",
+    }
+
+
+def test_an_unknown_idname_raises_with_its_name() -> None:
+    """A node with no row raises at cycles_type and socket_name; a socket with no name is None."""
+    idname = "ShaderNodeBsdfPrincipled"
+    message = f"{idname}: the node type {idname} is not in the node table"
+    with pytest.raises(PainterlyUnknownNode, match=re.escape(message)) as by_type:
+        cycles_type(idname)
+    assert (by_type.value.node_name, by_type.value.idname) == (idname, idname)
+    with pytest.raises(PainterlyUnknownNode) as by_socket:
+        socket_name(idname, "BSDF", "out")
+    assert str(by_socket.value) == message
+    assert (by_socket.value.node_name, by_socket.value.idname) == (idname, idname)
+    assert socket_name("ShaderNodeEmission", "Weight", "in") is None

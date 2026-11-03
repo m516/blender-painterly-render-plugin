@@ -22,6 +22,9 @@ from .material import (
     rgb,
     scaled,
 )
+from .shader.export import export_world
+from .shader.flatten import PainterlyUnsupportedNode, flatten_tree
+from .shader.node_table import PainterlyUnknownNode
 
 # The Background shader node, whose Color and Strength give the world's radiance.
 BACKGROUND = "ShaderNodeBackground"
@@ -60,8 +63,21 @@ def world_radiance(world, warn) -> tuple[float, float, float]:
     return scaled(colour, strength)
 
 
-def sync_world(scene_core, scene, world_override=None) -> None:
-    """Set the core's background radiance from the world the frame renders with.
+def _has_cycles_output(world) -> bool:
+    """Whether ``world`` has a node tree with a Cycles output (B8 exports only such a world)."""
+    return (
+        world is not None
+        and world.node_tree is not None
+        and (world.node_tree.get_output_node(CYCLES_TARGET) is not None)
+    )
+
+
+def sync_world(scene_core, scene, world_override=None, stats=None) -> None:
+    """Set the core's background from the world the frame renders with.
+
+    A world whose node graph the node table can export becomes a node background (B8,
+    ``Scene.set_background_shader``). Any other world takes the constant radiance of
+    :func:`world_radiance`, with one warning naming the node that the table lacks.
 
     Args:
         scene_core: the ``_painterly.Scene`` being built.
@@ -69,10 +85,23 @@ def sync_world(scene_core, scene, world_override=None) -> None:
         world_override: the view layer's ``world_override`` (``depsgraph.view_layer``), or ``None``
             when it is unset. When set it replaces ``scene.world``, as Cycles reads it
             (``intern/cycles/blender/shader.cpp:1772``).
+        stats: the :class:`~sync.geometry.SyncStats` whose ``warnings`` receive the node-graph
+            fallback's message, or ``None``. The message is emitted once through a
+            :class:`WarnOnce` whether or not ``stats`` is given.
 
     Returns:
-        None. The background is set on ``scene_core`` with ``set_background``.
+        None. The background is set on ``scene_core``.
     """
     world = scene.world if world_override is None else world_override
-    radiance = BLACK if world is None else world_radiance(world, WarnOnce())
+    warn = WarnOnce()
+    if _has_cycles_output(world):
+        try:
+            export_world(scene_core, flatten_tree(world.node_tree))
+            return
+        except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
+            message = f"{error}; {world.name} uses world.color"
+            warn(message)
+            if stats is not None:
+                stats.warnings.append(message)
+    radiance = BLACK if world is None else world_radiance(world, warn)
     scene_core.set_background(radiance)

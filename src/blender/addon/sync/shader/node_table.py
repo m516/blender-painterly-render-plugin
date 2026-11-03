@@ -1,0 +1,279 @@
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The node table: Blender's ``bl_idname`` → Cycles' type name and socket names (B8, BRIEF.md:223).
+
+Rule 1: :data:`NODE_TABLE` maps a Blender node's ``bl_idname`` to a :class:`NodeRow`, which holds
+the Cycles type name (``NodeType::add``'s first argument, e.g. ``"emission"``, which is a Cycles
+type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the node's linkable
+inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
+transcribed from the vendored node definition named beside it. The table holds the core six
+batches' rows only; a node outside them has no row and :func:`export_graph` reports it.
+
+Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
+(``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
+first candidate that the row names.
+
+Rule 3: :func:`enum_name` turns a Math or Vector Math RNA identifier into Cycles' ``NodeEnum``
+name: the lowercase of the identifier, except the four entries of :data:`ENUM_ALIASES`.
+
+No value here is a tunable: every entry is a Cycles or Blender definition. Nothing is exported by
+this module; :mod:`export` uses it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Final, Literal
+
+import bpy
+
+# The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
+# map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
+# this type is never exported as a node (export.py).
+CYCLES_OUTPUT: Final = "output"
+
+# The Cycles prefixes, renames and suffixes of the socket ladders (shader.cpp:1212-1323).
+CLOSURE_PREFIX: Final = "Shader"
+CLOSURE_NAME: Final = "Closure"
+MIX_IDNAME: Final = "ShaderNodeMix"
+MIX_INPUT_RENAMES: Final[Mapping[str, str]] = {
+    "Factor_Float": "Factor",
+    "Factor_Vector": "Factor",
+    "A_Float": "A",
+    "B_Float": "B",
+    "A_Color": "A",
+    "B_Color": "B",
+    "A_Vector": "A",
+    "B_Vector": "B",
+}
+# The numbering suffixes: a second or third socket of one name (shader.cpp:1212-1281).
+NUMBERING: Final[tuple[tuple[str, str], ...]] = (
+    ("_001", "2"),
+    (".001", "2"),
+    ("_002", "3"),
+    (".002", "3"),
+)
+# The name a socket gets when no numbering suffix matched (shader.cpp:1212-1281).
+FIRST_COPY_SUFFIX: Final = "1"
+MIX_OUTPUT_RENAMES: Final[Mapping[str, str]] = {
+    "Result_Float": "Result",
+    "Result_Color": "Result",
+    "Result_Vector": "Result",
+}
+FUNCTION_VECTOR_IDNAME: Final = "FunctionNodeInputVector"
+FUNCTION_VECTOR_OUTPUT: Final = "Vector"
+FUNCTION_VECTOR_OUTPUT_RENAME: Final = "Color"
+
+# The four Math operations whose bpy RNA identifier is not their NodeEnum name (MathNode.inc:6-46
+# against bpy 5.2.2's 41 identifiers; the enum guard of B8 step 5 pins both sides).
+ENUM_ALIASES: Final[Mapping[str, str]] = {
+    "FRACT": "fraction",
+    "INVERSE_SQRT": "inversesqrt",
+    "SMOOTH_MAX": "smoothmax",
+    "SMOOTH_MIN": "smoothmin",
+}
+
+
+class PainterlyUnknownNode(Exception):
+    """A node this table has no row for (BRIEF.md:230)."""
+
+    def __init__(self, node_name: str, idname: str) -> None:
+        """Name the node and its Blender type.
+
+        Args:
+            node_name: the Blender node's name, as ``bpy.types.Node.name`` gives it. Where no node
+                is at hand (:func:`cycles_type`, :func:`socket_name`), the idname.
+            idname: the node's ``bpy.types.Node.bl_idname``.
+        """
+        super().__init__(f"{node_name}: the node type {idname} is not in the node table")
+        self.node_name = node_name
+        self.idname = idname
+
+
+@dataclass(frozen=True)
+class NodeRow:
+    """One row of the table: a Cycles node type and its socket names.
+
+    Attributes:
+        cycles_type: ``NodeType::add``'s name, e.g. ``"emission"``.
+        inputs: the Cycles UI names of the linkable inputs, in Cycles' order.
+        outputs: the Cycles UI names of the outputs, in Cycles' order.
+        parameters: reads the node's parameters from Blender's RNA, keyed by Cycles member name,
+            or ``None`` for a node with no parameter a caller must set.
+    """
+
+    cycles_type: str
+    inputs: tuple[str, ...] = ()
+    outputs: tuple[str, ...] = ()
+    parameters: Callable[[bpy.types.Node], dict[str, object]] | None = None
+
+
+def _texture_coordinate_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """The parameters of a Texture Coordinate node (shader.cpp:1084-1093, :1087-1091).
+
+    ``from_dupli`` is Blender's ``from_instancer`` (bpy 5.2.2 has no ``custom1``). When the node
+    names an object, ``use_transform`` is set and ``ob_tfm`` is the object's ``matrix_world`` as
+    four rows of four floats, the form B6's ``TRANSFORM`` takes; Cycles reads its first three rows.
+
+    Args:
+        node: a ``ShaderNodeTexCoord``.
+
+    Returns:
+        ``{"from_dupli": bool}``, plus ``use_transform`` and ``ob_tfm`` when ``node.object`` is set.
+    """
+    parameters: dict[str, object] = {"from_dupli": bool(node.from_instancer)}
+    if node.object is not None:
+        parameters["use_transform"] = True
+        parameters["ob_tfm"] = tuple(
+            tuple(float(value) for value in row) for row in node.object.matrix_world
+        )
+    return parameters
+
+
+# One row per Blender node type, transcribed from the vendored definition named in its comment
+# (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
+NODE_TABLE: Final[Mapping[str, NodeRow]] = {
+    # OutputNode.inc:3-8. Both Blender output nodes are Cycles' one graph output.
+    "ShaderNodeOutputMaterial": NodeRow(
+        CYCLES_OUTPUT, ("Surface", "Volume", "Displacement", "Normal")
+    ),
+    "ShaderNodeOutputWorld": NodeRow(
+        CYCLES_OUTPUT, ("Surface", "Volume", "Displacement", "Normal")
+    ),
+    # EmissionNode.inc:3-10. Its two SVM_INTERNAL mix weights are set by the compiler, not a caller.
+    "ShaderNodeEmission": NodeRow("emission", ("Color", "Strength"), ("Emission",)),
+    # TextureCoordinateNode.inc:3-15. The node has no linkable input; its three SOCKET_* members
+    # are parameters.
+    "ShaderNodeTexCoord": NodeRow(
+        "texture_coordinate",
+        (),
+        ("Generated", "Normal", "UV", "Object", "Camera", "Window", "Reflection"),
+        _texture_coordinate_parameters,
+    ),
+}
+
+
+def _row(idname: str) -> NodeRow:
+    """The row of an idname, or :class:`PainterlyUnknownNode` when it has none."""
+    row = NODE_TABLE.get(idname)
+    if row is None:
+        raise PainterlyUnknownNode(idname, idname)
+    return row
+
+
+def cycles_type(idname: str) -> str:
+    """The Cycles type name of a Blender node type.
+
+    Args:
+        idname: a ``bpy.types.Node.bl_idname``.
+
+    Returns:
+        ``NODE_TABLE[idname].cycles_type``.
+
+    Raises:
+        PainterlyUnknownNode: the idname has no row.
+    """
+    return _row(idname).cycles_type
+
+
+def _input_stages(idname: str, identifier: str) -> list[str]:
+    """The names a Cycles input lookup tries, each made from the previous one (shader.cpp:1212)."""
+    names = [identifier]
+    name = identifier
+    if name.startswith(CLOSURE_PREFIX):
+        name = CLOSURE_NAME + name[len(CLOSURE_PREFIX) :]
+        names.append(name)
+    if idname == MIX_IDNAME and name in MIX_INPUT_RENAMES:
+        name = MIX_INPUT_RENAMES[name]
+        names.append(name)
+    numbered = False
+    for suffix, replacement in NUMBERING:
+        if suffix in name:
+            name = name.replace(suffix, replacement)
+            numbered = True
+    if numbered:
+        names.append(name)
+    else:
+        name = name + FIRST_COPY_SUFFIX
+        names.append(name)
+    return names
+
+
+def input_candidates(idname: str, identifier: str) -> tuple[str, ...]:
+    """The names Cycles tries for an input socket, in order (shader.cpp:1212-1281).
+
+    The identifier; then ``Shader…`` → ``Closure…``; then, for ``ShaderNodeMix`` only, the
+    Factor and A/B renames; then ``_001``/``.001`` → ``2`` and ``_002``/``.002`` → ``3``, else
+    the name with ``1`` appended. Each stage works on the previous stage's name, and a name
+    produced twice is listed once.
+
+    Args:
+        idname: the node's ``bl_idname``.
+        identifier: the socket's ``bpy.types.NodeSocket.identifier``.
+
+    Returns:
+        The candidate names, first to last, without repeats.
+    """
+    return tuple(dict.fromkeys(_input_stages(idname, identifier)))
+
+
+def output_candidates(idname: str, identifier: str) -> tuple[str, ...]:
+    """The names Cycles tries for an output socket, in order (shader.cpp:1283-1323).
+
+    The identifier; ``Shader…`` → ``Closure…``; for ``ShaderNodeMix`` the ``Result_*`` → ``Result``
+    rename; for ``FunctionNodeInputVector`` ``Vector`` → ``Color``. There is no numbering step.
+
+    Args:
+        idname: the node's ``bl_idname``.
+        identifier: the socket's ``bpy.types.NodeSocket.identifier``.
+
+    Returns:
+        The candidate names, first to last, without repeats.
+    """
+    names = [identifier]
+    if identifier.startswith(CLOSURE_PREFIX):
+        names.append(CLOSURE_NAME + identifier[len(CLOSURE_PREFIX) :])
+    if idname == MIX_IDNAME and identifier in MIX_OUTPUT_RENAMES:
+        names.append(MIX_OUTPUT_RENAMES[identifier])
+    if idname == FUNCTION_VECTOR_IDNAME and identifier == FUNCTION_VECTOR_OUTPUT:
+        names.append(FUNCTION_VECTOR_OUTPUT_RENAME)
+    return tuple(dict.fromkeys(names))
+
+
+def _first_named(candidates: tuple[str, ...], names: tuple[str, ...]) -> str | None:
+    """The first candidate that ``names`` contains, or ``None`` when none does."""
+    return next((candidate for candidate in candidates if candidate in names), None)
+
+
+def socket_name(idname: str, identifier: str, side: Literal["in", "out"]) -> str | None:
+    """The Cycles UI name of a socket of a node, or ``None`` when the row names none.
+
+    Args:
+        idname: the node's ``bl_idname``.
+        identifier: the socket's ``bpy.types.NodeSocket.identifier``.
+        side: ``"in"`` for an input, ``"out"`` for an output.
+
+    Returns:
+        The first candidate of the matching ladder that the row names, or ``None``. A ``None`` is a
+        dropped link or a dropped default, not an error.
+
+    Raises:
+        PainterlyUnknownNode: the idname has no row.
+    """
+    row = _row(idname)
+    if side == "in":
+        return _first_named(input_candidates(idname, identifier), row.inputs)
+    return _first_named(output_candidates(idname, identifier), row.outputs)
+
+
+def enum_name(identifier: str) -> str:
+    """The Cycles ``NodeEnum`` name of a Math or Vector Math RNA identifier (rule 3).
+
+    Args:
+        identifier: a ``operation`` enum identifier of bpy, e.g. ``"ADD"``.
+
+    Returns:
+        The alias of :data:`ENUM_ALIASES`, or the identifier lowercased.
+    """
+    return ENUM_ALIASES.get(identifier, identifier.lower())

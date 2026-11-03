@@ -470,11 +470,13 @@ def _shader_material(name: str, node_type: str, inputs: dict) -> bpy.types.Mater
 
 
 def _lobes_of(material) -> tuple[list, tuple]:
-    """The lobes and emission the sync gives ``material``, from a fresh :class:`MaterialTable`."""
-    scene_core = RecordingScene()
-    material_sync.MaterialTable(scene_core).material_index_of(material)
-    (entry,) = scene_core.materials
-    return entry["lobes"], entry["emission"]
+    """The lobes and emission of T5.3's constant mapping of ``material``, warnings recorded.
+
+    Calls the constant mapper directly: routing through :class:`MaterialTable` is B8's to test
+    (the node path), and it would take an Emission material down that path (B8 ruling, 2026-11-03).
+    """
+    messages: list[str] = []
+    return material_sync.material_lobes(material, messages.append)
 
 
 def test_the_glossy_node_has_the_anisotropic_idname(lights_scene) -> None:
@@ -552,9 +554,14 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
 
     material_sync.MaterialTable(scene_core, warn=messages.append).material_index_of(material)
 
-    assert len(messages) == 1
-    assert "'Base Color'" in messages[0]
-    assert "is linked to another node" in messages[0]
+    # Two messages, in this order: B8's fallback first, then T5.3's linked-input warning. Principled
+    # has no row in B8, so the material falls back once, and the constant mapper's warning follows.
+    assert messages == [
+        "Principled BSDF: the node type ShaderNodeBsdfPrincipled is not in the node table; "
+        "T5.3 linked base uses the constant mapping",
+        "Painterly: the input 'Base Color' of the node 'Principled BSDF' is linked to another "
+        "node, which is not followed before M6; its default value is used",
+    ]
     # Base Color is the default SHADER_COLOUR, so the diffuse lobe takes it.
     assert scene_core.materials[0]["lobes"] == [("diffuse", SHADER_COLOUR, 0.0)]
 
@@ -573,9 +580,18 @@ def test_an_unsupported_node_warns_once_and_is_grey(lights_scene) -> None:
             table.material_index_of(material)
         table.material_index_of(materials[0])
 
+    # Three messages mention the Sheen node, in this order. Sheen has no row in B8, so each of the
+    # two materials falls back once, with B8's message naming it: two messages. The constant
+    # mapper's warning is once per table, so the third call for the first material adds nothing.
     messages = [str(w.message) for w in caught if "ShaderNodeBsdfSheen" in str(w.message)]
-    assert len(messages) == 1
-    assert "not supported before M6" in messages[0]
+    assert messages == [
+        "Sheen BSDF: the node type ShaderNodeBsdfSheen is not in the node table; "
+        "T5.3 sheen one uses the constant mapping",
+        "Painterly: the shader node 'Sheen BSDF' (ShaderNodeBsdfSheen) is not supported before M6; "
+        "its material is rendered as grey diffuse",
+        "Sheen BSDF: the node type ShaderNodeBsdfSheen is not in the node table; "
+        "T5.3 sheen two uses the constant mapping",
+    ]
     expected = [("diffuse", BLENDER_DEFAULT_GREY, 0.0)]
     assert [m["lobes"] for m in scene_core.materials] == [expected, expected]
 

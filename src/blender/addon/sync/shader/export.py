@@ -1,0 +1,163 @@
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Blender's flat shader graph → B6's two lists, and the material and world it makes (B8).
+
+:func:`export_graph` takes the :class:`~sync.shader.flatten.FlattenedTree` of B7 and returns the
+``(nodes, links)`` that ``Scene.add_shader`` takes (B6, BRIEF.md:200-202). It follows Cycles'
+``add_nodes_inlined`` (``intern/cycles/blender/shader.cpp:1334-1523``) on the flat graph:
+
+- a node is exported as ``(Cycles type name, parameters, linkable input defaults)``: the parameters
+  come from the row's getter, and each unlinked, available, non-closure input whose socket has a
+  Cycles name gives one default (``shader.cpp:1461-1478``);
+- the output node (a row of Cycles type ``output``) is not a node: Cycles exports only *the* output
+  and gives every other output node ``nullptr`` (``shader.cpp:1180``, ``:1196-1200``,
+  ``:1451-1453``), so its links are dropped (``:1510-1521``);
+- a link keeps its names only when both sockets have a Cycles name in their rows, and a link whose
+  from-node or to-node was not exported is dropped; the tree's output is to-node ``-1``.
+
+The lists come out in the flattened order, and a skipped node does not shift the indices of the
+others. Nothing here reads a socket that is not in a row: an unknown node raises
+:class:`~sync.shader.node_table.PainterlyUnknownNode` and a zone raises B7's
+:class:`~sync.shader.flatten.PainterlyUnsupportedNode`.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Final
+
+from .flatten import OUTPUT_NODE, FlattenedTree
+from .node_table import (
+    CYCLES_OUTPUT,
+    NODE_TABLE,
+    PainterlyUnknownNode,
+    socket_name,
+)
+
+if TYPE_CHECKING:
+    from _painterly import Scene
+
+# One node of B6's list: (Cycles type name, parameters by member name, linkable input defaults by UI
+# name), as ``Scene.add_shader`` takes it (BRIEF.md:200-202).
+NodeSpec = tuple[str, dict[str, object], dict[str, object]]
+
+# One link of B6's list: (from node, output UI name, to node, input UI name), with to-node -1 for
+# the graph's output (B7's OUTPUT_NODE).
+LinkSpec = tuple[int, str, int, str]
+
+# The socket type of a closure (a shader). It has no value form, so no default is exported for it
+# (B6-shader-graph-api.md step 1; shader.cpp:1461-1464).
+SHADER_SOCKET_TYPE: Final = "SHADER"
+
+
+def _default_of(socket) -> object | None:
+    """The default value of an input socket as B6 takes it (Cycles' ``set_default_value``).
+
+    ``VALUE`` → ``float``; ``INT`` → ``int``; ``BOOLEAN`` → ``int`` 0 or 1, because B6's ``INT``
+    branch refuses a Python bool (``shader.cpp:239-244``); ``RGBA`` and ``VECTOR`` → the first three
+    floats; ``STRING`` → ``str``. Any other type has no value form and gives ``None``.
+
+    Args:
+        socket: a ``bpy.types.NodeSocket`` of a graph node.
+
+    Returns:
+        The value, or ``None`` when the socket type has no value form.
+    """
+    kind = socket.type
+    value = socket.default_value
+    if kind == "VALUE":
+        return float(value)
+    if kind == "INT":
+        return int(value)
+    if kind == "BOOLEAN":
+        return int(bool(value))
+    if kind in ("RGBA", "VECTOR"):
+        return (float(value[0]), float(value[1]), float(value[2]))
+    if kind == "STRING":
+        return str(value)
+    return None
+
+
+def _node_spec(flat_node) -> NodeSpec:
+    """The ``(type, parameters, defaults)`` of one exported graph node (rule 4, step 6)."""
+    row = NODE_TABLE[flat_node.idname]
+    parameters = {} if row.parameters is None else dict(row.parameters(flat_node.node))
+    defaults: dict[str, object] = {}
+    for socket in flat_node.node.inputs:
+        if socket.is_unavailable or socket.is_linked or socket.type == SHADER_SOCKET_TYPE:
+            continue
+        name = socket_name(flat_node.idname, socket.identifier, "in")
+        if name is None:
+            continue
+        value = _default_of(socket)
+        if value is not None:
+            defaults[name] = value
+    return row.cycles_type, parameters, defaults
+
+
+def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
+    """Export a flat shader graph as B6's two lists (rule 4).
+
+    Args:
+        tree: the flat graph of a material's or a world's node tree, from
+            :func:`~sync.shader.flatten.flatten_tree`.
+
+    Returns:
+        ``(nodes, links)`` in the flattened order. A node of an output row is dropped with its
+        links; a link whose socket has no Cycles name in its row is dropped.
+
+    Raises:
+        PainterlyUnknownNode: a node whose type has no row in
+            :data:`~sync.shader.node_table.NODE_TABLE`; its ``node_name`` is the node's name.
+    """
+    nodes: list[NodeSpec] = []
+    new_index: dict[int, int] = {}
+    for index, flat_node in enumerate(tree.nodes):
+        row = NODE_TABLE.get(flat_node.idname)
+        if row is None:
+            raise PainterlyUnknownNode(flat_node.name, flat_node.idname)
+        if row.cycles_type == CYCLES_OUTPUT:
+            continue
+        nodes.append(_node_spec(flat_node))
+        new_index[index] = len(nodes) - 1
+
+    links: list[LinkSpec] = []
+    for link in tree.links:
+        if link.from_node not in new_index:
+            continue
+        from_idname = tree.nodes[link.from_node].idname
+        from_name = socket_name(from_idname, link.from_socket, "out")
+        if link.to_node == OUTPUT_NODE:
+            to_index, to_idname = OUTPUT_NODE, tree.output_idname
+        elif link.to_node in new_index:
+            to_index, to_idname = new_index[link.to_node], tree.nodes[link.to_node].idname
+        else:
+            continue
+        to_name = socket_name(to_idname, link.to_socket, "in")
+        if from_name is not None and to_name is not None:
+            links.append((new_index[link.from_node], from_name, to_index, to_name))
+    return nodes, links
+
+
+def export_material(scene_core: Scene, tree: FlattenedTree) -> int:
+    """Add a material node graph to the core and return its material index.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` the shader and the material are added to.
+        tree: the flat graph of the material's node tree.
+
+    Returns:
+        The index ``Scene.add_node_material`` returns.
+    """
+    nodes, links = export_graph(tree)
+    return scene_core.add_node_material(scene_core.add_shader(nodes, links))
+
+
+def export_world(scene_core: Scene, tree: FlattenedTree) -> None:
+    """Set the core's background to the shader of a world's node tree.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` the background is set on.
+        tree: the flat graph of the world's node tree.
+    """
+    nodes, links = export_graph(tree)
+    scene_core.set_background_shader(scene_core.add_shader(nodes, links))

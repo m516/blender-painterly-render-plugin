@@ -48,10 +48,10 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
 
     scene_core = _painterly.Scene()
     sync_camera(scene_core, depsgraph, settings, width, height)
-    materials = MaterialTable(scene_core)
+    materials = MaterialTable(scene_core, stats=stats)
     sync_geometry(scene_core, depsgraph, materials.material_index_of, stats)
     sync_lights(scene_core, depsgraph, settings, stats)
-    sync_world(scene_core, depsgraph.scene, depsgraph.view_layer.world_override)
+    sync_world(scene_core, depsgraph.scene, depsgraph.view_layer.world_override, stats=stats)
     return scene_core
 
 
