@@ -890,3 +890,20 @@ its first failing check.
   since the card was drafted).
 - Panel `review B8 design` 0 (the R81 citation in `## Do not touch`): `tests/blender/test_render_reference.py` stays
   untouched; the citation is history and needs no edit.
+
+### Opus rulings (2026-11-03, after the first run)
+- The conflict with M5-FIX-TQ6a: B8 gives `ShaderNodeEmission` a row, so a material whose surface is an Emission node
+  now takes the node path, which is this card's intent. TQ6a's helper `_lobes_of`
+  (`tests/blender/test_sync_lights_materials.py`) tests T5.3's constant mapping, but it reaches that mapping through
+  `MaterialTable`, whose fake scene has no `add_node_material`. The constant mapping is still the fallback, so its tests
+  stay. The file joins this card's allowedPaths for one change: `_lobes_of` calls the constant mapper
+  `material_sync.material_lobes(material, warn)` directly, with a warn callable that records. Every test that uses it
+  keeps its expected values. No other line of that file changes, and `git diff -U0` shows the change. Routing through
+  `MaterialTable` is this card's to test (E11-E16).
+- Ruling 2 stands, and the first run did not implement it. A fallback goes to `stats.warnings` (or the table's own
+  list) and is also emitted once through the warning channel: the table's `warn` (a `WarnOnce` by default), and a
+  `WarnOnce` in `sync_world` whether or not `stats` is given. Nothing in production reads `stats.warnings` yet, so the
+  console warning is the one the user sees. Add a test that passes a recording `warn` to `MaterialTable` and checks one
+  entry for E12/E13's material, and one for E16's world.
+- Never commit a tree whose `make check` or `make test-blender` fails. When a card conflicts with the tree, stop and
+  report it.

@@ -1342,7 +1342,7 @@ Card: `docs/tasks/M6b/B8-node-table-export.md`. Depends on: M6b-B5, M6b-B6, M6b-
 - A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
   independent checks.
 Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
-allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/shader/export.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_node_materials.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/geometry.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/__init__.py`
+allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/shader/export.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_node_materials.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/blender/addon/sync/geometry.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/__init__.py`, `tests/blender/test_sync_lights_materials.py`
 
 ## M6b-B9: the golden-test harness
 Card: `docs/tasks/M6b/B9-golden-harness.md`. Depends on: M6b-B8, M6b-B5.
