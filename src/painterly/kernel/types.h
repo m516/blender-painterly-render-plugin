@@ -99,10 +99,13 @@ struct KernelPainterlyLobe {
  * smallpaint). With several lobes whose luminances are all zero, the choice is uniform. SPEC §6.
  */
 struct KernelPainterlyMaterial {
-  int lobe_offset;  /* Into PainterlyGlobalsCPU::lobes. */
-  int num_lobes;    /* >= 1 */
-  double3 emission; /* Radiance added on hit before emission_gain (smallpaint `emission`). */
-  int svm_offset;   /* -1: constant lobes. M6: an SVM program overrides lobes/emission per hit. */
+  int lobe_offset;   /* Into PainterlyGlobalsCPU::lobes. */
+  int num_lobes;     /* >= 1 */
+  double3 emission;  /* Radiance added on hit before emission_gain (smallpaint `emission`). */
+  int cycles_shader; /* The Cycles shader id, `sd->shader`, or -1 for constant lobes, today's path.
+                        It is not an offset: the SVM starts at word `id * (1 +
+                        sizeof(SVMNodeShaderJump) / sizeof(uint))` of `svm_nodes`
+                        (svm_eval_nodes_head.inc:13; shader_manager.h:181, :202). */
 };
 
 struct KernelPainterlyCamera {
