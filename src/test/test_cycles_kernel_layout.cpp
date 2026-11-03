@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "cycles_kernel_layout_probe.h"
+#include "painterly/scene/kernel_layout.h"
 
 #include <iterator>
 
@@ -37,6 +38,7 @@ TEST_CASE("cycles kernel layout: two translation units agree")
   CHECK(here.kernel_globals_size == probe.kernel_globals_size);
 
   CHECK(here == probe);
+  CHECK(here == painterly_scene_kernel_layout());
 }
 
 TEST_CASE("cycles kernel layout: global definition set")

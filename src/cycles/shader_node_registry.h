@@ -5,12 +5,16 @@
 
 /* The shader node type registry of cycles_scene (card T6.4).
  *
- * NODE_DEFINE registers a node type from a static initializer in the translation unit that
- * defines it (graph/node_type.h:157-176). A static library links that unit only when something
- * references it, so a node type that nothing references would be missing from NodeType::find().
- * tools/gen_fragment_units.py defines the function below in the same translation unit as every
- * NODE_DEFINE fragment of scene/shader_nodes.cpp, and makes it call each X::get_node_type().
- * Calling it once therefore registers every shader node type that cycles_scene defines. */
+ * NODE_DEFINE only queues X::get_node_type with NodeType::register_on_init
+ * (graph/node_type.h:157-176, graph/node_type.cpp:245-259). The node types are built lazily, at
+ * the first NodeType::find. A static library links a translation unit only when something
+ * references it, so tools/gen_fragment_units.py defines the function below in the same translation
+ * unit as every NODE_DEFINE fragment of scene/shader_nodes.cpp, and makes it call each
+ * X::get_node_type(). Calling this function does two things: it keeps the shader_nodes unit in the
+ * static library, and it builds every type eagerly, once. That is why the module calls it under
+ * std::call_once before its first NodeType::find (src/blender/python.cpp), since the vendored
+ * getter reads its cache outside its lock and a concurrent first call would race
+ * (graph/node_type.h:166-175). */
 
 #include <vector>
 

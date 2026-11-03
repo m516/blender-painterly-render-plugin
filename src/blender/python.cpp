@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -27,6 +28,7 @@
 #include <variant>
 #include <vector>
 
+#include "cycles/shader_node_registry.h"
 #include "painterly/integrator/buffers.h"
 #include "painterly/kernel/sample/sampler.h"
 #include "painterly/kernel/types.h"
@@ -681,6 +683,13 @@ nb::ndarray<nb::numpy, T> numpy_copy(const std::vector<T> &values,
 
 void bind_module(nb::module_ &m)
 {
+  /* Cycles' shader node registry (TQ.4 F11): built once, on the importing thread, before any
+   * NodeType::find. The vendored getter reads its cache outside its lock
+   * (graph/node_type.h:166-175), so a concurrent first call is a race; this call is the one that
+   * fills it. */
+  static std::once_flag cycles_shader_node_types_once;
+  std::call_once(cycles_shader_node_types_once, [] { painterly_cycles_shader_node_types(); });
+
   m.doc() = "Native core of the Painterly render engine (mirrors Cycles' _cycles).";
   m.def("version_info", &version_info, "Return version and build information as a dict.");
   m.def("selftest",

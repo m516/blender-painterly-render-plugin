@@ -72,9 +72,18 @@ add_library(painterly_test_kernel_layout_probe STATIC cycles_kernel_layout_probe
 target_link_libraries(painterly_test_kernel_layout_probe PRIVATE cycles_kernel)
 if(PAINTERLY_TEST_LAYOUT_SKEW)
   target_compile_definitions(painterly_test_kernel_layout_probe PRIVATE __KERNEL_FEATURES__=0)
+  # TQ.4 F3: the skew canary must be able to fail, so it is a ctest test that must fail. With
+  # __KERNEL_FEATURES__=0 the probe's ShaderData is 6384 bytes against 6480 (T6.1:87-91), so the doctest exits 1 and
+  # WILL_FAIL turns that into a pass.
+  add_test(NAME painterly_layout_skew
+           COMMAND painterly_tests "--test-case=cycles kernel layout: two translation units agree")
+  set_tests_properties(painterly_layout_skew PROPERTIES WILL_FAIL TRUE)
 endif()
 target_sources(painterly_tests PRIVATE test_cycles_kernel_layout.cpp test_cycles_kernel_types.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_kernel painterly_test_kernel_layout_probe)
+
+# M6b B1: the empty KernelGlobalsCPU that PainterlyDeviceScene owns, and the pointer that PainterlyGlobalsCPU carries.
+target_sources(painterly_tests PRIVATE test_cycles_globals.cpp)
 
 # T6.3: Cycles' generated SVM interpreter (cycles_svm) and the stack-node doctests.
 target_sources(painterly_tests PRIVATE test_cycles_svm_stack_nodes.cpp)
@@ -97,3 +106,7 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_closures.cpp)
 # T6.8: image texture SVM nodes (cycles_svm) and the in-memory ImageManager (cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
+
+# M6b B1 (TQ.4 F6(c), step 8 of the card): ccl=painterly is PRIVATE to the targets whose sources include a Cycles file that
+# needs the bare token. Four of the sources above include scene/shader_nodes.h.
+target_compile_definitions(painterly_tests PRIVATE ccl=painterly)

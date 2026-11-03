@@ -49,6 +49,17 @@ PainterlyDeviceScene::~PainterlyDeviceScene()
   clear_bvh();
 }
 
+/* Binds the device scene empty (BRIEF.md section 2, "B1"): zero shaders and zero objects, so every
+ * array of kernel/data_arrays.h has width 0 and a null pointer (KernelGlobalsCPU's kernel_array
+ * defaults, src/cycles/shim/kernel/device/cpu/globals.h:31-45), and KernelData has Cycles' closure
+ * budget. B2 and B3 fill the arrays; the pointer never changes, so a device_update that throws
+ * cannot leave it dangling. */
+PainterlyDeviceScene::PainterlyDeviceScene()
+{
+  cycles_.data.max_closures = MAX_CLOSURE;
+  globals_.cycles = &cycles_;
+}
+
 void PainterlyDeviceScene::clear_bvh()
 {
   if (bvh_) {
@@ -87,6 +98,11 @@ void PainterlyDeviceScene::bind_globals()
 PainterlyGlobalsCPU PainterlyDeviceScene::globals() const
 {
   return globals_;
+}
+
+const KernelGlobalsCPU &PainterlyDeviceScene::cycles_globals() const
+{
+  return cycles_;
 }
 
 void PainterlyScene::device_update(PainterlyDeviceScene &ds) const

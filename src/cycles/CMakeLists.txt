@@ -4,6 +4,16 @@
 
 set(PAINTERLY_CYCLES_VENDOR "${PROJECT_SOURCE_DIR}/third_party/cycles")
 
+# T6.1 and TQ.4 F3 (docs/audits/TQ.4.md:45): the kernel definition set comes through cycles_util, the target that puts
+# third_party/cycles on every include path (below). So a source that can see kernel/types.h sees the same __MAX_CLOSURE__.
+# Only the shim kernel/device/cpu/globals.h #errors without __MAX_CLOSURE__; kernel/types.h alone falls back to 64.
+# __KERNEL_FEATURES__, WITH_EMBREE, WITH_OSL and WITH_PATH_GUIDING stay undefined (T6.1 "Definition set").
+set(PAINTERLY_MAX_CLOSURE 64 CACHE STRING
+    "Cycles __MAX_CLOSURE__, the closure slots per ShaderData; 64 is Cycles' value when it is undefined (kernel/types.h:829-830)")
+if(NOT PAINTERLY_MAX_CLOSURE MATCHES "^[1-9][0-9]*$")
+  message(FATAL_ERROR "PAINTERLY_MAX_CLOSURE must be a positive integer, got '${PAINTERLY_MAX_CLOSURE}'")
+endif()
+
 # transform.cpp and boundbox.h stay out of M3: boundbox.h qualifies calls as ccl::min/max/clamp, which
 # does not compile in namespace painterly (T3.2 card, "Vendored files").
 add_library(cycles_util STATIC
@@ -29,7 +39,8 @@ target_include_directories(cycles_util PUBLIC "${PROJECT_SOURCE_DIR}/src")
 # Upstream's Cycles namespace is replaced for every painterly library that links cycles_util.
 target_compile_definitions(cycles_util PUBLIC
   "CCL_NAMESPACE_BEGIN=namespace painterly {"
-  "CCL_NAMESPACE_END=}")
+  "CCL_NAMESPACE_END=}"
+  "__MAX_CLOSURE__=${PAINTERLY_MAX_CLOSURE}")
 
 # MSVC: util/guarded_allocator.h:108-134 (#ifdef _MSC_VER) names std::_Container_proxy and std::allocator, but the
 # header includes only <cstddef>, <cstdlib> and <new>. Upstream compiles Cycles with WITH_BLENDER_GUARDEDALLOC
@@ -89,18 +100,11 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(cycles_graph PUBLIC -Wno-invalid-offsetof)
 endif()
 
-# T6.1: vendored Cycles kernel headers and the one kernel definition set. Every target whose sources include a kernel/
-# header must link cycles_kernel, so that all its translation units compile one KernelData and ShaderData layout. Only
-# the shim kernel/device/cpu/globals.h #errors without __MAX_CLOSURE__; kernel/types.h alone falls back to 64.
-# __KERNEL_FEATURES__, WITH_EMBREE, WITH_OSL and WITH_PATH_GUIDING stay undefined (T6.1 "Definition set").
-set(PAINTERLY_MAX_CLOSURE 64 CACHE STRING
-    "Cycles __MAX_CLOSURE__, the closure slots per ShaderData; 64 is Cycles' value when it is undefined (kernel/types.h:829-830)")
-if(NOT PAINTERLY_MAX_CLOSURE MATCHES "^[1-9][0-9]*$")
-  message(FATAL_ERROR "PAINTERLY_MAX_CLOSURE must be a positive integer, got '${PAINTERLY_MAX_CLOSURE}'")
-endif()
+# T6.1: vendored Cycles kernel headers. The definition set is in cycles_util below (__MAX_CLOSURE__); cycles_kernel
+# only adds the flags of the kernel headers. Every target whose sources include a kernel/ header must link cycles_kernel
+# (or a target that does), so that all its translation units compile one KernelData and ShaderData layout.
 add_library(cycles_kernel INTERFACE)
 target_link_libraries(cycles_kernel INTERFACE cycles_util)
-target_compile_definitions(cycles_kernel INTERFACE __MAX_CLOSURE__=${PAINTERLY_MAX_CLOSURE})
 
 # T6.1: every shim header is reached through its upstream path (shim_markers.cpp). An OBJECT library in ALL, so the
 # wheel builds, which build no tests, compile it with MSVC, Clang and GCC.
@@ -176,7 +180,10 @@ add_library(cycles_scene STATIC
 target_link_libraries(cycles_scene PUBLIC cycles_graph cycles_kernel)
 # Opus decision (T6.4): upstream names its namespace through the CCL_NAMESPACE_* macros and, at
 # scene/shader_nodes.h:992, through the bare token ccl. This maps the token to painterly too.
-target_compile_definitions(cycles_scene PUBLIC ccl=painterly)
+# M6b B1 (TQ.4 F6(c), docs/audits/TQ.4.md:48): PRIVATE. Only the sources of this library need the token; PUBLIC leaked it
+# into every consumer (_painterly included). The consumers that include a file with the token define it themselves:
+# painterly_scene, painterly_tests (src/painterly/scene/CMakeLists.txt, src/test/CMakeLists.txt).
+target_compile_definitions(cycles_scene PRIVATE ccl=painterly)
 
 # T6.5: time_dt() of util/time.cpp, which SVMCompiler::compile (scene/svm.cpp:1184, 1229), util/time.h's scoped_timer and
 # util/progress.h call. Card T6.5 takes this one function as a fragment, assembled into the generated unit "time"

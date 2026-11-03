@@ -6,12 +6,16 @@
 /* PainterlyDeviceScene: the host owner of everything the kernel reads, the counterpart of Cycles'
  * DeviceScene at painterly scale. It holds KernelPainterlyData, the arrays that
  * PainterlyGlobalsCPU points at (painterly/kernel/globals.h) and the Embree scene
- * (painterly/bvh/embree.h), which is built only when the scene has triangles.
- * PainterlyScene::device_update (device_scene.cpp) is the only writer. */
+ * (painterly/bvh/embree.h), which is built only when the scene has triangles, and the Cycles
+ * KernelGlobalsCPU that PainterlyGlobalsCPU::cycles points at (M6b B1). That KernelGlobalsCPU is
+ * bound empty by the constructor: zero shaders and zero objects, so every array of
+ * kernel/data_arrays.h is empty, until B2 and B3 fill it. PainterlyScene::device_update
+ * (device_scene.cpp) is the only writer of the painterly arrays. */
 
 #include <cstdint>
 #include <vector>
 
+#include "kernel/globals.h"
 #include "painterly/bvh/embree.h"
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/types.h"
@@ -22,7 +26,8 @@ class PainterlyScene;
 
 class PainterlyDeviceScene {
  public:
-  PainterlyDeviceScene() = default;
+  /* Binds the Cycles globals empty and points globals_.cycles at them (M6b B1). */
+  PainterlyDeviceScene();
   /* Frees the Embree scene. */
   ~PainterlyDeviceScene();
   /* Non-copyable: globals_ points into this object's arrays. */
@@ -44,6 +49,11 @@ class PainterlyDeviceScene {
    * until this object is destroyed: it points into the vectors above. */
   PainterlyGlobalsCPU globals() const;
 
+  /* The Cycles globals this device scene owns and binds empty (BRIEF.md section 1, decision 1).
+   * Valid while this object lives; the arrays it points at are the device scene's own (empty until
+   * B2 and B3 fill them). */
+  const KernelGlobalsCPU &cycles_globals() const;
+
   /* Releases the Embree scene, if any. */
   void clear_bvh();
 
@@ -62,6 +72,10 @@ class PainterlyDeviceScene {
     return values.empty() ? nullptr : values.data();
   }
 
+  /* The Cycles globals that globals_.cycles points at. This object owns it and every array it will
+   * point at, and the pointer never changes, so a device_update that throws cannot leave it
+   * dangling. */
+  KernelGlobalsCPU cycles_{};
   PainterlyEmbreeScene *bvh_ = nullptr;
   PainterlyGlobalsCPU globals_{};
 };
