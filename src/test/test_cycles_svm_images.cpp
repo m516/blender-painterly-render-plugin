@@ -774,4 +774,164 @@ TEST_CASE("cycles svm images: image manager arrays and handles")
   CHECK_FALSE(metadata.is_channel_packed);
 }
 
+namespace {
+
+/* util/half.h:186-199 and :284-287 in double: `float_to_half_image(f)` clamps f to +-65504 and
+ * then rounds it to half. The clamp is why a non-finite float cannot reach a half image:
+ * Cycles' clamp() is min(max(f, -65504), 65504) (util/math_base.h:371-374), whose comparisons
+ * decide, so the first comparison of a NaN fails and max returns -65504, and min returns it:
+ * NaN becomes -65504, as .cache/scratch/half_image.py prints. */
+double half_image_of(const double f)
+{
+  /* Cycles' min() and max() (util/math_base.h:173-181): the comparison decides, so a NaN first
+   * argument takes the second. */
+  const double high = (f > -65504.0) ? f : -65504.0;
+  const double clamped = (high < 65504.0) ? high : 65504.0;
+  /* The nearest half: round the exact value to 11 significand bits. */
+  if (clamped == 0.0) {
+    return 0.0;
+  }
+  const double a = std::fabs(clamped);
+  const int e = int(std::floor(std::log2(a)));
+  const double scale = std::ldexp(1.0, 10 - e);
+  double m = std::nearbyint(a * scale);
+  return std::copysign(std::ldexp(m, e - 10), clamped);
+}
+
+}  // namespace
+
+TEST_CASE("svm images with a non-finite value in each channel alone")
+{
+  /* zero_if_not_finite(float4) (src/cycles/shim/scene/image.cpp:91-99) tests all four channels:
+   * the old case puts an infinity in x of one texel only, so a mutation of the y, z or w operand
+   * survives. These texels put +inf, -inf and NaN in each channel alone, at the same other-channel
+   * value 0.5, and the alpha at 1 where the channel under test is not w; every one samples as
+   * zero_float4(), which is the pin. The image is unassociated-alpha free (is_unassociated_alpha
+   * false), so no association multiplies the values first (image.cpp:104-118). */
+  const float inf = std::numeric_limits<float>::infinity();
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const float finite = 0.5f;
+  const float values[3] = {inf, -inf, nan};
+  const char *const value_names[3] = {"+inf", "-inf", "NaN"};
+
+  ImageManager manager;
+  int ids[4][3];
+  for (int channel = 0; channel < 4; channel++) {
+    for (int v = 0; v < 3; v++) {
+      float4 texel_value = make_float4(finite, finite, finite, finite);
+      if (channel == 0) {
+        texel_value.x = values[v];
+      }
+      else if (channel == 1) {
+        texel_value.y = values[v];
+      }
+      else if (channel == 2) {
+        texel_value.z = values[v];
+      }
+      else {
+        texel_value.w = values[v];
+      }
+      ids[channel][v] = manager
+                            .add_image(float_image(1, 1, {texel_value}),
+                                       params(INTERPOLATION_CLOSEST, EXTENSION_EXTEND))
+                            .kernel_id();
+    }
+  }
+
+  KernelGlobalsCPU globals;
+  bind_images(globals, manager);
+  PainterlySvmTestProgram program = new_program();
+  const char *const channel_names[4] = {"x", "y", "z", "w"};
+  for (int channel = 0; channel < 4; channel++) {
+    for (int v = 0; v < 3; v++) {
+      add_sample(program,
+                 ids[channel][v],
+                 0.5f,
+                 0.5f,
+                 zero_float4(),
+                 std::string(channel_names[channel]) + " = " + value_names[v]);
+    }
+  }
+  /* A finite texel of the same image type still samples as itself, so the case is not vacuous. */
+  const int finite_id = manager
+                            .add_image(
+                                float_image(1, 1, {make_float4(finite, finite, finite, finite)}),
+                                params(INTERPOLATION_CLOSEST, EXTENSION_EXTEND))
+                            .kernel_id();
+  add_sample(
+      program, finite_id, 0.5f, 0.5f, make_float4(finite, finite, finite, finite), "all finite");
+
+  ShaderData sd = painterly_svm_test_shader_data(0);
+  run_and_check(globals, program, sd, 2 * 13);
+}
+
+TEST_CASE("svm converted half images keep a non-finite float as a finite half")
+{
+  /* A half image can only come from float_to_half_image()
+   * (src/cycles/shim/scene/image.cpp:213-216), which clamps to +-65504 before converting
+   * (util/half.h:284-287). Cycles' clamp() compares, so +inf becomes 65504 and -inf and NaN become
+   * -65504; no half infinity reaches zero_if_not_finite(half4) (image.cpp:80-89): deleting that
+   * function's body is an equivalent mutant while the clamp is there. The half values are
+   * .cache/scratch/half_image.py's, which emulates util/half.h:284-287 and :186-199 in double; its
+   * output is in the answer. */
+  const float inf = std::numeric_limits<float>::infinity();
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const float inputs[3] = {inf, -inf, nan};
+  const float expected[3] = {65504.0f, -65504.0f, -65504.0f};
+
+  ImageManager manager;
+  int ids[3];
+  for (int v = 0; v < 3; v++) {
+    /* A byte source in another colour space becomes a half image (image.cpp:207-216); the four
+     * channels carry the same value, so every channel shows it. */
+    PainterlyImagePixels converted = float_image(
+        1, 1, {make_float4(inputs[v], inputs[v], inputs[v], inputs[v])});
+    converted.source_type = IMAGE_DATA_TYPE_BYTE4;
+    converted.colorspace = PAINTERLY_IMAGE_COLORSPACE_CONVERTED;
+    converted.is_unassociated_alpha = false;
+    ids[v] =
+        manager.add_image(converted, params(INTERPOLATION_CLOSEST, EXTENSION_EXTEND)).kernel_id();
+    CHECK(expected[v] == float(half_image_of(double(inputs[v]))));
+  }
+
+  KernelGlobalsCPU globals;
+  bind_images(globals, manager);
+  PainterlySvmTestProgram program = new_program();
+  const char *const names[3] = {"+inf", "-inf", "NaN"};
+  for (int v = 0; v < 3; v++) {
+    add_sample(program,
+               ids[v],
+               0.5f,
+               0.5f,
+               make_float4(expected[v], expected[v], expected[v], expected[v]),
+               names[v]);
+  }
+  ShaderData sd = painterly_svm_test_shader_data(0);
+  run_and_check(globals, program, sd, 2 * 3);
+}
+
+TEST_CASE("svm image textures default to an identity 3D transform and a zero average colour")
+{
+  /* KernelImageTexture starts with transform_3d = transform_zero() and average_color =
+   * zero_float4() (util/types_image.h:161, :163); ImageManager::add_image() sets
+   * transform_identity() and zero_float4() (src/cycles/shim/scene/image.cpp:160-162). The existing
+   * case checks use_transform_3d only, so deleting :161 or assigning one_float4() at :162 passes
+   * it. Deleting :162 is an equivalent mutant: the member initializer is already zero. */
+  ImageManager manager;
+  const ImageHandle handle = manager.add_image(value_image(),
+                                               params(INTERPOLATION_LINEAR, EXTENSION_REPEAT));
+  REQUIRE(handle.kernel_id() == 0);
+  const KernelImageTexture &tex = manager.get_image_textures()[handle.kernel_id()];
+  CHECK(tex.use_transform_3d == 0);
+  CHECK(tex.transform_3d == transform_identity());
+  CHECK(tex.average_color == zero_float4());
+  /* An invalid image keeps the same defaults (image.cpp:160-162 runs before the validity test). */
+  const ImageHandle invalid = manager.add_image(PainterlyImagePixels(),
+                                                params(INTERPOLATION_LINEAR, EXTENSION_REPEAT));
+  const KernelImageTexture &invalid_tex = manager.get_image_textures()[invalid.kernel_id()];
+  CHECK(invalid_tex.use_transform_3d == 0);
+  CHECK(invalid_tex.transform_3d == transform_identity());
+  CHECK(invalid_tex.average_color == zero_float4());
+}
+
 CCL_NAMESPACE_END

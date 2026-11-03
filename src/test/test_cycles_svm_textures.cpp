@@ -791,4 +791,323 @@ TEST_CASE("cycles svm textures: white noise")
   run_and_check(globals, program, sd, 0);
 }
 
+namespace {
+
+/* ---- C6: a reference for svm_brick() that repeats brick.h:23-68 and :100-110 ---- */
+
+/* svm_brick()'s Fac output (brick.h:23-68) for a point in the mortar band, and the colour of the
+ * brick face (brick.h:100-107) with the mortar factor f the same function returns. The float
+ * operations are the kernel's, in the kernel's order, so the reference gives the kernel's bits
+ * for these inputs; it is a second statement of the same formula, not an independent oracle. */
+struct BrickReference {
+  float f;
+  float3 color;
+};
+
+BrickReference brick_band_reference(const float3 co,
+                                    const float mortar_size,
+                                    const float mortar_smooth,
+                                    const float brick_width_in,
+                                    const float row_height,
+                                    const float offset_amount,
+                                    const int offset_frequency,
+                                    const float squash_amount,
+                                    const int squash_frequency,
+                                    const float3 color1,
+                                    const float3 color2,
+                                    const float3 mortar)
+{
+  const float px = opaque(co.x);
+  const float py = opaque(co.y);
+  float brick_width = opaque(brick_width_in);
+
+  const int rownum = int(floorf(py / row_height));
+  /* brick.h:43-44. With bias 1 the tint is 1 (brick.h:52, saturatef of a value >= 1), so the
+   * colour below is color2 exactly and the 30-bit brick_noise() never enters it. */
+  if (offset_frequency && squash_frequency) {
+    brick_width *= (rownum % squash_frequency) ? 1.0f : squash_amount;
+  }
+  const float offset = (offset_frequency && squash_frequency && !(rownum % offset_frequency)) ?
+                           brick_width * offset_amount :
+                           0.0f;
+
+  const int bricknum = int(floorf((px + offset) / brick_width));
+  const float x = (px + offset) - brick_width * bricknum;
+  const float y = py - row_height * rownum;
+
+  const float min_dist = min(min(x, y), min(brick_width - x, row_height - y));
+  float f;
+  if (min_dist >= mortar_size) {
+    f = 0.0f;
+  }
+  else {
+    /* brick.h:63-64. */
+    const float md = 1.0f - min_dist / mortar_size;
+    const float t = md / mortar_smooth;
+    if (t <= 0.0f) {
+      f = 0.0f;
+    }
+    else if (t >= 1.0f) {
+      f = 1.0f;
+    }
+    else {
+      const float tt = t * t;
+      f = 3.0f * tt - 2.0f * tt * t;
+    }
+  }
+
+  /* brick.h:100-107 with tint 1: color1 = 0 * color1 + 1 * color2 = color2. The face is written
+   * in that form so that `color1` is used as the kernel uses it, without changing a bit. */
+  const float3 face = make_float3(0.0f * color1.x + 1.0f * color2.x,
+                                  0.0f * color1.y + 1.0f * color2.y,
+                                  0.0f * color1.z + 1.0f * color2.z);
+  const float3 color = make_float3(face.x * (1.0f - f) + mortar.x * f,
+                                   face.y * (1.0f - f) + mortar.y * f,
+                                   face.z * (1.0f - f) + mortar.z * f);
+  return BrickReference{f, color};
+}
+
+/* A brick node with the parameters of the mortar-band case. */
+SVMNodeTexBrick band_brick(const float mortar_size,
+                           const float mortar_smooth,
+                           const float brick_width,
+                           const float row_height)
+{
+  return SVMNodeTexBrick{.color1 = c3(0.25f, 0.5f, 1.0f),
+                         .color2 = c3(1.0f, 0.5f, 0.25f),
+                         .mortar = c3(0.0f, 0.125f, 0.25f),
+                         .scale = c(1.0f),
+                         .mortar_size = c(mortar_size),
+                         .bias = c(1.0f),
+                         .brick_width = c(brick_width),
+                         .row_height = c(row_height),
+                         .mortar_smooth = c(mortar_smooth),
+                         .offset_amount = 0.5f,
+                         .squash_amount = 0.5f,
+                         .offset_frequency = 2,
+                         .squash_frequency = 2,
+                         .co = 10,
+                         .color_offset = 20,
+                         .fac_offset = 23};
+}
+
+}  // namespace
+
+TEST_CASE("svm brick with squash and a fractional mortar")
+{
+  /* Mortar Smooth above 0 and a point in the mortar band, so the mortar factor f is strictly
+   * between 0 and 1 (kernel/svm/brick.h:62-65), and Squash other than 1 on a row where
+   * rownum % squash_frequency == 0 (row 0: brick.h:43-44 scale the brick width and the offset)
+   * and on one where it is not (row 1). The expected values are
+   * .cache/scratch/brick_exact.py's (exact Fractions, every intermediate a float32 value with at
+   * most 7 significand bits); its output is in the answer. */
+  KernelGlobalsCPU globals;
+  PainterlySvmTestProgram program = new_program();
+  const float3 co_band_row1 = make_float3(0.578125f, 0.578125f, 0.0f);
+  const float3 co_band_row0 = make_float3(0.015625f, 0.125f, 0.0f);
+  const float3 color1 = make_float3(0.25f, 0.5f, 1.0f);
+  const float3 color2 = make_float3(1.0f, 0.5f, 0.25f);
+  const float3 mortar = make_float3(0.0f, 0.125f, 0.25f);
+
+  add_vector(program, 10, co_band_row1);
+  program.add_node(NODE_TEX_BRICK, band_brick(0.125f, 0.5f, 0.5f, 0.5f));
+  add_vector(program, 10, co_band_row0);
+  SVMNodeTexBrick row0 = band_brick(0.125f, 0.5f, 0.5f, 0.5f);
+  row0.color_offset = 24;
+  row0.fac_offset = 27;
+  program.add_node(NODE_TEX_BRICK, row0);
+
+  /* Row 1: rownum 1, so the width stays 0.5 and the row is not offset; brick 1, local
+   * (0.078125, 0.078125), min_dist 0.078125, md = 1 - 0.625 = 0.375, t = 0.75,
+   * f = 3 t^2 - 2 t^3 = 0.84375. */
+  program.check_equal(23, 0.84375f, "row 1 mortar fac");
+  program.check_equal3(20, make_float3(0.15625f, 0.18359375f, 0.25f), "row 1 mortar color");
+  /* Row 0: the width is 0.5 * 0.5 = 0.25 and the offset 0.25 * 0.5 = 0.125, so brick 0, local
+   * (0.140625, 0.125) and min_dist 0.109375; md = 0.125, t = 0.25, f = 0.15625. The squash
+   * changes the brick number and the local x, so a node that skips it lands in another brick. */
+  program.check_equal(27, 0.15625f, "row 0 mortar fac");
+  program.check_equal3(24, make_float3(0.84375f, 0.44140625f, 0.25f), "row 0 mortar color");
+
+  /* The reference repeats the same formula and gives the same bits. */
+  const BrickReference row1 = brick_band_reference(
+      co_band_row1, 0.125f, 0.5f, 0.5f, 0.5f, 0.5f, 2, 0.5f, 2, color1, color2, mortar);
+  CHECK(row1.f == 0.84375f);
+  CHECK(row1.color == make_float3(0.15625f, 0.18359375f, 0.25f));
+  const BrickReference row0_ref = brick_band_reference(
+      co_band_row0, 0.125f, 0.5f, 0.5f, 0.5f, 0.5f, 2, 0.5f, 2, color1, color2, mortar);
+  CHECK(row0_ref.f == 0.15625f);
+  CHECK(row0_ref.color == make_float3(0.84375f, 0.44140625f, 0.25f));
+
+  ShaderData sd = painterly_svm_test_shader_data(0);
+  run_and_check(globals, program, sd, 0);
+}
+
+TEST_CASE("svm noise at fractional parts that differ per axis")
+{
+  /* The old noise case samples only points whose fractional parts are all 0.5, where fade() is
+   * 0.5 and every mix weight is 0.5. These points have 0.25 on one axis and 0.5 on the other two,
+   * rotated over the three axes, where fade(0.25) = 53/512: the y and z weights of tri_mix()
+   * (noise.h:372-373) then differ, and a swapped pair changes the result. The detail-1 samples
+   * put the second octave at 2p, whose fractional parts are (0.5, 0, 0), not a lattice point, so
+   * "sum += t" without amp changes the sum.
+   *
+   * Every expected value is .cache/scratch/noise_exact.py's, which emulates every float32
+   * operation of snoise_3d(), perlin_3d() (the SSE path noise.h:433-454) and noise_fbm() exactly.
+   * For the three points used here, the perlin_3d() values at p and at 2p (the second octave) have
+   * at most 11 significand bits, the scalar and SSE orders agree, and each noise_fbm() result has
+   * 23 significand bits (.cache/scratch/noise_used_bits.py), so each float32 result is the exact
+   * value. The kernel's own output is in the answer. */
+  KernelGlobalsCPU globals;
+  PainterlySvmTestProgram program = new_program();
+  const float3 points[3] = {make_float3(0.25f, 8.5f, 24.5f),
+                            make_float3(0.5f, 7.25f, 15.5f),
+                            make_float3(0.5f, 0.5f, 2.25f)};
+  for (int i = 0; i < 3; i++) {
+    add_vector(program, 10, points[i]);
+    for (int detail = 0; detail <= 1; detail++) {
+      program.add_node(NODE_TEX_NOISE,
+                       SVMNodeTexNoise{.dimensions = 3,
+                                       .noise_type = NODE_NOISE_FBM,
+                                       .normalize = 0,
+                                       .w = c(0.0f),
+                                       .scale = c(1.0f),
+                                       .detail = c(float(detail)),
+                                       .roughness = c(0.5f),
+                                       .lacunarity = c(2.0f),
+                                       .offset = c(0.0f),
+                                       .gain = c(1.0f),
+                                       .distortion = c(0.0f),
+                                       .vector = 10,
+                                       .value_offset = SVMStackOffset(20 + 2 * i + detail),
+                                       .color_offset = SVM_STACK_INVALID});
+    }
+  }
+  /* A 1D sample at 0.25, where fade(0.25) = 53/512 rather than 0.5. */
+  program.add_node(NODE_TEX_NOISE,
+                   SVMNodeTexNoise{.dimensions = 1,
+                                   .noise_type = NODE_NOISE_FBM,
+                                   .normalize = 1,
+                                   .w = c(0.25f),
+                                   .scale = c(1.0f),
+                                   .detail = c(0.0f),
+                                   .roughness = c(0.5f),
+                                   .lacunarity = c(2.0f),
+                                   .offset = c(0.0f),
+                                   .gain = c(1.0f),
+                                   .distortion = c(0.0f),
+                                   .vector = 10,
+                                   .value_offset = 26,
+                                   .color_offset = SVM_STACK_INVALID});
+
+  /* snoise_3d() is 0.9820f * perlin_3d() (noise.h:679-682, 725-736); at these points perlin_3d()
+   * is a power of two, so the product is exact. normalize 0 returns the raw sum. */
+  program.check_equal(20, -0.06137499958276749f, "3D at (0.25, 8.5, 24.5)");
+  /* detail 1: t0 = -0.06137499958276749 at p, t1 = 0.24549999833106995 at 2p, so
+   * sum = t0 + t1 / 2 = 0.06137499958276749; without amp it would be 0.18412500619888306. */
+  program.check_equal(21, 0.06137499958276749f, "3D detail 1 at (0.25, 8.5, 24.5)");
+  program.check_equal(22, 0.12274999916553497f, "3D at (0.5, 7.25, 15.5)");
+  program.check_equal(23, 0.24549999833106995f, "3D detail 1 at (0.5, 7.25, 15.5)");
+  program.check_equal(24, -0.06137499958276749f, "3D at (0.5, 0.5, 2.25)");
+  program.check_equal(25, 0.06137499958276749f, "3D detail 1 at (0.5, 0.5, 2.25)");
+  /* 1D: snoise_1d() = 0.25f * perlin_1d() = 0.3167724609375, and 0.5 t + 0.5. */
+  program.check_equal(26, 0.65838623046875f, "1D at 0.25, normalized");
+
+  ShaderData sd = painterly_svm_test_shader_data(0);
+  run_and_check(globals, program, sd, 0);
+}
+
+TEST_CASE("svm noise octave amplitude at a two-octave 1D sample")
+{
+  /* The second octave of noise_fbm() is scaled by its amplitude (kernel/svm/fractal_noise.h:23,
+   * :73: sum += t * amp). The 1D sample at 0.25 has detail 1, so the second octave is evaluated
+   * at 0.5 with amp 0.5; without amp it would add the full t. Every value below is exact:
+   * snoise_1d() is one multiply by 0.25f (noise.h:691-700) of a perlin_1d() value with at most
+   * 13 significand bits, and amp is a power of two.
+   *
+   * .cache/scratch/noise_exact.py prints perlin_1d(1/4) = 2595/2048 and perlin_1d(1/2) = 5/4
+   * (exact Fractions, every intermediate within float32), so snoise_1d(1/4) = 2595/8192 and
+   * snoise_1d(1/2) = 5/16, and the sum is 2595/8192 + (5/16) / 2 = 0.4730224609375; without amp it
+   * is 0.6292724609375. */
+  KernelGlobalsCPU globals;
+  PainterlySvmTestProgram program = new_program();
+  program.add_node(NODE_TEX_NOISE,
+                   SVMNodeTexNoise{.dimensions = 1,
+                                   .noise_type = NODE_NOISE_FBM,
+                                   .normalize = 0,
+                                   .w = c(0.25f),
+                                   .scale = c(1.0f),
+                                   .detail = c(1.0f),
+                                   .roughness = c(0.5f),
+                                   .lacunarity = c(2.0f),
+                                   .offset = c(0.0f),
+                                   .gain = c(1.0f),
+                                   .distortion = c(0.0f),
+                                   .vector = 10,
+                                   .value_offset = 23,
+                                   .color_offset = SVM_STACK_INVALID});
+  program.check_equal(23, 0.4730224609375f, "1D detail 1 at 0.25");
+
+  ShaderData sd = painterly_svm_test_shader_data(0);
+  run_and_check(globals, program, sd, 0);
+}
+
+TEST_CASE("svm noise 3D depends on fade at points where the identity fade differs")
+{
+  /* perlin_3d (kernel/svm/noise.h:433-454) weights its lattice values with fade() (:285-290). At
+   * (1/4, 9/4, 9/4) the identity fade gives perlin_3d = 0 where fade gives 1824525/67108864, and
+   * at (3/4, 9/4, 5/4) it gives -3/32 where fade gives -4938381/67108864 (.cache/scratch/
+   * noise_fade_points.py, exact Fractions; every intermediate of both perlin_3d values is a
+   * float32 value, the second with 23 significand bits). The kernel then rounds once, in the
+   * product with 0.9820f (noise_scale3, :679-682), which the exact arithmetic does not represent
+   * in 24 bits, so the values are not pinned with ==. Instead the test pins floor(S) with S = 2^20
+   * * snoise_3d(): the scaling is exact, and |S_kernel - S_exact| <= 2^-24 |S_exact| (the one
+   * rounding), which is 0.00167 and 0.00452 at these points. The fractional parts of the exact S
+   * are 0.0553 and 0.7170, further from the integers than those bounds, so floor(S_kernel) =
+   * floor(S_exact): 27995 and -75774. The identity fade gives S = 0, floor 0, and fails both
+   * checks. */
+  KernelGlobalsCPU globals;
+  PainterlySvmTestProgram program = new_program();
+  const float3 points[2] = {make_float3(0.25f, 2.25f, 2.25f), make_float3(0.75f, 2.25f, 1.25f)};
+  const float expected_floor[2] = {27995.0f, -75774.0f};
+  for (int i = 0; i < 2; i++) {
+    add_vector(program, 10, points[i]);
+    const SVMStackOffset noise = SVMStackOffset(30 + 3 * i);
+    const SVMStackOffset scaled = SVMStackOffset(31 + 3 * i);
+    const SVMStackOffset floored = SVMStackOffset(32 + 3 * i);
+    program.add_node(NODE_TEX_NOISE,
+                     SVMNodeTexNoise{.dimensions = 3,
+                                     .noise_type = NODE_NOISE_FBM,
+                                     .normalize = 0,
+                                     .w = c(0.0f),
+                                     .scale = c(1.0f),
+                                     .detail = c(0.0f),
+                                     .roughness = c(0.5f),
+                                     .lacunarity = c(2.0f),
+                                     .offset = c(0.0f),
+                                     .gain = c(1.0f),
+                                     .distortion = c(0.0f),
+                                     .vector = 10,
+                                     .value_offset = noise,
+                                     .color_offset = SVM_STACK_INVALID});
+    /* S = snoise * 2^20 (exact), then floor(S), both as SVM math nodes. */
+    program.add_node(NODE_MATH,
+                     SVMNodeMath{.math_type = NODE_MATH_MULTIPLY,
+                                 .value1 = painterly_svm_input_stack(noise),
+                                 .value2 = painterly_svm_input_constant(1048576.0f),
+                                 .value3 = painterly_svm_input_constant(0.0f),
+                                 .result_offset = scaled});
+    program.add_node(NODE_MATH,
+                     SVMNodeMath{.math_type = NODE_MATH_FLOOR,
+                                 .value1 = painterly_svm_input_stack(scaled),
+                                 .value2 = painterly_svm_input_constant(0.0f),
+                                 .value3 = painterly_svm_input_constant(0.0f),
+                                 .result_offset = floored});
+    program.check_equal(
+        floored, expected_floor[i], "floor(2^20 snoise_3d) at point " + std::to_string(i));
+  }
+
+  ShaderData sd = painterly_svm_test_shader_data(0);
+  run_and_check(globals, program, sd, 0);
+}
+
 CCL_NAMESPACE_END

@@ -829,4 +829,226 @@ TEST_CASE("cycles svm closures: the collector on hand-made closures")
   CHECK_FALSE(painterly_svm_lobe_kind(CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID, &kind));
 }
 
+namespace {
+
+/* The XYZ-to-Rec.709 matrix that the shim's ShaderManager constructor builds
+ * (src/cycles/shim/scene/shader.cpp:60-71, upstream util/colorspace.cpp:687-703). */
+Transform xyz_to_rec709()
+{
+  return make_transform(3.2404542f,
+                        -1.5371385f,
+                        -0.4985314f,
+                        0.0f,
+                        -0.9692660f,
+                        1.8760108f,
+                        0.0415560f,
+                        0.0f,
+                        0.0556434f,
+                        -0.2040259f,
+                        1.0572252f,
+                        0.0f);
+}
+
+}  // namespace
+
+TEST_CASE("svm thin film table is the Rec.709 transform of the raw colour matching functions")
+{
+  /* ShaderManager::compute_thin_film_table (upstream scene/shader.cpp:932-993, the shim's copy at
+   * src/cycles/shim/scene/shader.cpp:108-169) turns the raw table_thin_film_cmf into the RGB
+   * table that KernelTables::thin_film_table indexes. The existing case compares the manager's
+   * table with another ShaderManager's, so a change to that function changes both and passes.
+   * This case recomputes all 6 * THIN_FILM_TABLE_SIZE entries from the raw table and the matrix,
+   * operation by operation in the same order as scene/shader.cpp:143-168.
+   *
+   * The equality is exact on every CPU: both sides call the same transform_direction() on the same
+   * twelve matrix floats and the same six table floats, in the same translation unit and the same
+   * process. transform_direction() uses madd() (util/transform.h:157-177,
+   * util/math_float4.h:238-251), which is fused on NEON and unfused on the x86-64 builds, but the
+   * choice is fixed at compile time, so both sides fuse or neither does. The multiplication and
+   * the normalization are identical single operations. */
+  const Transform matrix = xyz_to_rec709();
+
+  vector<float> expected(6 * THIN_FILM_TABLE_SIZE);
+  float3 normalization;
+  for (int i = 0; i < THIN_FILM_TABLE_SIZE; i++) {
+    const float *table_row = table_thin_film_cmf[i];
+    const float3 xyz_real = make_float3(table_row[0], table_row[1], table_row[2]);
+    const float3 xyz_imag = make_float3(table_row[3], table_row[4], table_row[5]);
+    const float3 rgb_real = transform_direction(&matrix, xyz_real);
+    const float3 rgb_imag = transform_direction(&matrix, xyz_imag);
+    if (i == 0) {
+      normalization = 1.0f / rgb_real;
+    }
+    expected[i + 0 * THIN_FILM_TABLE_SIZE] = rgb_real.x * normalization.x;
+    expected[i + 1 * THIN_FILM_TABLE_SIZE] = rgb_real.y * normalization.y;
+    expected[i + 2 * THIN_FILM_TABLE_SIZE] = rgb_real.z * normalization.z;
+    expected[i + 3 * THIN_FILM_TABLE_SIZE] = rgb_imag.x * normalization.x;
+    expected[i + 4 * THIN_FILM_TABLE_SIZE] = rgb_imag.y * normalization.y;
+    expected[i + 5 * THIN_FILM_TABLE_SIZE] = rgb_imag.z * normalization.z;
+  }
+
+  const ThinFilmProbe probe;
+  REQUIRE(probe.table().size() == expected.size());
+  /* Bit for bit: memcmp, not a tolerance. */
+  CHECK(std::memcmp(probe.table().data(), expected.data(), sizeof(float) * expected.size()) == 0);
+  /* The DC terms the old case pins, as the recomputation gives them: the imaginary part of row 0
+   * is zero in the raw table, so its three RGB entries are 0 times a normalization. */
+  CHECK(expected[0 + 3 * THIN_FILM_TABLE_SIZE] == 0.0f);
+  CHECK(expected[0 + 4 * THIN_FILM_TABLE_SIZE] == 0.0f);
+  CHECK(expected[0 + 5 * THIN_FILM_TABLE_SIZE] == 0.0f);
+  /* The real DC terms are 1 by construction: rgb_real * (1 / rgb_real) is one only if the product
+   * rounds back to one; check what the code gives, bit for bit, rather than assuming. */
+  CHECK(probe.table()[0 * THIN_FILM_TABLE_SIZE + 0] ==
+        transform_direction(&matrix,
+                            make_float3(table_thin_film_cmf[0][0],
+                                        table_thin_film_cmf[0][1],
+                                        table_thin_film_cmf[0][2]))
+                .x *
+            (1.0f / transform_direction(&matrix,
+                                        make_float3(table_thin_film_cmf[0][0],
+                                                    table_thin_film_cmf[0][1],
+                                                    table_thin_film_cmf[0][2]))
+                        .x));
+}
+
+TEST_CASE("svm principled coat is a mirror lobe of F0 over the layers below it")
+{
+  /* The coat is the second layer of painterly_svm_principled (kernel/svm/closure.h:146-176): a GGX
+   * microfacet of weight `coat_weight * weight` whose Fresnel payload is
+   * bsdf_microfacet_setup_fresnel_dielectric (kernel/closure/bsdf_microfacet.h:1038-1047), so the
+   * collector's DIELECTRIC case (painterly/kernel/svm/collect.h:110-111) makes the lobe weight the
+   * closure weight times F0_from_ior(Coat IOR). IOR 3 gives F0 = ((3 - 1) / (3 + 1))^2 = 1/4
+   * exactly (F0_from_ior, kernel/closure/bsdf_util.h:290-293). No Principled variant of the
+   * existing cases sets Coat Weight, so this lobe and that collector case run in no other test.
+   *
+   * The closure weight itself is not 0.5: the setup runs microfacet_ggx_preserve_energy
+   * (kernel/closure/bsdf_microfacet.h:432-490), which scales it by E / E_avg from the lookup
+   * tables. The lobe weight is therefore pinned against the closure weight times 1/4: a
+   * multiplication by a power of two is exact, so the equality is bit-exact on every CPU. */
+  const unique_ptr<Scene> scene = make_scene();
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *principled = rough_principled(*graph);
+  principled->input("Coat Weight")->set(0.5f);
+  principled->input("Coat IOR")->set(3.0f);
+  add_surface(*scene, std::move(graph), principled, "BSDF");
+  compile(*scene);
+
+  const PrincipledReference r = principled_reference();
+  Evaluation e;
+  evaluate(*scene, 0, e);
+  /* Three lobes: the coat's mirror lobe, the specular mirror lobe, and the diffuse lobe. */
+  REQUIRE(e.material.num_lobes == 3);
+  CHECK(e.material.lobes[0].kind == LOBE_MIRROR);
+  CHECK(e.material.lobes[1].kind == LOBE_MIRROR);
+  CHECK(e.material.lobes[2].kind == LOBE_DIFFUSE);
+
+  /* The coat's closure: a GGX microfacet of IOR 3 with the DIELECTRIC Fresnel payload. */
+  REQUIRE(e.sd.num_closure == 3);
+  CHECK(e.sd.closure[0].type == CLOSURE_BSDF_MICROFACET_GGX_ID);
+  const MicrofacetBsdf *coat = (const MicrofacetBsdf *)&e.sd.closure[0];
+  CHECK(coat->fresnel_type == MicrofacetFresnel::DIELECTRIC);
+  CHECK(coat->ior == 3.0f);
+
+  /* The lobe weight is the closure weight times F0 = 1/4, per channel (collect.h:110-111, whose
+   * painterly_svm_lobe_weight multiplies in double: 0.25 is exact there too). A collector that
+   * returned one_spectrum() for DIELECTRIC would give the closure weight itself. */
+  const double f0 = 0.25;
+  CHECK(e.material.lobes[0].weight.x == f0 * double(e.sd.closure[0].weight.x));
+  CHECK(e.material.lobes[0].weight.y == f0 * double(e.sd.closure[0].weight.y));
+  CHECK(e.material.lobes[0].weight.z == f0 * double(e.sd.closure[0].weight.z));
+  /* A mirror lobe of a microfacet carries no IOR in the collector (collect.h:183-187). */
+  CHECK(e.material.lobes[0].ior == 0.0);
+
+  /* The layer below the coat is the specular lobe of f0, as the existing Principled case derives
+   * it; the coat attenuates it by closure_layering_weight() (kernel/closure/bsdf_util.h:440-444),
+   * so it stays positive and below the uncoated f0. Its exact value comes through the lookup
+   * tables, so it is not pinned. */
+  CHECK(e.material.lobes[1].weight.x > 0.0);
+  CHECK(e.material.lobes[1].weight.x < double(r.f0));
+}
+
+TEST_CASE("svm FresnelDielectricTint reflection is F0 times the reflection tint")
+{
+  /* A hand-made closure, as the conductor of the collector case is: no node emits
+   * FresnelDielectricTint (bsdf_microfacet_setup_fresnel_dielectric_tint,
+   * kernel/closure/bsdf_microfacet.h:941-961, has no caller), so the collector's DIELECTRIC_TINT
+   * case (painterly/kernel/svm/collect.h:112-114) runs in no other test. Its lobe weight is the
+   * closure weight times F0_from_ior(ior) times the reflection tint, per channel; a mutation that
+   * drops F0, drops the tint or reads the transmission tint changes it. */
+  ShaderData sd = painterly_svm_test_shader_data(0);
+  sd.N = make_float3(0.0f, 0.0f, 1.0f);
+  sd.Ng = sd.N;
+  sd.wi = sd.N;
+
+  const float3 weight = make_float3(0.5f, 0.25f, 0.125f);
+  const float ior = 3.0f; /* F0_from_ior(3) = 1/4, exact */
+  const float3 reflection_tint = make_float3(0.5f, 1.0f, 0.25f);
+  const float3 transmission_tint = make_float3(0.125f, 0.5f, 1.0f);
+
+  MicrofacetBsdf *bsdf = (MicrofacetBsdf *)bsdf_alloc(&sd, sizeof(MicrofacetBsdf), weight);
+  REQUIRE(bsdf != nullptr);
+  bsdf->N = sd.N;
+  bsdf->T = zero_float3();
+  bsdf->ior = ior;
+  bsdf->alpha_x = bsdf->alpha_y = 0.25f;
+  sd.flag |= bsdf_microfacet_ggx_setup(bsdf);
+  FresnelDielectricTint *fresnel = (FresnelDielectricTint *)closure_alloc_extra(
+      &sd, sizeof(FresnelDielectricTint));
+  REQUIRE(fresnel != nullptr);
+  fresnel->thin_film.thickness = 0.0f;
+  fresnel->thin_film.ior = 1.0f;
+  fresnel->reflection_tint = reflection_tint;
+  fresnel->transmission_tint = transmission_tint;
+  bsdf->fresnel_type = MicrofacetFresnel::DIELECTRIC_TINT;
+  bsdf->fresnel = fresnel;
+
+  PainterlySvmMaterial material;
+  painterly_svm_collect(&sd, &material);
+  REQUIRE(material.num_lobes == 1);
+  CHECK(material.lobes[0].kind == LOBE_MIRROR);
+  /* 0.5 * 0.25 * 0.5 = 0.0625, 0.25 * 0.25 * 1 = 0.0625, 0.125 * 0.25 * 0.25 = 0.0078125: every
+   * factor is a power of two, so the products are exact in float32 and in the collector's double
+   * multiplication. */
+  CHECK(material.lobes[0].weight.x == 0.0625);
+  CHECK(material.lobes[0].weight.y == 0.0625);
+  CHECK(material.lobes[0].weight.z == 0.0078125);
+  /* The transmission tint must not appear: with it the weight would be 1/64, 1/32, 1/32
+   * (.cache/scratch/tint_exact.py), so these checks exclude it. */
+  CHECK(material.lobes[0].weight.x != 0.015625);
+  CHECK(material.lobes[0].weight.y != 0.03125);
+  CHECK(material.lobes[0].weight.z != 0.03125);
+}
+
+TEST_CASE("svm principled coat closure weight is linear in Coat Weight")
+{
+  /* closure.h:158 gives the coat the weight coat_weight * weight. The energy-preservation factor
+   * that the coat's setup applies (bsdf_microfacet.h:1043-1046, from the lookup tables) does not
+   * depend on that weight, and the coat's input weight is the same for both values, so the coat
+   * closure's weight is Coat Weight times one factor that is the same for both. Coat Weight 0.5
+   * and 0.25 differ by a power of two, so the two products are exact and the ratio is 2 bit for
+   * bit. A mutation that drops coat_weight leaves the ratio at 1. */
+  const auto coat_closure_weight = [](const float coat_weight) {
+    const unique_ptr<Scene> scene = make_scene();
+    unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+    ShaderNode *principled = rough_principled(*graph);
+    principled->input("Coat Weight")->set(coat_weight);
+    principled->input("Coat IOR")->set(3.0f);
+    add_surface(*scene, std::move(graph), principled, "BSDF");
+    compile(*scene);
+    Evaluation e;
+    evaluate(*scene, 0, e);
+    REQUIRE(e.sd.num_closure == 3);
+    REQUIRE(e.sd.closure[0].type == CLOSURE_BSDF_MICROFACET_GGX_ID);
+    return e.sd.closure[0].weight;
+  };
+  const float3 half = coat_closure_weight(0.5f);
+  const float3 quarter = coat_closure_weight(0.25f);
+  CHECK(quarter.x > 0.0f);
+  CHECK(quarter.y > 0.0f);
+  CHECK(quarter.z > 0.0f);
+  CHECK(half.x == 2.0f * quarter.x);
+  CHECK(half.y == 2.0f * quarter.y);
+  CHECK(half.z == 2.0f * quarter.z);
+}
+
 CCL_NAMESPACE_END

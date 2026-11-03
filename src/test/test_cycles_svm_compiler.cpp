@@ -531,4 +531,383 @@ TEST_CASE("cycles svm compiler: Math through compiler and SVM equals an independ
   }
 }
 
+namespace {
+
+/* ---- B2: KernelShader::flags, one row per condition of device_update_common ---- */
+
+/* The members of Shader that device_update_common reads (scene/shader.cpp:612-748) and the
+ * getters it goes through (src/cycles/shim/scene/shader.h:73-117), with the values that give no
+ * flag beyond the two defaults. */
+struct FlagState {
+  bool has_surface = true;
+  bool has_surface_transparent = false;
+  bool use_transparent_shadow = true;
+  bool has_surface_raytrace = false;
+  bool has_volume = false;
+  bool has_volume_connected = false;
+  bool has_volume_spatial_varying = false;
+  bool has_volume_attribute_dependency = false;
+  bool has_bssrdf_bump = false;
+  bool has_bump_from_displacement = false;
+  bool has_bump_from_surface = false;
+  bool has_light_path_node = false;
+  VolumeSampling volume_sampling_method = VOLUME_SAMPLING_MULTIPLE_IMPORTANCE;
+  int volume_interpolation_method = VOLUME_INTERPOLATION_LINEAR;
+  DisplacementMethod displacement_method = DISPLACE_BUMP;
+  bool use_bump_map_correction = true;
+};
+
+/* An Emission -> Output.Surface graph, and also -> Output.Volume when `volume` is set, so that
+ * Shader::set_graph() records has_volume_connected (scene/shader.cpp:306-308). */
+unique_ptr<ShaderGraph> emission_graph(const bool volume)
+{
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *emission = create_node_by_name(*graph, "emission");
+  emission->input("Color")->set(make_float3(1.0f, 1.0f, 1.0f));
+  emission->input("Strength")->set(1.0f);
+  /* Not finalized: the lone closure's SurfaceMixWeight is 0 + 1 (as prepare_unfolded()). */
+  emission->input("SurfaceMixWeight")->set(1.0f);
+  graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+  if (volume) {
+    graph->connect(emission->output("Emission"), graph->output()->input("Volume"));
+  }
+  return graph;
+}
+
+/* Adds an Emission shader to `scene`, referenced when `referenced` is set. */
+Shader *add_emission_shader(Scene &scene, const bool volume, const bool referenced)
+{
+  unique_ptr<Shader> shader = make_unique<Shader>();
+  shader->set_graph(emission_graph(volume));
+  if (referenced) {
+    shader->reference();
+  }
+  scene.shaders.push_back(std::move(shader));
+  return scene.shaders[scene.shaders.size() - 1];
+}
+
+/* One shader whose members `state` sets, compiled by device_update_post(), and its
+ * KernelShader::flags. The graph is emission_graph(state.has_volume_connected); it is not
+ * finalized, so the shader id is 0 and has_surface is the test's, not the graph's. */
+uint flags_of(const FlagState &state)
+{
+  const unique_ptr<Scene> scene = make_scene();
+  Shader *shader = add_shader(*scene, emission_graph(state.has_volume_connected));
+  shader->id = 0;
+  shader->has_surface = state.has_surface;
+  shader->has_surface_transparent = state.has_surface_transparent;
+  shader->use_transparent_shadow = state.use_transparent_shadow;
+  shader->has_surface_raytrace = state.has_surface_raytrace;
+  shader->has_volume = state.has_volume;
+  shader->has_volume_connected = state.has_volume_connected;
+  shader->has_volume_spatial_varying = state.has_volume_spatial_varying;
+  shader->has_volume_attribute_dependency = state.has_volume_attribute_dependency;
+  shader->has_bssrdf_bump = state.has_bssrdf_bump;
+  shader->has_bump_from_displacement = state.has_bump_from_displacement;
+  shader->has_bump_from_surface = state.has_bump_from_surface;
+  shader->has_light_path_node = state.has_light_path_node;
+  shader->volume_sampling_method = state.volume_sampling_method;
+  shader->volume_interpolation_method = state.volume_interpolation_method;
+  shader->displacement_method = state.displacement_method;
+  shader->use_bump_map_correction = state.use_bump_map_correction;
+
+  Progress progress;
+  shader_manager(*scene).device_update_post(nullptr, &scene->dscene, scene.get(), progress);
+
+  /* The compiler only ever sets these members to true (upstream scene/svm.cpp:578-581,
+   * :586-589, :795-804), so every member this test set keeps its value, and every member it left
+   * false is false: the flags below are the only ones the shader can have. */
+  CHECK(shader->has_surface == state.has_surface);
+  CHECK(shader->has_surface_transparent == state.has_surface_transparent);
+  CHECK(shader->use_transparent_shadow == state.use_transparent_shadow);
+  CHECK(shader->has_surface_raytrace == state.has_surface_raytrace);
+  CHECK(shader->has_volume == state.has_volume);
+  CHECK(shader->has_volume_connected == state.has_volume_connected);
+  CHECK(shader->has_volume_spatial_varying == state.has_volume_spatial_varying);
+  CHECK(shader->has_volume_attribute_dependency == state.has_volume_attribute_dependency);
+  CHECK(shader->has_bssrdf_bump == state.has_bssrdf_bump);
+  CHECK(shader->has_bump_from_displacement == state.has_bump_from_displacement);
+  CHECK(shader->has_bump_from_surface == state.has_bump_from_surface);
+  CHECK(shader->has_light_path_node == state.has_light_path_node);
+  CHECK(shader->volume_sampling_method == state.volume_sampling_method);
+  CHECK(shader->volume_interpolation_method == state.volume_interpolation_method);
+  CHECK(shader->displacement_method == state.displacement_method);
+  CHECK(shader->use_bump_map_correction == state.use_bump_map_correction);
+
+  REQUIRE(scene->dscene.shaders.size() == 1);
+  return scene->dscene.shaders[0].flags;
+}
+
+}  // namespace
+
+TEST_CASE("svm shader flags: one row per condition of device_update_common")
+{
+  /* Each row sets the members of one condition (scene/shader.cpp:612-748) and nothing else, so
+   * its expected flags are the two defaults (volume_sampling_method = MULTIPLE_IMPORTANCE and
+   * use_bump_map_correction = true, scene/shader.cpp:52, 58-61) plus exactly the SD_* bits of
+   * that condition's line (kernel/types.h:934-969). */
+  struct Row {
+    std::string label;
+    FlagState state;
+    uint expected;
+  };
+  std::vector<Row> rows;
+  const auto add = [&rows](const std::string &label, const FlagState &state, const uint expected) {
+    rows.push_back(Row{label, state, expected});
+  };
+
+  /* No condition holds: the two defaults only. */
+  add("no condition", FlagState(), default_shader_flags);
+
+  /* :273 `has_surface_transparent && get_use_transparent_shadow`, each operand alone (:274):
+   * has_surface_transparent with use_transparent_shadow false, and use_transparent_shadow (the
+   * default) without has_surface_transparent, the row above. */
+  {
+    FlagState s;
+    s.has_surface_transparent = true;
+    s.use_transparent_shadow = false;
+    add("has_surface_transparent alone", s, default_shader_flags);
+  }
+  {
+    FlagState s;
+    s.has_surface_transparent = true;
+    add("has_surface_transparent with use_transparent_shadow",
+        s,
+        default_shader_flags | SD_HAS_TRANSPARENT_SHADOW);
+  }
+  {
+    FlagState s;
+    s.has_surface_transparent = true;
+    s.use_transparent_shadow = false;
+    add("has_surface_transparent without use_transparent_shadow", s, default_shader_flags);
+  }
+
+  /* :276-277. */
+  {
+    FlagState s;
+    s.has_surface_raytrace = true;
+    add("has_surface_raytrace", s, default_shader_flags | SD_HAS_RAYTRACE);
+  }
+
+  /* :279-285: has_volume also sets SD_HAS_TRANSPARENT_SHADOW. */
+  {
+    FlagState s;
+    s.has_volume = true;
+    add("has_volume", s, default_shader_flags | SD_HAS_VOLUME | SD_HAS_TRANSPARENT_SHADOW);
+  }
+
+  /* :287 `has_volume_connected && !has_surface`, each operand alone (:288). */
+  {
+    FlagState s;
+    s.has_volume_connected = true;
+    add("has_volume_connected with a surface", s, default_shader_flags);
+  }
+  {
+    FlagState s;
+    s.has_surface = false;
+    add("no surface alone", s, default_shader_flags);
+  }
+  {
+    FlagState s;
+    s.has_surface = false;
+    s.has_volume_connected = true;
+    add("has_volume_connected without a surface", s, default_shader_flags | SD_HAS_ONLY_VOLUME);
+  }
+
+  /* :290 `has_volume && has_volume_spatial_varying`, each operand alone (:291). */
+  {
+    FlagState s;
+    s.has_volume_spatial_varying = true;
+    add("has_volume_spatial_varying alone", s, default_shader_flags);
+  }
+  {
+    FlagState s;
+    s.has_volume = true;
+    s.has_volume_spatial_varying = true;
+    add("has_volume with has_volume_spatial_varying",
+        s,
+        default_shader_flags | SD_HAS_VOLUME | SD_HAS_TRANSPARENT_SHADOW |
+            SD_HETEROGENEOUS_VOLUME);
+  }
+
+  /* :293-294. */
+  {
+    FlagState s;
+    s.has_volume_attribute_dependency = true;
+    add("has_volume_attribute_dependency", s, default_shader_flags | SD_NEED_VOLUME_ATTRIBUTES);
+  }
+
+  /* :296-297. */
+  {
+    FlagState s;
+    s.has_bssrdf_bump = true;
+    add("has_bssrdf_bump", s, default_shader_flags | SD_HAS_BSSRDF_BUMP);
+  }
+
+  /* :299-303: the three volume_sampling_method values. DISTANCE gives no bit; EQUIANGULAR and
+   * MULTIPLE_IMPORTANCE are exclusive tests, so EQUIANGULAR gives SD_VOLUME_EQUIANGULAR and not
+   * the default's SD_VOLUME_MIS. */
+  {
+    FlagState s;
+    s.volume_sampling_method = VOLUME_SAMPLING_EQUIANGULAR;
+    add("volume_sampling_method EQUIANGULAR",
+        s,
+        SD_USE_BUMP_MAP_CORRECTION | SD_VOLUME_EQUIANGULAR);
+  }
+  {
+    FlagState s;
+    s.volume_sampling_method = VOLUME_SAMPLING_DISTANCE;
+    add("volume_sampling_method DISTANCE", s, SD_USE_BUMP_MAP_CORRECTION);
+  }
+  {
+    FlagState s;
+    s.volume_sampling_method = VOLUME_SAMPLING_MULTIPLE_IMPORTANCE;
+    add("volume_sampling_method MULTIPLE_IMPORTANCE", s, default_shader_flags);
+  }
+
+  /* :305-306. */
+  {
+    FlagState s;
+    s.volume_interpolation_method = VOLUME_INTERPOLATION_CUBIC;
+    add("volume_interpolation_method CUBIC", s, default_shader_flags | SD_VOLUME_CUBIC);
+  }
+
+  /* :308-312. */
+  {
+    FlagState s;
+    s.has_bump_from_displacement = true;
+    add("has_bump_from_displacement", s, default_shader_flags | SD_HAS_BUMP_FROM_DISPLACEMENT);
+  }
+  {
+    FlagState s;
+    s.has_bump_from_surface = true;
+    add("has_bump_from_surface", s, default_shader_flags | SD_HAS_BUMP_FROM_SURFACE);
+  }
+
+  /* :314-315: only DISPLACE_BUMP gives no bit. */
+  {
+    FlagState s;
+    s.displacement_method = DISPLACE_TRUE;
+    add("displacement_method DISPLACE_TRUE", s, default_shader_flags | SD_HAS_DISPLACEMENT);
+  }
+  {
+    FlagState s;
+    s.displacement_method = DISPLACE_BOTH;
+    add("displacement_method DISPLACE_BOTH", s, default_shader_flags | SD_HAS_DISPLACEMENT);
+  }
+  {
+    FlagState s;
+    s.displacement_method = DISPLACE_BUMP;
+    add("displacement_method DISPLACE_BUMP", s, default_shader_flags);
+  }
+
+  /* :317-318: both values of use_bump_map_correction. */
+  {
+    FlagState s;
+    s.use_bump_map_correction = false;
+    add("use_bump_map_correction false", s, SD_VOLUME_MIS);
+  }
+
+  /* :321-322. */
+  {
+    FlagState s;
+    s.has_light_path_node = true;
+    add("has_light_path_node", s, default_shader_flags | SD_HAS_LIGHT_PATH_NODE);
+  }
+
+  for (const Row &row : rows) {
+    CAPTURE(row.label);
+    CHECK(flags_of(row.state) == row.expected);
+  }
+}
+
+TEST_CASE("svm integrator: use_volumes and transparent_shadows follow the shaders")
+{
+  /* use_volumes is 1 when a referenced shader's graph links Output.Volume: device_update_pre()
+   * computes has_volume from the link (scene/shader.cpp:558) and adds it only for a referenced
+   * shader (:586-590, the shim's shader_manager.h:111-113); device_update_common() writes the
+   * integrator member (:733-734, shim :119). */
+  {
+    const unique_ptr<Scene> scene = make_scene();
+    Shader *shader = add_emission_shader(*scene, true, true);
+    Progress progress;
+    shader_manager(*scene).device_update_pre(nullptr, &scene->dscene, scene.get(), progress);
+    shader_manager(*scene).device_update_post(nullptr, &scene->dscene, scene.get(), progress);
+    CHECK(shader->has_volume);
+    CHECK(scene->dscene.data.integrator.use_volumes == 1);
+    /* has_volume sets SD_HAS_TRANSPARENT_SHADOW (:279-285), and any shader with that bit makes
+     * transparent_shadows 1 (:331, :339). */
+    CHECK((scene->dscene.shaders[0].flags & SD_HAS_TRANSPARENT_SHADOW) != 0);
+    CHECK(scene->dscene.data.integrator.transparent_shadows == 1);
+  }
+  /* Only an unreferenced shader has a volume: use_volumes stays 0 (:111). Its flags still count
+   * for transparent_shadows, which device_update_common() reads from the flag of every shader
+   * (:331). */
+  {
+    const unique_ptr<Scene> scene = make_scene();
+    Shader *volume = add_emission_shader(*scene, true, false);
+    Shader *surface = add_emission_shader(*scene, false, true);
+    Progress progress;
+    shader_manager(*scene).device_update_pre(nullptr, &scene->dscene, scene.get(), progress);
+    shader_manager(*scene).device_update_post(nullptr, &scene->dscene, scene.get(), progress);
+    CHECK(volume->reference_count() == 0);
+    CHECK(volume->has_volume);
+    CHECK(surface->has_surface);
+    CHECK_FALSE(surface->has_volume);
+    CHECK(scene->dscene.data.integrator.use_volumes == 0);
+    CHECK(scene->dscene.data.integrator.transparent_shadows == 1);
+  }
+  /* No volume anywhere: both 0. */
+  {
+    const unique_ptr<Scene> scene = make_scene();
+    Shader *shader = add_emission_shader(*scene, false, true);
+    Progress progress;
+    shader_manager(*scene).device_update_pre(nullptr, &scene->dscene, scene.get(), progress);
+    shader_manager(*scene).device_update_post(nullptr, &scene->dscene, scene.get(), progress);
+    CHECK_FALSE(shader->has_volume);
+    CHECK(scene->dscene.data.integrator.use_volumes == 0);
+    CHECK(scene->dscene.data.integrator.transparent_shadows == 0);
+  }
+}
+
+TEST_CASE("svm film: rgb_to_y is the Y row of the inverse of the Rec.709 matrix")
+{
+  /* The matrix the shim builds (src/cycles/shim/scene/shader.cpp:60-71, upstream
+   * util/colorspace.cpp:687-703): XYZ to scene linear Rec.709. The shim writes out only the Y row
+   * of its inverse (shim shader.cpp:72-73, upstream scene/shader.cpp:1018-1019), so a constant
+   * would be wrong on a CPU whose transform_inverse() fuses (util/transform.h:500-516,
+   * :572-584): the test writes the same matrix and calls the same function. */
+  const Transform xyz_to_rgb = make_transform(3.2404542f,
+                                              -1.5371385f,
+                                              -0.4985314f,
+                                              0.0f,
+                                              -0.9692660f,
+                                              1.8760108f,
+                                              0.0415560f,
+                                              0.0f,
+                                              0.0556434f,
+                                              -0.2040259f,
+                                              1.0572252f,
+                                              0.0f);
+  const float3 expected = make_float3(transform_inverse(xyz_to_rgb).y);
+
+  const unique_ptr<Scene> scene = make_scene();
+  add_shader(*scene,
+             value_math_emission(0.75f, "multiply", 4.0f, false, make_float3(0.25f, 0.5f, 1.0f)));
+  prepare_unfolded(*scene);
+  Progress progress;
+  shader_manager(*scene).device_update_post(nullptr, &scene->dscene, scene.get(), progress);
+
+  /* device_update_common writes make_float4(rgb_to_y) (scene/shader.cpp:742; the shim's
+   * shader_manager.h:353; util/types_float4.h:89-92), whose w is 1. Both sides run the same
+   * transform_inverse() on the same 12 floats in the same process, so the three components are
+   * equal bit for bit on every CPU, with or without the FMA of
+   * transform_inverse_cpu_avx2(). */
+  const float4 film = scene->dscene.data.film.rgb_to_y;
+  CHECK(film.x == expected.x);
+  CHECK(film.y == expected.y);
+  CHECK(film.z == expected.z);
+  CHECK(film.w == 1.0f);
+}
+
 CCL_NAMESPACE_END
