@@ -1,0 +1,75 @@
+diff --git a/src/painterly/kernel/closure/bounce.h b/src/painterly/kernel/closure/bounce.h
+index 915e9e2..3550cfc 100644
+--- a/src/painterly/kernel/closure/bounce.h
++++ b/src/painterly/kernel/closure/bounce.h
+@@ -13,6 +13,7 @@
+ 
+ #include <cmath>
+ #include <cstdint>
++#include <cstdlib>
+ 
+ #include "painterly/kernel/globals.h"
+ #include "painterly/kernel/sample/sampler.h"
+@@ -44,6 +45,62 @@ ccl_device_inline double painterly_diffuse_bounce(const KernelPainterlyIntegrato
+ 
+   /* hemisphere() (smallpaint_painterly.cpp:183-187). The angle is 2 pi u2 (SPEC §4), with
+    * smallpaint's PI. */
++  /* PROTOTYPE (never landed): PAINTERLY_PROTO=1 draws s on the full sphere (z = 2 u1 - 1), so
++   * normalize(N + s) is cosine-weighted and the Lambert weight is the albedo (returns 1).
++   * PAINTERLY_PROTO_U2=base3 uses the base-3 radical inverse of K for u2. */
++  static const int proto = std::getenv("PAINTERLY_PROTO") ? std::atoi(std::getenv("PAINTERLY_PROTO")) : 0;
++  static const bool base3 = std::getenv("PAINTERLY_PROTO_U2") != nullptr;
++  if (proto == 1) {
++    double v = 0.0, f = 1.0 / 3.0;
++    for (uint64_t k = *K; k > 0; k /= 3, f /= 3.0) {
++      v += double(k % 3) * f;
++    }
++    double uu1 = u1;
++    double uu2 = base3 ? v : u2;
++    static const char *m = std::getenv("PAINTERLY_PROTO_U1");
++    if (m && m[0] == 'h' && m[1] == 'a' && m[2] == 's') {
++      uu1 = painterly_rng_unit(p.seed, 7u, uint(depth), uint(row), uint(col), uint(pass));
++      uu2 = painterly_rng_unit(p.seed, 8u, uint(depth), uint(row), uint(col), uint(pass));
++    }
++    else if (m && m[0] == 'c') {
++      /* Cranley-Patterson shift shared by every pixel of a pass, independent per (pass, depth, dim). */
++      const double a = painterly_rng_unit(p.seed, 9u, uint(depth), 0u, 0u, uint(pass));
++      const double b = painterly_rng_unit(p.seed, 10u, uint(depth), 0u, 0u, uint(pass));
++      double x = u1;
++      if (m[1] == 's') {
++        /* Fixed stride: pixel col of the row chain owns K0 + col * max_depth + 1 ... + max_depth. */
++        const uint64_t kf = painterly_chain_start(p, row, 0, pass) + uint64_t(col) * uint64_t(p.max_depth) +
++                            uint64_t(depth) + 1u;
++        x = painterly_vdc(kf);
++      }
++      uu1 = x + a - std::floor(x + a);
++      uu2 = x + b - std::floor(x + b);
++    }
++    else if (m && m[0] == 'h') {
++      static const int primes[] = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163, 167, 173};
++      auto rad = [](uint64_t k, int b) {
++        double r = 0.0, f = 1.0 / b;
++        for (; k > 0; k /= uint64_t(b), f /= b) {
++          r += double(k % uint64_t(b)) * f;
++        }
++        return r;
++      };
++      const int dd = depth < 20 ? depth : 19;
++      uu1 = rad(*K, primes[2 * dd]);
++      uu2 = rad(*K, primes[2 * dd + 1]);
++    }
++    const double z = 2.0 * uu1 - 1.0;
++    const double rr = std::sqrt(std::max(0.0, 1.0 - z * z));
++    const double ph = 2 * SMALLPAINT_PI * uu2;
++    const double3 sf = make_double3(std::cos(ph) * rr, std::sin(ph) * rr, z);
++    double3 dd = N + transform_direction_3x3(p.spiral_frame, sf);
++    if (dot(dd, dd) == 0.0) {
++      ray->d = N;
++      return 0.0;
++    }
++    ray->d = dd;
++    return 1.0;
++  }
+   const double r = std::sqrt(1.0 - u1 * u1);
+   const double phi = 2 * SMALLPAINT_PI * u2;
+   const double3 s = make_double3(std::cos(phi) * r, std::sin(phi) * r, u1);
