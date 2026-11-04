@@ -4434,3 +4434,122 @@ anchor = "MappingNode::compile"
 params = "OSLCompiler"
 upstream_lines = [1878, 1882]
 sha256 = "627dbe485b77bca55290ccb111bdead13c82f844778e3c41aa647d502be79cce"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/ImageTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "ImageTextureNode"
+upstream_lines = [244, 293]
+sha256 = "a118795285b5f638c4a0d573ba73cc4d9ec4223efe3e4af2f215f83feba64a2d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/EnvironmentTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "EnvironmentTextureNode"
+upstream_lines = [535, 572]
+sha256 = "fe401adeee4a04a12fa14ba5a25d6d0ad0826aea8bc4d0b9ab6102bcb1a4d376"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ImageTextureNode.ImageTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ImageTextureNode::ImageTextureNode"
+upstream_lines = [295, 299]
+sha256 = "721c700f91981b21a427cbdedae501397ca5f4c1c8ad46fe79747ccbf396cdca"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ImageTextureNode.clone"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ImageTextureNode::clone"
+upstream_lines = [301, 306]
+sha256 = "74f818022ce823f48847138a1185d21c14caf51e10c9face6a8233c5b10105ca"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ImageTextureNode.image_params"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ImageTextureNode::image_params"
+upstream_lines = [308, 317]
+sha256 = "5433d80760085840f8607abef428c097db16c62d2d6a78bbb5c969d7c3d10324"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ImageTextureNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ImageTextureNode::attributes"
+upstream_lines = [383, 396]
+sha256 = "59ec7f74f13e2dbf7b0016be3a765c4734947ebd083276792ec82cac72c8f2e7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ImageTextureNode.shader_node_type"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ImageTextureNode::shader_node_type"
+upstream_lines = [398, 404]
+sha256 = "451859bfd196d879f1bf88f3b66bfb240060b5c4a203406a82fa278052fc957c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/EnvironmentTextureNode.EnvironmentTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "EnvironmentTextureNode::EnvironmentTextureNode"
+upstream_lines = [574, 578]
+sha256 = "fc55b9907318e51d80160aeecacf92b97e9b5755ab102d2f08a386a04212b692"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/EnvironmentTextureNode.clone"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "EnvironmentTextureNode::clone"
+upstream_lines = [580, 585]
+sha256 = "d327fe731af3f7be7f31102a3ae28993ed230a640f8573a2746840a79603f295"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/EnvironmentTextureNode.image_params"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "EnvironmentTextureNode::image_params"
+upstream_lines = [587, 596]
+sha256 = "c78813ddd278d5fa7094ccf1c96b5e791e6a00e3ed51b9a4a0dc9b496713a48a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/EnvironmentTextureNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "EnvironmentTextureNode::attributes"
+upstream_lines = [598, 609]
+sha256 = "747b2b8dcc101d71175e28d7fd5fba9caa2c0d190372c6cac2cc259aa0ee54c4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ImageTextureNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ImageTextureNode::compile"
+params = "SVMCompiler"
+upstream_lines = [432, 485]
+sha256 = "29a077168a7cc4153c246f148cedbf73b4d48928fdea71c039158a1519636119"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/EnvironmentTextureNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "EnvironmentTextureNode::compile"
+params = "SVMCompiler"
+upstream_lines = [624, 652]
+sha256 = "53625248f6381fe5deb5c143ab8cf6cfc5d74d7ff9f651187c229c5f429ed4a3"

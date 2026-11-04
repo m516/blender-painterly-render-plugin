@@ -52,6 +52,7 @@ void PainterlyScene::clear()
   /* The images are the host scene's too: a new scene starts its indices at 0 (the pyi's
    * contract). The next device update rebinds the kernel arrays to the new manager. */
   cycles_->image_manager = make_unique<ImageManager>();
+  image_handles_.clear();
 }
 
 int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,
@@ -142,11 +143,21 @@ void set_image_floats(PainterlyImagePixels &image,
 int PainterlyScene::add_image(const PainterlyImagePixels &pixels, const ImageParams &params)
 {
   /* The Cycles host scene is B2's `cycles_` (BRIEF.md:38-39); its image manager is the one this
-   * card adds. Every call adds a new image (image.h:170-175), so kernel_id() is the count of
-   * images so far: dense from 0, which the pyi promises. Invalid pixels give a missing image whose
+   * card adds. Every call adds a new image (image.h:170-175), so the index is the count of images
+   * so far: dense from 0, which the pyi promises. Invalid pixels give a missing image whose
    * kernel_id() is still assigned (image.cpp:164-172, 247-254), so a caller's index stays dense.
-   */
-  return cycles_->image_manager->add_image(pixels, params).kernel_id();
+   * The handle is kept under the same index (M6b N10). */
+  const int index = int(image_handles_.size());
+  image_handles_.push_back(cycles_->image_manager->add_image(pixels, params));
+  return index;
+}
+
+const ImageHandle &PainterlyScene::image_handle(const int image) const
+{
+  if (image < 0 || size_t(image) >= image_handles_.size()) {
+    throw std::invalid_argument("PainterlyScene::image_handle: image index out of range");
+  }
+  return image_handles_[size_t(image)];
 }
 
 int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph)

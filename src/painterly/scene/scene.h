@@ -30,6 +30,7 @@ CCL_NAMESPACE_BEGIN
 constexpr std::array<double, 9> PAINTERLY_IDENTITY_3X3 = {
     1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
 
+class ImageHandle;
 class ImageParams;
 class PainterlyDeviceScene;
 class Scene;
@@ -69,8 +70,14 @@ class PainterlyScene {
    * scene's image manager with the given params (scene/image.h) and returns the image's index into
    * the kernel array image_textures, dense from 0 because every call adds one image. Add images
    * before a device update (the kernel arrays point into the manager's vectors, which a later
-   * add_image may move). Invalid pixels give a missing image whose index is still assigned. */
+   * add_image may move). Invalid pixels give a missing image whose index is still assigned. The
+   * handle of every call is kept, so image_handle() can give it to an image node (M6b N10). */
   int add_image(const PainterlyImagePixels &pixels, const ImageParams &params);
+
+  /* The ImageHandle of an index that add_image returned, which an image node takes as its image
+   * (the `image` parameter of add_shader). Throws std::invalid_argument for an index that
+   * add_image did not return since the last clear(). */
+  const ImageHandle &image_handle(int image) const;
 
   /* A shader graph, compiled at the next device_update (BRIEF.md section 2, "B2"). Returns the
    * shader index, which is also Cycles' shader id (sd->shader). The scene takes ownership of the
@@ -146,6 +153,8 @@ class PainterlyScene {
   /* The Cycles host scene this object owns. device_update writes only its scratch dscene: graph
    * finalization and shader numbering are a cache that Cycles fills at the first device update. */
   std::unique_ptr<Scene> cycles_;
+  /* The handle of each add_image call, indexed by the index that call returned (M6b N10). */
+  std::vector<ImageHandle> image_handles_;
   /* SPEC §9 object ids: the running count of add_sphere/add_plane/add_object calls, used when the
    * caller passes object_id < 0. */
   int next_object_id_ = 0;

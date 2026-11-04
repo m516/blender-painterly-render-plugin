@@ -51,7 +51,14 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
     materials = MaterialTable(scene_core, stats=stats)
     sync_geometry(scene_core, depsgraph, materials.material_index_of, stats)
     sync_lights(scene_core, depsgraph, settings, stats)
-    sync_world(scene_core, depsgraph.scene, depsgraph.view_layer.world_override, stats=stats)
+    # One images dict per sync (N10 rulings): a shared image is added once, by either caller.
+    sync_world(
+        scene_core,
+        depsgraph.scene,
+        depsgraph.view_layer.world_override,
+        stats=stats,
+        images=materials.images,
+    )
     return scene_core
 
 

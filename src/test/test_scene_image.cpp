@@ -11,12 +11,25 @@
  * storage types are the four enumerators that ImageMetaData::finalize() selects
  * (util/image_metadata.cpp:124-170). */
 
+#include "cycles_svm_test_support.h"
+
+#include "cycles/shader_node_registry.h"
+#include "painterly/kernel/svm/collect.h"
+#include "painterly/kernel/svm/shader_data.h"
 #include "painterly/scene/device_scene.h"
 #include "painterly/scene/scene.h"
 #include "scene/image.h"
 #include "scene/scene.h"
+#include "scene/shader.h"
+#include "scene/shader_graph.h"
+#include "scene/shader_nodes.h"
+#include "scene/svm.h"
+#include "util/colorspace.h"
+#include "util/progress.h"
 
 #include <cstdint>
+#include <cstring>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -219,6 +232,319 @@ TEST_CASE("painterly image: invalid pixels give a missing image and keep the ind
   CHECK(cycles.image_textures.width == 3);
   CHECK(cycles.image_info.width == 2);
   CHECK(int(cycles.image_textures.fetch(1).image_info_id) == KERNEL_IMAGE_NONE);
+}
+
+TEST_CASE(
+    "painterly image slot: an image node with no handle throws, and one with an image does not")
+{
+  /* ImageTextureNode::update_images (image_slot_nodes.cpp) throws on an empty handle, the message
+   * names the node, and a handle from add_image is accepted (M6b N10, the rulings). */
+  unique_ptr<Scene> scene = make_unique<Scene>();
+  Progress progress;
+  SVMCompiler compiler(scene.get(), progress);
+  ShaderGraph graph;
+  ShaderNode *created = graph.create_node(NodeType::find(ustring("image_texture")));
+  ImageTextureNode *node = static_cast<ImageTextureNode *>(created);
+  CHECK_THROWS_AS(node->update_images(compiler), std::runtime_error);
+
+  const ImageHandle handle = scene->image_manager->add_image(float_image(2, 2, 0.5f),
+                                                             ImageParams());
+  set_image_slot_handle(*node, handle);
+  CHECK_NOTHROW(node->update_images(compiler));
+  CHECK(node->handle == handle);
+}
+
+TEST_CASE("painterly image slot: a handle is set only on an image slot node")
+{
+  /* The binding's `image` parameter goes through set_image_slot_handle; a node that is not an
+   * image slot throws std::invalid_argument, which the binding reports as ValueError. */
+  ShaderGraph graph;
+  ShaderNode *emission = graph.create_node(NodeType::find(ustring("emission")));
+  unique_ptr<Scene> scene = make_unique<Scene>();
+  const ImageHandle handle = scene->image_manager->add_image(float_image(1, 1, 0.5f),
+                                                             ImageParams());
+  CHECK_THROWS_AS(set_image_slot_handle(*emission, handle), std::invalid_argument);
+}
+
+namespace {
+
+/* The flags of the NODE_TEX_IMAGE that an Image Texture of `pixels` compiles to (M6b N10
+ * rulings, after the first run: the flags come from the handle's metadata). The graph is the
+ * image's Color into an Emission into the Output's Surface, with the Vector input unlinked, so the
+ * image node is the first node after the one jump entry of the single shader
+ * (scene/svm.cpp:95-125), and its SVMNodeTexImage struct is the words after its type word
+ * (scene/svm.cpp:434-478). */
+uint compiled_image_flags(const PainterlyImagePixels &pixels)
+{
+  painterly_cycles_shader_node_types();
+  unique_ptr<Scene> scene = make_unique<Scene>();
+  scene->shader_manager = make_unique<PainterlySvmTestShaderManager>();
+  const ImageHandle handle = scene->image_manager->add_image(pixels, ImageParams());
+
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ImageTextureNode *image_node = static_cast<ImageTextureNode *>(
+      graph->create_node(NodeType::find(ustring("image_texture"))));
+  set_image_slot_handle(*image_node, handle);
+  ShaderNode *emission = graph->create_node(NodeType::find(ustring("emission")));
+  graph->connect(image_node->output("Color"), emission->input("Color"));
+  graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+  emission->input("SurfaceMixWeight")->set(1.0f);
+
+  unique_ptr<Shader> shader = make_unique<Shader>();
+  shader->set_graph(std::move(graph));
+  shader->reference();
+  shader->id = 0;
+  shader->has_surface = true;
+  Shader *shader_ptr = shader.get();
+  scene->shaders.push_back(std::move(shader));
+
+  Progress progress;
+  SVMCompiler compiler(scene.get(), progress);
+  array<int> svm_nodes;
+  SVMCompiler::Summary summary;
+  compiler.compile(shader_ptr, svm_nodes, 0, &summary);
+
+  /* The unlinked Vector input adds a default NODE_TEX_COORD before the image node, so the image
+   * node is found by its type word followed by its struct's first word, the handle's kernel id
+   * (ImageTextureNode.compile-SVMCompiler.inc: .id = handle.kernel_id() comes first). */
+  int image_word = -1;
+  for (int word = PainterlySvmTestProgram::jump_entry_words;
+       word + 1 < int(svm_nodes.size()) && image_word < 0;
+       word++)
+  {
+    if (svm_nodes[word] == int(NODE_TEX_IMAGE) && svm_nodes[word + 1] == int(handle.kernel_id())) {
+      image_word = word;
+    }
+  }
+  REQUIRE(image_word >= 0);
+  SVMNodeTexImage node{};
+  memcpy(&node, &svm_nodes[image_word + 1], sizeof(node));
+  return node.flags;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "painterly image flags: a scene_linear_srgb image compresses as sRGB, a scene_linear one does "
+    "not")
+{
+  /* The flag comes from ImageTextureNode::compile's metadata.is_compressible_as_srgb
+   * (third_party/cycles .../ImageTextureNode.compile-SVMCompiler.inc), which the handle supplies.
+   */
+  const uint srgb_flags = compiled_image_flags(
+      byte_image(2, 2, PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR_SRGB, 128));
+  const uint linear_flags = compiled_image_flags(
+      byte_image(2, 2, PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR, 128));
+  CHECK((srgb_flags & NODE_IMAGE_COMPRESS_AS_SRGB) != 0);
+  CHECK((linear_flags & NODE_IMAGE_COMPRESS_AS_SRGB) == 0);
+}
+
+TEST_CASE("painterly colour space: only the data class is data, and clear() resets the handles")
+{
+  /* colorspace_is_data is the class-name test of the shim (util/colorspace.cpp). */
+  CHECK(ColorSpaceManager::colorspace_is_data(u_colorspace_data));
+  CHECK_FALSE(ColorSpaceManager::colorspace_is_data(u_colorspace_scene_linear));
+  CHECK_FALSE(ColorSpaceManager::colorspace_is_data(u_colorspace_scene_linear_srgb));
+  CHECK_FALSE(ColorSpaceManager::colorspace_is_data(ustring("converted")));
+}
+
+TEST_CASE(
+    "painterly image handles: image_handle serves each add_image index and clear() empties them")
+{
+  PainterlyScene scene;
+  const ImageParams params;
+  CHECK(scene.add_image(float_image(1, 1, 0.5f), params) == 0);
+  CHECK(scene.add_image(float_image(1, 1, 0.25f), params) == 1);
+  CHECK(scene.image_handle(1).kernel_id() == 1);
+  CHECK_THROWS_AS(scene.image_handle(2), std::invalid_argument);
+  CHECK_THROWS_AS(scene.image_handle(-1), std::invalid_argument);
+  scene.clear();
+  CHECK_THROWS_AS(scene.image_handle(0), std::invalid_argument);
+}
+
+namespace {
+
+/* The end-to-end probe (M6b N10 rulings, after the second run): a 2 x 2 image of one storage
+ * class, an Image Texture fed by Texture Coordinate's UV, and its Color into an Emission of
+ * Strength 1. The triangle's corner UVs are (0, 0), (2, 0) and (0, 2), so a point with
+ * barycentrics (u, v) has UV (2u, 2v) exactly, and the texel centres (i + 0.5) / 2 of the image
+ * are the barycentrics
+ * ((i + 0.5) / 4). The node's default Linear interpolation is exact at a texel centre, so the
+ * emitted colour is the texel itself. */
+constexpr int PROBE_SIDE = 2;
+constexpr int PROBE_TEXELS = PROBE_SIDE * PROBE_SIDE;
+constexpr int PROBE_RGBA = 4;
+
+/* The byte of texel k (row-major, row 0 first), channel c: 16 + 48 k + 16 c, so 16..192. */
+uint8_t probe_byte(const int k, const int c)
+{
+  return uint8_t(16 + 48 * k + 16 * c);
+}
+
+/* The float of texel k, channel c: 1/8 (k + 1) + 1/16 c, dyadic and inside [0, 1]. */
+float probe_float(const int k, const int c)
+{
+  return 0.125f * float(k + 1) + 0.0625f * float(c);
+}
+
+/* The colour of texel k as the converted class carries it: 1/4 (k + 1) + 1/16 c, dyadic. */
+float probe_converted(const int k, const int c)
+{
+  return 0.25f * float(k + 1) + 0.0625f * float(c);
+}
+
+/* The storage class of the probe's image and the value each texel must emit. */
+struct ProbeCase {
+  const char *name;
+  PainterlyImageColorSpace colorspace;
+  bool is_float;
+  bool has_converted;
+};
+
+/* The probe's expected emitted colour for texel k, channel c, decoded the way the storage class
+ * decodes it: a byte is b * (1 / 255) in float32 (kernel/device/cpu/image.h:54-58), and the sRGB
+ * class applies color_srgb_to_linear_v4() to it, the function the SVM image node calls
+ * (kernel/svm/image.h:34). The v4 form is the one to call: with SSE2 it is a vector routine whose
+ * results differ from the scalar color_srgb_to_linear() in the last bit. */
+float probe_expected(const ProbeCase &probe, const int k, const int c)
+{
+  if (probe.has_converted) {
+    return probe_converted(k, c);
+  }
+  if (probe.is_float) {
+    return probe_float(k, c);
+  }
+  const float byte_value = float(probe_byte(k, c)) * (1.0f / 255.0f);
+  if (probe.colorspace == PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR_SRGB) {
+    return color_srgb_to_linear_v4(make_float4(byte_value, byte_value, byte_value, 1.0f)).x;
+  }
+  return byte_value;
+}
+
+/* The emitted colour of shader `shader` at barycentrics (u, v) of the probe's triangle, on the
+ * device scene `ds` that PainterlyScene::device_update filled: the hit's ShaderData, then the
+ * evaluator of the shader (the same path as test_svm_tex_coord_hits.cpp). */
+Spectrum probe_emitted(const PainterlyDeviceScene &ds,
+                       const int shader,
+                       const float u,
+                       const float v)
+{
+  KernelGlobalsCPU cycles = ds.cycles_globals();
+  PainterlyGlobalsCPU globals = ds.globals();
+  globals.cycles = &cycles;
+
+  /* P = (1 - u - v) * (0, 0, 0) + u * (1, 0, 0) + v * (0, 1, 0) = (u, v, 0) on the triangle, and
+   * the ray starts at z = 1 and reaches it at t = 1. */
+  PainterlyRay ray{make_double3(double(u), double(v), 1.0), make_double3(0.0, 0.0, -1.0)};
+  PainterlyIntersection isect;
+  isect.t = 1.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 0;
+  isect.u = u;
+  isect.v = v;
+  isect.Ng = make_double3(0.0, 0.0, 1.0);
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, shader, &sd);
+  const KernelGlobals kg = &cycles;
+  svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
+      kg, nullptr, &sd, nullptr, PathRayVisibility(0), uint32_t(0));
+  return sd.closure_emission_background;
+}
+
+}  // namespace
+
+TEST_CASE("painterly image end to end: every storage class emits its texel at the texel centres")
+{
+  painterly_cycles_shader_node_types();
+  const ProbeCase probes[] = {
+      {"byte, scene linear", PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR, false, false},
+      {"byte, scene linear sRGB", PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR_SRGB, false, false},
+      {"byte, data", PAINTERLY_IMAGE_COLORSPACE_DATA, false, false},
+      {"float, scene linear", PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR, true, false},
+      {"byte, converted", PAINTERLY_IMAGE_COLORSPACE_CONVERTED, false, true},
+  };
+
+  int probe_index = 0;
+  for (const ProbeCase &probe : probes) {
+    INFO("storage class index " << probe_index << " (" << probe.name << ")");
+    probe_index++;
+    PainterlyScene scene;
+
+    /* The image: texel k channel c is the probe value; alpha is 1 (255 for a byte). */
+    PainterlyImagePixels pixels;
+    pixels.colorspace = probe.colorspace;
+    if (probe.is_float) {
+      std::vector<float> rgba;
+      for (int k = 0; k < PROBE_TEXELS; k++) {
+        for (int c = 0; c < 3; c++) {
+          rgba.push_back(probe_float(k, c));
+        }
+        rgba.push_back(1.0f);
+      }
+      set_image_floats(pixels, PROBE_SIDE, PROBE_SIDE, rgba.data(), nullptr);
+    }
+    else {
+      std::vector<uint8_t> rgba;
+      std::vector<float> converted;
+      for (int k = 0; k < PROBE_TEXELS; k++) {
+        for (int c = 0; c < 3; c++) {
+          rgba.push_back(probe_byte(k, c));
+          converted.push_back(probe_converted(k, c));
+        }
+        rgba.push_back(255);
+        converted.push_back(1.0f);
+      }
+      set_image_bytes(pixels,
+                      PROBE_SIDE,
+                      PROBE_SIDE,
+                      rgba.data(),
+                      probe.has_converted ? converted.data() : nullptr);
+    }
+    const int index = scene.add_image(pixels, ImageParams());
+    CHECK(index == 0);
+
+    /* The shader: UV -> Image Texture (the handle of the image) -> Emission Color, Strength 1. */
+    unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+    ShaderNode *coords = graph->create_node(NodeType::find(ustring("texture_coordinate")));
+    ImageTextureNode *image_node = static_cast<ImageTextureNode *>(
+        graph->create_node(NodeType::find(ustring("image_texture"))));
+    set_image_slot_handle(*image_node, scene.image_handle(index));
+    ShaderNode *emission = graph->create_node(NodeType::find(ustring("emission")));
+    emission->input("Strength")->set(1.0f);
+    graph->connect(coords->output("UV"), image_node->input("Vector"));
+    graph->connect(image_node->output("Color"), emission->input("Color"));
+    graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+    const int shader = scene.add_shader(std::move(graph));
+    const int material = scene.add_node_material(shader);
+
+    /* The triangle with UV (2u, 2v) at barycentrics (u, v), as the header comment derives. */
+    const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    const std::vector<float> corner_uvs = {0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 2.0f};
+    const int mesh = scene.add_mesh(vertices, {0, 1, 2}, {material}, {}, corner_uvs, {});
+    const float identity[12] = {
+        1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    scene.add_object(mesh, identity, -1);
+
+    PainterlyDeviceScene ds;
+    scene.device_update(ds);
+
+    /* Each texel centre: UV ((i + 0.5) / 2) at barycentrics ((i + 0.5) / 4), dyadic and exact. */
+    for (int row = 0; row < PROBE_SIDE; row++) {
+      for (int column = 0; column < PROBE_SIDE; column++) {
+        const int k = row * PROBE_SIDE + column;
+        const float u = (float(column) + 0.5f) / (2.0f * float(PROBE_SIDE));
+        const float v = (float(row) + 0.5f) / (2.0f * float(PROBE_SIDE));
+        const Spectrum emitted = probe_emitted(ds, shader, u, v);
+        const float expected[3] = {
+            probe_expected(probe, k, 0), probe_expected(probe, k, 1), probe_expected(probe, k, 2)};
+        CHECK(emitted.x == expected[0]);
+        CHECK(emitted.y == expected[1]);
+        CHECK(emitted.z == expected[2]);
+      }
+    }
+  }
 }
 
 CCL_NAMESPACE_END

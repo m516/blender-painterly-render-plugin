@@ -143,6 +143,34 @@ def render_pixels(out_dir: Path, label: str, scene, size: int) -> np.ndarray:
         bpy.data.images.remove(image)
 
 
+# The images bpy makes for the session itself, which are not the scene's (the render result and
+# the viewer).
+SESSION_IMAGES = ("Render Result", "Viewer Node")
+
+
+def image_snapshot() -> dict[str, dict[str, object]]:
+    """Every image of the session that the scene owns: its colour space, its type and its pixels.
+
+    The pixels are read with ``foreach_get`` as the float32 values Blender holds (a byte image's
+    value is its byte over 255). The test compares the snapshot taken before the save with the one
+    taken after the reopen, so a reopen that changes an image's values fails before any render
+    is compared (N10 rulings, after the second run).
+    """
+    snapshot: dict[str, dict[str, object]] = {}
+    for image in bpy.data.images:
+        if image.name in SESSION_IMAGES:
+            continue
+        pixels = np.empty(len(image.pixels), dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        snapshot[image.name] = {
+            "colorspace": image.colorspace_settings.name,
+            "is_float": bool(image.is_float),
+            "size": [int(image.size[0]), int(image.size[1])],
+            "pixels": [float(p) for p in pixels],
+        }
+    return snapshot
+
+
 def cycles_facts(scene, golden, name: str) -> dict[str, object]:
     """The Cycles-side facts the rule's derivation names (card step 3).
 
@@ -192,6 +220,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit(f"render_golden.py: no golden scene {name!r}")
     scene = golden.GOLDEN_SCENES[name]()
     blend_path = out_dir / f"{name}.blend"
+    snapshot_before = image_snapshot()
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
     # The still goes next to the other outputs, not into Blender's default directory.
     scene.render.filepath = str(out_dir / f"{name}-still")
@@ -200,6 +229,7 @@ def main(argv: list[str]) -> int:
     np.save(out_dir / "cycles.npy", cycles)
     meta = cycles_facts(scene, golden, name)
     meta["alpha_values"] = sorted({float(a) for a in cycles[..., 3].ravel()})
+    meta["images_before_save"] = snapshot_before
     (out_dir / "golden.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     # The extension's check comes after the Cycles half is on disk (acceptance 7).
@@ -207,6 +237,7 @@ def main(argv: list[str]) -> int:
     bpy.ops.wm.open_mainfile(filepath=str(blend_path))
     enable_extension()
     scene = bpy.context.scene
+    meta["images_after_reopen"] = image_snapshot()
     painterly_configure(scene)
     scene.render.filepath = str(out_dir / f"{name}-painterly-still")
     painterly = render_pixels(out_dir, "painterly", scene, golden.SIZE)

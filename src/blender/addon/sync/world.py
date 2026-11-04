@@ -72,7 +72,7 @@ def _has_cycles_output(world) -> bool:
     )
 
 
-def sync_world(scene_core, scene, world_override=None, stats=None) -> None:
+def sync_world(scene_core, scene, world_override=None, stats=None, images=None) -> None:
     """Set the core's background from the world the frame renders with.
 
     A world whose node graph the node table can export becomes a node background (B8,
@@ -88,6 +88,9 @@ def sync_world(scene_core, scene, world_override=None, stats=None) -> None:
         stats: the :class:`~sync.geometry.SyncStats` whose ``warnings`` receive the node-graph
             fallback's message, or ``None``. The message is emitted once through a
             :class:`WarnOnce` whether or not ``stats`` is given.
+        images: the images added so far in this sync, as
+            ``{(image, interpolation, extension): index}``, updated in place (see
+            :func:`~sync.shader.export.export_world`), or ``None`` for a new dict.
 
     Returns:
         None. The background is set on ``scene_core``.
@@ -96,7 +99,7 @@ def sync_world(scene_core, scene, world_override=None, stats=None) -> None:
     warn = WarnOnce()
     if _has_cycles_output(world):
         try:
-            export_world(scene_core, flatten_tree(world.node_tree))
+            export_world(scene_core, flatten_tree(world.node_tree), images)
             return
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
             message = f"{error}; {world.name} uses world.color"

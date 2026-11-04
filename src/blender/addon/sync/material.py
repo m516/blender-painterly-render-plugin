@@ -248,6 +248,9 @@ class MaterialTable:
     ) -> None:
         self._scene = scene_core
         self._index: dict[Any, int] = {}
+        # The images of this sync, as {(image, interpolation, extension): index}: each is added once
+        # (N10 rulings; the key keeps the sampling mode, see export._export_images).
+        self.images: dict[Any, int] = {}
         self._warn = WarnOnce() if warn is None else warn
         self.stats = stats
         self.warnings: list[str] = []
@@ -284,7 +287,7 @@ class MaterialTable:
         if tree is None or tree.get_output_node(CYCLES_TARGET) is None:
             return None
         try:
-            return export_material(self._scene, flatten_tree(tree))
+            return export_material(self._scene, flatten_tree(tree), self.images)
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
             self._record(f"{error}; {material.name} uses the constant mapping")
             return None

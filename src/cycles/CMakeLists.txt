@@ -244,4 +244,8 @@ target_sources(cycles_scene PRIVATE ${PAINTERLY_FRAGMENT_UNITS_DIR}/tables.cpp)
 
 # T6.8: the in-memory ImageManager of the shim scene/image.h (images given by the caller, conformed as Cycles conforms them,
 # untiled, without OIIO, OCIO or the texture cache). The kernel image path is header-only, in cycles_svm.
-target_sources(cycles_scene PRIVATE shim/scene/image.cpp)
+target_sources(cycles_scene PRIVATE shim/scene/image.cpp shim/scene/image_slot_nodes.cpp)
+
+# M6b N10: the shim colour-space names and ColorSpaceManager::colorspace_is_data(), which the vendored
+# ImageTextureNode::compile reads (scene/shader_nodes.cpp:432-485). Built with the other shim util sources.
+target_sources(cycles_util PRIVATE shim/util/colorspace.cpp)

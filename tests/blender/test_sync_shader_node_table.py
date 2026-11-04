@@ -148,8 +148,9 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventeen idnames and sixteen Cycles rows: B8's four, batch 1's four (N1), batch 5's two
-    (N5), batch 6's one (N6, Mapping), then batch 11's six (N11: the six BSDFs; Emission is B8's).
+    """Eighteen idnames and seventeen Cycles rows: B8's four, batch 1's four (N1), batch 5's two
+    (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image Texture) and batch 11's six
+    (N11: the six BSDFs; Emission is B8's).
 
     The two output nodes share one row (B8 step 12); every other row is one idname.
     """
@@ -165,6 +166,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeValToRGB",
         "ShaderNodeRGBCurve",
         "ShaderNodeMapping",
+        "ShaderNodeTexImage",
         "ShaderNodeBsdfPrincipled",
         "ShaderNodeBsdfDiffuse",
         "ShaderNodeBsdfAnisotropic",
@@ -183,6 +185,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "rgb_ramp",
         "rgb_curves",
         "mapping",
+        "image_texture",
         "principled_bsdf",
         "diffuse_bsdf",
         "glossy_bsdf",

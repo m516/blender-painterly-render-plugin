@@ -63,6 +63,18 @@ _SRGB_EXPONENT = np.float32(2.4)
 # The byte scale: a byte b is b / 255 in Blender's buffer
 # (kernel/device/cpu/image.h:54-58, b * (1 / 255)).
 _BYTE_MAX = 255.0
+# The core's ImageExtension names (python.cpp, image_extension_from_python) of the Cycles NodeEnum
+# names of ImageTextureNode.inc:26-31: periodic is repeat, clamp is extend, black is clip, mirror is
+# mirror. Scene.add_image takes the core names; the node table gives the Cycles ones.
+_CORE_EXTENSION: dict[str, str] = {
+    "periodic": "repeat",
+    "clamp": "extend",
+    "black": "clip",
+    "mirror": "mirror",
+}
+# The defaults: Scene.add_image's own (python.cpp add_image's nb::arg), in the Cycles names.
+_DEFAULT_INTERPOLATION = "linear"
+_DEFAULT_EXTENSION = "black"
 
 
 def ocio_module():
@@ -202,6 +214,20 @@ _ALPHA_TYPE: dict[str, ImageAlphaType] = {
 }
 
 
+def alpha_type_of(image: bpy.types.Image) -> ImageAlphaType:
+    """Return the ``ImageAlphaType`` name of ``image``'s ``alpha_mode`` (B10 rulings, ruling 3).
+
+    Args:
+        image: a Blender image; its ``alpha_mode`` is one of the four identifiers of
+            :data:`_ALPHA_TYPE`.
+
+    Returns:
+        ``"unassociated"`` for STRAIGHT, ``"associated"`` for PREMUL, ``"channel_packed"`` for
+        CHANNEL_PACKED and ``"ignore"`` for NONE. Painterly's ``add_image`` takes these names.
+    """
+    return _ALPHA_TYPE[image.alpha_mode]
+
+
 def scene_linear_processor(colorspace: str) -> Callable[[np.ndarray], np.ndarray]:
     """Return a function applying Blender's default CPU processor, ``colorspace`` to scene linear.
 
@@ -241,19 +267,33 @@ def converted_pixels(
     return np.concatenate([out_rgb, out[..., 3:4]], axis=-1).astype(np.float32)
 
 
-def export_image(scene_core: Scene, image: bpy.types.Image) -> int:
+def export_image(
+    scene_core: Scene,
+    image: bpy.types.Image,
+    interpolation: str = _DEFAULT_INTERPOLATION,
+    extension: str = _DEFAULT_EXTENSION,
+) -> int:
     """Add ``image`` to ``scene_core`` and return its index (``Scene.add_image``'s).
 
     The pixels are read with ``foreach_get`` in Blender's row order: row 0 is the bottom scanline
     (``v = 0``), so there is no flip. A byte image exports ``round(255 * p)`` as uint8, which is the
-    file's byte (experiment 013, H3). A float image exports its float32 bits. The colour-space class
-    is :func:`classify_colorspace` of the image's colour space, and the alpha type is
-    ``image.alpha_mode`` through :data:`_ALPHA_TYPE`. A converted image also passes its scene-linear
-    pixels, from the source pixels, as ``converted``.
+    file's byte (experiment 013, H3). A float image exports its float32 bits, and its class is
+    ``data`` for a data colour space and ``scene_linear`` otherwise, because a float buffer is
+    already converted on the Blender side (intern/cycles/blender/image.cpp:72-84). A byte image's
+    class is :func:`classify_colorspace` of its colour space (image.cpp:85-91). The alpha type is
+    ``image.alpha_mode`` through :data:`_ALPHA_TYPE`. A converted byte image also passes its
+    scene-linear pixels, from the source pixels, as ``converted``.
 
     Args:
         scene_core: the core ``Scene`` the image is added to.
         image: the Blender image, loaded or generated.
+        interpolation: the core's ``ImageInterpolation`` name of the sampling node (the node's
+            ``interpolation``). The core stores it with the image, so a node reads the image with
+            it.
+        extension: the Cycles ``NodeEnum`` name of the sampling node's ``extension`` (``periodic``,
+            ``clamp``, ``black`` or ``mirror``, see :data:`_CORE_EXTENSION`). The core stores it
+            with the image: a node whose extension differs needs its own image entry (N10 rulings;
+            the bug this fixes read ``clip`` for ``periodic``).
 
     Returns:
         The index of the image in the core's image_textures (dense from 0).
@@ -262,16 +302,26 @@ def export_image(scene_core: Scene, image: bpy.types.Image) -> int:
     buffer = np.empty(len(image.pixels), dtype=np.float32)
     image.pixels.foreach_get(buffer)
     pixels = buffer.reshape(height, width, 4)
-    colorspace = classify_colorspace(image.colorspace_settings.name)
-    alpha_type = _ALPHA_TYPE[image.alpha_mode]
+    setting_class = classify_colorspace(image.colorspace_settings.name)
+    alpha_type = alpha_type_of(image)
     if image.is_float:
+        # intern/cycles/blender/image.cpp:72-84: a float buffer is data for a data colour space and
+        # scene_linear otherwise, because "float images are already converted on the Blender side".
+        # Only a byte buffer takes its class from the setting (:85-91).
+        colorspace = "data" if setting_class == "data" else "scene_linear"
         source = pixels
     else:
+        colorspace = setting_class
         source = np.rint(pixels.astype(np.float64) * _BYTE_MAX).astype(np.uint8)
     converted = None
     if colorspace == "converted":
         apply = scene_linear_processor(image.colorspace_settings.name)
         converted = converted_pixels(pixels, alpha_type, apply)
     return scene_core.add_image(
-        source, colorspace=colorspace, alpha_type=alpha_type, converted=converted
+        source,
+        colorspace=colorspace,
+        alpha_type=alpha_type,
+        interpolation=interpolation,
+        extension=_CORE_EXTENSION[extension],
+        converted=converted,
     )

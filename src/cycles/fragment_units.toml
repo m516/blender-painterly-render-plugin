@@ -28,6 +28,8 @@ includes = [
   "kernel/svm/ramp_util.h",
   # N6: scene/shader_nodes.cpp:35, for svm_mapping in MappingNode::constant_fold (mapping_util.h:16).
   "kernel/svm/mapping_util.h",
+  # N10: scene/shader_nodes.cpp:6-7 and the ImageTextureNode fragments' ColorSpaceManager (util/colorspace.h).
+  "util/colorspace.h",
   "<cassert>",
   "<limits>",
   "<mutex>",

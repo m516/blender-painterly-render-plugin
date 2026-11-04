@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
+from ..image import export_image
 from .flatten import OUTPUT_NODE, FlattenedTree
 from .node_table import (
     CYCLES_OUTPUT,
@@ -34,6 +35,7 @@ from .node_table import (
 )
 
 if TYPE_CHECKING:
+    import bpy
     from _painterly import Scene
 
 # One node of B6's list: (Cycles type name, parameters by member name, linkable input defaults by UI
@@ -138,26 +140,80 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
     return nodes, links
 
 
-def export_material(scene_core: Scene, tree: FlattenedTree) -> int:
+def _export_images(
+    scene_core: Scene,
+    nodes: list[NodeSpec],
+    images: dict[tuple[bpy.types.Image, str, str], int],
+) -> list[NodeSpec]:
+    """Swap each node's ``image`` parameter for the index of its image in the core (N10 rulings).
+
+    The image is added with :func:`~sync.image.export_image` the first time ``images`` sees it, so
+    one dict added to by a whole sync adds each image once.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` the images are added to.
+        nodes: the nodes of :func:`export_graph`; an image node's ``image`` is a
+            ``bpy.types.Image``.
+        images: the indices of the images already added in this sync, updated in place.
+
+    Returns:
+        The nodes, with each ``image`` parameter an int index (the core's ``Scene.add_image``).
+    """
+    exported: list[NodeSpec] = []
+    for cycles_type, parameters, defaults in nodes:
+        if "image" in parameters:
+            image = parameters["image"]
+            # The core keeps interpolation and extension with the image (ImageParams), so a node
+            # shares an entry only with a node that samples the image the same way.
+            key = (image, parameters["interpolation"], parameters["extension"])
+            if key not in images:
+                images[key] = export_image(
+                    scene_core,
+                    image,
+                    interpolation=parameters["interpolation"],
+                    extension=parameters["extension"],
+                )
+            parameters = {**parameters, "image": images[key]}
+        exported.append((cycles_type, parameters, defaults))
+    return exported
+
+
+def export_material(
+    scene_core: Scene,
+    tree: FlattenedTree,
+    images: dict[tuple[bpy.types.Image, str, str], int] | None = None,
+) -> int:
     """Add a material node graph to the core and return its material index.
 
     Args:
-        scene_core: the ``_painterly.Scene`` the shader and the material are added to.
+        scene_core: the ``_painterly.Scene`` the shader, its images and the material are added to.
         tree: the flat graph of the material's node tree.
+        images: the images added so far in this sync, as
+            ``{(image, interpolation, extension): index}``, updated in place. A new dict when
+            ``None``: the image is then added, and only this material shares it.
 
     Returns:
         The index ``Scene.add_node_material`` returns.
     """
     nodes, links = export_graph(tree)
+    nodes = _export_images(scene_core, nodes, {} if images is None else images)
     return scene_core.add_node_material(scene_core.add_shader(nodes, links))
 
 
-def export_world(scene_core: Scene, tree: FlattenedTree) -> None:
+def export_world(
+    scene_core: Scene,
+    tree: FlattenedTree,
+    images: dict[tuple[bpy.types.Image, str, str], int] | None = None,
+) -> None:
     """Set the core's background to the shader of a world's node tree.
 
     Args:
-        scene_core: the ``_painterly.Scene`` the background is set on.
+        scene_core: the ``_painterly.Scene`` the images and the background are set on.
         tree: the flat graph of the world's node tree.
+        images: the images added so far in this sync, as
+            ``{(image, interpolation, extension): index}``, updated in place. A new dict when
+            ``None``.
     """
     nodes, links = export_graph(tree)
+    nodes = _export_images(scene_core, nodes, {} if images is None else images)
     scene_core.set_background_shader(scene_core.add_shader(nodes, links))

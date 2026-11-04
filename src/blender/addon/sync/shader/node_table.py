@@ -8,9 +8,10 @@ type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the 
 inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
 transcribed from the vendored node definition named beside it. The table holds B8's four rows,
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
-Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row) and batch 11's six (N11: the
-Principled, Diffuse, Glossy, Glass, Refraction and Transparent BSDFs; Emission is B8's row). A node
-outside them has no row and :func:`export_graph` reports it.
+Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
+Texture) and batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
+Transparent BSDFs; Emission is B8's row). A node outside them has no row and
+:func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -33,6 +34,8 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 import bpy
+
+from ..image import alpha_type_of, classify_colorspace
 
 # The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
 # map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
@@ -262,6 +265,70 @@ def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
+# The Cycles NodeEnum names of Image Texture's `extension` whose RNA identifiers are not the
+# lowercase of the name (ImageTextureNode.inc:26-31): `REPEAT` is `periodic`, `EXTEND` is `clamp`,
+# `CLIP` is `black` and `MIRROR` is `mirror`. This table is private to this row (N10 rulings,
+# ruling 5(b)); B8's ENUM_ALIASES is for the Math operations only.
+_IMAGE_EXTENSION_NAMES: Final[Mapping[str, str]] = {
+    "REPEAT": "periodic",
+    "EXTEND": "clamp",
+    "CLIP": "black",
+    "MIRROR": "mirror",
+}
+# The four projections (ImageTextureNode.inc:33-38). The RNA identifiers are upper case, so each is
+# written out here rather than lowercased, as the table of `extension` above is.
+_IMAGE_PROJECTION_NAMES: Final[Mapping[str, str]] = {
+    "FLAT": "flat",
+    "BOX": "box",
+    "SPHERE": "sphere",
+    "TUBE": "tube",
+}
+# The `colorspace` and `alpha_type` of a node whose image is not set: Cycles' defaults
+# (ImageTextureNode.inc:8 `u_colorspace_auto`, :11 `IMAGE_ALPHA_AUTO`).
+_NO_IMAGE_COLORSPACE: Final = "auto"
+_NO_IMAGE_ALPHA_TYPE: Final = "auto"
+
+
+def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `ImageTextureNode` members of ``NODE_SOCKET_API`` (scene/shader_nodes.h:128-137).
+
+    ``filename`` is ``""``: Painterly's images are in memory, and a Blender image has no path it
+    needs (a generated image has none, and a loaded one goes through ``add_image``'s pixels).
+    ``colorspace`` is :func:`~sync.image.classify_colorspace` of the image's colour space and
+    ``alpha_type`` is :func:`~sync.image.alpha_type_of` of its ``alpha_mode``, so both are the
+    classes that ``add_image`` takes. ``animated`` is ``False``: a still image (``shader.cpp:915``).
+    ``vector`` and ``tiles`` are not parameters (the ``Vector`` input is a linkable input, and
+    UDIM is out of T6.8's scope).
+
+    The ``image`` entry is the node's ``bpy.types.Image`` and no name of Cycles': :mod:`export`
+    replaces it with the index of :func:`~sync.image.export_image` before the graph is added. It is
+    absent when the node has no image, so the core then reports the empty handle.
+
+    Args:
+        node: a ``ShaderNodeTexImage``.
+
+    Returns:
+        ``{"filename", "colorspace", "alpha_type", "projection", "interpolation", "extension",
+        "projection_blend", "animated"}``, plus ``"image"`` when the node has an image.
+    """
+    image = node.image
+    parameters: dict[str, object] = {
+        "filename": "",
+        "colorspace": _NO_IMAGE_COLORSPACE
+        if image is None
+        else classify_colorspace(image.colorspace_settings.name),
+        "alpha_type": _NO_IMAGE_ALPHA_TYPE if image is None else alpha_type_of(image),
+        "projection": _IMAGE_PROJECTION_NAMES[node.projection],
+        "interpolation": enum_name(node.interpolation),
+        "extension": _IMAGE_EXTENSION_NAMES[node.extension],
+        "projection_blend": float(node.projection_blend),
+        "animated": False,
+    }
+    if image is not None:
+        parameters["image"] = image
+    return parameters
+
+
 def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `mapping_type`: Blender's `vector_type` RNA as a `NodeEnum` name (MappingNode.inc).
 
@@ -396,6 +463,12 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
         ("Vector", "Location", "Rotation", "Scale"),
         ("Vector",),
         _mapping_parameters,
+    ),
+    # ImageTextureNode.inc:3-60. One linkable input, `Vector`, and two outputs, `Color` and `Alpha`.
+    # Every other member is a NODE_SOCKET_API parameter, not a socket
+    # (scene/shader_nodes.h:128-137). Blender's node has the same one input (N10 step 1's probe).
+    "ShaderNodeTexImage": NodeRow(
+        "image_texture", ("Vector",), ("Color", "Alpha"), _image_texture_parameters
     ),
     # PrincipledBsdfNode.inc:3-64. 31 linkable inputs (32 Blender sockets, one of them `Weight`,
     # which Cycles has no socket for; the file's 32nd SOCKET_IN_ is the internal SurfaceMixWeight,

@@ -142,17 +142,20 @@ def test_a_converted_class_image_passes_the_converted_floats(monkeypatch, images
     monkeypatch.setattr(
         sync_image, "scene_linear_processor", lambda colorspace: lambda rgba: 2 * rgba
     )
-    source = [[[0.1, 0.25, 0.5, 0.75]]]
-    image = _float_image(images, "export_converted", 1, 1, source)
+    # A byte image: only a byte buffer can be "converted" (a float buffer is scene_linear or data).
+    image = bpy.data.images.new("export_converted", width=1, height=1, alpha=True)
+    images.append(image)
+    image.pixels.foreach_set(np.array([0.2, 0.4, 0.6, 1.0], dtype=np.float32))
     scene = RecordingScene()
 
     sync_image.export_image(scene, image)
 
     (call,) = scene.calls
-    # The source pixels stay the source; the converted floats are a separate argument
-    # (image.h:57-75).
-    expected_source = np.array(source, dtype=np.float32)
-    assert np.array_equal(call["pixels"].view(np.uint32), expected_source.view(np.uint32))
+    # The source pixels stay the source, as the file's bytes round(255 * p) (51, 102, 153, 255);
+    # the converted floats are a separate argument (image.h:57-75).
+    assert call["pixels"].dtype == np.uint8
+    assert np.array_equal(call["pixels"], np.array([[[51, 102, 153, 255]]], dtype=np.uint8))
+    expected_source = np.array(image.pixels[:], dtype=np.float32).reshape(1, 1, 4)
     assert call["colorspace"] == "converted"
     assert call["converted"].dtype == np.float32
     assert np.array_equal(call["converted"], 2 * expected_source)
@@ -172,3 +175,45 @@ def test_export_image_returns_the_index_add_image_returned(monkeypatch, images):
     image = bpy.data.images.new("export_index", width=1, height=1, alpha=True)
     images.append(image)
     assert sync_image.export_image(RecordingScene(answer=7), image) == 7
+
+
+def test_a_float_image_tagged_srgb_exports_scene_linear(monkeypatch, images):
+    # intern/cycles/blender/image.cpp:72-84: a float buffer is already converted on the Blender
+    # side, so an sRGB-tagged float image is scene_linear and is not decoded a second time.
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "scene_linear_srgb")
+    image = _float_image(images, "export_float_srgb", 1, 1, [[0.25, 0.5, 0.75, 1.0]])
+    scene = RecordingScene()
+
+    sync_image.export_image(scene, image)
+
+    (call,) = scene.calls
+    assert call["colorspace"] == "scene_linear"
+    assert call["converted"] is None
+
+
+def test_a_float_image_tagged_non_color_exports_data(monkeypatch, images):
+    # The same rule for a data colour space: a float buffer tagged data is data (image.cpp:72-84).
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "data")
+    image = _float_image(images, "export_float_data", 1, 1, [[0.25, 0.5, 0.75, 1.0]])
+    scene = RecordingScene()
+
+    sync_image.export_image(scene, image)
+
+    (call,) = scene.calls
+    assert call["colorspace"] == "data"
+    assert call["converted"] is None
+
+
+def test_a_byte_image_keeps_the_class_of_its_setting(monkeypatch, images):
+    # A byte buffer takes its class from the colour-space setting (image.cpp:85-91).
+    image = bpy.data.images.new("export_byte_setting", width=1, height=1, alpha=True)
+    images.append(image)
+    scene = RecordingScene()
+    for setting_class in ("scene_linear_srgb", "data", "scene_linear"):
+        monkeypatch.setattr(sync_image, "classify_colorspace", lambda name, c=setting_class: c)
+        sync_image.export_image(scene, image)
+    assert [call["colorspace"] for call in scene.calls] == [
+        "scene_linear_srgb",
+        "data",
+        "scene_linear",
+    ]

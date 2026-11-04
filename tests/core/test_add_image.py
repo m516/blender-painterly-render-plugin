@@ -88,3 +88,35 @@ def test_add_image_rejects_unknown_enum_names():
         with pytest.raises(ValueError) as error:
             scene.add_image(byte_pixels(2, 2), **{keyword: name})
         assert name in str(error.value)
+
+
+def test_an_image_parameter_takes_the_index_of_add_image():
+    """The reserved `image` parameter of an image node is a Scene.add_image index (M6b N10)."""
+    scene = Scene()
+    index = scene.add_image(float_pixels(2, 2))
+    assert scene.add_shader([("image_texture", {"image": index}, {})], []) == 0
+
+
+def test_an_image_index_add_image_did_not_give_is_a_value_error():
+    scene = Scene()
+    scene.add_image(float_pixels(2, 2))
+    with pytest.raises(ValueError):
+        scene.add_shader([("image_texture", {"image": 1}, {})], [])
+    with pytest.raises(ValueError):
+        scene.add_shader([("image_texture", {"image": -1}, {})], [])
+
+
+def test_the_image_parameter_is_unknown_on_a_node_that_is_not_an_image():
+    """`image` on an Emission is an unknown parameter (ValueError), as it was before N10."""
+    scene = Scene()
+    scene.add_image(float_pixels(2, 2))
+    with pytest.raises(ValueError):
+        scene.add_shader([("emission", {"image": 0}, {})], [])
+
+
+def test_clear_forgets_the_image_indices():
+    scene = Scene()
+    scene.add_image(float_pixels(2, 2))
+    scene.clear()
+    with pytest.raises(ValueError):
+        scene.add_shader([("image_texture", {"image": 0}, {})], [])

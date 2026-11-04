@@ -768,6 +768,12 @@ constexpr size_t kLinkTupleSize = 4;
 // The pyi's to-node -1: the graph's output node (scene/shader_graph.cpp:243-246).
 constexpr long long kOutputNodeIndex = -1;
 
+// The reserved parameter name of an image node (M6b N10): an int, a Scene.add_image index, which
+// sets the node's ImageHandle. It is not a socket, so it is checked before the socket lookup, and
+// it is an unknown parameter on every node that is not an image slot (ImageTextureNode and
+// EnvironmentTextureNode, special_type SHADER_SPECIAL_TYPE_IMAGE_SLOT).
+constexpr const char *kImageParameter = "image";
+
 // util/transform.h:52-65: a Transform is three float4 rows, so make_transform takes twelve floats.
 constexpr size_t kTransformRows = 3;
 constexpr size_t kTransformCols = 4;
@@ -948,7 +954,9 @@ void set_linkable_input_from_python(ShaderNode &node,
 
 // The graph of one Scene.add_shader call. Every node, parameter, default, link and index is
 // checked here, before the caller's scene sees the graph, so a rejected call adds no shader.
-std::unique_ptr<ShaderGraph> shader_graph_from_python(nb::handle nodes, nb::handle links)
+std::unique_ptr<ShaderGraph> shader_graph_from_python(const PainterlyScene &scene,
+                                                      nb::handle nodes,
+                                                      nb::handle links)
 {
   nb::sequence node_list;
   if (!nb::try_cast<nb::sequence>(nodes, node_list)) {
@@ -989,6 +997,16 @@ std::unique_ptr<ShaderGraph> shader_graph_from_python(nb::handle nodes, nb::hand
         throw nb::type_error((what + ": parameter names must be strings").c_str());
       }
       const std::string key = nb::cast<std::string>(key_handle);
+      if (key == kImageParameter && node->special_type == SHADER_SPECIAL_TYPE_IMAGE_SLOT) {
+        // The index is checked by PainterlyScene::image_handle, which throws std::invalid_argument
+        // (a ValueError) for an index that add_image did not return.
+        const long long index = as_integer(value, what + " parameter \"image\"");
+        if (index < 0 || index > std::numeric_limits<int>::max()) {
+          throw nb::value_error((what + " parameter \"image\" is not an image index").c_str());
+        }
+        set_image_slot_handle(*node, scene.image_handle(int(index)));
+        continue;
+      }
       const SocketType *socket = type->find_input(ustring(key));
       if (socket == nullptr) {
         throw nb::value_error(
@@ -1192,7 +1210,7 @@ void bind_module(nb::module_ &m)
           [](PainterlyScene &self, nb::object nodes, nb::object links) {
             /* The whole graph is built and validated before the scene sees it, so a rejected call
              * adds no shader (BRIEF.md:204-205, and the dense indices of pyi:7). */
-            return self.add_shader(shader_graph_from_python(nodes, links));
+            return self.add_shader(shader_graph_from_python(self, nodes, links));
           },
           nb::arg("nodes"),
           nb::arg("links"))

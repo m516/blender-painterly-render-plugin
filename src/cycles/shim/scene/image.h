@@ -14,7 +14,9 @@
 
 #define PAINTERLY_SHIM_SCENE_IMAGE_H 1
 
+#include "util/colorspace.h"
 #include "util/half.h"
+#include "util/param.h"
 #include "util/types_float4.h"
 #include "util/types_image.h"
 #include "util/types_uchar4.h"
@@ -24,14 +26,19 @@
 CCL_NAMESPACE_BEGIN
 
 class ImageManager;
+class Progress;
 
 /* Upstream's ImageParams (scene/image.h:38-55) reduced to the members that the in-memory path
- * reads, with upstream's defaults. Upstream also has animated, colorspace and frame: painterly
- * gets one frame of pixels from Blender, and the colour space comes with the pixels
- * (PainterlyImagePixels). Upstream's operator== compares every member (scene/image.h:49-54);
- * the defaulted one does the same, also for members that a later card adds. */
+ * reads, with upstream's defaults. Upstream also has frame: painterly gets one frame of pixels
+ * from Blender. animated and colorspace are the members that ImageTextureNode::image_params()
+ * writes (scene/shader_nodes.cpp:308-317, vendored by N10); the in-memory path reads neither,
+ * because the colour space comes with the pixels (PainterlyImagePixels). Upstream's operator==
+ * compares every member (scene/image.h:49-54); the defaulted one does the same, also for members
+ * that a later card adds. */
 class ImageParams {
  public:
+  bool animated = false;
+  ustring colorspace = u_colorspace_scene_linear;
   InterpolationType interpolation = INTERPOLATION_LINEAR;
   ExtensionType extension = EXTENSION_CLIP;
   ImageAlphaType alpha_type = IMAGE_ALPHA_AUTO;
@@ -115,6 +122,10 @@ struct PainterlyImageMetaData {
   bool is_channel_packed = false;
 };
 
+/* Upstream's name for the metadata of an image; the vendored image nodes read it through this
+ * alias (scene/shader_nodes.cpp:432-485). */
+using ImageMetaData = PainterlyImageMetaData;
+
 /* Upstream's ImageHandle (scene/image.h:63-96) for a single image in the in-memory path:
  * no reference counting, no UDIM tiles and no volume images. The image lives as long as its
  * ImageManager. scene/shader_nodes.h holds an ImageHandle by value (:102, :196) and compares two
@@ -143,12 +154,25 @@ class ImageHandle {
   /* Upstream compares the manager and the image (scene/image.cpp:190-193). */
   bool operator==(const ImageHandle &other) const = default;
 
+  /* Upstream's ImageHandle::metadata(Progress &) (scene/image.h:94-96): the metadata of this
+   * image, or a default one for an empty handle. The progress is not used, because nothing is
+   * loaded. Defined at the end of this header. */
+  ImageMetaData metadata(Progress &progress) const;
+
  protected:
   ImageManager *manager = nullptr;
   int image_texture_id = KERNEL_IMAGE_NONE;
 
   friend class ImageManager;
 };
+
+/* Painterly (M6b N10): sets the ImageHandle of an image slot node, ImageTextureNode or
+ * EnvironmentTextureNode, which is what the binding's `image` parameter does. Throws
+ * std::invalid_argument for a node that is not an image slot. Defined in image_slot_nodes.cpp,
+ * where the node classes are complete (scene/shader_nodes.h needs the ccl token, which only
+ * cycles_scene defines). */
+class ShaderNode;
+void set_image_slot_handle(ShaderNode &node, const ImageHandle &handle);
 
 /* Upstream's ImageManager (scene/image.h:149-238) for images given in memory, loaded on the CPU
  * without the texture cache. add_image() loads the pixels at once into host memory, conformed as
@@ -214,5 +238,16 @@ class ImageManager {
   vector<KernelImageTexture> image_textures;
   vector<KernelImageInfo> image_info;
 };
+
+/* Upstream's ImageHandle::metadata(Progress &) (scene/image.h:94-96) asks the manager, which holds
+ * the metadata already: nothing is loaded, so the progress is not used. Defined here, after
+ * ImageManager, because it calls the manager's metadata(). */
+inline ImageMetaData ImageHandle::metadata(Progress & /*progress*/) const
+{
+  if (manager == nullptr) {
+    return PainterlyImageMetaData();
+  }
+  return manager->metadata(*this);
+}
 
 CCL_NAMESPACE_END
