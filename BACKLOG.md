@@ -3906,6 +3906,10 @@ pixel's estimate unbiased; and a fixed stride per pixel (`K0 + col * max_depth +
 structure in open scenes.
 Clarified 2026-11-04 (R1): the shift is independent per dimension. One value or one shift for both dimensions
 (`u1 = u2`) is biased for every closure family R1 tested, so the Cycles-consistent mode needs a real second dimension.
+Result (experiment 015, 2026-11-04, Opus review in experiments/README.md): today's bounce (V0) differs from Cycles on
+8 of 8 keys. V3 (full sphere, an independent shift per dimension, a fixed stride) is not distinguished from Cycles on any
+key (ratios 0.995-1.007) and keeps measurable but weak structure (lag-1 +0.035; V0 −0.216). V3 is the design. Next: the
+SPEC amendment and the core card. Stroke strength is a tuning question for a later experiment (stride, spiral frame).
 Plan: experiment 015, pre-registered in its own commit before any result (two-commit workflow; 014's lesson), measuring
 per-surface means against Cycles (an ensemble criterion from `ensemble.py`, never a hand-picked tolerance) and the stroke
 statistics of experiment 003 at 64 and 1024 passes, for: the shift alone, the shift with the fixed stride, and each spiral
