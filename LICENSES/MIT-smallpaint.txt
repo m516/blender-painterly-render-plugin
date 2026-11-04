@@ -1,4 +1,9 @@
 smallpaint was relicensed under MIT by its author on 2020-02-26 (https://users.cg.tuwien.ac.at/zsolnai/gfx/smallpaint/)
+The GUI port (Michael Oppitz, added to smallpaint per the project page's changelog of 2017-03-21 and 2018-06-25) is part of
+the "Code (with GUI)" download on that page, https://users.cg.tuwien.ac.at/zsolnai/wp/wp-content/uploads/2014/02/smallpaint.zip,
+whose sha256 263e8a5df3a6a9b20151467628d34ea36254a5e5803902137858fc2374fe6d68 is the GUI archive's pinned in
+third_party/smallpaint/README.md (checked 2026-11-04). The page states: "License: The source code is under the permissive
+MIT license."
 
 MIT License
 

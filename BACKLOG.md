@@ -3884,10 +3884,13 @@ Do:
 - `release.yml`: the header says dry runs skip publish, pages-check and pages. A comment at publish names the recovery
   (re-run the failed pages-check job).
 - `tools/release.py:86-88`: move the prefix comment to the prefix check.
+- LICENCES-5 (resolved, REL.1): the smallpaint row of `THIRD_PARTY_NOTICES.md` names the GUI archive's origin,
+  https://users.cg.tuwien.ac.at/zsolnai/wp/wp-content/uploads/2014/02/smallpaint.zip ("Code (with GUI)", MIT per the page,
+  sha256 matched 2026-11-04).
 - Tests: the message texts each warning test asserts change with them; one test asserts that no user-facing message
   contains "M6".
 Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0.
-allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`
+allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`, `THIRD_PARTY_NOTICES.md`
 
 ## M8-VERSION: the 1.0.0 version commit (REL.1 WORKFLOWS-6; run last, before the dry-run tag)
 Do: one commit that sets 1.0.0 in `pyproject.toml`, `src/blender/addon/blender_manifest.toml` and `CMakeLists.txt`

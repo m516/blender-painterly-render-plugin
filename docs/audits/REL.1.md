@@ -47,11 +47,16 @@ One question needs Micah: the licence of the smallpaint GUI port (LICENCES-5).
 - LICENCES-1: ship the Embree source at the pinned commit as a sixth release asset
   (`embree-<commit>-source.tar.gz`, verified by sha256 in `release.py verify`). install.md and the release notes say
   exactly what the source assets contain. This is the conservative reading; it costs one asset.
-- LICENCES-5: waits for Micah (asked 2026-11-04).
+- LICENCES-5: resolved (2026-11-04). Micah named the source: https://users.cg.tuwien.ac.at/zsolnai/gfx/smallpaint/. That page
+  offers "Code (with GUI)" (`smallpaint.zip`), records Michael Oppitz's GUI in its changelog, and states "License: The
+  source code is under the permissive MIT license". The official download's sha256 (`263e8a5d…6fe68`, fetched
+  2026-11-04) equals the GUI archive pinned in `third_party/smallpaint/README.md`, so the vendored GUI files are the
+  official MIT download. `LICENSES/MIT-smallpaint.txt` now records this. `third_party/smallpaint/README.md`'s "no upstream
+  URL" is stale, but third_party/ is never hand-edited: the notices row carries the URL (M8-FIX-REL1b).
 
 ## Filed
 
 - `M8-FIX-REL1a`: LICENCES-1 to -4, -6 to -8, WORKFLOWS-1, -2, -5.
 - `M8-FIX-REL1b`: WORKFLOWS-3, -4, -7, -8, DOCS-1 to -4.
 - `M8-VERSION`: the 1.0.0 bump (WORKFLOWS-6), one commit, run last before the dry-run tag.
-- LICENCES-5: after Micah's answer.
+- LICENCES-5: resolved (see Opus's rulings).
