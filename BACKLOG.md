@@ -3904,6 +3904,8 @@ one-dimensional set of directions), and correlated draws within one path. The pr
 per (pass, depth, dimension) shared by every pixel, which keeps neighbouring pixels correlated (the strokes) and makes each
 pixel's estimate unbiased; and a fixed stride per pixel (`K0 + col * max_depth + depth + 1`), which restores stroke
 structure in open scenes.
+Clarified 2026-11-04 (R1): the shift is independent per dimension. One value or one shift for both dimensions
+(`u1 = u2`) is biased for every closure family R1 tested, so the Cycles-consistent mode needs a real second dimension.
 Plan: experiment 015, pre-registered in its own commit before any result (two-commit workflow; 014's lesson), measuring
 per-surface means against Cycles (an ensemble criterion from `ensemble.py`, never a hand-picked tolerance) and the stroke
 statistics of experiment 003 at 64 and 1024 passes, for: the shift alone, the shift with the fixed stride, and each spiral
@@ -3936,6 +3938,10 @@ them into batches like M6b's N-cards: Blackbody and Wavelength first (the Cornel
 (Noise, Voronoi, Wave, Gradient, Checker, Brick, Magic, Environment, Sky), inputs (Geometry, Object Info, Attribute,
 Light Path, Fresnel, Layer Weight), Bump and Normal Map, and shaders (Sheen, Toon, Translucent, Holdout). Closures that
 Painterly's lobe model cannot carry (subsurface, volume, hair) each need a SPEC decision first.
+
+Research (2026-11-04, exploratory): `docs/research/R1-shader-analogs.md` proposes and tests a painterly analog per closure
+family and lists 10 SPEC decisions. Cards for glossy, transmission, sheen/toon and the special nodes follow its
+recommendations once those decisions are made. Subsurface, hair and volumes stay as fallbacks until their own decisions.
 
 ## V1X-PASSES: render passes, HDR output and compositing (nice to have)
 Plan: register Cycles-named passes (Depth, Normal, Albedo/Diffuse Color, Emission, Object/Material Index) so the
