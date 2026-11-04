@@ -55,6 +55,14 @@ T5.4, golden) passes unchanged.
    (use `*K`); `z = u1` (hemisphere); `cost = dot(d, N)`; `smallpaint` branch touched (any bit).
 6. Run `make.sh check test-blender blender-it vendor-check` and `audit`; T5.4 parity and every golden test unchanged.
 
+## Opus ruling (2026-11-04, after the first run)
+
+`src/test/test_scene.cpp` joins the allowed paths for one change: `"bounce"` is added to `SOCKET_NAMES` in the socket
+order of `integrator.cpp`, and `NUM_SOCKETS` follows. Format every changed C++ file with the repo's `.clang-format` (the
+first run's lint failed on `test_bounce.cpp`). Join the UI description's string literals onto whole lines. It states the
+tested claim: "per-surface mean brightness not distinguished from Cycles on experiment 015's Cornell box (8 keys); SPEC §4".
+Commit when green.
+
 ## Acceptance
 
 1. `CHECK`, `make test-blender`, `make blender-it` exit 0; audit PASS; oracle parity unchanged.

@@ -83,6 +83,37 @@ commits are in `git log --grep 'M6b-N1\|M6b-N5'`.
   expected for all except Clamp), and `has_case` for each SVM node type.
 - `make vendor-check` must pass, and `git diff --stat` of `third_party/` must contain only what `vendor_sync.py` wrote.
 
+## Opus rulings (2026-11-04, after the first runs of batches 13-15)
+
+The first runs stopped correctly on band misses, and their diagnostics settle the cause. Each batch now lands its rows,
+its export tests and the golden scenes that meet the band. Every scene that misses is recorded, not committed as a
+failing test.
+1. **Hash inputs.** White Noise matched bit for bit on a constant input, and missed by 1.96e-3 on Generated, because a
+   one-ulp change of the input changes the hash completely. A hash node's golden scene therefore takes an input that is
+   exactly equal in both engines: Generated quantized by `Math FLOOR` of `Generated × k` (k a power of two, derived
+   from the resolution), with the edge rule of batch 14 applied to the floor boundaries (no pixel centre within one
+   float32 ulp of a boundary; the offset derived and written in a comment).
+2. **Steep smooth nodes.** For Noise, Magic and Wave, Cycles' own output moves more than the band under B9's one-ulp
+   levers (N13 measured Noise at 1.6 band units). B9's domain ruling applies: such a scene needs its own band from
+   `measure_levers.py`, in an experiment, before its golden test may decide. Noise also differs on a constant input
+   (8.8e-9, 9.4 band units), so its evaluation differs, not only its input. That is experiment 016's question:
+   floating-point contraction and compile flags of the vendored SVM in our build against Blender's. Until then:
+   - export tests and rows land;
+   - the golden scenes for these nodes are **not committed**. Their measured max |P − C|, the band ratio, and Cycles'
+     own lever spread on that scene go into a "Golden gaps" table in the commit message, for experiment 016;
+   - one golden scene per such node at the smallest Scale that still varies every channel is still measured and
+     reported.
+3. **Geometry.** Normal and Tangent miss at triangle edges, where the two engines' hit points select different facets.
+   Use a smooth-shaded, subdivided surface that fills the frame (no silhouette), so the outputs are continuous across
+   edges, and re-measure. Parametric is discontinuous at every triangle edge by definition, so it is tested by export
+   only. The Environment Texture's equirectangular miss is one texel step at `atan2`/`acos` boundaries: apply the edge
+   rule (offset the mapping so no pixel centre's lookup lies within one float32 ulp of a texel boundary), or record it
+   in the gaps table if no derivable offset exists.
+4. A scene that misses after these rules is recorded in the gaps table with its numbers. It is never committed red, and
+   the band is never widened.
+5. **Commit discipline** (all three first runs ended uncommitted): when the tree is green, commit. Partial work that is
+   red is not committed; report it.
+
 ## Acceptance (every batch)
 
 1. `make.sh check test-blender blender-it vendor-check` exits 0; audit RESULT: PASS; T5.4 parity and every earlier golden

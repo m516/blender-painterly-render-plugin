@@ -3909,7 +3909,7 @@ pre-registered experiment) before any worker runs it.
 Card: `docs/tasks/V1X/BOUNCE-cycles-consistent-bounce.md`. Branch: `v1x`. SPEC §4's subsection and §2's
 `PURPOSE_BOUNCE_SHIFT` are Opus's steward amendment on `v1x` (decided by Micah 2026-11-04; design from experiment 015).
 Outcome: the card's Acceptance; smallpaint mode bit-identical (oracle and T5.4 parity unchanged).
-allowedPaths: `src/painterly/kernel/types.h`, `src/painterly/kernel/sample/sampler.h`, `src/painterly/kernel/closure/bounce.h`, `src/painterly/kernel/integrator/path.h`, `src/painterly/scene/integrator.h`, `src/painterly/scene/integrator.cpp`, `src/test/test_bounce.cpp`, `tests/core/test_api_contract.py`, `tests/core/test_oracle_parity.py`, `tests/blender/test_ui_surface.py`, `tests/blender_it/test_cycles_bounce.py`
+allowedPaths: `src/painterly/kernel/types.h`, `src/painterly/kernel/sample/sampler.h`, `src/painterly/kernel/closure/bounce.h`, `src/painterly/kernel/integrator/path.h`, `src/painterly/scene/integrator.h`, `src/painterly/scene/integrator.cpp`, `src/test/test_bounce.cpp`, `tests/core/test_api_contract.py`, `tests/core/test_oracle_parity.py`, `tests/blender/test_ui_surface.py`, `tests/blender_it/test_cycles_bounce.py`, `src/test/test_scene.cpp`
 
 ## V1X-N13: node batch 13, Noise, White Noise and Voronoi
 Card: `docs/tasks/V1X/NODES-batches-13-15.md` (the pattern section and "Batch 13"). Branch: `v1x` (never main: v1.0 stays
@@ -3937,6 +3937,16 @@ Card: `docs/tasks/V1X/NODES-batches-13-15.md` (the pattern section and "Batch 16
 through `tools/vendor_sync.py` only.
 Outcome: the card's Acceptance; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
 allowedPaths: `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/**`, `src/cycles/fragment_units.toml`, `src/cycles/svm_nodes.toml`, `src/cycles/shim/scene/osl.h`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender_it/render_golden.py`, `tests/blender/test_sync_shader_batch_16.py`, `tests/blender_it/golden_batch_16_scenes.py`, `tests/blender_it/test_golden_batch_16.py`, `src/test/test_cycles_svm_batch_16.cpp`, `src/test/CMakeLists.txt`
+
+## EXP-016: why the vendored SVM's noise differs from Blender's Cycles on equal inputs (V1X golden gaps)
+Why: V1X-N13's first run measured Noise Texture at max |P − C| = 8.8e-9 (9.4 band units) on a constant input, where
+White Noise's hash is bit-exact. N14 measured Magic at 26.1 and Wave at 4.1 and 2.1 band units on Generated. Cycles'
+own one-ulp lever spread on Noise is 1.6 band units.
+Plan (Opus pre-registers before any run, in its own commit): compare our build's SVM evaluation of Noise, Magic and Wave
+on fixed inputs against Blender 5.2.2's Cycles. Measure the effect of `-ffp-contract` (off/fast), `-march` and the
+math library calls (`sinf`, `powf`, `floorf`) on the difference, and measure each scene's own lever band with
+`measure_levers.py`. It decides either a build-flag change that makes the evaluation bit-exact, or a per-scene band
+under B9's domain ruling.
 
 ## V1X-BOUNCE: a selectable Cycles-consistent diffuse bounce (approved by Micah 2026-11-04)
 Why: on the user's Cornell box (`tests/CornellBox.blend`, uncommitted, Micah's), smallpaint's bounce gives surface
