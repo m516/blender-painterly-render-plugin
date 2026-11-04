@@ -804,3 +804,22 @@ The near-black golden render has two causes outside the core:
   equals the texel (once decoded for `scene_linear_srgb`), for each class. B10's doctests checked metadata only.
 - `src/cycles/shim_markers.cpp` joins this card's paths for one change: the marker `tests/core/test_shims.py` requires
   for the new `util/colorspace.h` shim.
+
+### Opus rulings (2026-11-03, after the third run)
+- Interpolation. Both golden scenes meet the band with `Closest`, and with Blender's default `Linear` they measured
+  1.280568540096283e-09 (float) and 1.2223608791828156e-09 (byte): 1.37 and 1.31 band units. Bilinear filtering adds
+  float operations whose order and contraction differ between Blender's Cycles build and Painterly's; experiment 012's
+  band was measured on a scene without them (B9 ruling 6: the band judges only what it was measured on). So
+  `Closest` is the golden scenes' interpolation, by ruling. The two Linear measurements are recorded in the commit
+  message as observations. Linear sampling stays covered by the end-to-end doctest at texel centres, through the same
+  vendored kernel code. A per-scene band for Linear would be an experiment of its own, and v1 does not need it.
+- One image dict per sync. `src/blender/addon/sync/__init__.py` joins this card's allowedPaths for one change:
+  `build_scene` passes the `MaterialTable`'s `images` dict to `sync_world`. Add a test at that level: a material and the
+  world that share one image add it once through `build_scene`, and the test fails without the change.
+- Accepted as recorded deviations, to be named in the commit message:
+  - the OSL compile members of both classes are not vendored, and the shim defines them to throw, because Painterly
+    compiles no OSL. The vendored member counts are therefore 6 and 5;
+  - the converted-class export test now uses a byte image, because a float buffer is never "converted" (ruling after
+    the second run).
+- The "exactly 0" chase: say in the commit message whether a Non-Color render was measured with the fixed export. If
+  it was not, measure one (a Non-Color byte image on the golden plane, Closest) and record its result.
