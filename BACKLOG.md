@@ -1337,6 +1337,17 @@ Do:
   - the film mapping;
   - an end-to-end check that a directly seen Emission of strength E renders as E in the Combined pass under `blender`
     units (a 1-pass render of a plane filling the frame: experiment 014's H1 shows it is exact).
+- Opus rulings (2026-11-03, after the first run):
+  - The sun is not ambiguous. Painterly's sun is a cone of half-angle θ = angle/2 (SPEC §6), and the irradiance a
+    uniform cone of radiance L delivers at normal incidence is exactly L·π·sin²θ. Cycles' conversion,
+    L = E / (π·sin²(angle/2)) (`scene/light.cpp:295-298`, `:316`), therefore gives Painterly's sun Blender's
+    irradiance E at normal incidence. Use it, write that derivation in the comment, and test it with a literal value.
+    An angle of 0 is the zero-divisor case: skip the light with one warning. Remove the refusal.
+  - Blender units divide by `emission_gain`. When it is not positive, the render reports one error through
+    `engine.report` and renders nothing. Add a test.
+  - Correct the area-size citation to `blender/light.cpp:26-36`.
+  - Finish the acceptance: `make blender-it` run to completion, the T5.4 parity and every golden scene compared with
+    main's numbers, and the four mutations shown failing.
 Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, and the T5.4 parity and every golden scene are
 unchanged.
 allowedPaths: `src/blender/addon/properties.py`, `src/blender/addon/presets.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/session.py`, `src/blender/addon/film.py`, `src/blender/addon/ui.py`, `src/blender/addon/operators.py`, `src/blender/addon/sync/light.py`, `src/blender/addon/sync/__init__.py`, `tools/make_reference_scene.py`, `tests/blender_it/render_golden.py`, `tests/blender_it/run_reference.py`, `tests/blender_it/run_reference_blend.py`, `tests/core/test_film.py`, `tests/blender/test_properties.py`, `tests/blender/test_render_reference.py`, `tests/blender/test_sync_lights.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_ui_surface.py`, `tests/blender/test_units.py`
