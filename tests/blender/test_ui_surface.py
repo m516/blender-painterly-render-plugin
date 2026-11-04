@@ -188,7 +188,12 @@ def panel_drawing(name: str):
     for group, names in properties.SOCKET_GROUPS.items():
         if name in names:
             return next(cls for cls in ui.classes if cls.bl_label == group)
-    hand_written = {"batch": "Sampling", "threads": "Sampling", "spiral_object": "Brush"}
+    hand_written = {
+        "batch": "Sampling",
+        "threads": "Sampling",
+        "spiral_object": "Brush",
+        "units": "Film",
+    }
     label = hand_written[name]
     return next(cls for cls in ui.classes if cls.bl_label == label)
 
@@ -267,9 +272,11 @@ def test_the_film_panel_warns_while_the_display_settings_differ(
     """Under ``display_referred``, a view transform or dither the operator would change warns.
 
     AgX and dither 1.0 are Blender 5.2.2's defaults for a new scene (``bpy.context.scene`` on a
-    factory start-up), and both differ from what SPEC §8's display-referred mode needs.
+    factory start-up), and both differ from what SPEC §8's display-referred mode needs. The warning
+    is for smallpaint units only (M5-FIX-UNITS), so these tests set them.
     """
     scene = bpy.context.scene
+    settings.units = "smallpaint"
     settings.output_mode = "display_referred"
 
     scene.view_settings.view_transform = "AgX"
@@ -287,6 +294,7 @@ def test_the_film_panel_does_not_warn_once_the_settings_match(
     addon: ModuleType, settings, matching_display_settings
 ) -> None:
     """After the operator ran, or under ``scene_linear``, the panel draws no warning row."""
+    settings.units = "smallpaint"
     settings.output_mode = "display_referred"
     bpy.context.scene.view_settings.view_transform = "AgX"
     assert draw_panel(ui.RENDER_PT_painterly_film).labels
@@ -339,13 +347,19 @@ ACTIVITY_ENTRIES = {
     "exposure": ("output_mode", ("scene_linear", True), ("display_referred", False)),
     "spiral_rotation": ("spiral_frame", ("camera", True), ("smallpaint", False)),
     "spiral_object": ("spiral_frame", ("object", True), ("camera", False)),
+    # M5-FIX-UNITS: the Units switch is off under reference mode, and output_mode acts only in
+    # smallpaint units.
+    "units": ("reference_scene", (False, True), (True, False)),
+    "output_mode": ("units", ("smallpaint", True), ("blender", False)),
 }
 
 
 def test_the_activity_table_has_exactly_the_entries_that_have_a_mode(
     addon: ModuleType, settings
 ) -> None:
-    """The table's keys are the ten knobs whose effect depends on another setting, and no others."""
+    """The table's keys are the twelve knobs whose effect depends on another setting, and no
+    others.
+    """
     assert set(ui.ACTIVITY) == set(ACTIVITY_ENTRIES)
 
 
@@ -357,6 +371,9 @@ def test_a_knob_without_an_effect_in_the_current_mode_is_drawn_inactive(
     controlling, (active_value, active_flag), (inactive_value, inactive_flag) = ACTIVITY_ENTRIES[
         name
     ]
+    # emission_gain is active only in smallpaint units (M5-FIX-UNITS), so the other entries are
+    # read in smallpaint units too; the units entries set their own controlling value below.
+    settings.units = "smallpaint"
     cls = panel_drawing(name)
 
     setattr(settings, controlling, active_value)
@@ -364,6 +381,35 @@ def test_a_knob_without_an_effect_in_the_current_mode_is_drawn_inactive(
 
     setattr(settings, controlling, inactive_value)
     assert draw_panel(cls).active_of(name) is inactive_flag, (name, inactive_value)
+
+
+def test_blender_units_grey_out_output_mode_and_emission_gain_and_keep_exposure(
+    addon: ModuleType, settings
+) -> None:
+    """M5-FIX-UNITS: in blender units output_mode and emission_gain have no effect, so they are
+    greyed out, while exposure still scales the image (SPEC §8).
+    """
+    settings.reference_scene = False
+    settings.units = "blender"
+    settings.output_mode = "display_referred"
+    assert draw_panel(panel_drawing("output_mode")).active_of("output_mode") is False
+    assert draw_panel(panel_drawing("emission_gain")).active_of("emission_gain") is False
+    assert draw_panel(panel_drawing("exposure")).active_of("exposure") is True
+
+    settings.units = "smallpaint"
+    assert draw_panel(panel_drawing("output_mode")).active_of("output_mode") is True
+    assert draw_panel(panel_drawing("emission_gain")).active_of("emission_gain") is True
+    assert draw_panel(panel_drawing("exposure")).active_of("exposure") is False
+
+
+def test_the_film_panel_does_not_warn_in_blender_units(
+    addon: ModuleType, settings, matching_display_settings
+) -> None:
+    """The display-settings warning concerns smallpaint's bytes only, so blender units show none."""
+    settings.units = "blender"
+    settings.output_mode = "display_referred"
+    bpy.context.scene.view_settings.view_transform = "AgX"
+    assert draw_panel(ui.RENDER_PT_painterly_film).labels == []
 
 
 def test_a_knob_outside_the_table_is_always_active(addon: ModuleType, settings) -> None:
@@ -458,6 +504,7 @@ def test_the_operator_reports_when_the_display_settings_already_match(
     addon: ModuleType, matching_display_settings
 ) -> None:
     """With all eight at their target the operator changes nothing and says so."""
+    bpy.context.scene.painterly.units = "smallpaint"
     operator = RecordingOperatorContext()
     assert operators.PAINTERLY_OT_apply_display_settings.execute(operator, bpy.context) == {
         "FINISHED"
@@ -498,7 +545,8 @@ def test_the_display_settings_operator_runs_through_blender(
 def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     addon: ModuleType, settings
 ) -> None:
-    """Applying the shipped preset sets ``chain`` and ``reference_scene`` and nothing else.
+    """Applying the shipped preset sets ``chain``, ``reference_scene`` and ``units``, and nothing
+    else.
 
     The preset panel's ``reset_cb`` runs before the file (Blender 5.2.2
     ``bl_operators/presets.py:299``), so the knobs the file does not name are unset and read their
@@ -523,11 +571,13 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     assert {name for name in stored if settings.is_property_set(name)} == {
         "chain",
         "reference_scene",
+        "units",
     }
+    assert settings.units == "smallpaint"
 
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
     for name in stored:
-        if name in ("chain", "reference_scene"):
+        if name in ("chain", "reference_scene", "units"):
             continue
         if name in reflected:
             expected = reflected[name]
@@ -604,6 +654,8 @@ def test_the_add_preset_operator_round_trips_every_setting(
         "batch": 3,
         "threads": 2,
         "reference_scene": True,
+        # Not the default ("blender"), so the round trip has to restore it.
+        "units": "smallpaint",
     }
     assert set(saved) == set(preset_setting_names())
     for name, value in saved.items():

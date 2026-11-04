@@ -18,6 +18,9 @@ painterly = bpy.context.scene.painterly
 
 painterly.chain = "image"
 painterly.reference_scene = True
+# SPEC §6: the reference look is smallpaint's own units, so its emission and light power are read
+# as smallpaint reads them.
+painterly.units = "smallpaint"
 
 painterly.property_unset("output_mode")
 painterly.property_unset("passes")

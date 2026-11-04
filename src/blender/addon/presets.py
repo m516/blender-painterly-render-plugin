@@ -32,6 +32,7 @@ PRESET_VALUES = tuple(f"painterly.{name}" for name in properties.SOCKET_NAMES) +
     "painterly.batch",
     "painterly.threads",
     "painterly.reference_scene",
+    "painterly.units",
 )
 
 

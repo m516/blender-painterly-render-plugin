@@ -321,6 +321,121 @@ def test_the_blender_scene_path_builds_the_core_scene_through_sync_camera(
     assert (width, height) == (SIZE, SIZE)
 
 
+# --- The blender units, end to end (M5-FIX-UNITS, SPEC §6 and §8) ----------------------------
+
+# A directly seen Emission of strength 3.5 renders as 3.5 in blender units, in every pixel of one
+# pass (SPEC §6; experiment 014, H1). 3.5 is above 1, so a display-referred clip would show.
+EMITTER_STRENGTH = 3.5
+EMITTER_SIZE = 16
+# The camera is CAMERA_HEIGHT above a plane of half-size PLANE_HALF_SIZE, both in Blender units. The
+# default camera's 50 mm lens on a 36 mm sensor sees a half-width of 0.36 per unit of distance,
+# so the
+# view is 1.8 units across its half at this height; the plane is far larger than that.
+CAMERA_HEIGHT = 5.0
+PLANE_HALF_SIZE = 50.0
+
+
+@pytest.fixture()
+def emitter_scene(addon: ModuleType):
+    """A new scene with a camera and a plane of Emission strength 3.5 that fills the view.
+
+    The scene is made the window's scene for the test, with the add-on's defaults for its settings:
+    blender units, and one pass. The objects and datablocks made are removed afterwards.
+
+    Yields:
+        The new ``bpy.types.Scene``.
+    """
+    window = bpy.context.window
+    previous = window.scene
+    scene = bpy.data.scenes.new("M5-FIX-UNITS emitter")
+    window.scene = scene
+    names = ("objects", "meshes", "cameras", "materials")
+    before = {name: set(getattr(bpy.data, name)) for name in names}
+    try:
+        render = scene.render
+        render.engine = "PAINTERLY"
+        render.resolution_x = EMITTER_SIZE
+        render.resolution_y = EMITTER_SIZE
+        render.resolution_percentage = 100
+        render.image_settings.file_format = "OPEN_EXR"
+        render.image_settings.color_depth = EXR_COLOR_DEPTH
+        render.image_settings.color_mode = "RGBA"
+        scene.painterly.passes = 1
+
+        camera = bpy.data.objects.new("M5-FIX-UNITS camera", bpy.data.cameras.new("M5-FIX-UNITS"))
+        camera.location = (0.0, 0.0, CAMERA_HEIGHT)
+        scene.collection.objects.link(camera)
+        scene.camera = camera
+
+        material = bpy.data.materials.new("M5-FIX-UNITS emitter")
+        material.use_nodes = True
+        tree = material.node_tree
+        for node in list(tree.nodes):
+            tree.nodes.remove(node)
+        output = tree.nodes.new("ShaderNodeOutputMaterial")
+        emission = tree.nodes.new("ShaderNodeEmission")
+        emission.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+        emission.inputs["Strength"].default_value = EMITTER_STRENGTH
+        tree.links.new(emission.outputs["Emission"], output.inputs["Surface"])
+
+        half = PLANE_HALF_SIZE
+        mesh = bpy.data.meshes.new("M5-FIX-UNITS plane")
+        mesh.from_pydata(
+            ((-half, -half, 0.0), (half, -half, 0.0), (half, half, 0.0), (-half, half, 0.0)),
+            [],
+            [(0, 1, 2, 3)],
+        )
+        mesh.update()
+        mesh.materials.append(material)
+        plane = bpy.data.objects.new("M5-FIX-UNITS plane", mesh)
+        scene.collection.objects.link(plane)
+        yield scene
+    finally:
+        window.scene = previous
+        bpy.data.scenes.remove(scene)
+        for name in names:
+            collection = getattr(bpy.data, name)
+            for block in [b for b in collection if b not in before[name] and b.users == 0]:
+                collection.remove(block)
+
+
+def test_a_directly_seen_emitter_renders_at_its_strength_in_blender_units(
+    tmp_path: Path, emitter_scene
+) -> None:
+    """One pass of the plane renders every pixel of the Combined pass at 3.5, the emission strength.
+
+    The core adds E · emission_gain for the emitter and the film divides by the same gain
+    (``film.blender_linear``), so the pixel is E exactly. The render is read back through float32
+    OpenEXR, which is exact.
+    """
+    assert emitter_scene.painterly.units == "blender"
+
+    rendered = _render_result_pixels(tmp_path, emitter_scene)
+
+    assert rendered.shape == (EMITTER_SIZE, EMITTER_SIZE, 4)
+    assert np.array_equal(
+        rendered[..., :3],
+        np.full((EMITTER_SIZE, EMITTER_SIZE, 3), EMITTER_STRENGTH, dtype=np.float32),
+    )
+
+
+def test_the_reference_scene_renders_smallpaint_units_whatever_units_says(
+    tmp_path: Path, scene_settings: dict[str, object], addon: ModuleType
+) -> None:
+    """Reference mode forces smallpaint units: with ``units`` set to blender, the reference render
+    is still SPEC §8's scene_linear of the core sums, not the blender-units output.
+    """
+    settings = bpy.context.scene.painterly
+    settings.units = "blender"
+    try:
+        rendered = _render_result_pixels(tmp_path, bpy.context.scene)
+    finally:
+        settings.property_unset("units")
+
+    expected = _blender_rows(_scene_linear_expectation(_core_sum(), EXPOSURE))
+    _assert_is_the_expectation(rendered, expected, SIZE)
+
+
 # --- Steps 6-8: the poll loop, with a stand-in session and engine -----------------------------
 #
 # The real render finishes its passes too quickly to force the loop's two races (a batch that

@@ -173,6 +173,8 @@ def painterly_configure(scene) -> None:
     scene.render.engine = ENGINE_ID
     settings = scene.painterly
     settings.reference_scene = False
+    # Experiment 012's band is in smallpaint units (SPEC §6), so the golden scenes keep them.
+    settings.units = "smallpaint"
     for name, value in PAINTERLY_KNOBS.items():
         setattr(settings, name, value)
 

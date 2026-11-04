@@ -12,6 +12,8 @@ from typing import NamedTuple
 
 from bpy.types import Operator
 
+from . import properties
+
 
 class DisplaySetting(NamedTuple):
     """One setting of smallpaint's display mapping.
@@ -87,14 +89,19 @@ class PAINTERLY_OT_apply_display_settings(Operator):
         for entry in differing:
             setattr(getattr(scene, entry.owner), entry.name, entry.value)
 
-        if not differing:
+        # Display Referred reproduces smallpaint's bytes only in smallpaint units (SPEC §8), so the
+        # operator sets those too, and names them in its report.
+        changed = [entry.name for entry in differing]
+        if scene.painterly.units != properties.UNITS_SMALLPAINT:
+            scene.painterly.units = properties.UNITS_SMALLPAINT
+            changed.append("units")
+
+        if not changed:
             self.report({"INFO"}, "Painterly: the display settings already match smallpaint")
         else:
             self.report(
                 {"INFO"},
-                "Painterly: set "
-                + ", ".join(entry.name for entry in differing)
-                + " for smallpaint's display settings",
+                "Painterly: set " + ", ".join(changed) + " for smallpaint's display settings",
             )
         return {"FINISHED"}
 

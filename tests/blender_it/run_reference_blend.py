@@ -121,6 +121,9 @@ def render_mode(args, out_dir: Path, scene) -> None:
     size = scene.render.resolution_x
     if scene.render.resolution_y != size or scene.render.resolution_percentage != 100:
         raise RuntimeError("the reference .blend must render square at 100 %")
+    # The T5.4 parity is in smallpaint units (SPEC §6): the .blend's lights are smallpaint's
+    # emission.
+    settings.units = "smallpaint"
     settings.output_mode = OUTPUT_MODE
     settings.exposure = EXPOSURE
     settings.chain = args.chain

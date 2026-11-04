@@ -19,7 +19,7 @@ from __future__ import annotations
 import _painterly
 import numpy as np
 
-from . import film, sync
+from . import film, properties, sync
 from .sync import reference
 
 # The poll timeout of the render loop, in seconds. It is the UI's responsiveness: Blender can only
@@ -91,14 +91,21 @@ def _set_integrator(core_scene, settings, scene, *, reference_mode: bool) -> Non
 def _write_result(engine, result, settings, sums, passes_done: int) -> None:
     """Map ``sums`` to the Combined pass and hand the result to Blender.
 
+    In ``blender`` units the output mode does not apply: the film writes ``L / emission_gain ·
+    exposure`` (SPEC §8). The reference scene is always in smallpaint units (SPEC §9), so the
+    emission gain read here is the one the core rendered with.
+
     Args:
         engine: the ``bpy.types.RenderEngine`` instance.
         result: the render result of ``engine.begin_result``.
-        settings: ``scene.painterly``, for the output mode and the exposure.
+        settings: ``scene.painterly``, for the units, the output mode, the emission gain and the
+            exposure.
         sums: the (H, W, 3) float64 radiance sums of ``Session.combined()``.
         passes_done: the number of passes ``sums`` covers, at least 1.
     """
-    if settings.output_mode == "scene_linear":
+    if properties.effective_units(settings) == properties.UNITS_BLENDER:
+        rgba = film.blender_linear(sums, passes_done, settings.emission_gain, settings.exposure)
+    elif settings.output_mode == "scene_linear":
         rgba = film.scene_linear(sums, passes_done, settings.exposure)
     else:
         rgba = film.display_referred(sums, passes_done)
@@ -117,6 +124,19 @@ def render(engine, depsgraph) -> None:
     scene = depsgraph.scene
     settings = scene.painterly
     width, height = resolution(scene)
+
+    # SPEC §8: blender units write L / emission_gain · exposure, so a gain that is not positive
+    # has no image to write. The render reports it and renders nothing (SPEC §6, §8).
+    if (
+        properties.effective_units(settings) == properties.UNITS_BLENDER
+        and settings.emission_gain <= 0.0
+    ):
+        engine.report(
+            {"ERROR"},
+            f"Painterly: blender units divide by the emission gain, which must be above 0, not "
+            f"{settings.emission_gain:g}; set the emission gain or use smallpaint units",
+        )
+        return
 
     # The core scene: SPEC §9 in reference mode, the Blender scene otherwise (M5).
     if settings.reference_scene:

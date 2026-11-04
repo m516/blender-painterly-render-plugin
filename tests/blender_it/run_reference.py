@@ -88,6 +88,8 @@ def configure(scene) -> None:
     settings = scene.painterly
     render.engine = ENGINE_ID
     settings.reference_scene = True
+    # The reference scene is smallpaint's units (SPEC §9); the pin keeps the file's record honest.
+    settings.units = "smallpaint"
     settings.chain = CHAIN
     settings.passes = PASSES
     settings.output_mode = "scene_linear"

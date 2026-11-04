@@ -26,8 +26,10 @@ from painterly.sync.geometry import SyncStats
 from painterly import sync
 
 # The settings the lights read from ``scene.painterly``, as plain values for the tests that do not
-# need the add-on's own property group.
-SETTINGS = SimpleNamespace(emission_scale=2.0, ghost_lights=True, area_light_segments=8)
+# need the add-on's own property group. The units are smallpaint's, whose mapping these tests pin.
+SETTINGS = SimpleNamespace(
+    emission_scale=2.0, ghost_lights=True, area_light_segments=8, units="smallpaint"
+)
 
 
 class RecordingScene:

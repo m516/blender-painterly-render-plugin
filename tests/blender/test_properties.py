@@ -229,6 +229,8 @@ def test_the_hand_written_properties_are_what_the_addon_needs(settings) -> None:
     assert settings.threads == 0
     assert settings.spiral_object is None
     assert settings.reference_scene is False
+    # M5-FIX-UNITS: Blender's own units are the default for a Blender scene (SPEC §6).
+    assert settings.units == "blender"
     assert settings.data_version == 0
     assert settings.bl_rna.properties["data_version"].is_hidden
 
@@ -340,12 +342,16 @@ def test_drawing_a_panel_shows_its_group_in_socket_order(addon: ModuleType) -> N
         "RENDER_PT_painterly_lights": [],
         "RENDER_PT_painterly_film": ["reference_scene"],
     }
+    # M5-FIX-UNITS: the Film panel opens with the Units switch, before the film's own knobs.
+    panel_prefix = {"RENDER_PT_painterly_film": ["units"]}
     for cls in ui.classes:
         panel = FakePanel()
         cls.draw(panel, bpy.context)
         assert panel.layout.use_property_split
         assert panel.layout.properties == (
-            list(properties.SOCKET_GROUPS[cls.bl_label]) + panel_extras[cls.__name__]
+            panel_prefix.get(cls.__name__, [])
+            + list(properties.SOCKET_GROUPS[cls.bl_label])
+            + panel_extras[cls.__name__]
         ), cls.__name__
 
 
@@ -463,6 +469,7 @@ def test_the_preset_stores_every_setting_that_can_be_stored() -> None:
     assert "painterly.batch" in stored
     assert "painterly.threads" in stored
     assert "painterly.reference_scene" in stored
+    assert "painterly.units" in stored
     assert "painterly.spiral_object" not in stored
     assert "painterly.data_version" not in stored
 
@@ -484,12 +491,15 @@ def test_the_shipped_preset_sets_the_reference_configuration(settings) -> None:
     settings.reference_scene = False
     settings.output_mode = "scene_linear"
     settings.passes = 3
+    settings.units = "blender"
 
     path = preset_file()
     exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
 
     assert settings.chain == "image"
     assert settings.reference_scene is True
+    # M5-FIX-UNITS: the reference look is smallpaint's units, which the preset sets (SPEC §6).
+    assert settings.units == "smallpaint"
     # `property_unset()` restores the generated default, so the preset does not pin a pass count.
     assert not settings.is_property_set("passes")
     assert not settings.is_property_set("output_mode")
@@ -548,6 +558,8 @@ def test_the_operator_applies_smallpaints_display_settings(settings) -> None:
 
 def test_the_operator_reports_when_nothing_changes(settings) -> None:
     scene = bpy.context.scene
+    # The operator also sets smallpaint units (M5-FIX-UNITS), so "nothing to change" needs them set.
+    settings.units = "smallpaint"
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
     scene.view_settings.exposure = 0.0

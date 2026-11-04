@@ -407,6 +407,10 @@ def main(argv: list[str]) -> int:
     scene = bpy.context.scene
     clear_scene(bpy)
     build_scene(bpy, scene, reference, diffuse_gain)
+    # SPEC §6 and §8: the reference blend is read in smallpaint units, so its 120 W light stays
+    # smallpaint's emission and the film keeps its L/255 mapping. The display-settings operator
+    # below sets the same units; this line makes the choice explicit.
+    scene.painterly.units = "smallpaint"
     # SPEC §8: the Standard view transform, dither 0 and the sRGB display, which Display Referred
     # needs. The operator is the add-on's own, so the file gets the same settings a user would set.
     bpy.ops.render.painterly_apply_display_settings()

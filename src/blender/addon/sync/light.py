@@ -12,7 +12,11 @@ instances that are visible for the render:
 - **Area** lights are emissive quads (or fans, for a disk or an ellipse). They are not ghosts.
   A quad emits from both faces, because the core adds emission on every hit and has no sidedness
   (``_painterly.pyi``).
-- **Sun** lights are ``add_sun`` directions, with no object id.
+- **Sun** lights are ``add_sun`` directions, with no object id. In ``blender`` units a sun's power
+  is converted to radiance with Cycles' sun conversion (:func:`sun_radiance_factor`).
+
+In ``blender`` units (SPEC §6) each light's power is first turned into Cycles' radiance for its type
+(:func:`radiance_factor`). A light whose conversion divides by zero is skipped with one warning.
 
 Point, spot and area lights take the object ids that :mod:`sync.geometry` left off, so a light's id
 never repeats a geometry id (``len(stats.object_ids)``, the counter of T5.2).
@@ -26,8 +30,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from ..properties import UNITS_BLENDER
 from .geometry import SyncStats, _visible, object_key
-from .material import NO_WEIGHT
+from .material import NO_WEIGHT, WarnOnce
 
 if TYPE_CHECKING:
     from _painterly import Scene
@@ -58,21 +63,166 @@ MIN_AREA_LIGHT_SEGMENTS = 3
 # The material every emitter has: a diffuse lobe of weight 0, so it reflects nothing and only emits.
 EMITTER_LOBE = "diffuse"
 
+# The factor 1 / π of Cycles' radiance from a light's invarea (``scene/light.cpp:145``,
+# ``area.h:313``, ``M_1_PI_F``). π is the circle constant, a mathematical definition.
+ONE_OVER_PI = 1.0 / math.pi
 
-def light_emission(light, emission_scale: float) -> tuple[float, float, float]:
+# The area of a unit-radius-scaled sphere is 4π r² (a mathematical definition), in Cycles' order
+# ``4.0f * M_PI_F * sqr(radius)`` (``scene/light.cpp:134``).
+SPHERE_AREA_COEFFICIENT = 4.0
+
+# The area of an ellipse relative to its bounding rectangle is π/4 (a mathematical definition),
+# which Cycles applies to a disk or ellipse area light (``scene/light.cpp:225``, ``M_PI_4_F``).
+ELLIPSE_AREA_FRACTION = math.pi / 4.0
+
+
+def _invarea(area: float, normalize: bool) -> float | None:
+    """Cycles' ``invarea``: ``1 / area`` for a normalized light, else 1 (``scene/light.cpp:142``).
+
+    Args:
+        area: the light's measure (sphere area or emitting area).
+        normalize: Blender's ``Light.normalize``, which Cycles reads as ``set_normalize``
+            (``blender/light.cpp:62``).
+
+    Returns:
+        The factor, or None when a normalized light's area is 0, which skips the light (SPEC §6).
+        Cycles itself substitutes a finite value there (``scene/light.cpp:135``, ``:238``).
+    """
+    if not normalize:
+        return 1.0
+    if area == 0.0:
+        return None
+    return 1.0 / area
+
+
+def point_radiance_factor(radius: float, normalize: bool) -> float | None:
+    """The radiance factor of a point or spot light: its power over the sphere's area.
+
+    Cycles gives a sphere light the area ``4π r²`` (``PointLight::area``,
+    ``scene/light.cpp:133-135``) and the evaluation factor ``invarea / π``
+    (``scene/light.cpp:142-145``).
+    The radiance of the light is its strength (``colour · energy · 2^exposure``,
+    ``blender/light.cpp:58``) times that factor, so a normalized sphere of power P and colour c has
+    radiance ``P · c / (4π² r²)``. A spot is a ``PointLight`` in Cycles (``scene/light.h:109``) and
+    takes the same factor. Its cone attenuation (``kernel/light/spot.h``) is not part of the
+    conversion, because SPEC §6 gives a spot the sphere's power.
+
+    Args:
+        radius: the sphere's radius in metres, Blender's ``shadow_soft_size`` (Cycles reads it as
+            ``b_light.radius``, ``blender/light.cpp:23``; the UI calls it Radius,
+            ``blender/addon/ui.py:1637``).
+        normalize: Blender's ``Light.normalize``.
+
+    Returns:
+        The factor in 1 / (sr · m²) units, or None when the normalized radius is 0.
+    """
+    invarea = _invarea(SPHERE_AREA_COEFFICIENT * math.pi * radius * radius, normalize)
+    return None if invarea is None else invarea * ONE_OVER_PI
+
+
+def area_radiance_factor(
+    shape: str, size: float, size_y: float, matrix: np.ndarray, normalize: bool
+) -> float | None:
+    """The radiance factor of an area light: its power over the emitting area.
+
+    Cycles' ``AreaLight::area`` (``scene/light.cpp:218-226``) is the length of each transformed axis
+    times its size, times π/4 for a disk or ellipse, with the axes taken from the object's transform
+    unnormalized. The sizes are ``size`` and ``size`` for a square or disk, ``size`` and ``size_y``
+    otherwise (``blender/light.cpp:26-36``). The factor is ``invarea / π``
+    (``kernel/light/area.h:313``).
+
+    Args:
+        shape: ``AreaLight.shape``.
+        size: ``AreaLight.size`` in metres.
+        size_y: ``AreaLight.size_y`` in metres.
+        matrix: the light object's world matrix (4×4, float64).
+        normalize: Blender's ``Light.normalize``.
+
+    Returns:
+        The factor in 1 / (sr · m²) units, or None when the normalized area is 0.
+    """
+    size_v = size if shape in (SHAPE_SQUARE, SHAPE_DISK) else size_y
+    area = (
+        float(np.linalg.norm(matrix[:3, 0]))
+        * abs(size)
+        * float(np.linalg.norm(matrix[:3, 1]))
+        * abs(size_v)
+    )
+    if shape in (SHAPE_DISK, SHAPE_ELLIPSE):
+        area *= ELLIPSE_AREA_FRACTION
+    invarea = _invarea(area, normalize)
+    return None if invarea is None else invarea * ONE_OVER_PI
+
+
+def sun_radiance_factor(angle: float, normalize: bool) -> float | None:
+    """The radiance factor of a sun: 1 / (π sin²(angle / 2)), Cycles' sun conversion.
+
+    Derivation. Painterly's sun is a uniform cone of radiance L and half angle θ = angle / 2 (SPEC
+    §6). The irradiance it delivers on a surface facing it (normal incidence) is the integral of
+    L cos α over the cone, with solid-angle element sin α dα dφ:
+
+        E = ∫₀^{2π} ∫₀^θ L cos α sin α dα dφ = L · π · sin²θ
+
+    So a sun of radiance L = E / (π sin²θ) delivers Blender's irradiance E at normal incidence,
+    which is the conversion this function applies. Cycles uses the same factor: its sun's area is
+    ``π sin²(angle / 2)`` (``scene/light.cpp:295-297``, with the half angle at ``:304``), and its
+    evaluation factor is ``1 / area`` for a normalized light (``scene/light.cpp:316``).
+
+    Args:
+        angle: the sun's angular diameter in radians, Blender's ``Light.angle``. Its half is θ.
+        normalize: Blender's ``Light.normalize``. When it is off the factor is 1, as in Cycles
+            (``scene/light.cpp:316``).
+
+    Returns:
+        The factor in 1 / sr units, or None when a normalized sun's ``angle`` is 0 (its area is 0).
+    """
+    sun_area = math.pi * math.sin(angle * HALF) ** 2
+    return _invarea(sun_area, normalize)
+
+
+def radiance_factor(light, matrix: np.ndarray) -> float | None:
+    """The factor that turns a light's strength into Cycles' radiance for its type (SPEC §6).
+
+    Args:
+        light: a ``bpy.types.Light`` of a type :func:`sync_lights` syncs.
+        matrix: the light object's world matrix (4×4, float64), for an area light's axes.
+
+    Returns:
+        The factor, or None when the conversion divides by zero (the light is then skipped).
+
+    Raises:
+        NotImplementedError: for a light type the sync has no conversion for.
+    """
+    if light.type in (LIGHT_POINT, LIGHT_SPOT):
+        return point_radiance_factor(float(light.shadow_soft_size), bool(light.normalize))
+    if light.type == LIGHT_AREA:
+        return area_radiance_factor(
+            light.shape, float(light.size), float(light.size_y), matrix, bool(light.normalize)
+        )
+    if light.type == LIGHT_SUN:
+        return sun_radiance_factor(float(light.angle), bool(light.normalize))
+    raise NotImplementedError(f"Painterly: the light type {light.type!r} is not supported")
+
+
+def light_emission(
+    light, emission_scale: float, radiance: float = 1.0
+) -> tuple[float, float, float]:
     """The emission of a light, ``color · energy · 2^exposure · emission_scale`` (SPEC §6).
 
     The colour is Blender's ``color``, multiplied channel by channel by ``temperature_color`` when
     ``use_temperature`` is set; the power is ``energy`` (a sun's ``strength``) times ``2^exposure``.
     This is Cycles' own sync (``intern/cycles/blender/light.cpp:50-58``), and it applies to every
-    light type, the sun included.
+    light type, the sun included. In ``blender`` units the result is then multiplied by the type's
+    radiance factor (:func:`radiance_factor`).
 
     Args:
         light: a ``bpy.types.Light``; its ``energy`` is in watts.
         emission_scale: the scene's ``emission_scale`` knob (1.0 keeps smallpaint's units).
+        radiance: the radiance factor of the light's type (:func:`radiance_factor`). The default 1.0
+            is the identity, which keeps smallpaint's units.
 
     Returns:
-        The RGB emission, in smallpaint emission units.
+        The RGB emission, in smallpaint emission units (smallpaint) or radiance (blender).
     """
     colour = [float(channel) for channel in light.color]
     if light.use_temperature:
@@ -81,7 +231,7 @@ def light_emission(light, emission_scale: float) -> tuple[float, float, float]:
             for channel, temperature in zip(colour, light.temperature_color, strict=True)
         ]
     strength = float(light.energy) * 2.0 ** float(light.exposure) * emission_scale
-    return tuple(channel * strength for channel in colour)
+    return tuple(channel * strength * radiance for channel in colour)
 
 
 def _column_z(matrix: np.ndarray) -> tuple[float, float, float]:
@@ -101,19 +251,20 @@ def _add_ghost_sphere(
     settings,
     object_id: int,
     spot: tuple[tuple[float, float, float], float, float] | None,
+    emission: tuple[float, float, float],
 ) -> None:
     """Add the ghost sphere of a point or spot light.
 
     Args:
         scene_core: the core scene.
-        light: the ``bpy.types.Light``, for its radius, colour and ``painterly.ghost``.
+        light: the ``bpy.types.Light``, for its radius and ``painterly.ghost``.
         matrix: the instance's world matrix (float64, 4×4).
-        settings: ``scene.painterly``; its ``ghost_lights`` and ``emission_scale`` are read.
+        settings: ``scene.painterly``; its ``ghost_lights`` is read.
         object_id: the core object id of the sphere.
         spot: ``(axis, cos_half_angle, blend)`` for a spot, or ``None`` for a point light.
+        emission: the sphere's emission, from :func:`light_emission`.
     """
     centre = tuple(float(channel) for channel in matrix[:3, 3])
-    emission = light_emission(light, settings.emission_scale)
     material = _emitter_material(scene_core, emission)
     ghost = bool(settings.ghost_lights and light.painterly.ghost)
     scene_core.add_sphere(
@@ -203,8 +354,18 @@ def area_light_mesh(
     raise NotImplementedError(f"Painterly: the area light shape {shape!r} is not supported")
 
 
-def _add_area_light(scene_core: Scene, light, matrix: np.ndarray, settings, object_id: int) -> int:
+def _add_area_light(
+    scene_core: Scene,
+    light,
+    matrix: np.ndarray,
+    settings,
+    object_id: int,
+    emission: tuple[float, float, float],
+) -> int:
     """Add the emissive polygon of an area light at its world matrix.
+
+    Args:
+        emission: the polygon's emission, from :func:`light_emission`.
 
     Returns:
         The number of triangles added, for the stats.
@@ -212,11 +373,37 @@ def _add_area_light(scene_core: Scene, light, matrix: np.ndarray, settings, obje
     vertices, triangles = area_light_mesh(
         light.shape, float(light.size), float(light.size_y), settings.area_light_segments
     )
-    material = _emitter_material(scene_core, light_emission(light, settings.emission_scale))
+    material = _emitter_material(scene_core, emission)
     tri_material = np.full(len(triangles), material, dtype=np.int32)
     mesh = scene_core.add_mesh(vertices, triangles, tri_material)
     scene_core.add_object(mesh, np.ascontiguousarray(matrix, dtype=np.float32), object_id=object_id)
     return len(triangles)
+
+
+def _emission(light, settings, matrix: np.ndarray, warn) -> tuple[float, float, float] | None:
+    """The emission of a light in the scene's units, or None when the light is skipped.
+
+    In ``smallpaint`` units this is :func:`light_emission` as it was. In ``blender`` units the
+    light's
+    radiance factor is applied after the colour, temperature and exposure terms (SPEC §6); a factor
+    that divides by zero skips the light, with one warning.
+
+    Args:
+        light: the ``bpy.types.Light``.
+        settings: ``scene.painterly``; reads ``units`` and ``emission_scale``.
+        matrix: the instance's world matrix (float64, 4×4).
+        warn: where the skip's warning goes (a :class:`WarnOnce`).
+    """
+    if settings.units != UNITS_BLENDER:
+        return light_emission(light, settings.emission_scale)
+    factor = radiance_factor(light, matrix)
+    if factor is None:
+        warn(
+            f"Painterly: the light {light.name!r} has no radius, area or angle to spread its power "
+            f"over, so it is skipped"
+        )
+        return None
+    return light_emission(light, settings.emission_scale, factor)
 
 
 def sync_lights(scene_core: Scene, depsgraph, settings, stats: SyncStats) -> None:
@@ -230,7 +417,7 @@ def sync_lights(scene_core: Scene, depsgraph, settings, stats: SyncStats) -> Non
     Args:
         scene_core: the ``_painterly.Scene`` being built.
         depsgraph: Blender's evaluated dependency graph of the frame being rendered.
-        settings: ``scene.painterly``; reads ``emission_scale``, ``ghost_lights`` and
+        settings: ``scene.painterly``; reads ``units``, ``emission_scale``, ``ghost_lights`` and
             ``area_light_segments``.
         stats: the :class:`SyncStats` of the sync. Its ``object_ids`` give the next id.
 
@@ -242,6 +429,7 @@ def sync_lights(scene_core: Scene, depsgraph, settings, stats: SyncStats) -> Non
         NotImplementedError: for a light type the core has no equivalent for.
     """
     start = time.perf_counter()
+    warn = WarnOnce()
     for inst in depsgraph.object_instances:
         obj = inst.object
         if obj.type != TYPE_LIGHT or not _visible(inst, depsgraph):
@@ -251,25 +439,36 @@ def sync_lights(scene_core: Scene, depsgraph, settings, stats: SyncStats) -> Non
         matrix = np.array(inst.matrix_world, dtype=np.float64)
 
         if light.type == LIGHT_SUN:
-            scene_core.add_sun(
-                direction=_column_z(matrix),
-                angle=float(light.angle),
-                radiance=light_emission(light, settings.emission_scale),
-            )
+            radiance = _emission(light, settings, matrix, warn)
+            if radiance is not None:
+                scene_core.add_sun(
+                    direction=_column_z(matrix),
+                    angle=float(light.angle),
+                    radiance=radiance,
+                )
             continue
 
         key = object_key(inst)
         if key in stats.object_ids:
             raise ValueError(f"Painterly: the object key {key!r} was synced twice")
+        emission = _emission(light, settings, matrix, warn)
+        if emission is None:
+            continue
         object_id = len(stats.object_ids)
         if light.type == LIGHT_POINT:
-            _add_ghost_sphere(scene_core, light, matrix, settings, object_id, spot=None)
+            _add_ghost_sphere(scene_core, light, matrix, settings, object_id, None, emission)
         elif light.type == LIGHT_SPOT:
             _add_ghost_sphere(
-                scene_core, light, matrix, settings, object_id, spot=_spot_cone(light, matrix)
+                scene_core,
+                light,
+                matrix,
+                settings,
+                object_id,
+                _spot_cone(light, matrix),
+                emission,
             )
         elif light.type == LIGHT_AREA:
-            triangles = _add_area_light(scene_core, light, matrix, settings, object_id)
+            triangles = _add_area_light(scene_core, light, matrix, settings, object_id, emission)
             stats.meshes += 1
             stats.triangles += triangles
         else:

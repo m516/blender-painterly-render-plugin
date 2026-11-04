@@ -47,14 +47,33 @@ def _reference_scene_off(settings) -> bool:
     return not settings.reference_scene
 
 
+def _smallpaint_units(settings) -> bool:
+    """Whether the core reads the scene in smallpaint units, where ``output_mode`` and
+    ``emission_gain`` act (SPEC §6, §8).
+
+    Args:
+        settings: the ``scene.painterly`` property group.
+    """
+    return properties.effective_units(settings) == properties.UNITS_SMALLPAINT
+
+
 # One activity table, by property name: a property whose entry returns False is drawn inactive,
 # because its value has no effect in the current mode. A property that is not in the table is
 # always active.
 ACTIVITY = {
-    # Reference mode overwrites these five from `apply_reference_knobs()`
+    # Reference mode forces smallpaint units (`properties.effective_units`), so the Units switch has
+    # no effect while it is on.
+    "units": _reference_scene_off,
+    # In blender units the film divides by emission_gain (SPEC §8), which cancels it for every path,
+    # so the gain acts only in smallpaint units. Reference mode overwrites it as well.
+    "emission_gain": lambda settings: (
+        _reference_scene_off(settings) and _smallpaint_units(settings)
+    ),
+    # The output mode is ignored in blender units (SPEC §8).
+    "output_mode": _smallpaint_units,
+    # Reference mode overwrites these four from `apply_reference_knobs()`
     # (`session.py:78-89`, `sync/reference.py:72-83`), so the user's value is not what is rendered.
     "diffuse_gain": _reference_scene_off,
-    "emission_gain": _reference_scene_off,
     "ray_epsilon": _reference_scene_off,
     "max_depth": _reference_scene_off,
     "spiral_frame": _reference_scene_off,
@@ -64,8 +83,12 @@ ACTIVITY = {
     # The phase lock applies to the row and lane chains only (SPEC §3,
     # `src/painterly/scene/integrator.cpp:206`).
     "k0_phase_lock_bits": lambda settings: settings.chain in ("row", "lane"),
-    # Exposure scales scene-linear output only (`src/painterly/scene/integrator.cpp:313`).
-    "exposure": lambda settings: settings.output_mode == "scene_linear",
+    # Exposure scales scene-linear output and blender units
+    # (`src/painterly/scene/integrator.cpp:313`,
+    # SPEC §8); smallpaint's display_referred output ignores it.
+    "exposure": lambda settings: (
+        settings.output_mode == "scene_linear" or not _smallpaint_units(settings)
+    ),
     # The smallpaint spiral frame ignores the extra rotation (`src/painterly/scene/integrator.cpp`,
     # the `spiral_rotation` tooltip; SPEC §1).
     "spiral_rotation": lambda settings: effective_spiral_frame(settings) != "smallpaint",
@@ -171,7 +194,7 @@ class RENDER_PT_painterly_lights(PainterlyButtonsPanel, bpy.types.Panel):
 
 
 class RENDER_PT_painterly_film(PainterlyButtonsPanel, bpy.types.Panel):
-    """The film knobs: output mode, exposure and jitter, plus the reference-scene switch."""
+    """The film knobs: units, output mode, exposure and jitter, plus the reference-scene switch."""
 
     bl_label = "Film"
 
@@ -185,15 +208,18 @@ class RENDER_PT_painterly_film(PainterlyButtonsPanel, bpy.types.Panel):
         scene = context.scene
         settings = scene.painterly
 
+        draw_property(layout, settings, "units")
         draw_socket_group(layout, settings, "Film")
         draw_property(layout, settings, "reference_scene")
 
         # The display-referred mode reproduces smallpaint only under the display settings of
-        # SPEC §8, and the engine never sets them itself, so the panel offers the operator and
-        # warns while the settings differ. The warning and the operator call the same comparison,
-        # so the row cannot disagree with the button.
-        if settings.output_mode == "display_referred" and operators.differing_display_settings(
-            scene
+        # SPEC §8, and only in smallpaint units, and the engine never sets them itself, so the panel
+        # offers the operator and warns while the settings differ. The warning and the operator call
+        # the same comparison, so the row cannot disagree with the button.
+        if (
+            _smallpaint_units(settings)
+            and settings.output_mode == "display_referred"
+            and operators.differing_display_settings(scene)
         ):
             row = layout.row()
             row.alert = True

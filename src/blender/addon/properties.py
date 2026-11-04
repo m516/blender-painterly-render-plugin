@@ -36,6 +36,27 @@ BLENDER_INT_MAX = 2**31 - 1
 # Blender draws it as an angle triplet; every other vector socket takes the default subtype.
 VECTOR_SUBTYPES = {"spiral_rotation": "EULER"}
 
+# The two units of a scene (SPEC §6): Blender's own, which is the default for a Blender scene, and
+# smallpaint's scale, which the reference scene and the golden harness use. They are the identifiers
+# of the ``units`` property.
+UNITS_BLENDER = "blender"
+UNITS_SMALLPAINT = "smallpaint"
+
+
+def effective_units(settings) -> str:
+    """The units the core renders in: smallpaint while ``reference_scene`` is on, else ``units``.
+
+    The reference scene is smallpaint's own (SPEC §9), so reference mode forces smallpaint units as
+    it forces the reference knobs (``sync/reference.py``, ``session._set_integrator``).
+
+    Args:
+        settings: the ``scene.painterly`` property group.
+
+    Returns:
+        :data:`UNITS_SMALLPAINT` or :data:`UNITS_BLENDER`.
+    """
+    return UNITS_SMALLPAINT if settings.reference_scene else settings.units
+
 
 def _int_property(socket: dict[str, Any]) -> Any:
     """An ``IntProperty`` for an ``int`` or ``uint`` socket, clamped to Blender's int32 range.
@@ -173,6 +194,29 @@ HAND_WRITTEN_ANNOTATIONS = {
         description="Render smallpaint's built-in GUI scene instead of the Blender scene "
         "(reference check)",
         default=False,
+    ),
+    # The units the scene is read in (SPEC §6, §8). Blender's own units are the default for a
+    # Blender scene; smallpaint's keep the reference look (experiment 014, Micah's decision of
+    # 2026-11-03). reference_scene forces smallpaint (effective_units).
+    "units": EnumProperty(
+        name="Units",
+        description="The scene's units: Blender's own, or smallpaint's scale, where 255 is white "
+        "and watts are emission",
+        items=(
+            (
+                UNITS_BLENDER,
+                "Blender",
+                "Blender's own units: a light's power and an emitter's strength are radiance as "
+                "Cycles reads them",
+            ),
+            (
+                UNITS_SMALLPAINT,
+                "Smallpaint",
+                "smallpaint's units: emission is read as smallpaint reads it, and the film's 255 "
+                "is white",
+            ),
+        ),
+        default=UNITS_BLENDER,
     ),
     # The tessellation of a disk or ellipse area light: its polygon's sides (sync/light.py).
     # The default of 32 is T5.3's card; the minimum is a triangle fan's fewest sides. An add-on

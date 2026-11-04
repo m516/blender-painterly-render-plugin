@@ -23,8 +23,11 @@ from painterly.sync import light as light_sync
 from painterly.sync.geometry import SyncStats
 
 # The settings the lights read, as plain values. The emission scale is 2, a power of two, so every
-# literal below is exact.
-SETTINGS = SimpleNamespace(emission_scale=2.0, ghost_lights=True, area_light_segments=8)
+# literal below is exact. The units are smallpaint's: these literals are smallpaint's mapping, which
+# the blender-units conversion (tests/blender/test_units.py) does not change.
+SETTINGS = SimpleNamespace(
+    emission_scale=2.0, ghost_lights=True, area_light_segments=8, units="smallpaint"
+)
 
 # A light of colour (1.0, 0.5, 0.25) and power 120 W, with exposure 0 and no temperature, has the
 # emission (1.0, 0.5, 0.25) · 120 · 2^0 · 2.0 = (240.0, 120.0, 60.0).

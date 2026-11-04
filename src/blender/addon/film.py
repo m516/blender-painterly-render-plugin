@@ -112,6 +112,28 @@ def scene_linear(sum_rgb, passes: int, exposure: float) -> np.ndarray:
     return _rgba(mean)
 
 
+def blender_linear(sum_rgb, passes: int, emission_gain: float, exposure: float) -> np.ndarray:
+    """The ``blender`` units output of SPEC §6 and §8: ``L / emission_gain · exposure``.
+
+    No transfer function and no clip: a directly seen emitter of strength E has
+    L = E · emission_gain
+    (SPEC §6), so the gain cancels and the pixel is E, whatever the view transform then does.
+
+    Args:
+        sum_rgb: the (H, W, 3) float64 radiance *sums* of ``Session.combined()``.
+        passes: the number of completed passes the sums cover, at least 1.
+        emission_gain: the core's ``emission_gain`` socket, the value the core multiplied emission
+            by; positive, since it is divided by.
+        exposure: the film exposure scale, unitless (the ``exposure`` integrator socket).
+
+    Returns:
+        A (H, W, 4) float32 array in the core's row order (row 0 is the top row, SPEC §0), alpha
+        1. :func:`to_blender_rows` flips it for Blender's bottom-row-first buffers.
+    """
+    mean = np.asarray(sum_rgb, dtype=np.float64) / passes / emission_gain * exposure
+    return _rgba(mean)
+
+
 def to_blender_rows(rgba: np.ndarray) -> np.ndarray:
     """Flip the rows of an image into Blender's row order.
 

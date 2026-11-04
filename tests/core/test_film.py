@@ -18,6 +18,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _FILM_PATH = REPO_ROOT / "src" / "blender" / "addon" / "film.py"
@@ -189,3 +190,69 @@ def test_srgb_to_linear_inverts_the_encoding_at_half() -> None:
     decoded = film.srgb_to_linear(encoded)
 
     assert math.isclose(float(decoded), 0.5, rel_tol=1e-12)
+
+
+# --- The blender units output (M5-FIX-UNITS, SPEC §6 and §8) -------------------------------------
+
+# A directly seen emitter of strength E has radiance sum E · emission_gain per pass (SPEC §6). The
+# gain is 2 here, the default. E is 3.5, above 1 so that a clip would show, and every product below
+# is a multiple of a power of two, so the arithmetic is exact in float64.
+EMISSION_GAIN = 2.0
+EMITTER_STRENGTH = 3.5
+
+
+def test_blender_linear_is_the_mean_over_the_gain_times_the_exposure() -> None:
+    """``L / emission_gain · exposure`` with L the mean over the passes (SPEC §8).
+
+    The full byte sum 255·passes has mean 255, and 255 / 2 is exactly 127.5, so the literals are
+    exact.
+    """
+    full = FULL_BYTE_SUM
+    assert np.array_equal(
+        film.blender_linear(_sums(full), PASSES, EMISSION_GAIN, 1.0)[..., :3],
+        np.full((2, 2, 3), 127.5, dtype=np.float32),
+    )
+    assert np.array_equal(
+        film.blender_linear(_sums(full), PASSES, EMISSION_GAIN, 2.0)[..., :3],
+        np.full((2, 2, 3), 255.0, dtype=np.float32),
+    )
+    assert np.array_equal(
+        film.blender_linear(_sums(0.0), PASSES, EMISSION_GAIN, 2.0)[..., :3],
+        np.zeros((2, 2, 3), dtype=np.float32),
+    )
+
+
+def test_blender_linear_has_no_transfer_function_and_no_clip() -> None:
+    """Values above white are kept, and a mid value is not passed through the sRGB curve (SPEC §8).
+
+    The sum 10 · 255 · passes has mean 2550; over the gain 2 that is 1275, and the exposure 2 makes
+    it 2550, all exact in float64. Under display_referred it would be clipped to 1. The mean
+    0.5 · gain is 1.0, over the gain is 0.5, and it stays 0.5, where the sRGB EOTF would give about
+    0.214.
+    """
+    assert np.array_equal(
+        film.blender_linear(_sums(10 * FULL_BYTE_SUM), PASSES, EMISSION_GAIN, 2.0)[..., :3],
+        np.full((2, 2, 3), 2550.0, dtype=np.float32),
+    )
+    mid = film.blender_linear(_sums(0.5 * EMISSION_GAIN * PASSES), PASSES, EMISSION_GAIN, 1.0)
+    assert np.array_equal(mid[..., :3], np.full((2, 2, 3), 0.5, dtype=np.float32))
+
+
+@pytest.mark.parametrize("gain", [0.5, 2.0, 4.0])
+def test_a_directly_seen_emitter_comes_out_at_its_strength(gain: float) -> None:
+    """The gain cancels for a directly seen emitter: its pixel is E, whatever emission_gain is.
+
+    The core's sum for one pass of an emitter of strength E is E · gain (SPEC §6). The film divides
+    by the gain, so the pixel is E exactly; every operand is a power-of-two multiple of E.
+    """
+    sums = _sums(EMITTER_STRENGTH * gain * PASSES)
+    rgba = film.blender_linear(sums, PASSES, gain, 1.0)
+    assert np.array_equal(rgba[..., :3], np.full((2, 2, 3), EMITTER_STRENGTH, dtype=np.float32))
+
+
+def test_blender_linear_divides_by_the_gain_it_is_given() -> None:
+    """The same sums at two gains differ by the ratio of the gains: the gain is the divisor."""
+    sums = _sums(FULL_BYTE_SUM)
+    at_two = film.blender_linear(sums, PASSES, 2.0, 1.0)
+    at_four = film.blender_linear(sums, PASSES, 4.0, 1.0)
+    assert np.array_equal(at_two[..., :3], 2.0 * at_four[..., :3])
