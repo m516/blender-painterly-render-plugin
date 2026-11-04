@@ -3859,7 +3859,15 @@ Do:
   Blender pin.
 Outcome: `CHECK` exits 0; `release.py package` and `verify` pass on fake inputs as in REL.1; the report lists the six assets
 with their sizes.
-allowedPaths: `cmake/painterly_embree.cmake`, `.github/workflows/ci.yml`, `.github/workflows/wheels.yml`, `.github/workflows/release.yml`, `tools/release.py`, `tools/build_extension.py`, `tools/fetch_blender.py`, `tools/repo_index.py`, `tools/vendor_sync.py`, `tools/compare_results.py`, `tools/embree_prebuilt.py`, `tools/repro_report.py`, `tools/symbol_audit.py`, `src/app/smallpaint_oracle.cpp`, `THIRD_PARTY_NOTICES.md`, `LICENSES/`, `README.md`, `docs/install.md`, `tests/core/test_cpp_file_headers.py`, `tests/core/test_release.py`, `tests/core/test_fetch_blender.py` (new)
+Opus ruling (2026-11-04, after the first run):
+- Pin `windows-x64.zip` from the cached published `blender-5.2.2.sha256` (`3849d17a…b535`). The comment says it comes from
+  Blender's published checksum file, cross-checked against no archive. Linux keeps its archive cross-check.
+  `macos-arm64` stays unpinned, because no workflow fetches it, and the refusal message says so.
+- `tests/blender_it/test_release_package.py` joins allowedPaths: it expects six assets and passes `--embree-src`.
+- `release.yml`'s header names the Embree source asset.
+- The 14 CMake/TOML files without SPDX (LICENCES-7) are out of scope: they are build configuration. Record that in the
+  commit message.
+allowedPaths: `cmake/painterly_embree.cmake`, `.github/workflows/ci.yml`, `.github/workflows/wheels.yml`, `.github/workflows/release.yml`, `tools/release.py`, `tools/build_extension.py`, `tools/fetch_blender.py`, `tools/repo_index.py`, `tools/vendor_sync.py`, `tools/compare_results.py`, `tools/embree_prebuilt.py`, `tools/repro_report.py`, `tools/symbol_audit.py`, `src/app/smallpaint_oracle.cpp`, `THIRD_PARTY_NOTICES.md`, `LICENSES/`, `README.md`, `docs/install.md`, `tests/core/test_cpp_file_headers.py`, `tests/core/test_release.py`, `tests/core/test_fetch_blender.py` (new), `tests/blender_it/test_release_package.py`
 
 ## M8-FIX-REL1b: the user-facing text says what to do, and the README describes v1.0 (REL.1)
 Why: `docs/audits/REL.1.md` DOCS-1 to -4, WORKFLOWS-3, -4, -7 and -8.
