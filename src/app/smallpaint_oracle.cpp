@@ -1,12 +1,12 @@
 // smallpaint by karoly zsolnai - zsolnai@cg.tuwien.ac.at
-//
+// SPDX-FileCopyrightText: Károly Zsolnai-Fehér (smallpaint)
 // render, modify, create new scenes, tinker around, and most of all:
 // have fun!
-//
+// SPDX-FileCopyrightText: 2026 The Painterly Authors
 // This program is used as an educational learning tool on the Rendering
 // course at TU Wien. Course webpage:
 // http://cg.tuwien.ac.at/courses/Rendering/
-
+// SPDX-License-Identifier: MIT
 // Modified by the Painterly project: headless reference oracle (see src/app/CHANGES.md).
 
 // clang-format off

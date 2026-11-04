@@ -1,10 +1,13 @@
 """`tools/release.py package` end to end, with the real Blender (T8.1).
 
-The test builds and verifies the five release assets from three synthetic wheels and the real
-Blender 5.2.2, which is slow, so the whole module is marked ``slow``. It runs no network access.
+The test builds and verifies the six release assets from three synthetic wheels, the real
+Blender 5.2.2 and a clone of Embree at the commit ``cmake/painterly_embree.cmake`` pins (REL.1
+LICENCES-1). It is slow, so the whole module is marked ``slow``. It runs no network access.
 
 ``<blender>`` is the ``BLENDER`` environment variable, which the Makefile exports
-(``BLENDER ?= …``, then ``export BLENDER``). The test skips only when ``BLENDER`` is unset.
+(``BLENDER ?= …``, then ``export BLENDER``). The test skips only when ``BLENDER`` is unset. The
+Embree clone (``PAINTERLY_EMBREE_SRC``, default ``.cache/src/embree``, where CI clones it) must hold
+the pinned commit, or the test fails.
 
 The release stages into its own ``--work-dir`` and writes into its own ``--out-dir``, so it never
 touches ``make extension``'s outputs: the test snapshots ``build/extension/zip_path.txt``,
@@ -54,10 +57,29 @@ def _load_release_tool():
 
 release = _load_release_tool()
 VERSION = release.release_version(REPO_ROOT)
+EMBREE_COMMIT = release.embree_commit(REPO_ROOT)
 EXTENSION_ID = release.read_manifest(REPO_ROOT)["id"]
 PYTHON_TAG = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
     "scikit-build"
 ]["wheel"]["py-api"]
+
+
+def _require_embree() -> Path:
+    """The Embree clone that holds the pinned commit, or the test fails.
+
+    ``PAINTERLY_EMBREE_SRC`` names the clone; it defaults to ``.cache/src/embree``, where CI clones
+    it.
+    """
+    clone = Path(os.environ.get("PAINTERLY_EMBREE_SRC") or REPO_ROOT / ".cache" / "src" / "embree")
+    commit = release.embree_commit(REPO_ROOT)
+    found = subprocess.run(
+        ["git", "-C", str(clone), "cat-file", "-e", f"{commit}^{{commit}}"],
+        capture_output=True,
+        text=True,
+    )
+    if found.returncode != 0:
+        pytest.fail(f"no Embree clone holds {commit} under {clone}; set PAINTERLY_EMBREE_SRC")
+    return clone.resolve()
 
 
 def _require_blender() -> Path:
@@ -89,7 +111,9 @@ def standard_wheels(directory: Path) -> list[Path]:
     return [write_synthetic_wheel(directory, tags) for tags in STANDARD_TAG_SETS]
 
 
-def run_package(blender: Path, wheel_dir: Path, out_dir: Path, notes: Path, work_dir: Path):
+def run_package(
+    blender: Path, wheel_dir: Path, embree_src: Path, out_dir: Path, notes: Path, work_dir: Path
+):
     """Run `tools/release.py package` from the repository root."""
     return subprocess.run(
         [
@@ -101,6 +125,8 @@ def run_package(blender: Path, wheel_dir: Path, out_dir: Path, notes: Path, work
             str(blender),
             "--wheel-dir",
             str(wheel_dir),
+            "--embree-src",
+            str(embree_src),
             "--out-dir",
             str(out_dir),
             "--notes",
@@ -123,8 +149,9 @@ def snapshot() -> tuple[bytes | None, list[str] | None, bytes | None]:
     )
 
 
-def test_package_builds_and_verifies_the_five_assets(tmp_path: Path) -> None:
+def test_package_builds_and_verifies_the_six_assets(tmp_path: Path) -> None:
     blender = _require_blender()
+    embree_src = _require_embree()
     before = snapshot()
     wheelhouse = tmp_path / "wheelhouse"
     wheels = standard_wheels(wheelhouse)
@@ -132,9 +159,10 @@ def test_package_builds_and_verifies_the_five_assets(tmp_path: Path) -> None:
     notes = tmp_path / "notes.md"
     work_dir = tmp_path / "work"
 
-    proc = run_package(blender, wheelhouse, out_dir, notes, work_dir)
+    proc = run_package(blender, wheelhouse, embree_src, out_dir, notes, work_dir)
     assert proc.returncode == 0, proc.stderr
-    names = release.asset_names(EXTENSION_ID, VERSION)
+    names = release.release_asset_names(EXTENSION_ID, VERSION, EMBREE_COMMIT)
+    assert len(names) == 6
     assert proc.stdout.splitlines() == [str(out_dir / name) for name in names]
     assert sorted(os.listdir(out_dir)) == names
 
@@ -163,27 +191,31 @@ def test_package_builds_and_verifies_the_five_assets(tmp_path: Path) -> None:
 
 def test_package_refuses_an_existing_out_dir(tmp_path: Path) -> None:
     blender = _require_blender()
+    embree_src = _require_embree()
     wheelhouse = tmp_path / "wheelhouse"
     standard_wheels(wheelhouse)
     out_dir = tmp_path / "release"
     notes = tmp_path / "notes.md"
     work_dir = tmp_path / "work"
 
-    first = run_package(blender, wheelhouse, out_dir, notes, work_dir)
+    first = run_package(blender, wheelhouse, embree_src, out_dir, notes, work_dir)
     assert first.returncode == 0, first.stderr
-    second = run_package(blender, wheelhouse, out_dir, notes, work_dir)
+    second = run_package(blender, wheelhouse, embree_src, out_dir, notes, work_dir)
     assert second.returncode == 1
     assert str(out_dir) in second.stderr
 
 
 def test_package_checks_the_wheels_before_it_runs_blender(tmp_path: Path) -> None:
     blender = _require_blender()
+    embree_src = _require_embree()
     wheelhouse = tmp_path / "wheelhouse"
     wheels = standard_wheels(wheelhouse)
     macos = next(wheel for wheel in wheels if MACOS_TAGS in wheel.name)
     macos.unlink()
     out_dir = tmp_path / "release2"
 
-    proc = run_package(blender, wheelhouse, out_dir, tmp_path / "notes.md", tmp_path / "work")
+    proc = run_package(
+        blender, wheelhouse, embree_src, out_dir, tmp_path / "notes.md", tmp_path / "work"
+    )
     assert proc.returncode == 1
     assert not out_dir.exists()

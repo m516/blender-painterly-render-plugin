@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build the Painterly Blender extension zips: `make extension` (T4.4) and a release (T8.1).
 
 Two entry points share the functions below:

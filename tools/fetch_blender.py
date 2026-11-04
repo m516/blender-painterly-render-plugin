@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fetch a verified Blender release into .cache/ and print the path of its executable.
 
 Usage: fetch_blender.py [--version 5.2.2] [--platform PLATFORM] [--print-path-only]
@@ -10,8 +12,10 @@ Steps. Each step is skipped when its work is already done, so a second run downl
    blender-{v}-{platform}{archive} into .cache/blender/, together with blender-{v}.sha256
    from the same release directory. The archive is .tar.xz (linux-x64), .dmg (macos-arm64)
    or .zip (windows-x64).
-2. Verify the archive's sha256 against its line in blender-{v}.sha256. A mismatch
-   deletes the download and fails.
+2. Verify the archive's sha256 against its line in blender-{v}.sha256 AND against the digest pinned
+   in PINNED_SHA256 below (REL.1 WORKFLOWS-5). The two must agree; a mismatch deletes the download
+   and fails. A (version, platform) with no pinned digest prints a warning and is verified against
+   its listed digest only, as before the pins: that archive is not yet checked against a pin.
 3. Install to .cache/blender/blender-{v}-{platform}/ through a new empty staging directory:
    extract the tarball or the zip, or copy Blender.app out of the mounted disk image.
 4. Windows only: report where python3.dll sits (see _report_python3_dll). Nothing here fails
@@ -54,6 +58,29 @@ HOST_PLATFORMS = {
     ("darwin", "arm64"): "macos-arm64",
     ("win32", "amd64"): "windows-x64",
 }
+# The sha256 of each release archive this tool fetches, pinned in the source (REL.1 WORKFLOWS-5).
+# Provenance of each pin:
+#   linux-x64 (5.2.2, blender-5.2.2-linux-x64.tar.xz): the digest was computed from the archive
+#   and matches its line of Blender's published blender-5.2.2.sha256.
+#   windows-x64 (5.2.2, blender-5.2.2-windows-x64.zip): the digest is the line of Blender's
+#   published blender-5.2.2.sha256 for that archive, copied from the cached copy of that file
+#   (.cache/blender/blender-5.2.2.sha256). It is cross-checked against no archive: the zip was not
+#   downloaded to compute it.
+# macos-arm64 (blender-5.2.2-macos-arm64.dmg) is not pinned: no digest was taken for it. The
+# coexist job of wheels.yml fetches it, so it is verified against its listed digest only, with a
+# warning, and REL.1 WORKFLOWS-5 stays open for it.
+PINNED_SHA256: dict[tuple[str, str], str] = {
+    ("5.2.2", "linux-x64"): "84098912789dc450e95697c4184fb8a90acbe5111c2ba4aede3fecb57806a168",
+    ("5.2.2", "windows-x64"): "3849d17a682cba006075aaa3f3597ecb5c9c30ec31035b2e092c53e40679b535",
+}
+# Why an unpinned platform's warning says it is unpinned (REL.1 WORKFLOWS-5). The macos-arm64 reason
+# is true of this repository: wheels.yml's coexistence leg fetches that archive.
+UNPINNED_REASONS = {
+    "macos-arm64": (
+        "no digest was taken for its archive, and wheels.yml's coexistence leg fetches it"
+    ),
+}
+UNPINNED_REASON_DEFAULT = "no digest was taken for its archive"
 # The release archive of each platform, as a suffix of blender-{v}-{platform}.
 ARCHIVE_SUFFIX = {"linux-x64": ".tar.xz", "macos-arm64": ".dmg", "windows-x64": ".zip"}
 # Where the executable sits inside the install directory blender-{v}-{platform}/.
@@ -249,9 +276,22 @@ def _install(archive: Path, platform: str, install_name: str) -> None:
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def pinned_sha256(version: str, platform: str) -> str | None:
+    """The pinned sha256 of the archive of ``version`` and ``platform``, or None when not pinned."""
+    return PINNED_SHA256.get((version, platform))
+
+
 def fetch(version: str, platform: str) -> Path:
     """Ensure the release is downloaded, verified and installed; return the executable path."""
     _check_version(version)
+    pinned = pinned_sha256(version, platform)
+    if pinned is None:
+        reason = UNPINNED_REASONS.get(platform, UNPINNED_REASON_DEFAULT)
+        _log(
+            f"warning: no sha256 is pinned for Blender {version} {platform} (PINNED_SHA256 in "
+            f"tools/fetch_blender.py): the archive is verified against its listed digest only, "
+            f"because {reason} (REL.1 WORKFLOWS-5 stays open for this platform)"
+        )
     major_minor = ".".join(version.split(".")[:2])
     release_dir = f"{RELEASE_URL}/Blender{major_minor}"
     install_name = f"blender-{version}-{platform}"
@@ -262,27 +302,36 @@ def fetch(version: str, platform: str) -> Path:
     archive = CACHE_DIR / archive_name
     sha_file = CACHE_DIR / sha_name
 
-    already_verified = (
-        archive.is_file()
-        and sha_file.is_file()
-        and _listed_sha256(sha_file, archive_name) == _sha256(archive)
-    )
+    already_verified = False
+    if archive.is_file() and sha_file.is_file():
+        listed_now = _listed_sha256(sha_file, archive_name)
+        expected_now = pinned if pinned is not None else listed_now
+        already_verified = (
+            listed_now is not None
+            and (pinned is None or listed_now == pinned)
+            and _sha256(archive) == expected_now
+        )
     if already_verified:
         _log(f"{archive_name} is present and verified")
     else:
         archive.unlink(missing_ok=True)
         _download(f"{release_dir}/{sha_name}", sha_file)
-        expected = _listed_sha256(sha_file, archive_name)
-        if expected is None:
+        listed = _listed_sha256(sha_file, archive_name)
+        if listed is None:
             raise FetchError(f"{sha_name} does not list {archive_name}")
+        if pinned is not None and listed != pinned:
+            raise FetchError(
+                f"{sha_name} lists {listed} for {archive_name}, but the pinned sha256 is {pinned}"
+            )
         _download(f"{release_dir}/{archive_name}", archive)
         actual = _sha256(archive)
+        expected = listed if pinned is None else pinned
         if actual != expected:
             archive.unlink()
             raise FetchError(
                 f"sha256 mismatch for {archive_name}: expected {expected}, got {actual}"
             )
-        _log(f"{archive_name} verified (sha256 {actual})")
+        _log(f"{archive_name} verified (sha256 {actual}, {'pinned' if pinned else 'listed only'})")
 
     executable = executable_path(version, platform)
     if not executable.is_file():

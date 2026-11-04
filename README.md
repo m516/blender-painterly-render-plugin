@@ -28,7 +28,7 @@ src/                       # mirrors Cycles' src/ + Blender's intern/cycles/blen
                                    #   sync/{depsgraph,camera,geometry,light,world,image}.py  sync/shader/{flatten,node_table,export}.py
   app/smallpaint_oracle.cpp        # reference CLI (like Cycles' src/app)
   test/                            # doctest unit tests (like Cycles' src/test)
-third_party/cycles/ (vendored verbatim; VENDORED.md path+sha256; patches/)   third_party/smallpaint/ (original sources, MIT)
+third_party/cycles/ (vendored verbatim; VENDORED.toml path+sha256; patches/)   third_party/smallpaint/ (original sources, MIT)
 analysis/painterly_analysis/ (JAX metric suite + oracle runner)   tests/ (pytest: core/, blender/, data/reference/, scenes/)
 tools/ (vendor_sync.py, symbol_audit.py, gen_node_registry.py, make_reference_scene.py, fetch_blender.py)
 experiments/  docs/{spec.md, architecture.md, tasks/, artist-guide.md}  .github/workflows/

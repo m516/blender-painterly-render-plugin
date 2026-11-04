@@ -56,12 +56,14 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .cache/src/embree
-          key: embree-src-${{ hashFiles('cmake/painterly_embree.cmake') }}
+          key: embree-src-f590db83ef6559387df7f6d8725c34fb7acf851d
 
       - name: Clone the Embree source
         if: steps.embree-src.outputs.cache-hit != 'true'
         shell: bash
-        run: git clone --depth 1 --branch v4.4.1 https://github.com/RenderKit/embree.git .cache/src/embree
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/RenderKit/embree.git .cache/src/embree
+          git -C .cache/src/embree checkout --detach f590db83ef6559387df7f6d8725c34fb7acf851d
 
       # T6.3: the build runs tools/gen_svm_switch.py (src/cycles/CMakeLists.txt), which needs Python >= 3.12. The
       # configure line below names this interpreter, as the Makefile names .venv/bin/python.

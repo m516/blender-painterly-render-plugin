@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Regenerate the EXP-REPRO report: REPRO.json and REPRO.md (TQ.2 F9).
 
 Usage: python tools/repro_report.py --outputs DIR --out DIR

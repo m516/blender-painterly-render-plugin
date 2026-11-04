@@ -3,7 +3,7 @@
 Painterly is a render engine for Blender 5.2.0 or later, packaged as a Blender extension. Each release publishes one
 extension zip per platform on [GitHub Releases](https://github.com/m516/blender-painterly-render-plugin/releases), and a
 Blender remote repository that lists them, so Blender can install Painterly and keep it up to date. Painterly is free
-software (GPL-3.0-or-later); each release also publishes its complete source as `painterly-<version>-source.tar.gz`.
+software (GPL-3.0-or-later). Each release also publishes two source archives: `painterly-<version>-source.tar.gz`, the exact tracked tree of the release's commit (including `third_party/` and `LICENSES/`), and `embree-<commit>-source.tar.gz`, the exact tree of the Embree 4.4.1 commit (tag v4.4.1) that the module links statically. The GCC runtime that the Linux module links is not in either archive; its licence is `LICENSES/GCC-exception-3.1.txt`.
 
 | Platform | Blender's name | Release asset |
 |---|---|---|
