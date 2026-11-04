@@ -7,8 +7,9 @@ the Cycles type name (``NodeType::add``'s first argument, e.g. ``"emission"``, w
 type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the node's linkable
 inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
 transcribed from the vendored node definition named beside it. The table holds B8's four rows,
-batch 1's four (N1: Value, RGB, Math and Vector Math) and batch 5's two (N5: Color Ramp and RGB
-Curves); a node outside them has no row and :func:`export_graph` reports it.
+batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
+Curves) and batch 6's one (N6: Mapping; Texture Coordinate is B8's row); a node outside them has no
+row and :func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -257,6 +258,19 @@ def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
+def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `mapping_type`: Blender's `vector_type` RNA as a `NodeEnum` name (MappingNode.inc).
+
+    Args:
+        node: a ``ShaderNodeMapping``; ``vector_type`` is Cycles' ``Type`` enum
+            (shader.cpp:568-571).
+
+    Returns:
+        ``{"mapping_type": str}``, one of ``point``, ``texture``, ``vector`` and ``normal``.
+    """
+    return {"mapping_type": enum_name(node.vector_type)}
+
+
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
@@ -305,6 +319,14 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # registers them (scene/shader_nodes.cpp:7352-7367), so this row is the node's whole surface.
     "ShaderNodeRGBCurve": NodeRow(
         "rgb_curves", ("Fac", "Color"), ("Color",), _rgb_curves_parameters
+    ),
+    # MappingNode.inc:3-17. `Type` is the `NodeEnum` of :5-10 (the parameter `mapping_type`); the
+    # four inputs are POINT sockets, so B6's POINT form carries them, and the output is a POINT too.
+    "ShaderNodeMapping": NodeRow(
+        "mapping",
+        ("Vector", "Location", "Rotation", "Scale"),
+        ("Vector",),
+        _mapping_parameters,
     ),
 }
 

@@ -148,7 +148,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Ten idnames and nine Cycles rows: B8's four, batch 1's four (N1), then batch 5's two (N5).
+    """Eleven idnames and ten Cycles rows: B8's four, batch 1's four (N1), batch 5's two (N5), then
+    batch 6's one (N6, Mapping).
 
     The two output nodes share one row (B8 step 12); every other row is one idname.
     """
@@ -163,6 +164,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeVectorMath",
         "ShaderNodeValToRGB",
         "ShaderNodeRGBCurve",
+        "ShaderNodeMapping",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -174,6 +176,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "vector_math",
         "rgb_ramp",
         "rgb_curves",
+        "mapping",
     }
 
 

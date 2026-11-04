@@ -261,6 +261,9 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 5 (N5): golden_batch_05_scenes.py, loaded by path when its scene is called.
     "color_ramp": _batch_builder("golden_batch_05_scenes.py", "color_ramp_scene"),
     "rgb_curves": _batch_builder("golden_batch_05_scenes.py", "rgb_curves_scene"),
+    # Batch 6 (N6): golden_batch_06_scenes.py, loaded by path when its scene is called.
+    "texture_coordinate": _batch_builder("golden_batch_06_scenes.py", "texcoord_scene"),
+    "mapping": _batch_builder("golden_batch_06_scenes.py", "mapping_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is

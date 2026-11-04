@@ -26,6 +26,8 @@ includes = [
   "kernel/svm/math_util.h",
   # N5: scene/shader_nodes.cpp:37, for rgb_ramp_lookup in RGBRampNode::constant_fold and CurvesNode::constant_fold.
   "kernel/svm/ramp_util.h",
+  # N6: scene/shader_nodes.cpp:35, for svm_mapping in MappingNode::constant_fold (mapping_util.h:16).
+  "kernel/svm/mapping_util.h",
   "<cassert>",
   "<limits>",
   "<mutex>",
