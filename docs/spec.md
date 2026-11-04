@@ -63,6 +63,8 @@ Purposes:
 - `PURPOSE_U2 = 2`: only when `u2_mode = independent`. (a,b,c) = (row, col, pass), depth = bounce depth.
 - `PURPOSE_CLOSURE = 3`: closure selection. (a,b,c) = (row, col, pass), depth = bounce depth.
 - `PURPOSE_LANE_K0 = 4`: (a,b,c) = (row, lane_in_row, pass), depth 0.
+- `PURPOSE_BOUNCE_SHIFT = 5`: only when `bounce = cycles` (§4). (a,b,c) = (dimension, 0, pass), with dimension 0 for u1
+  and 1 for u2; depth = bounce depth. Every pixel of a pass shares it.
 
 ## §3 Chains
 
@@ -126,6 +128,35 @@ cost = d·N                                                                # pai
 - `u2_mode` is a knob: `same` (default) or `independent`. The oracle also offers `base3`, a second Halton sequence in base 3.
 - **Reference values:** `color = cl` (0…12) and `diffuse_gain = 0.1`.
 - **Blender values:** `color` = closure albedo (≈0…1) and `diffuse_gain = 1.0` (the knob default).
+
+**Cycles-consistent bounce** (knob `bounce`, decided 2026-11-04 by Micah, design from experiment 015). `bounce = smallpaint`
+(the default) is everything above, unchanged and bit-identical. `bounce = cycles` replaces the diffuse draw and weight:
+```
+K ← K + 1                                                     # K is advanced as in smallpaint mode (k_consumed unchanged)
+k_f = base(pixel) + depth + 1                                 # fixed stride: the draw index ignores earlier path lengths
+x   = vdc(k_f)
+u1  = frac(x + a_0),  u2 = frac(x + a_1),   a_i = rng_unit(seed, PURPOSE_BOUNCE_SHIFT, depth, i, 0, pass)
+z   = 2·u1 − 1;   r = sqrt(max(0, 1 − z²));   φ = 2π·u2       # π is smallpaint's PI (§6 Constants)
+s   = (cos φ · r, sin φ · r, z)                               # uniform on the whole sphere
+d   = N + F·s;    cost = 1  (cost = 0 and d = N when d = 0)
+```
+- `base(pixel)` is the pixel's index within its chain for the pass, times `max_depth`, plus the chain's K0 (§3):
+  - `row`: `K0 + col · max_depth`;
+  - `lane`: `K0 + (col − j0) · max_depth`;
+  - `image`: `((pass · H + row) · W + col) · max_depth`.
+- **Why it is Cycles' estimator.** `normalize(N + s)` with `s` uniform on the unit sphere has density `cos θ / π` about N,
+  for any rotation F (the half-vector Jacobian), so Lambert's `f cos / pdf` is the albedo. The weight is therefore `color`:
+  `L += (1 · (L_child · color)) · diffuse_gain`, the same operation order as §4.
+- For one pixel, the shifts are independent and uniform across passes, so every pass is an unbiased sample. Neighbouring
+  pixels share the shifts and consecutive `k_f`, so their errors are correlated, and that correlation is the remaining
+  stroke structure.
+  - `u1 = u2` without independent shifts is biased (R1, experiment 015 V1/V2), and so is the shift without the fixed
+    stride (015 V2: 1.03-1.17×).
+- `u2_mode` and `alpha` do not apply in `cycles` mode. `spiral_frame` still orients `s`, which changes the stroke pattern
+  and not the expectation.
+- Experiment 015 (Opus review): on an open Cornell box this mode is not distinguished from Cycles on any of 8
+  per-surface keys (ratios 0.995-1.007), with row lag-1 residual correlation +0.035 (smallpaint mode −0.216).
+- Mirror, glass, transparent and lobe selection are unchanged in both modes.
 
 ## §5 Ghost spheres
 
@@ -312,7 +343,7 @@ equals the reference behaviour unless noted:
 | Group | Knobs |
 |---|---|
 | Sampling | `chain` (Blender default `row`: same fidelity as `image`, 0.590 vs 0.589 pattern correlation, and parallel over rows; experiment 003. The reference uses `image`), `lane_length` (16; only for `chain=lane`, an artistic stroke-length control: correlation 0.13 at L=1 to 0.57 at L=128), `seed`, `seed_per_frame` (false), `passes` |
-| Brush | `spiral_frame`, `spiral_rotation`, `u2_mode`, `k0_phase_lock_bits` (0; when q > 0, K0 ← K0 with its low q bits cleared) |
+| Brush | `bounce` (`smallpaint` default, or `cycles`: §4), `spiral_frame`, `spiral_rotation`, `u2_mode`, `k0_phase_lock_bits` (0; when q > 0, K0 ← K0 with its low q bits cleared) |
 | Path | `alpha` (0), `max_depth` (20), `diffuse_gain` (1.0 for Blender albedos; the reference uses 0.1 with smallpaint `cl`), `emission_gain` (2), `continue_after_emitter` (true), `ray_epsilon` (1e-4), `two_sided` (true) |
 | Lights | `emission_scale` (1.0: Blender light power in W is used as smallpaint emission, so a 120 W point light of radius 0.5 is the reference light; Blender's default 1000 W clips in `display_referred`, §6), `ghost_lights` (true) |
 | Film | `output_mode`, `exposure`, `jitter` (1/1400 of the fitted image side, §7) |

@@ -3905,6 +3905,33 @@ similarity, in-view (viewport) rendering, colour management, support for all sha
 and compositing are nice to have. Each item below is a planning item: Opus writes its cards (and, where marked, a
 pre-registered experiment) before any worker runs it.
 
+## V1X-BOUNCE-CORE: the Cycles-consistent diffuse bounce (knob bounce, SPEC §4)
+Card: `docs/tasks/V1X/BOUNCE-cycles-consistent-bounce.md`. Branch: `v1x`. SPEC §4's subsection and §2's
+`PURPOSE_BOUNCE_SHIFT` are Opus's steward amendment on `v1x` (decided by Micah 2026-11-04; design from experiment 015).
+Outcome: the card's Acceptance; smallpaint mode bit-identical (oracle and T5.4 parity unchanged).
+allowedPaths: `src/painterly/kernel/types.h`, `src/painterly/kernel/sample/sampler.h`, `src/painterly/kernel/closure/bounce.h`, `src/painterly/kernel/integrator/path.h`, `src/painterly/scene/integrator.h`, `src/painterly/scene/integrator.cpp`, `src/test/test_bounce.cpp`, `tests/core/test_api_contract.py`, `tests/core/test_oracle_parity.py`, `tests/blender/test_ui_surface.py`, `tests/blender_it/test_cycles_bounce.py`
+
+## V1X-N13: node batch 13, Noise, White Noise and Voronoi
+Card: `docs/tasks/V1X/NODES-batches-13-15.md` (the pattern section and "Batch 13"). Branch: `v1x` (never main: v1.0 stays
+as reviewed). Parallel with the other V1X batches; Opus merges the shared files at landing (rows, guard sets, the golden
+registry), as for N10 and N11.
+Outcome: the card's Acceptance; `CHECK`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender_it/render_golden.py`, `tests/blender/test_sync_shader_batch_13.py`, `tests/blender_it/golden_batch_13_scenes.py`, `tests/blender_it/test_golden_batch_13.py`, `src/test/test_cycles_svm_batch_13.cpp`, `src/test/CMakeLists.txt`
+
+## V1X-N14: node batch 14, Gradient, Checker, Brick, Magic and Wave
+Card: `docs/tasks/V1X/NODES-batches-13-15.md` (the pattern section and "Batch 14"). Branch: `v1x` (never main: v1.0 stays
+as reviewed). Parallel with the other V1X batches; Opus merges the shared files at landing (rows, guard sets, the golden
+registry), as for N10 and N11.
+Outcome: the card's Acceptance; `CHECK`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender_it/render_golden.py`, `tests/blender/test_sync_shader_batch_14.py`, `tests/blender_it/golden_batch_14_scenes.py`, `tests/blender_it/test_golden_batch_14.py`, `src/test/test_cycles_svm_batch_14.cpp`, `src/test/CMakeLists.txt`
+
+## V1X-N15: node batch 15, Geometry and Environment Texture
+Card: `docs/tasks/V1X/NODES-batches-13-15.md` (the pattern section and "Batch 15"). Branch: `v1x` (never main: v1.0 stays
+as reviewed). Parallel with the other V1X batches; Opus merges the shared files at landing (rows, guard sets, the golden
+registry), as for N10 and N11.
+Outcome: the card's Acceptance; `CHECK`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender_it/render_golden.py`, `tests/blender/test_sync_shader_batch_15.py`, `tests/blender_it/golden_batch_15_scenes.py`, `tests/blender_it/test_golden_batch_15.py`, `src/test/test_cycles_svm_batch_15.cpp`, `src/test/CMakeLists.txt`, `src/blender/addon/sync/shader/export.py`, `src/blender/addon/sync/image.py`, `src/blender/addon/sync/material.py`, `tests/blender/test_sync_image.py`
+
 ## V1X-BOUNCE: a selectable Cycles-consistent diffuse bounce (approved by Micah 2026-11-04)
 Why: on the user's Cornell box (`tests/CornellBox.blend`, uncommitted, Micah's), smallpaint's bounce gives surface
 means 0.01x (boxes) to 1.63x (white walls) of Cycles. Opus's throwaway prototype (2026-11-04, not landed) reached
