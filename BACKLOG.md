@@ -3901,10 +3901,23 @@ Do:
   must not fetch Blender. Only `test-blender` depends on `reference-blend` and exports `PAINTERLY_REQUIRE_REFERENCE_BLEND=1`.
   The B11 parity tests fail when that variable is set and the `.blend` is missing; without the variable they skip with
   the reason.
+- REL1a follow-up (Opus, 2026-11-04, after its landing): `release.py`'s dirty-tree refusal is too broad. The main
+  checkout keeps untracked files that are never committed (Micah's `tests/*.blend` benchmarks, local planning files),
+  so `blender-it` fails there with "the working tree is dirty", while it passes in clean worktrees. The refusal exists so
+  that no untracked file is swept into a zip (REL.1 WORKFLOWS-2). Refuse:
+  - any modified, added or deleted **tracked** file (`git status --porcelain --untracked-files=no`);
+  - any untracked file **inside the directories the release stages** (`src/blender/addon/`, and any other path
+    `build_extension.py` or the wheel build reads; list them in a comment).
+
+  Untracked files elsewhere are reported in the release notes' build line and are not refused. Tests: an untracked file
+  in the add-on refuses; one under `tests/` does not; a modified tracked file refuses.
+- REL1a's minor: `tests/core/test_release.py::test_embree_source_tarball_of_the_pinned_clone` defaults
+  `PAINTERLY_EMBREE_SRC` to `.cache/src/embree`, as the blender-it tests do, and fails (not skips) when the clone lacks
+  the pinned commit.
 - Tests: the message texts each warning test asserts change with them; one test asserts that no user-facing message
   contains "M6".
 Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0.
-allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `tests/blender/test_reference_node_materials.py`
+allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `tests/blender/test_reference_node_materials.py`, `tools/build_extension.py`, `tests/core/test_release.py`, `tests/blender_it/test_release_package.py`, `tests/blender_it/test_repo_index_client.py`
 
 ## M8-VERSION: the 1.0.0 version commit (REL.1 WORKFLOWS-6; run last, before the dry-run tag)
 Do: one commit that sets 1.0.0 in `pyproject.toml`, `src/blender/addon/blender_manifest.toml` and `CMakeLists.txt`
