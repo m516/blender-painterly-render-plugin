@@ -8,15 +8,19 @@ type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the 
 inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
 transcribed from the vendored node definition named beside it. The table holds B8's four rows,
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
-Curves) and batch 6's one (N6: Mapping; Texture Coordinate is B8's row); a node outside them has no
-row and :func:`export_graph` reports it.
+Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row) and batch 11's six (N11: the
+Principled, Diffuse, Glossy, Glass, Refraction and Transparent BSDFs; Emission is B8's row). A node
+outside them has no row and :func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
 first candidate that the row names.
 
-Rule 3: :func:`enum_name` turns a Math or Vector Math RNA identifier into Cycles' ``NodeEnum``
-name: the lowercase of the identifier, except the four entries of :data:`ENUM_ALIASES`.
+Rule 3: :func:`enum_name` turns an RNA enum identifier (a Math or Vector Math ``operation``, or a
+BSDF's ``distribution`` or Principled's ``subsurface_method``) into Cycles' ``NodeEnum`` name: the
+lowercase of the identifier, except the four entries of :data:`ENUM_ALIASES`. Every BSDF identifier
+of bpy 5.2.2 lowercases onto its Cycles name, so the BSDF rows need no alias (batch 11's test pins
+it).
 
 No value here is a tunable: every entry is a Cycles or Blender definition. Nothing is exported by
 this module; :mod:`export` uses it.
@@ -271,6 +275,71 @@ def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"mapping_type": enum_name(node.vector_type)}
 
 
+# The 31 linkable inputs of PrincipledBsdfNode.inc:21-60, in file order: the file's 32 SOCKET_IN_
+# lines less the internal SurfaceMixWeight (:62).
+PRINCIPLED_INPUTS: Final[tuple[str, ...]] = (
+    "Base Color",
+    "Metallic",
+    "Roughness",
+    "IOR",
+    "Alpha",
+    "Thin Wall",
+    "Normal",
+    "Diffuse Roughness",
+    "Subsurface Weight",
+    "Subsurface Scale",
+    "Subsurface Radius",
+    "Subsurface IOR",
+    "Subsurface Anisotropy",
+    "Specular IOR Level",
+    "Specular Tint",
+    "Anisotropic",
+    "Anisotropic Rotation",
+    "Tangent",
+    "Transmission Weight",
+    "Sheen Weight",
+    "Sheen Roughness",
+    "Sheen Tint",
+    "Coat Weight",
+    "Coat Roughness",
+    "Coat IOR",
+    "Coat Tint",
+    "Coat Normal",
+    "Emission Color",
+    "Emission Strength",
+    "Thin Film Thickness",
+    "Thin Film IOR",
+)
+
+
+def _principled_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `distribution` and `subsurface_method` (PrincipledBsdfNode.inc:6-19), by NodeEnum.
+
+    Args:
+        node: a ``ShaderNodeBsdfPrincipled``.
+
+    Returns:
+        ``{"distribution": str, "subsurface_method": str}``.
+    """
+    return {
+        "distribution": enum_name(node.distribution),
+        "subsurface_method": enum_name(node.subsurface_method),
+    }
+
+
+def _distribution_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `distribution` (the Glossy, Glass and Refraction definitions), by NodeEnum name.
+
+    Args:
+        node: a ``ShaderNodeBsdfAnisotropic``, ``ShaderNodeBsdfGlass`` or
+            ``ShaderNodeBsdfRefraction``.
+
+    Returns:
+        ``{"distribution": str}``.
+    """
+    return {"distribution": enum_name(node.distribution)}
+
+
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
@@ -328,6 +397,39 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
         ("Vector",),
         _mapping_parameters,
     ),
+    # PrincipledBsdfNode.inc:3-64. 31 linkable inputs (32 Blender sockets, one of them `Weight`,
+    # which Cycles has no socket for; the file's 32nd SOCKET_IN_ is the internal SurfaceMixWeight,
+    # :62). `distribution` and `subsurface_method` are parameters (:6-19); `Thin Wall` is an INT
+    # (:27) that B8's export carries as 0 or 1 from Blender's BOOLEAN socket.
+    "ShaderNodeBsdfPrincipled": NodeRow(
+        "principled_bsdf", PRINCIPLED_INPUTS, ("BSDF",), _principled_parameters
+    ),
+    # DiffuseBsdfNode.inc:3-10. `Color`, `Normal`, `Roughness`; SurfaceMixWeight is SVM_INTERNAL.
+    "ShaderNodeBsdfDiffuse": NodeRow("diffuse_bsdf", ("Color", "Normal", "Roughness"), ("BSDF",)),
+    # GlossyBsdfNode.inc:3-22. The Blender idname is ShaderNodeBsdfAnisotropic (batch 11's step 1
+    # probe: ShaderNodeBsdfGlossy's bl_idname is ShaderNodeBsdfAnisotropic); the row is keyed by it.
+    "ShaderNodeBsdfAnisotropic": NodeRow(
+        "glossy_bsdf",
+        ("Color", "Normal", "Tangent", "Roughness", "Anisotropy", "Rotation"),
+        ("BSDF",),
+        _distribution_parameters,
+    ),
+    # GlassBsdfNode.inc:3-21.
+    "ShaderNodeBsdfGlass": NodeRow(
+        "glass_bsdf",
+        ("Color", "Normal", "Roughness", "IOR", "Thin Film Thickness", "Thin Film IOR"),
+        ("BSDF",),
+        _distribution_parameters,
+    ),
+    # RefractionBsdfNode.inc:3-18.
+    "ShaderNodeBsdfRefraction": NodeRow(
+        "refraction_bsdf",
+        ("Color", "Normal", "Roughness", "IOR"),
+        ("BSDF",),
+        _distribution_parameters,
+    ),
+    # TransparentBsdfNode.inc:3-8.
+    "ShaderNodeBsdfTransparent": NodeRow("transparent_bsdf", ("Color",), ("BSDF",)),
 }
 
 

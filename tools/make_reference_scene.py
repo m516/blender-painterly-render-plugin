@@ -80,11 +80,18 @@ SPHERE_RINGS = 32
 MIN_SPHERE_SEGMENTS = 3
 MIN_SPHERE_RINGS = 2
 
-# The Principled BSDF's Metallic and Transmission Weight of the mirror and glass spheres (1 for a
-# pure metal and a pure glass, SPEC §6); their Base Color is the unit tint of SPEC §6 and T3.16.
+# The mirror and glass spheres are Principled BSDFs with the values of B11 step 5
+# (docs/tasks/M6b/B11-node-material-parity.md): Metallic 1 for the mirror, Transmission Weight 1
+# for the glass (1 for a pure metal and a pure glass, SPEC §6), and the unit tint of SPEC §6 and
+# T3.16 as Base Color.
 PURE = 1.0
 UNIT_TINT = (1.0, 1.0, 1.0)
 PRINCIPLED = "ShaderNodeBsdfPrincipled"
+# The seven diffuse objects (SPEC §9 objects 2-8) are Diffuse BSDFs, not Principled ones: a
+# Principled node would add a specular layer of f0 = 0.04 and attenuate its diffuse layer by 1 - F
+# under the SVM, which is not SPEC §9's single diffuse lobe. B11 step 5 derives this (its "Diffuse
+# BSDF" bullet).
+DIFFUSE = "ShaderNodeBsdfDiffuse"
 
 # The Blender names of the ten SPEC §9 objects, in list order. The number is the object id, so a
 # name's first two digits are its SPEC §9 id.
@@ -252,8 +259,9 @@ def make_material(
 ):
     """A material whose Principled BSDF carries the given Base Color and weights.
 
-    Roughness is 0. The constant mapping of T5.3 ignores roughness and specular, so they are not
-    set beyond that.
+    Roughness is 0 (B11 step 5: the mirror lobe is ``1 × (1,1,1)`` and the glass lobe ``1 × 1`` with
+    ``ior = 1.5``, both at zero roughness). The constant mapping of T5.3 ignores roughness and
+    specular, so they are not set beyond that.
     """
     material = bpy.data.materials.new(name)
     node = principled_node(material)
@@ -263,6 +271,26 @@ def make_material(
     node.inputs["Roughness"].default_value = 0.0
     if ior is not None:
         node.inputs["IOR"].default_value = ior
+    return material
+
+
+def make_diffuse_material(bpy, name: str, colour: tuple[float, float, float]):
+    """A material whose only shader is a Diffuse BSDF of ``Color`` = ``colour`` (B11 step 5).
+
+    The node tree is rebuilt as Diffuse BSDF → Material Output, so no Principled node is left for
+    the SVM to layer a specular lobe on. ``colour`` is ``cl`` times ``diffuse_gain`` (``cl/10``),
+    and ``Roughness`` is 0, the Diffuse BSDF's own roughness input (B11 step 5: the lobe is
+    ``cl/10``).
+    """
+    material = bpy.data.materials.new(name)
+    tree = material.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    diffuse = tree.nodes.new(DIFFUSE)
+    diffuse.inputs["Color"].default_value = (*colour, 1.0)
+    diffuse.inputs["Roughness"].default_value = 0.0
+    output = tree.nodes.new("ShaderNodeOutputMaterial")
+    tree.links.new(diffuse.outputs["BSDF"], output.inputs["Surface"])
     return material
 
 
@@ -422,7 +450,7 @@ def build_scene(bpy, scene, reference, diffuse_gain: float) -> None:
     ):
         albedo = tuple(channel * diffuse_gain for channel in colour)
         if kind == "plane":
-            material = make_material(bpy, f"{name}.material", albedo)
+            material = make_diffuse_material(bpy, f"{name}.material", albedo)
             add_plane(bpy, scene, name, geometry, values[0], material)
         elif material_kind == "mirror":
             material = make_material(bpy, f"{name}.material", UNIT_TINT, metallic=PURE)
@@ -435,9 +463,13 @@ def build_scene(bpy, scene, reference, diffuse_gain: float) -> None:
         elif material_kind == "light":
             add_light(bpy, scene, name, geometry, values[0], reference.LIGHT_EMISSION)
         else:
-            material = make_material(bpy, f"{name}.material", albedo)
+            material = make_diffuse_material(bpy, f"{name}.material", albedo)
             add_uv_sphere(bpy, scene, name, geometry, values[0], material)
 
+    # B11 step 5 (ruling 5, docs/tasks/M6b/B11-node-material-parity.md): the world is pinned, so
+    # sync_world takes the constant-colour branch with no warning. SPEC §9's scene is closed and
+    # never misses (docs/spec.md:169), so the world contributes no radiance.
+    scene.world = None
     add_camera(bpy, scene)
     render = scene.render
     render.engine = "PAINTERLY"

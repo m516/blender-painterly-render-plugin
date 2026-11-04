@@ -148,8 +148,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Eleven idnames and ten Cycles rows: B8's four, batch 1's four (N1), batch 5's two (N5), then
-    batch 6's one (N6, Mapping).
+    """Seventeen idnames and sixteen Cycles rows: B8's four, batch 1's four (N1), batch 5's two
+    (N5), batch 6's one (N6, Mapping), then batch 11's six (N11: the six BSDFs; Emission is B8's).
 
     The two output nodes share one row (B8 step 12); every other row is one idname.
     """
@@ -165,6 +165,12 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeValToRGB",
         "ShaderNodeRGBCurve",
         "ShaderNodeMapping",
+        "ShaderNodeBsdfPrincipled",
+        "ShaderNodeBsdfDiffuse",
+        "ShaderNodeBsdfAnisotropic",
+        "ShaderNodeBsdfGlass",
+        "ShaderNodeBsdfRefraction",
+        "ShaderNodeBsdfTransparent",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -177,12 +183,21 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "rgb_ramp",
         "rgb_curves",
         "mapping",
+        "principled_bsdf",
+        "diffuse_bsdf",
+        "glossy_bsdf",
+        "glass_bsdf",
+        "refraction_bsdf",
+        "transparent_bsdf",
     }
 
 
 def test_an_unknown_idname_raises_with_its_name() -> None:
-    """A node with no row raises at cycles_type and socket_name; a socket with no name is None."""
-    idname = "ShaderNodeBsdfPrincipled"
+    """A node with no row raises at cycles_type and socket_name; a socket with no name is None.
+
+    ShaderNodeLightPath is a Cycles node with no row in any batch (batch 11's Opus ruling 3).
+    """
+    idname = "ShaderNodeLightPath"
     message = f"{idname}: the node type {idname} is not in the node table"
     with pytest.raises(PainterlyUnknownNode, match=re.escape(message)) as by_type:
         cycles_type(idname)

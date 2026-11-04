@@ -159,20 +159,22 @@ def test_the_world_output_is_the_graph_output(tmp_path) -> None:
 
 
 def test_an_unknown_node_raises_with_its_name(tmp_path) -> None:
-    """E5: a Principled BSDF has no row before batch 11, so the export names it and raises."""
+    """E5: a Sheen BSDF has no row in any batch, so the export names it and raises.
+
+    Batch 11 gives Principled a row, so Sheen stands in for it as the surface shader (its Opus
+    ruling, 2026-11-03, after the first run).
+    """
     material = _material("e5 plane")
     tree = material.node_tree
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
-    principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
-    tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    sheen = _node(tree, "ShaderNodeBsdfSheen", "sheen")
+    tree.links.new(sheen.outputs["BSDF"], output.inputs["Surface"])
     loaded = _reload(tmp_path, material).materials[0].node_tree
     with pytest.raises(PainterlyUnknownNode) as error:
         _export(loaded)
-    assert str(error.value) == (
-        "principled: the node type ShaderNodeBsdfPrincipled is not in the node table"
-    )
-    assert error.value.node_name == "principled"
-    assert error.value.idname == "ShaderNodeBsdfPrincipled"
+    assert str(error.value) == ("sheen: the node type ShaderNodeBsdfSheen is not in the node table")
+    assert error.value.node_name == "sheen"
+    assert error.value.idname == "ShaderNodeBsdfSheen"
 
 
 def test_a_second_output_node_is_not_exported(tmp_path) -> None:

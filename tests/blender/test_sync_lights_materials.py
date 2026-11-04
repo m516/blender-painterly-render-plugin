@@ -377,7 +377,11 @@ def test_a_principled_bsdf_maps_to_its_lobes(
     lobes,
     emission,
 ) -> None:
-    """Base Color, Metallic, Transmission and IOR give the lobes; the emission is their product."""
+    """Base Color, Metallic, Transmission and IOR give the lobes; the emission is their product.
+
+    The subject is T5.3's constant mapping, called directly: a Principled BSDF now has a node-table
+    row (batch 11), so :class:`MaterialTable` sends it down the node path instead.
+    """
     material = bpy.data.materials.new("T5.3 principled")
     node = material.node_tree.nodes["Principled BSDF"]
     node.inputs["Base Color"].default_value = (*base, 1.0)
@@ -387,17 +391,10 @@ def test_a_principled_bsdf_maps_to_its_lobes(
     node.inputs["Emission Color"].default_value = emission_colour
     node.inputs["Emission Strength"].default_value = strength
 
-    scene_core = RecordingScene()
-    table = material_sync.MaterialTable(scene_core)
-    index = table.material_index_of(material)
+    got_lobes, got_emission = material_sync.material_lobes(material, [].append)
 
-    assert index == 0
-    (entry,) = scene_core.materials
-    assert entry["lobes"] == lobes
-    assert entry["emission"] == emission
-    # The same material is added once, however often it is asked for.
-    assert table.material_index_of(material) == index
-    assert len(scene_core.materials) == 1
+    assert got_lobes == lobes
+    assert got_emission == emission
 
 
 # Blender's default grey, written as the literal the tests check (never read from the module under
@@ -530,36 +527,44 @@ def test_an_all_black_principled_is_black_diffuse(lights_scene) -> None:
 
 
 def test_no_material_and_an_unlinked_surface_are_blenders_default_grey(lights_scene) -> None:
-    """A face with no material, and a material whose Surface is unlinked, are the default grey."""
+    """A face with no material, and a material whose Surface is unlinked, are the default grey.
+
+    Calls T5.3's constant mapping directly. The subject is the mapping, and :class:`MaterialTable`
+    would send this Principled material down the node path (batch 11 gives Principled a row).
+    """
     material = bpy.data.materials.new("T5.3 unlinked")
     material.node_tree.links.clear()
-    scene_core = RecordingScene()
-    table = material_sync.MaterialTable(scene_core)
-
-    table.material_index_of(None)
-    table.material_index_of(material)
 
     expected = [("diffuse", BLENDER_DEFAULT_GREY, 0.0)]
-    assert [m["lobes"] for m in scene_core.materials] == [expected, expected]
+    for face_material in (None, material):
+        lobes, emission = material_sync.material_lobes(face_material, [].append)
+        assert lobes == expected
+        assert emission == (0.0, 0.0, 0.0)
 
 
 def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
-    """A Principled Base Color fed by a node warns naming the input, and the default is used."""
+    """A Principled Base Color fed by a node warns naming the input, and the default is used.
+
+    Batch 11 gives Principled a row, so the material's fallback is caused by an unlinked Light Path
+    (no row in any batch): the export walks every node, so B8's fallback comes first, then the
+    constant mapper's linked-input warning, as in T5.3.
+    """
     material = bpy.data.materials.new("T5.3 linked base")
     tree = material.node_tree
     principled = tree.nodes["Principled BSDF"]
     principled.inputs["Base Color"].default_value = (*SHADER_COLOUR, 1.0)
     rgb_node = tree.nodes.new("ShaderNodeRGB")
     tree.links.new(rgb_node.outputs["Color"], principled.inputs["Base Color"])
+    light_path = tree.nodes.new("ShaderNodeLightPath")
+    light_path.name = "lightpath"
     messages: list[str] = []
     scene_core = RecordingScene()
 
     material_sync.MaterialTable(scene_core, warn=messages.append).material_index_of(material)
 
-    # Two messages, in this order: B8's fallback first, then T5.3's linked-input warning. Principled
-    # has no row in B8, so the material falls back once, and the constant mapper's warning follows.
+    # Two messages, in this order: B8's fallback first, then T5.3's linked-input warning.
     assert messages == [
-        "Principled BSDF: the node type ShaderNodeBsdfPrincipled is not in the node table; "
+        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
         "T5.3 linked base uses the constant mapping",
         "Painterly: the input 'Base Color' of the node 'Principled BSDF' is linked to another "
         "node, which is not followed before M6; its default value is used",
@@ -720,6 +725,8 @@ class SpyScene(_painterly.Scene):
         super().__init__()
         self.background_seen: tuple[float, ...] | None = None
         self.lobes_seen: list[list] = []
+        self.shaders_seen: list[tuple[list, list]] = []
+        self.node_materials_seen: list[int] = []
 
     def set_background(self, radiance) -> None:
         self.background_seen = tuple(radiance)
@@ -728,6 +735,14 @@ class SpyScene(_painterly.Scene):
     def add_material(self, lobes, emission=(0.0, 0.0, 0.0)) -> int:
         self.lobes_seen.append(list(lobes))
         return super().add_material(lobes=lobes, emission=emission)
+
+    def add_shader(self, nodes, links) -> int:
+        self.shaders_seen.append((list(nodes), list(links)))
+        return super().add_shader(nodes, links)
+
+    def add_node_material(self, shader) -> int:
+        self.node_materials_seen.append(shader)
+        return super().add_node_material(shader)
 
 
 def _build_spy_scene(fixture, monkeypatch) -> SpyScene:
@@ -793,26 +808,65 @@ def test_build_scene_takes_the_view_layer_world_override(
     assert scene_core.background_seen == (1.0, 0.5, 2.0)
 
 
+def _available_defaults(node) -> dict[str, object]:
+    """The Blender default of each exported input of a Principled BSDF, as B6 takes a socket value.
+
+    Read from the socket's own ``default_value`` (a float or a colour's or vector's first three
+    channels), so the expectation is Blender's default, not the exporter's output. The only socket
+    left out is ``Weight`` (a node-level weight that is never exported, B11 step 4).
+    """
+    values: dict[str, object] = {}
+    for socket in node.inputs:
+        if socket.identifier == "Weight" or socket.type == "SHADER":
+            continue
+        value = socket.default_value
+        if socket.type in ("RGBA", "VECTOR"):
+            values[socket.name] = (float(value[0]), float(value[1]), float(value[2]))
+        else:
+            values[socket.name] = float(value)
+    return values
+
+
 def test_build_scene_maps_each_material_with_the_material_table(
     lights_scene, addon: ModuleType, monkeypatch
 ) -> None:
-    """build_scene maps a face's material through MaterialTable, so a Glossy is a mirror (I3)."""
-    glossy = _shader_material(
-        "T5.3 build glossy", "ShaderNodeBsdfGlossy", {"Color": (*SHADER_COLOUR, 1.0)}
-    )
-    mesh = bpy.data.meshes.new("T5.3 build quad")
-    mesh.from_pydata(
-        ((-1.0, -1.0, -1.0), (1.0, -1.0, -1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0)),
-        [],
-        [(0, 1, 2, 3)],
-    )
-    mesh.update()
-    mesh.materials.append(glossy)
-    lights_scene.new_object("T5.3 build quad", mesh)
+    """build_scene maps a face's material through MaterialTable: a Principled takes the node path,
+    and a surface with no row (Sheen) takes the constant mapping (I3).
+    """
+    principled = bpy.data.materials.new("T5.3 build principled")
+    principled_node = principled.node_tree.nodes["Principled BSDF"]
+    sheen = _shader_material("T5.3 build sheen", "ShaderNodeBsdfSheen", {})
+    for name, material in (("T5.3 build quad", principled), ("T5.3 build other quad", sheen)):
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(
+            ((-1.0, -1.0, -1.0), (1.0, -1.0, -1.0), (1.0, 1.0, -1.0), (-1.0, 1.0, -1.0)),
+            [],
+            [(0, 1, 2, 3)],
+        )
+        mesh.update()
+        mesh.materials.append(material)
+        lights_scene.new_object(name, mesh)
 
     scene_core = _build_spy_scene(lights_scene, monkeypatch)
 
-    assert scene_core.lobes_seen == [[("mirror", SHADER_COLOUR, 0.0)]]
+    # Batch 11 gives the Principled BSDF a row: the material is one principled_bsdf node, its
+    # parameters are the node's distribution and subsurface method, its inputs are Blender's
+    # defaults, and its Surface is linked to the output. The Sheen BSDF has no row in any batch, so
+    # its material takes T5.3's constant mapping, grey diffuse with the warning.
+    assert scene_core.node_materials_seen == [0]
+    assert scene_core.shaders_seen == [
+        (
+            [
+                (
+                    "principled_bsdf",
+                    {"distribution": "multi_ggx", "subsurface_method": "random_walk"},
+                    _available_defaults(principled_node),
+                )
+            ],
+            [(0, "BSDF", -1, "Surface")],
+        )
+    ]
+    assert scene_core.lobes_seen == [[("diffuse", BLENDER_DEFAULT_GREY, 0.0)]]
 
 
 def test_build_scene_wires_lights_and_world_into_one_stats(lights_scene, addon: ModuleType) -> None:

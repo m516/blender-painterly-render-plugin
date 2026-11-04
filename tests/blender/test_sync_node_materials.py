@@ -98,13 +98,19 @@ def _node(tree: bpy.types.NodeTree, idname: str, name: str) -> bpy.types.Node:
     return node
 
 
-def _principled_material(name: str) -> bpy.types.Material:
-    """E5's material: an output whose Surface is a Principled BSDF, which has no row."""
+def _unknown_node_material(name: str) -> bpy.types.Material:
+    """E5's material: a Principled surface and one unlinked Light Path, which no batch gives a row.
+
+    Batch 11 gives Principled a row, so the no-row node is an extra one. The Light Path is not
+    linked, and the export still walks it (the flattener visits every node of the tree), so the
+    material falls back. The Principled surface has no unlinked-input warning of its own.
+    """
     material = _material(name)
     tree = material.node_tree
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
     principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
     tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    _node(tree, "ShaderNodeLightPath", "lightpath")
     return material
 
 
@@ -128,8 +134,8 @@ def test_a_material_with_a_supported_graph_becomes_a_node_material() -> None:
 def test_an_unsupported_material_falls_back_to_the_constant_mapping_with_one_warning(
     monkeypatch,
 ) -> None:
-    """E12: a Principled material is the constant mapping, with the node named in one warning."""
-    material = _principled_material("principled material")
+    """E12: a material with a no-row node is the constant mapping, its node named in one warning."""
+    material = _unknown_node_material("principled material")
     scene = RecordingScene()
     stats = SyncStats()
     index = MaterialTable(scene, stats=stats).material_index_of(material)
@@ -140,14 +146,14 @@ def test_an_unsupported_material_falls_back_to_the_constant_mapping_with_one_war
     MaterialTable(constant).material_index_of(material)
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "principled: the node type ShaderNodeBsdfPrincipled is not in the node table; "
+        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
         "principled material uses the constant mapping"
     ]
 
 
 def test_the_warning_is_emitted_once_per_material() -> None:
     """E13: two lookups of one fallback material give one index, one warning, one add_material."""
-    material = _principled_material("principled material")
+    material = _unknown_node_material("principled material")
     scene = RecordingScene()
     stats = SyncStats()
     table = MaterialTable(scene, stats=stats)
@@ -235,13 +241,13 @@ def test_a_material_fallback_reaches_a_recording_warn_once() -> None:
 
     The table warns once per material, so two lookups of the fallback material give one entry.
     """
-    material = _principled_material("principled material")
+    material = _unknown_node_material("principled material")
     messages: list[str] = []
     table = MaterialTable(RecordingScene(), warn=messages.append)
     table.material_index_of(material)
     table.material_index_of(material)
     assert messages == [
-        "principled: the node type ShaderNodeBsdfPrincipled is not in the node table; "
+        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
         "principled material uses the constant mapping"
     ]
 
