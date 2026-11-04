@@ -22,8 +22,8 @@ profile, then open the ``.blend`` with ``run_reference_blend.py``:
   T5.4, which is HALF_PIXEL / IMAGE_SIZE of the image side, so it is 0.08 px here (64 / 800 px),
   not a half pixel. The pixel centres of this check are therefore 0.08 px off the corner grid.
 
-Both tests are slow and skip when their inputs are missing, so ``make test-slow`` and ``make check``
-stay green on a machine without them:
+The tests here are slow and skip when their inputs are missing, so ``make test-slow`` and
+``make check`` stay green on a machine without them:
 
 - no executable at ``$BLENDER`` (the Makefile exports it; ``make blender`` fetches Blender);
 - no ``build/extension/zip_path.txt`` (``make blender-it``'s extension step writes it);

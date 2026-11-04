@@ -292,11 +292,11 @@ def uv_sphere_arrays(segments: int, rings: int) -> tuple[np.ndarray, list[tuple[
     The order is fixed by this code alone: it uses no bmesh call and no hashed container. It
     replaces ``bmesh.ops.create_uvsphere``, whose face order differed between calls (M5-FIX-T54b).
     Measured there (Blender 5.2.2, one process per run, the face arrays compared): the vertex
-    arrays were the same in every run, but the face order differed between processes. With
-    address space layout randomisation on, it differed in all four runs. With it off, three of
-    four runs matched and one differed, with the Python hash seed random and also with it set to
-    0. So the variation is not fixed by the hash seed, and it is not reliably removed by turning
-    ASLR off. The bmesh-internal cause was not identified.
+    arrays were the same in every run, but the face order differed between processes and between
+    calls in one process. Neither the Python hash seed nor turning address space layout
+    randomisation off removed it: two measurements disagreed on whether ASLR-off runs ever matched,
+    so no run count is claimed. The bmesh-internal cause was not identified; building the order
+    here removes the dependence on it.
 
     Args:
         segments: the number of segments around the axis, at least
