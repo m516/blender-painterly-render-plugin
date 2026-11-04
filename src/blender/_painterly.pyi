@@ -68,6 +68,8 @@ class Scene:
     # Cycles' node definitions, a sequence of those scalar values: a sequence of floats for
     # FLOAT_ARRAY and a sequence of 3-sequences for COLOR_ARRAY (RGBRampNode.inc:5-6,
     # RGBCurvesNode.inc:5). A table parameter is passed by member name, like every other parameter.
+    # An image node's (`image_texture`, `environment_texture`) reserved parameter `image` is a
+    # `Scene.add_image` index: the node samples that image.
     def add_shader(
         self,
         nodes: list[tuple[str, dict[str, object], dict[str, object]]],
