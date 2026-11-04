@@ -1527,7 +1527,14 @@ Do:
   - an oversized dimension raises.
 Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, audit PASS, and the report lists each mutant with
 its failing test.
-allowedPaths: `src/painterly/scene/device_scene.cpp`, `src/painterly/scene/device_scene.h`, `src/painterly/scene/scene.cpp`, `src/painterly/scene/scene.h`, `src/painterly/session/session.cpp`, `src/painterly/session/session.h`, `src/cycles/shim/scene/image.cpp`, `src/cycles/shim/scene/image.h`, `src/blender/python.cpp`, `src/test/test_scene_image.cpp`, `src/test/test_cycles_shader_manager.cpp`, `src/test/test_session.cpp`, `src/test/CMakeLists.txt`
+Opus ruling (2026-11-04, after the first run): CORE-2's `const` goes. `src/test/test_shader_api.cpp` and
+`src/test/test_svm_path.cpp` join allowedPaths for one change only: their helpers take `PainterlyScene &` instead of
+`const PainterlyScene &`. The session holds a non-const scene pointer. Also: `image_handle()` returns the handle by
+value, so the lock covers the copy; `scene.h`'s comment on adding images before an update is rewritten for the copied
+arrays; CORE-6's message names the image's index; the product-overflow clause says it is unreachable on 64-bit
+`size_t`. The commit message carries the mutant table (mutant, file:line, failing test case), including the
+`add_shader` and `set_background_shader` lock mutants.
+allowedPaths: `src/painterly/scene/device_scene.cpp`, `src/painterly/scene/device_scene.h`, `src/painterly/scene/scene.cpp`, `src/painterly/scene/scene.h`, `src/painterly/session/session.cpp`, `src/painterly/session/session.h`, `src/cycles/shim/scene/image.cpp`, `src/cycles/shim/scene/image.h`, `src/blender/python.cpp`, `src/test/test_scene_image.cpp`, `src/test/test_cycles_shader_manager.cpp`, `src/test/test_session.cpp`, `src/test/CMakeLists.txt`, `src/test/test_shader_api.cpp`, `src/test/test_svm_path.cpp`
 
 ## M6b-FIX-TQ7b: an unlinked Surface is black as in Cycles, and the image export caches its colour-space classes (TQ.7)
 Why: `docs/audits/TQ.7.md` ADDON-1 to ADDON-5. Opus ruling (2026-11-04, from a Cycles render in TQ.7's checks): a
@@ -1568,9 +1575,13 @@ Do:
     not used; assert the generated scene's world is None.
   - N5: name `curves[3]`'s index; B8: the world-fallback message says what is used; B10: `clear()`'s comment states
     that the kernel arrays dangle until the next `device_update`.
+- TQ7b's minors: the colour-space cache is closed in a `finally` that covers all of `build_scene` (an aborted sync
+  leaves it open today); a test of the world's tiled-image warning (dropping its record loop survives today); the
+  `_black` docstring cites `shader.cpp:1644`, not `:50-57`; the three Cycles render means go into the TQ.7 audit's
+  checks (no material 0.807, unlinked Surface 0, no output node 0).
 Outcome: `CHECK`, `make test-blender` (B11's three parity tests run, not skip) and `make blender-it` exit 0; the report
 is a table of each mutant and its failing test.
-allowedPaths: `Makefile`, `tests/blender/test_reference_node_materials.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_shader_flatten.py`, `tests/blender/test_sync_shader_batch_01.py`, `tests/blender/test_sync_shader_batch_10.py`, `tests/blender/test_sync_image.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender_it/golden_batch_10_scenes.py`, `tests/blender_it/test_golden_batch_10.py`, `tests/blender_it/golden_batch_12_scenes.py`, `src/test/CMakeLists.txt`, `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/world.py`, `src/painterly/scene/scene.cpp`
+allowedPaths: `Makefile`, `tests/blender/test_reference_node_materials.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_shader_flatten.py`, `tests/blender/test_sync_shader_batch_01.py`, `tests/blender/test_sync_shader_batch_10.py`, `tests/blender/test_sync_image.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender_it/golden_batch_10_scenes.py`, `tests/blender_it/test_golden_batch_10.py`, `tests/blender_it/golden_batch_12_scenes.py`, `src/test/CMakeLists.txt`, `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/world.py`, `src/painterly/scene/scene.cpp`, `src/blender/addon/sync/__init__.py`, `src/blender/addon/sync/image.py`, `src/blender/addon/sync/material.py`, `tests/blender/test_sync_node_materials.py`, `docs/audits/TQ.7.md`
 
 ## M6b-B9: the golden-test harness
 Card: `docs/tasks/M6b/B9-golden-harness.md`. Depends on: M6b-B8, M6b-B5.
@@ -3822,6 +3833,58 @@ rules as EXP-007 apply. PLAN's render and disk-preflight steps are already done 
 Depends on: EXP-008.
 Outcome: PLAN.md's Acceptance, translated; and `make lint` with the KNOBS passes.
 allowedPaths: `experiments/009-2026-10-15-scale-limits/README.md`, `experiments/009-2026-10-15-scale-limits/analyze.py`, `experiments/009-2026-10-15-scale-limits/test_analyze.py`, `experiments/009-2026-10-15-scale-limits/results.json`, `experiments/009-2026-10-15-scale-limits/fig_*.png`, `experiments/README.md`, `analysis/painterly_analysis/metrics.py`, `analysis/painterly_analysis/__init__.py`, `analysis/tests/test_scale_metrics.py`.
+
+## M8-FIX-REL1a: the v1.0 licence notices cover everything that ships, and Embree is pinned and shipped as source (REL.1)
+Why: `docs/audits/REL.1.md` LICENCES-1 to -4, -6 to -8, WORKFLOWS-1, -2 and -5, with Opus's ruling on LICENCES-1.
+Do:
+- Pin Embree by commit `f590db83ef6559387df7f6d8725c34fb7acf851d` (tag v4.4.1). Use it in `cmake/painterly_embree.cmake`
+  (`GIT_TAG <sha>`, with a comment naming the tag), in both clone commands (`ci.yml`, `wheels.yml`: clone, then check out
+  the sha), and in the cache key.
+- `tools/release.py package` writes a sixth asset, `embree-<sha>-source.tar.gz`, from that commit's tree with its
+  sha256. `verify` checks it. `install.md:6` and the release notes say exactly what the two source assets contain.
+- `THIRD_PARTY_NOTICES.md`:
+  - the smallpaint row lists the kernel files that carry smallpaint expressions (camera.h, sampler.h, bounce.h,
+    smallpaint.h);
+  - a libstdc++/libgcc row (GPL-3.0-or-later WITH GCC-exception-3.1), with the exception text added to `LICENSES/` and
+    to the wheel's and zip's licence files;
+  - `util/colorspace.h` in the Cycles row's shim list;
+  - one sentence that `third_party/cycles/fragments/` are slices of the Apache-2.0 files in VENDORED.toml.
+- SPDX headers on the 10 files REL.1 lists (MIT with Zsolnai-Fehér's line for `smallpaint_oracle.cpp`).
+  `tests/core/test_cpp_file_headers.py` covers every `.cpp/.h/.py` under `src/` and `tools/`.
+- `README.md:31`: `VENDORED.toml`.
+- `release.py package` refuses a dirty tree (`git status --porcelain` non-empty) with a ReleaseError.
+- `tools/fetch_blender.py` pins the sha256 of each Blender 5.2.2 archive `release.yml` fetches, and checks the pin as well
+  as the listed digest.
+- Tests: the source-asset verify (a tampered Embree tarball fails), the dirty-tree refusal, the header test, the
+  Blender pin.
+Outcome: `CHECK` exits 0; `release.py package` and `verify` pass on fake inputs as in REL.1; the report lists the six assets
+with their sizes.
+allowedPaths: `cmake/painterly_embree.cmake`, `.github/workflows/ci.yml`, `.github/workflows/wheels.yml`, `.github/workflows/release.yml`, `tools/release.py`, `tools/build_extension.py`, `tools/fetch_blender.py`, `tools/repo_index.py`, `tools/vendor_sync.py`, `tools/compare_results.py`, `tools/embree_prebuilt.py`, `tools/repro_report.py`, `tools/symbol_audit.py`, `src/app/smallpaint_oracle.cpp`, `THIRD_PARTY_NOTICES.md`, `LICENSES/`, `README.md`, `docs/install.md`, `tests/core/test_cpp_file_headers.py`, `tests/core/test_release.py`, `tests/core/test_fetch_blender.py` (new)
+
+## M8-FIX-REL1b: the user-facing text says what to do, and the README describes v1.0 (REL.1)
+Why: `docs/audits/REL.1.md` DOCS-1 to -4, WORKFLOWS-3, -4, -7 and -8.
+Do:
+- DOCS-1: the reference preset's square-image error names the fix ("set Resolution X and Y to the same value").
+  `docs/install.md` gets a short "First render" section: the engine, Blender units, the Smallpaint Reference preset (it
+  renders smallpaint's built-in scene in place of yours, needs a square image), and where warnings appear.
+- DOCS-2: the preset's label says it replaces the scene (e.g. "Smallpaint Reference Scene").
+- DOCS-3: every warning drops "before M6" and says what to do. Example: "the shader node 'Toon BSDF' (ShaderNodeBsdfToon)
+  is not supported yet; its material renders as the constant mapping: replace the node with a supported one (see
+  docs/install.md)". The supported-node list goes in install.md.
+- README: the status line describes v1.0 (final renders; node materials; viewport and more nodes planned). Drop the
+  absent `tools/gen_node_registry.py` and `docs/artist-guide.md` (T7.4 is deferred, D8).
+- `release.yml`: the header says dry runs skip publish, pages-check and pages. A comment at publish names the recovery
+  (re-run the failed pages-check job).
+- `tools/release.py:86-88`: move the prefix comment to the prefix check.
+- Tests: the message texts each warning test asserts change with them; one test asserts that no user-facing message
+  contains "M6".
+Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`
+
+## M8-VERSION: the 1.0.0 version commit (REL.1 WORKFLOWS-6; run last, before the dry-run tag)
+Do: one commit that sets 1.0.0 in `pyproject.toml`, `src/blender/addon/blender_manifest.toml` and `CMakeLists.txt`
+(T8.1's procedure). `python3 -I tools/release.py plan --tag v1.0.0` then prints the release plan and exits 0.
+allowedPaths: `pyproject.toml`, `src/blender/addon/blender_manifest.toml`, `CMakeLists.txt`
 
 # v1.x roadmap (decided 2026-11-04 by Micah; after the v1.0 tag)
 
