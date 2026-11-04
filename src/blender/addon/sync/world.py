@@ -118,7 +118,7 @@ def sync_world(scene_core, scene, world_override=None, stats=None, images=None) 
                 pending = tiled_image_messages(flat, images)
                 export_world(scene_core, flat, images)
             except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
-                record(f"{error}; {world.name} uses world.color")
+                record(f"{error}; {world.name} uses the world's viewport colour")
             else:
                 for message in pending:
                     record(message)

@@ -45,17 +45,6 @@ CYCLES_OUTPUT: Final = "output"
 # The Cycles prefixes, renames and suffixes of the socket ladders (shader.cpp:1212-1323).
 CLOSURE_PREFIX: Final = "Shader"
 CLOSURE_NAME: Final = "Closure"
-MIX_IDNAME: Final = "ShaderNodeMix"
-MIX_INPUT_RENAMES: Final[Mapping[str, str]] = {
-    "Factor_Float": "Factor",
-    "Factor_Vector": "Factor",
-    "A_Float": "A",
-    "B_Float": "B",
-    "A_Color": "A",
-    "B_Color": "B",
-    "A_Vector": "A",
-    "B_Vector": "B",
-}
 # The numbering suffixes: a second or third socket of one name (shader.cpp:1212-1281).
 NUMBERING: Final[tuple[tuple[str, str], ...]] = (
     ("_001", "2"),
@@ -65,11 +54,6 @@ NUMBERING: Final[tuple[tuple[str, str], ...]] = (
 )
 # The name a socket gets when no numbering suffix matched (shader.cpp:1212-1281).
 FIRST_COPY_SUFFIX: Final = "1"
-MIX_OUTPUT_RENAMES: Final[Mapping[str, str]] = {
-    "Result_Float": "Result",
-    "Result_Color": "Result",
-    "Result_Vector": "Result",
-}
 FUNCTION_VECTOR_IDNAME: Final = "FunctionNodeInputVector"
 FUNCTION_VECTOR_OUTPUT: Final = "Vector"
 FUNCTION_VECTOR_OUTPUT_RENAME: Final = "Color"
@@ -232,6 +216,11 @@ def _curve_range(mapping: bpy.types.CurveMapping) -> tuple[float, float]:
     return float(min_x), float(max_x)
 
 
+# The index of the combined curve in a CurveMapping's ``curves``: R, G and B are 0, 1 and 2, and the
+# fourth, ``cm[3]``, is the combined curve I that the R, G and B curves follow (blender/util.h:255).
+COMBINED_CURVE: Final = 3
+
+
 def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `curves`, `min_x`, `max_x` and `extrapolate`: the curve sampled at 257 positions.
 
@@ -252,7 +241,11 @@ def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
     positions = (min_x + i / (RAMP_SAMPLES - 1) * (max_x - min_x) for i in range(RAMP_SAMPLES))
     samples = [
         tuple(
-            float(mapping.evaluate(mapping.curves[channel], mapping.evaluate(mapping.curves[3], t)))
+            float(
+                mapping.evaluate(
+                    mapping.curves[channel], mapping.evaluate(mapping.curves[COMBINED_CURVE], t)
+                )
+            )
             for channel in range(3)
         )
         for t in positions
@@ -548,9 +541,6 @@ def _input_stages(idname: str, identifier: str) -> list[str]:
     if name.startswith(CLOSURE_PREFIX):
         name = CLOSURE_NAME + name[len(CLOSURE_PREFIX) :]
         names.append(name)
-    if idname == MIX_IDNAME and name in MIX_INPUT_RENAMES:
-        name = MIX_INPUT_RENAMES[name]
-        names.append(name)
     numbered = False
     for suffix, replacement in NUMBERING:
         if suffix in name:
@@ -567,10 +557,9 @@ def _input_stages(idname: str, identifier: str) -> list[str]:
 def input_candidates(idname: str, identifier: str) -> tuple[str, ...]:
     """The names Cycles tries for an input socket, in order (shader.cpp:1212-1281).
 
-    The identifier; then ``Shader…`` → ``Closure…``; then, for ``ShaderNodeMix`` only, the
-    Factor and A/B renames; then ``_001``/``.001`` → ``2`` and ``_002``/``.002`` → ``3``, else
-    the name with ``1`` appended. Each stage works on the previous stage's name, and a name
-    produced twice is listed once.
+    The identifier; then ``Shader…`` → ``Closure…``; then ``_001``/``.001`` → ``2`` and
+    ``_002``/``.002`` → ``3``, else the name with ``1`` appended. Each stage works on the previous
+    stage's name, and a name produced twice is listed once.
 
     Args:
         idname: the node's ``bl_idname``.
@@ -585,8 +574,8 @@ def input_candidates(idname: str, identifier: str) -> tuple[str, ...]:
 def output_candidates(idname: str, identifier: str) -> tuple[str, ...]:
     """The names Cycles tries for an output socket, in order (shader.cpp:1283-1323).
 
-    The identifier; ``Shader…`` → ``Closure…``; for ``ShaderNodeMix`` the ``Result_*`` → ``Result``
-    rename; for ``FunctionNodeInputVector`` ``Vector`` → ``Color``. There is no numbering step.
+    The identifier; ``Shader…`` → ``Closure…``; for ``FunctionNodeInputVector`` ``Vector`` →
+    ``Color``. There is no numbering step.
 
     Args:
         idname: the node's ``bl_idname``.
@@ -598,8 +587,6 @@ def output_candidates(idname: str, identifier: str) -> tuple[str, ...]:
     names = [identifier]
     if identifier.startswith(CLOSURE_PREFIX):
         names.append(CLOSURE_NAME + identifier[len(CLOSURE_PREFIX) :])
-    if idname == MIX_IDNAME and identifier in MIX_OUTPUT_RENAMES:
-        names.append(MIX_OUTPUT_RENAMES[identifier])
     if idname == FUNCTION_VECTOR_IDNAME and identifier == FUNCTION_VECTOR_OUTPUT:
         names.append(FUNCTION_VECTOR_OUTPUT_RENAME)
     return tuple(dict.fromkeys(names))

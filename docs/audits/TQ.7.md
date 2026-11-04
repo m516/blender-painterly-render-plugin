@@ -81,6 +81,68 @@ path, which is what Cycles renders, while M5's documentation and constant path s
 - ADDON-2: a Cycles render (Blender 5.2.2, 16 samples) of a plane whose material has every link removed, under a white
   world, gives mean RGB (0, 0, 0) with alpha 1. Cycles renders an unlinked Surface black. Blender's default grey is for a
   face with no material. So the node path is right and the constant path and its docstring are wrong.
+- The three Cycles render means that the add-on's black and grey rules rest on (M6b-FIX-TQ7c; Blender 5.2.2,
+  Cycles CPU, 16 samples, no denoising, 32 x 32 px, a 10 m plane seen from 5 m under a white world of strength 1,
+  mean over every pixel and RGB channel): a plane with no material 0.8075 (0.807488 per channel, Blender's default
+  grey), a plane whose material's Surface is unlinked 0, and a plane whose material has no Cycles output node 0. The
+  first is `material_lobes`' grey for `None`; the other two are the black rules of `material.py` (ADDON-2).
+  Measured by the script below, run as `blender -b --factory-startup --python cycles_means.py` with Blender 5.2.2
+  (`.cache/blender/blender-5.2.2-linux-x64/blender`) on 2026-11-04. It printed `MEAN no material: 0.807488203048706
+  per-channel (0.8074880838394165, 0.8074880838394165, 0.8074880838394165)`, `MEAN unlinked surface: 0.0` and `MEAN
+  no output node: 0.0`, each a 32 x 32 EXR of 4096 pixels averaged over RGB:
+
+  ```text
+import sys
+import bpy
+import numpy as np
+
+def render_mean(kind):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = False
+    scene.render.resolution_x = 32
+    scene.render.resolution_y = 32
+    scene.render.resolution_percentage = 100
+    world = bpy.data.worlds.new("white")
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    background.inputs["Strength"].default_value = 1.0
+    scene.world = world
+    bpy.ops.mesh.primitive_plane_add(size=10, location=(0, 0, 0))
+    plane = bpy.context.active_object
+    bpy.ops.object.camera_add(location=(0, 0, 5), rotation=(0, 0, 0))
+    scene.camera = bpy.context.active_object
+    if kind != "no material":
+        material = bpy.data.materials.new("m")
+        material.use_nodes = True
+        tree = material.node_tree
+        if kind == "unlinked surface":
+            tree.links.clear()
+        elif kind == "no output node":
+            for node in list(tree.nodes):
+                if node.bl_idname == "ShaderNodeOutputMaterial":
+                    tree.nodes.remove(node)
+        plane.data.materials.append(material)
+    scene.render.image_settings.file_format = "OPEN_EXR"
+    scene.render.image_settings.color_depth = "32"
+    path = f"/tmp/haiku-tq7c/mean_{kind.replace(' ', '_')}.exr"
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    image = bpy.data.images.load(path, check_existing=False)
+    print("SIZE", tuple(image.size), len(image.pixels))
+    pixels = np.empty(len(image.pixels), dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    rgb = pixels.reshape(-1, 4)[:, :3]
+    return float(rgb.mean()), tuple(float(v) for v in rgb.mean(axis=0))
+
+for kind in ("no material", "unlinked surface", "no output node"):
+    mean, per_channel = render_mean(kind)
+    print(f"MEAN {kind}: {mean!r} per-channel {per_channel}")
+  ```
 - CORE-1 and CORE-2: the add-on's render builds the scene (`session.py:156`), then starts the session (`:171`), and touches the scene
   again only after the session ends, so a Blender user cannot hit them today. They are filed High and Medium anyway,
   because `_painterly` is a public module and the interactive viewport will update a scene between renders.

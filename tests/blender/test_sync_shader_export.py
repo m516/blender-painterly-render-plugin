@@ -15,9 +15,16 @@ import re
 import bpy
 import pytest
 from mathutils import Matrix
-from painterly.sync.shader.export import export_graph
-from painterly.sync.shader.flatten import flatten_tree
-from painterly.sync.shader.node_table import PainterlyUnknownNode
+from painterly.sync import image as sync_image
+from painterly.sync.shader.export import _export_images, export_graph
+from painterly.sync.shader.flatten import (
+    OUTPUT_NODE,
+    FlatLink,
+    FlatNode,
+    FlattenedTree,
+    flatten_tree,
+)
+from painterly.sync.shader.node_table import NODE_TABLE, PainterlyUnknownNode
 
 
 def _fresh(collection, name: str) -> None:
@@ -40,7 +47,6 @@ def _world(name: str) -> bpy.types.World:
     """A world with its nodes emptied."""
     _fresh(bpy.data.worlds, name)
     world = bpy.data.worlds.new(name)
-    world.use_nodes = True
     world.node_tree.nodes.clear()
     return world
 
@@ -246,3 +252,77 @@ def test_a_link_into_volume_survives(tmp_path) -> None:
         [("emission", {}, {"Color": (1.0, 1.0, 1.0), "Strength": 1.0})],
         [(0, "Emission", -1, "Volume")],
     )
+
+
+def test_the_texture_coordinate_getter_reads_from_instancer() -> None:
+    """TESTS-2: ``from_instancer`` (Cycles' ``from_dupli``) is read, not fixed to False.
+
+    The default of Texture Coordinate's ``from_instancer`` is False, which the E1 and E3 exports
+    already pin; this test sets it True and checks the getter follows it.
+    """
+    material = _material("e13 instancer")
+    node = _node(material.node_tree, "ShaderNodeTexCoord", "coords")
+    node.from_instancer = True
+    assert NODE_TABLE["ShaderNodeTexCoord"].parameters(node) == {"from_dupli": True}
+
+
+class CoreRecorder:
+    """A fake ``Scene.add_image``: records each call's extension and returns the next index."""
+
+    def __init__(self) -> None:
+        self.extensions: list[str] = []
+
+    def add_image(self, pixels, **kwargs) -> int:
+        self.extensions.append(kwargs["extension"])
+        return len(self.extensions) - 1
+
+
+def test_a_skipped_output_before_a_node_does_not_shift_its_index(tmp_path) -> None:
+    """TESTS-4: a skipped output node at walk position 0 does not move the later nodes' indices.
+
+    The flat graph is walk-ordered with the output first, so the coordinates are flat node 1 and
+    the emission flat node 2; the exported graph numbers them 0 and 1. The graph is built directly
+    (not reloaded) so the order is the one the test states.
+    """
+    material = _material("e15 walk order")
+    tree = material.node_tree
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    coords = _node(tree, "ShaderNodeTexCoord", "coords")
+    emit = _node(tree, "ShaderNodeEmission", "emit")
+    tree.links.new(coords.outputs["Generated"], emit.inputs["Color"])
+    tree.links.new(emit.outputs["Emission"], output.inputs["Surface"])
+    flat = FlattenedTree(
+        nodes=(
+            FlatNode("ShaderNodeOutputMaterial", "output", output),
+            FlatNode("ShaderNodeTexCoord", "coords", coords),
+            FlatNode("ShaderNodeEmission", "emit", emit),
+        ),
+        links=(
+            FlatLink(1, "Generated", 2, "Color"),
+            FlatLink(2, "Emission", OUTPUT_NODE, "Surface"),
+        ),
+        output_idname="ShaderNodeOutputMaterial",
+    )
+    assert export_graph(flat) == EMISSION_PLANE
+
+
+def test_a_shared_image_with_two_extensions_is_added_once_per_extension(monkeypatch) -> None:
+    """TESTS-3: the image key keeps the extension, so a Repeat and a Clip node add two entries.
+
+    Three nodes sample one image: Repeat, Clip and Repeat again. The Repeat nodes share an entry,
+    and the Clip node gets its own, so the core adds the image twice with the extensions
+    ``repeat`` and ``clip``. A key without the extension would add it once, and the Clip node
+    would sample with Repeat.
+    """
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "scene_linear_srgb")
+    image = bpy.data.images.new("export shared extensions", width=1, height=1, alpha=True)
+    try:
+        repeat = {"image": image, "interpolation": "linear", "extension": "periodic"}
+        clip = {"image": image, "interpolation": "linear", "extension": "black"}
+        nodes = [("image_texture", dict(p), {}) for p in (repeat, clip, repeat)]
+        core = CoreRecorder()
+        exported = _export_images(core, nodes, {})
+        assert [parameters["image"] for _, parameters, _ in exported] == [0, 1, 0]
+        assert core.extensions == ["repeat", "clip"]
+    finally:
+        bpy.data.images.remove(image)

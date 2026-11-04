@@ -198,3 +198,25 @@ def test_the_vector_math_scene_exports_these_lists(tmp_path) -> None:
             (2, "Emission", -1, "Surface"),
         ],
     )
+
+
+def test_the_math_getter_reads_a_non_default_operation_and_clamp() -> None:
+    """TESTS-2: the Math row's getter reads ``use_clamp`` and ``operation``, not their defaults.
+
+    A fresh Math node is ADD without clamp, so a getter that ignored ``use_clamp`` (returning False)
+    would pass the batch's other tests. Here the node is MULTIPLY_ADD with clamp on, and the getter
+    must return both.
+    """
+    material = bpy.data.materials.new("n1 math getter")
+    try:
+        tree = material.node_tree
+        tree.nodes.clear()
+        node = tree.nodes.new("ShaderNodeMath")
+        node.operation = "MULTIPLY_ADD"
+        node.use_clamp = True
+        assert NODE_TABLE["ShaderNodeMath"].parameters(node) == {
+            "math_type": "multiply_add",
+            "use_clamp": True,
+        }
+    finally:
+        bpy.data.materials.remove(material)

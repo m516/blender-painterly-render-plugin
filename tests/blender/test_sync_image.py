@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import struct
 import zlib
+from types import SimpleNamespace
 
 import bpy
 import numpy as np
@@ -32,13 +33,24 @@ class RecordingScene:
         self.answer = answer
         self.calls: list[dict] = []
 
-    def add_image(self, pixels, colorspace="scene_linear", alpha_type="auto", converted=None, **_):
+    def add_image(
+        self,
+        pixels,
+        colorspace="scene_linear",
+        alpha_type="auto",
+        converted=None,
+        interpolation="linear",
+        extension="repeat",
+        **_,
+    ):
         self.calls.append(
             {
                 "pixels": pixels,
                 "colorspace": colorspace,
                 "alpha_type": alpha_type,
                 "converted": converted,
+                "interpolation": interpolation,
+                "extension": extension,
             }
         )
         return self.answer
@@ -280,3 +292,102 @@ def test_a_byte_image_keeps_the_class_of_its_setting(monkeypatch, images):
         "data",
         "scene_linear",
     ]
+
+
+# The rounding bound of the re-premultiplication test (CLAUDE.md rule 2, float32 round-off). The
+# converted pixel is fl(fl(c * fl(1 / a)) * a) with the identity processor: each of the three
+# float32 operations has relative error at most u = 2**-24 (round-to-nearest), so the total relative
+# error is at most (1 + u)**3 - 1 < 4u = 2**-22. A missing re-premultiplication is off by 1 / a.
+FLOAT32_UNIT_ROUNDOFF = 2.0**-24
+PREMULTIPLY_RTOL = 4 * FLOAT32_UNIT_ROUNDOFF
+
+
+def test_each_cycles_extension_is_the_core_extension_it_names(monkeypatch, images):
+    """TESTS-8: the Cycles extension names map onto the core's names (``_CORE_EXTENSION``).
+
+    The black entry is the one that matters here: Cycles' ``black`` (Clip) is the core's ``clip``.
+    """
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "scene_linear_srgb")
+    image = bpy.data.images.new("export_extension", width=1, height=1, alpha=True)
+    images.append(image)
+    expected = {"periodic": "repeat", "clamp": "extend", "black": "clip", "mirror": "mirror"}
+    for cycles_name, core_name in expected.items():
+        scene = RecordingScene()
+        sync_image.export_image(scene, image, extension=cycles_name)
+        assert scene.calls[0]["extension"] == core_name, cycles_name
+
+
+def test_a_converted_associated_image_is_premultiplied_again(monkeypatch, images):
+    """TESTS-6: the converted floats of a premultiplied pixel are premultiplied again.
+
+    The identity processor leaves the straight colour c / a as it is, so the converted colour must
+    be c, the premultiplied value the image stores. The alpha is 128 / 255, neither 0 nor 1, so the
+    scaled branch runs (image.py converted_pixels). Without the second multiplication the result is
+    c / a, about twice c here. The bound PREMULTIPLY_RTOL is the float32 round-off derived above.
+    """
+    monkeypatch.setattr(sync_image, "classify_colorspace", lambda name: "converted")
+    monkeypatch.setattr(sync_image, "scene_linear_processor", lambda colorspace: lambda rgba: rgba)
+    image = bpy.data.images.new("export_premultiplied", width=1, height=1, alpha=True)
+    images.append(image)
+    image.alpha_mode = "PREMUL"
+    image.pixels.foreach_set(np.array([64, 32, 128, 128], np.float32) / np.float32(255))
+    stored = np.array(image.pixels[:], dtype=np.float32).reshape(1, 1, 4)
+    scene = RecordingScene()
+
+    sync_image.export_image(scene, image)
+
+    (call,) = scene.calls
+    assert call["alpha_type"] == "associated"
+    assert call["converted"].dtype == np.float32
+    assert np.array_equal(call["converted"][..., 3], stored[..., 3])
+    np.testing.assert_allclose(
+        call["converted"][..., :3], stored[..., :3], rtol=PREMULTIPLY_RTOL, atol=0.0
+    )
+
+
+class _StubSpace:
+    """A colour space of a stub configuration: only ``isData()`` (the flag the test varies)."""
+
+    def __init__(self, is_data: bool) -> None:
+        self._is_data = is_data
+
+    def isData(self) -> bool:  # noqa: N802 (the PyOpenColorIO name)
+        return self._is_data
+
+
+class _StubProcessor:
+    """An identity processor: applying it changes no value."""
+
+    def getDefaultCPUProcessor(self):  # noqa: N802 (the PyOpenColorIO name)
+        return self
+
+    def applyRGB(self, rgb) -> None:  # noqa: N803 (the PyOpenColorIO name)
+        return None
+
+
+class _StubConfig:
+    """A configuration stub whose only space is ``Non-Color``, with the flag the test gives it."""
+
+    def __init__(self, is_data: bool) -> None:
+        self._space = _StubSpace(is_data)
+
+    def getColorSpace(self, name: str):  # noqa: N802 (the PyOpenColorIO name)
+        return self._space
+
+    def getProcessor(self, source: str, target: str) -> _StubProcessor:  # noqa: N802
+        return _StubProcessor()
+
+
+def test_a_non_color_space_is_data_by_its_isdata_flag(monkeypatch):
+    """TESTS-7: a space whose ``isData()`` is true is data; its transform is not consulted.
+
+    The real Blender configuration is not importable in the project's bpy (no PyOpenColorIO here,
+    as test_the_classifier_needs_pyopencolorio_and_names_it notes), so this test stubs the
+    configuration. The stub's processor is the identity, which the transform test would class as
+    scene_linear: the same space with ``isData()`` false gives scene_linear, so the flag decides.
+    """
+    monkeypatch.setattr(sync_image, "ocio_module", lambda: SimpleNamespace(Exception=Exception))
+    monkeypatch.setattr(sync_image, "colour_config", lambda: _StubConfig(is_data=True))
+    assert sync_image.classify_colorspace("Non-Color") == "data"
+    monkeypatch.setattr(sync_image, "colour_config", lambda: _StubConfig(is_data=False))
+    assert sync_image.classify_colorspace("Non-Color") == "scene_linear"

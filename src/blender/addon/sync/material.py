@@ -162,7 +162,7 @@ def _black() -> tuple[list[Lobe], tuple[float, float, float]]:
     so it renders black (``intern/cycles/blender/shader.cpp:1349``, the output node lookup, and
     ``:1451``, where only that node's Surface input becomes the graph's output). Blender's default
     grey is for a face with no material, which Cycles gives ``default_surface``
-    (``shader.cpp:50-57``, ``:1644``).
+    (``shader.cpp:1644``).
     """
     return [("diffuse", NO_WEIGHT, 0.0)], NO_WEIGHT
 

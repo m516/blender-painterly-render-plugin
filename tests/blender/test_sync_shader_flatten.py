@@ -368,7 +368,6 @@ def test_a_tree_without_a_cycles_output_raises() -> None:
 
 def test_a_world_tree_flattens_to_its_background() -> None:
     world = bpy.data.worlds.new("b7-world")
-    world.use_nodes = True
     tree = world.node_tree
     tree.nodes.clear()
     output = _node(tree, "ShaderNodeOutputWorld", "output")
@@ -413,3 +412,43 @@ def test_the_zone_node_types_are_the_ones_bpy_registers() -> None:
         ("NodeJoinBundle", "bundle"),
         ("NodeSeparateBundle", "bundle"),
     }
+
+
+def test_an_inactive_group_output_is_not_the_group_output() -> None:
+    """TESTS-5: a group's inactive Group Output feeds nothing; the active one is the output.
+
+    The active output is created first and the inactive one second, so the walk reaches the
+    inactive output last. A flattener that took the last Group Output would take the inactive one,
+    whose input is the group input (no real source), and the instance's output link would drop.
+    """
+    group = _interface_group("b7-inactive-output")
+    group_input = group.nodes.new("NodeGroupInput")
+    active = group.nodes.new("NodeGroupOutput")
+    math = group.nodes.new("ShaderNodeMath")
+    math.name = "math"
+    inactive = group.nodes.new("NodeGroupOutput")
+    active.is_active_output = True
+    inactive.is_active_output = False
+    assert active.is_active_output and not inactive.is_active_output
+    group.links.new(group_input.outputs["Fac"], math.inputs[0])
+    group.links.new(math.outputs[0], active.inputs["Value"])
+    group.links.new(group_input.outputs["Fac"], inactive.inputs["Value"])
+
+    tree = _tree("b7-inactive-output-top")
+    nodes = {
+        "output": _node(tree, "ShaderNodeOutputMaterial", "output"),
+        "shade": _group_instance(tree, "shade", group),
+        "coords": _node(tree, "ShaderNodeTexCoord", "coords"),
+        "bsdf": _node(tree, "ShaderNodeBsdfDiffuse", "bsdf"),
+    }
+    tree.links.new(nodes["coords"].outputs["Object"], nodes["shade"].inputs["Fac"])
+    tree.links.new(nodes["shade"].outputs["Value"], nodes["bsdf"].inputs["Color"])
+    tree.links.new(nodes["bsdf"].outputs["BSDF"], nodes["output"].inputs["Surface"])
+    assert _graph(flatten_tree(tree)) == (
+        [
+            ("ShaderNodeMath", "shade/math"),
+            ("ShaderNodeTexCoord", "coords"),
+            ("ShaderNodeBsdfDiffuse", "bsdf"),
+        ],
+        [(0, "Value", 2, "Color"), (1, "Object", 0, "Value"), (2, "BSDF", -1, "Surface")],
+    )

@@ -22,9 +22,12 @@ from painterly.sync import image as sync_image
 from painterly.sync import material as material_sync
 from painterly.sync import world as world_sync
 from painterly.sync.geometry import SyncStats
+from painterly.sync.image import TILED_SOURCE
 from painterly.sync.material import MaterialTable
 from painterly.sync.shader.node_table import PainterlyUnknownNode
 from painterly.sync.world import sync_world
+
+from painterly import sync as sync_package
 
 # E1's two lists (test_sync_shader_export.py): a texture coordinate feeds an emission.
 E1_NODES_LINKS = (
@@ -110,7 +113,6 @@ def _world(name: str) -> bpy.types.World:
     """A world with its nodes emptied."""
     _fresh(bpy.data.worlds, name)
     world = bpy.data.worlds.new(name)
-    world.use_nodes = True
     world.node_tree.nodes.clear()
     return world
 
@@ -306,7 +308,6 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     """
     _fresh(bpy.data.worlds, "evening")
     world = bpy.data.worlds.new("evening")
-    world.use_nodes = True
     tree = world.node_tree
     tree.nodes.clear()
     output = _node(tree, "ShaderNodeOutputWorld", "output")
@@ -323,7 +324,8 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     sync_world(constant, SimpleNamespace(world=world))
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "sky: the node type ShaderNodeTexSky is not in the node table; evening uses world.color"
+        "sky: the node type ShaderNodeTexSky is not in the node table; "
+        "evening uses the world's viewport colour"
     ]
 
 
@@ -353,7 +355,7 @@ def test_a_world_fallback_is_warned_once_without_stats() -> None:
     _node(tree, "ShaderNodeLightPath", "lightpath")
     expected = (
         "lightpath: the node type ShaderNodeLightPath is not in the node table; "
-        "evening warned uses world.color"
+        "evening warned uses the world's viewport colour"
     )
     scene = RecordingScene()
     with pytest.warns(UserWarning) as record:
@@ -381,7 +383,7 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
     sync_world(scene, SimpleNamespace(world=world), stats=SyncStats())
     assert messages == [
         "lightpath: the node type ShaderNodeLightPath is not in the node table; "
-        "evening recorded uses world.color"
+        "evening recorded uses the world's viewport colour"
     ]
 
 
@@ -515,3 +517,77 @@ def test_each_colourspace_name_is_classified_once_in_a_sync(monkeypatch, tmp_pat
         bpy.data.images.remove(srgb)
         bpy.data.images.remove(data)
     assert sorted(calls) == ["Non-Color", "sRGB"]
+
+
+def test_a_world_fallback_keeps_the_background_radiance_on_the_constant_path() -> None:
+    """TESTS-10: the fallback's constant radiance is the Background's Color times Strength.
+
+    The world has a Background linked to the output (Color (0.5, 0.25, 1.0), Strength 2.0) and an
+    unlinked Light Path, which has no row, so the node path falls back. The constant radiance is
+    (1.0, 0.5, 2.0); a fallback forced to black would send (0.0, 0.0, 0.0).
+    """
+    world = _world("fallback radiance")
+    tree = world.node_tree
+    output = _node(tree, "ShaderNodeOutputWorld", "output")
+    background = _node(tree, "ShaderNodeBackground", "background")
+    background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
+    background.inputs["Strength"].default_value = 2.0
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    _node(tree, "ShaderNodeLightPath", "lightpath")
+    scene = RecordingScene()
+    stats = SyncStats()
+    sync_world(scene, SimpleNamespace(world=world), stats=stats)
+    assert scene.calls == [("set_background", (1.0, 0.5, 2.0))]
+    assert len(stats.warnings) == 1
+
+
+def test_a_tiled_image_in_a_world_warns_into_the_stats_once(monkeypatch, tmp_path) -> None:
+    """ADDON-4 for the world: a UDIM image in the world's graph warns through the stats, once.
+
+    The world's node graph exports, so the warning comes from ``sync_world``'s record loop, which
+    runs only after the export succeeds. The image is unlinked, which the export still walks.
+    """
+    monkeypatch.setattr(sync_image, "_classify", lambda name: "scene_linear_srgb")
+    image = _udim(tmp_path)
+    world = _world("tiled world")
+    tree = world.node_tree
+    output = _node(tree, "ShaderNodeOutputWorld", "output")
+    background = _node(tree, "ShaderNodeBackground", "background")
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    texture = _node(tree, "ShaderNodeTexImage", "texture")
+    texture.image = image
+    scene = RecordingScene()
+    stats = SyncStats()
+    sync_world(scene, SimpleNamespace(world=world), stats=stats)
+    assert image.source == TILED_SOURCE
+    assert [call[0] for call in scene.calls] == ["add_image", "add_shader", "set_background_shader"]
+    assert stats.warnings == [
+        f"Painterly: the image {image.name!r} is tiled (UDIM); only its first tile is exported"
+    ]
+
+
+def test_build_scene_ends_the_colour_space_cache_when_the_sync_stops_early(monkeypatch) -> None:
+    """ADDON-3, TQ7b: a sync that stops before ``sync_world`` still closes the colour-space cache.
+
+    The material table opens the cache, then the geometry sync raises. The cache is closed in the
+    ``finally`` of ``build_scene``, so the two later calls each classify (the spy sees two calls);
+    without that ``finally`` the cache stays open and the second call is answered from it.
+    """
+    monkeypatch.setattr(sync_package, "sync_camera", lambda *args, **kwargs: None)
+
+    def stop(*args, **kwargs):
+        raise RuntimeError("the sync stops here")
+
+    monkeypatch.setattr(sync_package, "sync_geometry", stop)
+    calls: list[str] = []
+
+    def spy(name: str) -> str:
+        calls.append(name)
+        return "scene_linear_srgb"
+
+    monkeypatch.setattr(sync_image, "_classify", spy)
+    with pytest.raises(RuntimeError, match="the sync stops here"):
+        sync_package.build_scene(SimpleNamespace(), SimpleNamespace(), 4, 4)
+    sync_image.classify_colorspace("sRGB")
+    sync_image.classify_colorspace("sRGB")
+    assert calls == ["sRGB", "sRGB"]

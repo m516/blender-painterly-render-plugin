@@ -403,3 +403,28 @@ def test_build_scene_adds_an_image_shared_by_a_material_and_the_world_once(
     # No fallback: the world took the node-graph export, so its image was offered to the core.
     assert stats.warnings == []
     assert scene_core.image_adds == 1
+
+
+def test_the_image_texture_getters_read_non_default_values() -> None:
+    """TESTS-2: the Image Texture getters return the node's values, not the defaults.
+
+    The defaults are projection ``flat``, ``projection_blend`` 0.0, extension ``periodic``; this
+    node sets projection BOX, ``projection_blend`` 0.25 (exact in float32), extension CLIP and
+    interpolation Closest, so a getter that returned a fixed value fails here.
+    """
+    material = bpy.data.materials.new("n10-getters")
+    try:
+        tree = material.node_tree
+        tree.nodes.clear()
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.projection = "BOX"
+        node.projection_blend = 0.25
+        node.extension = "CLIP"
+        node.interpolation = "Closest"
+        params = NODE_TABLE["ShaderNodeTexImage"].parameters(node)
+        assert params["projection"] == "box"
+        assert params["projection_blend"] == 0.25
+        assert params["extension"] == "black"
+        assert params["interpolation"] == "closest"
+    finally:
+        bpy.data.materials.remove(material)

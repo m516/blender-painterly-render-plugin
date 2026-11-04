@@ -26,9 +26,12 @@ is B4's per-lobe work and, for the images, B9's golden harness (BRIEF.md:237-255
 test ``tests/blender_it/test_reference_blend.py`` decides the look against the oracle, and it says
 nothing about a node outside the three of this file.
 
-The image tests skip, with the reason "run `make reference-blend`", when the scene file is missing.
-The Blender tests need ``bpy`` (``make env-blender``), and ``conftest.py`` skips the whole file
-without it.
+The three build_scene tests fail, with the reason "run `make reference-blend`", when the scene file
+is missing; they never skip (TQ.7 TESTS-1), and ``make test-blender`` depends on
+``reference-blend``. The export tests build their materials with
+``tools/make_reference_scene.py``'s own functions, loaded by path, so a change to the generator
+fails them too. The Blender tests need ``bpy`` (``make env-blender``), and ``conftest.py`` skips the
+whole file without it.
 """
 
 from __future__ import annotations
@@ -98,32 +101,32 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
     return module
 
 
-def _surface_material(kind: str):
-    """A material of one SPEC §9 surface kind, with the node of B11 step 5 linked to its output.
+# The generator that authors the reference scene: its material functions build the export tests'
+# materials, so a change to the generator changes what these tests export.
+generator = _load_by_path("make_reference_scene", REPO_ROOT / "tools" / "make_reference_scene.py")
 
-    The mirror and the glass are a Principled BSDF with ``Base Color`` (1, 1, 1), ``Roughness`` 0,
-    ``Metallic`` 1 (mirror) or ``Transmission Weight`` 1 with ``IOR`` 1.5 (glass). The diffuse
-    objects are a Diffuse BSDF with ``Color`` (0.4, 0.4, 1.2) and ``Roughness`` 0, which is the
-    blue sphere's ``cl/10`` (SPEC §9). Each node's BSDF output feeds the Material Output's Surface.
+
+def _surface_material(kind: str):
+    """A material of one SPEC §9 surface kind, built by the generator's own material functions.
+
+    The mirror and the glass are ``make_material`` with ``Metallic`` 1 (mirror) or
+    ``Transmission Weight`` 1 with ``IOR`` 1.5 (glass), both on the unit tint, so ``Base Color`` is
+    (1, 1, 1) and ``Roughness`` 0. The diffuse objects are ``make_diffuse_material`` with the blue
+    sphere's ``cl/10`` colour (SPEC §9), ``Roughness`` 0. Each node's BSDF output feeds the Material
+    Output's Surface.
     """
-    material = bpy.data.materials.new(f"b11 {kind}")
-    tree = material.node_tree
-    tree.nodes.clear()
-    output = tree.nodes.new("ShaderNodeOutputMaterial")
+    name = f"b11 {kind}"
     if kind == "diffuse":
-        node = tree.nodes.new("ShaderNodeBsdfDiffuse")
-        node.inputs["Color"].default_value = (0.4, 0.4, 1.2, 1.0)
-        node.inputs["Roughness"].default_value = 0.0
-    else:
-        node = tree.nodes.new("ShaderNodeBsdfPrincipled")
-        node.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
-        node.inputs["Metallic"].default_value = 1.0 if kind == "mirror" else 0.0
-        node.inputs["Roughness"].default_value = 0.0
-        if kind == "glass":
-            node.inputs["Transmission Weight"].default_value = 1.0
-            node.inputs["IOR"].default_value = reference.GLASS_IOR
-    tree.links.new(node.outputs["BSDF"], output.inputs["Surface"])
-    return material
+        return generator.make_diffuse_material(bpy, name, (0.4, 0.4, 1.2))
+    if kind == "mirror":
+        return generator.make_material(bpy, name, generator.UNIT_TINT, metallic=generator.PURE)
+    return generator.make_material(
+        bpy,
+        name,
+        generator.UNIT_TINT,
+        transmission=generator.PURE,
+        ior=reference.GLASS_IOR,
+    )
 
 
 def _export_of(material):
@@ -187,17 +190,19 @@ def test_the_diffuse_material_exports_one_diffuse_node() -> None:
 
 @pytest.fixture
 def reference_blend(addon):
-    """Open the generated reference scene and return its settings, or skip without the file.
+    """Open the generated reference scene and return its settings, or fail without the file.
 
     The ``addon`` fixture registers the add-on, which defines the PAINTERLY engine and
     ``scene.painterly``, so the file opens with its settings.
     """
     if not BLEND_PATH.exists():
-        pytest.skip(
+        pytest.fail(
             "run `make reference-blend` (build/scenes/smallpaint_reference.blend is missing)"
         )
     bpy.ops.wm.open_mainfile(filepath=str(BLEND_PATH))
     bpy.context.view_layer.update()
+    # The generator pins the world to none (B11 ruling 5), so sync_world takes the constant branch.
+    assert bpy.context.scene.world is None, "the reference scene has a world"
     return bpy.context.scene.painterly
 
 
