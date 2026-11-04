@@ -30,6 +30,7 @@ from .flatten import OUTPUT_NODE, FlattenedTree
 from .node_table import (
     CYCLES_OUTPUT,
     NODE_TABLE,
+    UNPROVIDED_OUTPUTS,
     PainterlyUnknownNode,
     socket_name,
 )
@@ -45,6 +46,12 @@ NodeSpec = tuple[str, dict[str, object], dict[str, object]]
 # One link of B6's list: (from node, output UI name, to node, input UI name), with to-node -1 for
 # the graph's output (B7's OUTPUT_NODE).
 LinkSpec = tuple[int, str, int, str]
+
+# The Cycles NodeEnum name of the extension an image is sampled with when its node has no
+# `extension` member, as Environment Texture has none: EnvironmentTextureNode::image_params fixes
+# EXTENSION_REPEAT (EnvironmentTextureNode.image_params.inc:7), which is ImageTextureNode.inc's
+# `periodic` (ImageTextureNode.inc:26-31). The core stores it with the image (N10 rulings).
+NO_EXTENSION_MEMBER: Final = "periodic"
 
 # The socket type of a closure (a shader). It has no value form, so no default is exported for it
 # (B6-shader-graph-api.md step 1; shader.cpp:1461-1464).
@@ -105,7 +112,9 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
 
     Returns:
         ``(nodes, links)`` in the flattened order. A node of an output row is dropped with its
-        links; a link whose socket has no Cycles name in its row is dropped.
+        links; a link whose socket has no Cycles name in its row is dropped, and so is a link from
+        an output that Painterly does not provide
+        (:data:`~sync.shader.node_table.UNPROVIDED_OUTPUTS`).
 
     Raises:
         PainterlyUnknownNode: a node whose type has no row in
@@ -127,6 +136,8 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
         if link.from_node not in new_index:
             continue
         from_idname = tree.nodes[link.from_node].idname
+        if (from_idname, link.from_socket) in UNPROVIDED_OUTPUTS:
+            continue
         from_name = socket_name(from_idname, link.from_socket, "out")
         if link.to_node == OUTPUT_NODE:
             to_index, to_idname = OUTPUT_NODE, tree.output_idname
@@ -165,17 +176,48 @@ def _export_images(
             image = parameters["image"]
             # The core keeps interpolation and extension with the image (ImageParams), so a node
             # shares an entry only with a node that samples the image the same way.
-            key = (image, parameters["interpolation"], parameters["extension"])
+            extension = parameters.get("extension", NO_EXTENSION_MEMBER)
+            key = (image, parameters["interpolation"], extension)
             if key not in images:
                 images[key] = export_image(
                     scene_core,
                     image,
                     interpolation=parameters["interpolation"],
-                    extension=parameters["extension"],
+                    extension=extension,
                 )
             parameters = {**parameters, "image": images[key]}
         exported.append((cycles_type, parameters, defaults))
     return exported
+
+
+def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the outputs of ``tree`` that Painterly does not provide, once per output.
+
+    One message per unprovided output kind (idname and output name) that a link leaves, in link
+    order, naming the first node of that kind, its output and the reason of
+    :data:`~sync.shader.node_table.UNPROVIDED_OUTPUTS`. A second link from the same output, or a
+    second node of the same kind, adds no message. The caller records them once per material
+    (:class:`~sync.material.MaterialTable`); each such link is dropped by :func:`export_graph`.
+
+    Args:
+        tree: the flattened tree of a material.
+
+    Returns:
+        The messages, each beginning ``Painterly: the output``.
+    """
+    messages: list[str] = []
+    named: set[tuple[str, str]] = set()
+    for link in tree.links:
+        flat_node = tree.nodes[link.from_node]
+        kind = (flat_node.idname, link.from_socket)
+        reason = UNPROVIDED_OUTPUTS.get(kind)
+        if reason is not None and kind not in named:
+            named.add(kind)
+            messages.append(
+                f"Painterly: the output {link.from_socket!r} of the node {flat_node.name!r} "
+                f"({flat_node.idname}) is not provided, so its link is dropped: {reason}"
+            )
+    return messages
 
 
 # The message of a tiled image: only its first tile is exported (ADDON-4).

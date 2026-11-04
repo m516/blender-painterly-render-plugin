@@ -10,8 +10,10 @@ transcribed from the vendored node definition named beside it. The table holds B
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
 Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
 Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row) and batch 12's three (N12: Mix Shader, Add Shader and
-Background). A node outside them has no row and :func:`export_graph` reports it.
+Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
+Background) and batch 15's two (N15: Geometry and Environment Texture). A node outside them has no
+row and :func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not
+provide has a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -289,6 +291,27 @@ _NO_IMAGE_COLORSPACE: Final = "auto"
 _NO_IMAGE_ALPHA_TYPE: Final = "auto"
 
 
+def _image_colour_parameters(image: bpy.types.Image | None) -> dict[str, object]:
+    """``colorspace`` and ``alpha_type`` of an image slot's image: the classes ``add_image`` takes.
+
+    Shared by Image Texture and Environment Texture (both read the same image members, N15 step 3).
+
+    Args:
+        image: the slot's ``bpy.types.Image``, or ``None`` when the node has none.
+
+    Returns:
+        ``{"colorspace": str, "alpha_type": str}``: :func:`~sync.image.classify_colorspace` of the
+        colour space and :func:`~sync.image.alpha_type_of` of the alpha mode, or Cycles' defaults
+        (``ImageTextureNode.inc:8`` and ``:11``) when the image is ``None``.
+    """
+    if image is None:
+        return {"colorspace": _NO_IMAGE_COLORSPACE, "alpha_type": _NO_IMAGE_ALPHA_TYPE}
+    return {
+        "colorspace": classify_colorspace(image.colorspace_settings.name),
+        "alpha_type": alpha_type_of(image),
+    }
+
+
 def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `ImageTextureNode` members of ``NODE_SOCKET_API`` (scene/shader_nodes.h:128-137).
 
@@ -314,14 +337,43 @@ def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     image = node.image
     parameters: dict[str, object] = {
         "filename": "",
-        "colorspace": _NO_IMAGE_COLORSPACE
-        if image is None
-        else classify_colorspace(image.colorspace_settings.name),
-        "alpha_type": _NO_IMAGE_ALPHA_TYPE if image is None else alpha_type_of(image),
+        **_image_colour_parameters(image),
         "projection": _IMAGE_PROJECTION_NAMES[node.projection],
         "interpolation": enum_name(node.interpolation),
         "extension": _IMAGE_EXTENSION_NAMES[node.extension],
         "projection_blend": float(node.projection_blend),
+        "animated": False,
+    }
+    if image is not None:
+        parameters["image"] = image
+    return parameters
+
+
+def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `EnvironmentTextureNode` members (EnvironmentTextureNode.inc:3-27), N15.
+
+    The image members are those of Image Texture (:func:`_image_colour_parameters`), read the same
+    way. ``projection`` is the node's ``equirectangular`` or ``mirror_ball`` (:func:`enum_name` of
+    Blender's ``EQUIRECTANGULAR`` and ``MIRROR_BALL``). ``animated`` is ``False``: a still image
+    (``shader.cpp:972-1009``). Blender has no ``extension`` or ``projection_blend`` for this node,
+    and the core's sampling extension is fixed by Cycles' ``image_params`` (see
+    :data:`~sync.shader.export.NO_EXTENSION_MEMBER`). ``texture_mapping`` is not read, as for Image
+    Texture (N10): Cycles reads it (``shader.cpp:972``), so a mapped environment is not exported
+    faithfully.
+
+    Args:
+        node: a ``ShaderNodeTexEnvironment``.
+
+    Returns:
+        ``{"filename", "colorspace", "alpha_type", "projection", "interpolation", "animated"}``,
+        plus ``"image"`` when the node has an image.
+    """
+    image = node.image
+    parameters: dict[str, object] = {
+        "filename": "",
+        **_image_colour_parameters(image),
+        "projection": enum_name(node.projection),
+        "interpolation": enum_name(node.interpolation),
         "animated": False,
     }
     if image is not None:
@@ -406,6 +458,32 @@ def _distribution_parameters(node: bpy.types.Node) -> dict[str, object]:
     """
     return {"distribution": enum_name(node.distribution)}
 
+
+# The Blender outputs of a row that Painterly's ShaderData (painterly/kernel/svm/shader_data.h) does
+# not provide, keyed by (idname, output name), with the reason quoted from the source. The row still
+# names them, since it transcribes the vendored definition. A link from one is dropped by
+# :func:`~sync.shader.export.export_graph`, and a material that has one is warned about once
+# (:func:`~sync.shader.export.unprovided_output_messages`). Geometry's Tangent and Parametric are
+# provided for triangles only: an analytic hit has no primitive, so its Tangent is zero and its
+# Parametric is (1, 0, 0) (shader_data.h, the analytic branch sets u = v = 0 and no dPdu).
+UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
+    ("ShaderNodeNewGeometry", "True Normal"): (
+        "ShaderData.Ng is set to the shading normal N (shader_data.h, painterly_svm_shader_setup), "
+        "not the geometric normal that NODE_GEOM_Ng reads for a smooth-shaded triangle"
+    ),
+    ("ShaderNodeNewGeometry", "Backfacing"): (
+        "Cycles' Backfacing is NODE_LIGHT_PATH (GeometryNode.compile-SVMCompiler.inc), and "
+        "NODE_LIGHT_PATH is unsupported (src/cycles/svm_nodes.toml, the unsupported list)"
+    ),
+    ("ShaderNodeNewGeometry", "Pointiness"): (
+        "ATTR_STD_POINTINESS is not in the object's attribute map: sync pushes only "
+        "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
+    ),
+    ("ShaderNodeNewGeometry", "Random Per Island"): (
+        "ATTR_STD_RANDOM_PER_ISLAND is not in the object's attribute map: sync pushes only "
+        "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
+    ),
+}
 
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
@@ -515,6 +593,31 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
     "ShaderNodeBackground": NodeRow("background_shader", ("Color", "Strength"), ("Background",)),
+    # GeometryNode.inc:3-15. No linkable input; the nine outputs are the Cycles names. Which of them
+    # Painterly provides is UNPROVIDED_OUTPUTS' business (N15 step 1's probe): Position, Normal,
+    # Tangent, Incoming and Parametric are provided, and True Normal, Backfacing, Pointiness and
+    # Random Per Island are not.
+    "ShaderNodeNewGeometry": NodeRow(
+        "geometry",
+        (),
+        (
+            "Position",
+            "Normal",
+            "Tangent",
+            "True Normal",
+            "Incoming",
+            "Parametric",
+            "Backfacing",
+            "Pointiness",
+            "Random Per Island",
+        ),
+    ),
+    # EnvironmentTextureNode.inc:3-27. One linkable input, `Vector`, and the two outputs of the
+    # definition. Blender's node has only `Color` (N15 step 1's probe), so `Alpha` has no socket to
+    # name. Every other member is a parameter (`_environment_texture_parameters`).
+    "ShaderNodeTexEnvironment": NodeRow(
+        "environment_texture", ("Vector",), ("Color", "Alpha"), _environment_texture_parameters
+    ),
 }
 
 
