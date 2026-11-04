@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GENERATOR_PATH = REPO_ROOT / "tools" / "make_reference_scene.py"
@@ -153,3 +154,55 @@ def test_the_lens_shift_puts_pixel_centres_on_smallpaint_corners() -> None:
         worst = max(worst, error)
         assert error < DIRECTION_TOLERANCE, f"pixel ({row}, {col}): direction error {error:.3e}"
     assert worst < DIRECTION_TOLERANCE
+
+
+def test_the_uv_sphere_is_a_closed_manifold_with_outward_faces() -> None:
+    """The UV sphere has Euler characteristic 2, every edge in two faces, and outward normals.
+
+    The face normal is the sum of the cross products of consecutive vertices (Newell's method),
+    which gives the outward side for a convex face. Every face of the sphere is convex, so its
+    normal must have a positive dot product with its centroid. The counts are exact: 2 + 64 · 31
+    vertices and 64 · 32 faces, so Euler's formula V − E + F = 2 gives E = 4032 edges.
+    """
+    segments = make_reference_scene.SPHERE_SEGMENTS
+    rings = make_reference_scene.SPHERE_RINGS
+    vertices, faces = make_reference_scene.uv_sphere_arrays(segments, rings)
+    assert vertices.shape == (2 + segments * (rings - 1), 3)
+    assert len(faces) == segments * rings
+    edge_count: dict[frozenset[int], int] = {}
+    for face in faces:
+        for index in range(len(face)):
+            edge = frozenset((face[index], face[(index + 1) % len(face)]))
+            edge_count[edge] = edge_count.get(edge, 0) + 1
+    assert all(count == 2 for count in edge_count.values())
+    assert vertices.shape[0] - len(edge_count) + len(faces) == 2
+    for face in faces:
+        corners = vertices[list(face)]
+        normal = np.zeros(3)
+        for index in range(len(face)):
+            normal += np.cross(corners[index], corners[(index + 1) % len(face)])
+        assert float(np.dot(normal, corners.mean(axis=0))) > 0.0, f"face {face} faces inward"
+
+
+def test_the_uv_sphere_order_depends_on_nothing_but_its_arguments() -> None:
+    """Two calls give the same vertex array and the same face list, element for element.
+
+    This is the property the reference scene needs (M5-FIX-T54b): Blender's BMesh gives its faces
+    in an order that changes from run to run, while this function's order is fixed by its loops.
+    """
+    segments = make_reference_scene.SPHERE_SEGMENTS
+    rings = make_reference_scene.SPHERE_RINGS
+    first_vertices, first_faces = make_reference_scene.uv_sphere_arrays(segments, rings)
+    second_vertices, second_faces = make_reference_scene.uv_sphere_arrays(segments, rings)
+    assert np.array_equal(first_vertices, second_vertices)
+    assert first_faces == second_faces
+
+
+def test_the_uv_sphere_rejects_too_small_a_tessellation() -> None:
+    """A sphere needs at least MIN_SPHERE_SEGMENTS segments and MIN_SPHERE_RINGS rings."""
+    too_few_segments = make_reference_scene.MIN_SPHERE_SEGMENTS - 1
+    with pytest.raises(ValueError):
+        make_reference_scene.uv_sphere_arrays(too_few_segments, make_reference_scene.SPHERE_RINGS)
+    too_few_rings = make_reference_scene.MIN_SPHERE_RINGS - 1
+    with pytest.raises(ValueError):
+        make_reference_scene.uv_sphere_arrays(make_reference_scene.SPHERE_SEGMENTS, too_few_rings)

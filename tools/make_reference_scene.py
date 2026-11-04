@@ -76,6 +76,9 @@ PLANE_EXTENT = 50.0
 # The UV sphere's tessellation: 64 segments around and 32 rings from pole to pole.
 SPHERE_SEGMENTS = 64
 SPHERE_RINGS = 32
+# The fewest segments and rings a UV sphere can have: a triangle fan around the axis, and one ring.
+MIN_SPHERE_SEGMENTS = 3
+MIN_SPHERE_RINGS = 2
 
 # The Principled BSDF's Metallic and Transmission Weight of the mirror and glass spheres (1 for a
 # pure metal and a pure glass, SPEC §6); their Base Color is the unit tint of SPEC §6 and T3.16.
@@ -274,23 +277,83 @@ def add_plane(bpy, scene, name: str, normal, offset: float, material) -> None:
     scene.collection.objects.link(obj)
 
 
+def uv_sphere_arrays(segments: int, rings: int) -> tuple[np.ndarray, list[tuple[int, ...]]]:
+    """The unit UV sphere of ``segments`` × ``rings``, as a vertex array and a face list.
+
+    The vertices and faces come in a fixed order, from the parametrisation
+    ``(sin θ cos φ, sin θ sin φ, cos θ)``, with the polar angle ``θ_j = π·j/rings`` for ring ``j``
+    (``j = 0`` is the north pole) and the azimuth ``φ_s = 2π·s/segments`` for segment ``s``. The
+    vertices are the north pole, then ring 1's ``segments`` vertices in order of ``s``, then ring
+    2's, and so on, then the south pole. Each face lists its vertices counter-clockwise seen from
+    outside, so its normal points out of the sphere. The faces are the north cap, then the bands
+    from ring 1 to ring ``rings − 1``, then the south cap; each run goes over ``s`` in order. A
+    pole is a triangle fan and a band is a quad, so the sphere has ``segments · rings`` faces.
+
+    The order is fixed by this code alone: it uses no bmesh call and no hashed container. It
+    replaces ``bmesh.ops.create_uvsphere``, whose face order differed between calls (M5-FIX-T54b).
+    Measured there (Blender 5.2.2, one process per run, the face arrays compared): the vertex
+    arrays were the same in every run, but the face order differed between processes. With
+    address space layout randomisation on, it differed in all four runs. With it off, three of
+    four runs matched and one differed, with the Python hash seed random and also with it set to
+    0. So the variation is not fixed by the hash seed, and it is not reliably removed by turning
+    ASLR off. The bmesh-internal cause was not identified.
+
+    Args:
+        segments: the number of segments around the axis, at least
+            :data:`MIN_SPHERE_SEGMENTS`.
+        rings: the number of rings from pole to pole, at least :data:`MIN_SPHERE_RINGS`.
+
+    Returns:
+        ``(vertices, faces)``: the vertices as a (2 + segments·(rings − 1), 3) float64 array of
+        unit radius, and the faces as tuples of vertex indices.
+
+    Raises:
+        ValueError: if ``segments`` or ``rings`` is below its minimum.
+    """
+    if segments < MIN_SPHERE_SEGMENTS or rings < MIN_SPHERE_RINGS:
+        raise ValueError(
+            f"a UV sphere needs at least {MIN_SPHERE_SEGMENTS} segments "
+            f"and {MIN_SPHERE_RINGS} rings"
+        )
+    polar = np.pi * np.arange(1, rings) / rings
+    azimuth = 2.0 * np.pi * np.arange(segments) / segments
+    theta, phi = np.meshgrid(polar, azimuth, indexing="ij")
+    ring_vertices = np.stack(
+        [np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)], axis=-1
+    ).reshape(-1, 3)
+    vertices = np.vstack([[0.0, 0.0, 1.0], ring_vertices, [0.0, 0.0, -1.0]])
+
+    north = 0
+    south = vertices.shape[0] - 1
+
+    def ring_index(ring: int, segment: int) -> int:
+        return 1 + (ring - 1) * segments + segment % segments
+
+    faces: list[tuple[int, ...]] = []
+    for s in range(segments):
+        faces.append((north, ring_index(1, s), ring_index(1, s + 1)))
+    for ring in range(1, rings - 1):
+        for s in range(segments):
+            faces.append(
+                (
+                    ring_index(ring, s),
+                    ring_index(ring + 1, s),
+                    ring_index(ring + 1, s + 1),
+                    ring_index(ring, s + 1),
+                )
+            )
+    for s in range(segments):
+        faces.append((ring_index(rings - 1, s + 1), ring_index(rings - 1, s), south))
+    return vertices, faces
+
+
 def add_uv_sphere(bpy, scene, name: str, centre, radius: float, material) -> None:
     """Add one smooth UV sphere of :data:`SPHERE_SEGMENTS` × :data:`SPHERE_RINGS` at ``centre``."""
-    import bmesh
-    from mathutils import Matrix
-
+    unit_vertices, faces = uv_sphere_arrays(SPHERE_SEGMENTS, SPHERE_RINGS)
+    vertices = [tuple(float(c) for c in vertex * radius) for vertex in unit_vertices]
     mesh = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(
-        bm,
-        u_segments=SPHERE_SEGMENTS,
-        v_segments=SPHERE_RINGS,
-        radius=radius,
-        matrix=Matrix.Identity(4),
-        calc_uvs=False,
-    )
-    bm.to_mesh(mesh)
-    bm.free()
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
     for polygon in mesh.polygons:
         polygon.use_smooth = True
     mesh.materials.append(material)

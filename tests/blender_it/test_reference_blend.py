@@ -455,3 +455,113 @@ def test_the_reference_blend_primary_hits_match_the_oracle_on_the_interior_plane
         f"differing plane-edge pixels: {plane_edge_differing}; "
         f"differing background pixels: {background_differing}"
     )
+
+
+# The generator of the reference scene, run twice by the determinism test below.
+GENERATOR_PATH = REPO_ROOT / "tools" / "make_reference_scene.py"
+# SPEC §9's meshes: three UV spheres and six planes (the light is a point light, not a mesh).
+EXPECTED_MESHES = 9
+# Run inside Blender on a saved .blend: every mesh's vertex coordinates, the vertex index of each
+# loop, each polygon's loop range and its smooth flag, saved to one .npz keyed by object name.
+DUMP_MESHES_SCRIPT = """
+import sys
+
+import bpy
+import numpy as np
+
+args = sys.argv[sys.argv.index("--") + 1 :]
+bpy.ops.wm.open_mainfile(filepath=args[0])
+arrays = {}
+for obj in bpy.data.objects:
+    if obj.type != "MESH":
+        continue
+    mesh = obj.data
+    coordinates = np.empty(3 * len(mesh.vertices), dtype=np.float32)
+    mesh.vertices.foreach_get("co", coordinates)
+    loop_vertices = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("vertex_index", loop_vertices)
+    loop_starts = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_start", loop_starts)
+    loop_totals = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_total", loop_totals)
+    smooth = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("use_smooth", smooth)
+    arrays[obj.name + "__vertices"] = coordinates
+    arrays[obj.name + "__loop_vertices"] = loop_vertices
+    arrays[obj.name + "__loop_starts"] = loop_starts
+    arrays[obj.name + "__loop_totals"] = loop_totals
+    arrays[obj.name + "__smooth"] = smooth
+np.savez(args[1], **arrays)
+"""
+
+
+def _build_dir() -> Path:
+    """The CMake build directory of PAINTERLY_BUILD_DIR, or a skip without its _painterly module."""
+    build = Path(os.environ.get("PAINTERLY_BUILD_DIR", "build/dev"))
+    if not build.is_absolute():
+        build = REPO_ROOT / build
+    if not list((build / "src" / "blender").glob("_painterly*.so")):
+        pytest.skip(f"no _painterly*.so under {build}; run `make build`")
+    return build
+
+
+@pytest.mark.slow
+def test_the_reference_scene_generator_writes_identical_meshes(tmp_path: Path) -> None:
+    """Two runs of the generator save the same vertex and polygon arrays, element for element.
+
+    Each run is a separate Blender process, as ``make reference-blend`` runs it, so the second run
+    allocates its meshes at other addresses. Every mesh of each saved file is dumped (its vertex
+    coordinates, its loops' vertex indices, its polygons' loop ranges and smooth flags), and the two
+    dumps must agree exactly: ``np.array_equal`` on the same dtype, with no tolerance.
+    """
+    blender = _blender()
+    build_dir = _build_dir()
+    dump_script = tmp_path / "dump_meshes.py"
+    dump_script.write_text(DUMP_MESHES_SCRIPT, encoding="utf-8")
+    env = dict(os.environ)
+    dumps: list[dict[str, np.ndarray]] = []
+    for run in (1, 2):
+        blend = tmp_path / f"reference-run{run}.blend"
+        _run(
+            [
+                str(blender),
+                "-b",
+                "--factory-startup",
+                "--python-exit-code",
+                "1",
+                "--python",
+                str(GENERATOR_PATH),
+                "--",
+                str(build_dir),
+                str(blend),
+            ],
+            env,
+            f"the generator, run {run}",
+        )
+        npz = tmp_path / f"meshes-run{run}.npz"
+        _run(
+            [
+                str(blender),
+                "-b",
+                "--factory-startup",
+                "--python-exit-code",
+                "1",
+                "--python",
+                str(dump_script),
+                "--",
+                str(blend),
+                str(npz),
+            ],
+            env,
+            f"the mesh dump of run {run}",
+        )
+        with np.load(npz) as data:
+            dumps.append({key: data[key] for key in data.files})
+
+    meshes = {key.split("__")[0] for key in dumps[0]}
+    assert len(meshes) == EXPECTED_MESHES, f"the scene holds {len(meshes)} meshes, not 9"
+    assert dumps[0].keys() == dumps[1].keys(), "the two runs save different arrays"
+    for key in sorted(dumps[0]):
+        first, second = dumps[0][key], dumps[1][key]
+        assert first.dtype == second.dtype, f"{key}: dtype differs between the runs"
+        assert np.array_equal(first, second), f"{key} differs between the two runs"
