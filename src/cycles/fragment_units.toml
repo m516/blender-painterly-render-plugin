@@ -30,6 +30,14 @@ includes = [
   "kernel/svm/mapping_util.h",
   # N10: scene/shader_nodes.cpp:6-7 and the ImageTextureNode fragments' ColorSpaceManager (util/colorspace.h).
   "util/colorspace.h",
+  # N16: scene/shader_nodes.cpp:34, for the svm_mix_* blend functions (color_util.h) that the Mix fragments call.
+  "kernel/svm/color_util.h",
+  # N16: the evaluator headers of the converters' constant_fold fragments: svm_mix (MixColorNode, mix.h),
+  # svm_brightness_contrast (BrightContrastNode, brightness.h), svm_separate_color and svm_combine_color (SeparateColorNode
+  # and CombineColorNode, sepcomb_color.h). The unit does not include them upstream.
+  "kernel/svm/mix.h",
+  "kernel/svm/brightness.h",
+  "kernel/svm/sepcomb_color.h",
   "<cassert>",
   "<limits>",
   "<mutex>",

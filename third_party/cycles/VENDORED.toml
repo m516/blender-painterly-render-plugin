@@ -4553,3 +4553,706 @@ anchor = "EnvironmentTextureNode::compile"
 params = "SVMCompiler"
 upstream_lines = [624, 652]
 sha256 = "53625248f6381fe5deb5c143ab8cf6cfc5d74d7ff9f651187c229c5f429ed4a3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MapRangeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MapRangeNode"
+upstream_lines = [6604, 6626]
+sha256 = "f77fe888b4078e43b106b533db90d12d89b208f1df2282b3dd8a7f3ee1155d8c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/VectorMapRangeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "VectorMapRangeNode"
+upstream_lines = [6688, 6710]
+sha256 = "60dd4dab1f2f676991549dc5a09af85c7e941a2147cc2c4f6926d6febd6a1b0b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MixColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MixColorNode"
+upstream_lines = [5565, 5600]
+sha256 = "edf099e32e90f1d8cb20d24efe8beede6c189ab69cebcc668aa0dc6151a912dc"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MixFloatNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MixFloatNode"
+upstream_lines = [5656, 5667]
+sha256 = "de00b7272872a3b02e0b019ad5bf6a404e58f9542822fd814806472e1a45d427"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MixVectorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MixVectorNode"
+upstream_lines = [5710, 5722]
+sha256 = "1b4dec8b02f1ea14dc520cbea6bf93a8cc725c3142621a9d469b71e6528a7e2a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MixVectorNonUniformNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MixVectorNonUniformNode"
+upstream_lines = [5765, 5777]
+sha256 = "ff79681fd257c85db647902d04ec25806128ec1120de024700ed090944d431f5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/InvertNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "InvertNode"
+upstream_lines = [5418, 5428]
+sha256 = "30e4d31bf658e7f5e5239da85ec0d65dbc1004eea89923500e49e3ed38b0e417"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/GammaNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "GammaNode"
+upstream_lines = [5921, 5930]
+sha256 = "59b5b7cc1abb3c9be3d403317e4c26c0db4452c2003ec4f0b43ee82103dc5b1a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/BrightContrastNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "BrightContrastNode"
+upstream_lines = [5972, 5983]
+sha256 = "8fb76fb4fc93b413bd2fed239534174162cdbcdee038ff1a271f3a8b8e4c583f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/HSVNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "HSVNode"
+upstream_lines = [6129, 6142]
+sha256 = "d5983ec246d72fa5d598f416c3530854bb4d237d8c97383ea0df0c6066ff2273"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/SeparateColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "SeparateColorNode"
+upstream_lines = [6013, 6030]
+sha256 = "9a7d4129e9da37ba5ad7385bdc380f160da8f6871794532910fd14ca1046f3af"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/CombineColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "CombineColorNode"
+upstream_lines = [5817, 5834]
+sha256 = "15417fde19ed5d458e107d135777638724e4591d70cd3d53ce1e6b514885e5fb"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/SeparateXYZNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "SeparateXYZNode"
+upstream_lines = [6069, 6080]
+sha256 = "40ff8e374de9c56001ce6b446e78edfe2a9053ae87913e112c95bd726b10957d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/CombineXYZNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "CombineXYZNode"
+upstream_lines = [5866, 5877]
+sha256 = "9d1dbc45563160f2cab4e39b5e140b405e982e36c492b4a73cc70e507ff76cfc"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MapRangeNode.MapRangeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MapRangeNode::MapRangeNode"
+upstream_lines = [6628, 6628]
+sha256 = "0008ca23b40b43c0b68720ea23019c0dd19cd8b116805a391f11facb7df08c11"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorMapRangeNode.VectorMapRangeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorMapRangeNode::VectorMapRangeNode"
+upstream_lines = [6712, 6712]
+sha256 = "e604dd9a2e151ebe910810a97c375fcaa7d43ef5abc0893be14502f27bbb162d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixColorNode.MixColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixColorNode::MixColorNode"
+upstream_lines = [5602, 5602]
+sha256 = "c86da20e8a2877a9a9c9968697972d56733bf7a7120c514d51833490e2fb2fd1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixFloatNode.MixFloatNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixFloatNode::MixFloatNode"
+upstream_lines = [5669, 5669]
+sha256 = "09b5e17e7e4399c364c0938128be285c732e04f0ee015fff91e42b18f3cae398"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNode.MixVectorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNode::MixVectorNode"
+upstream_lines = [5724, 5724]
+sha256 = "1803d629cf5f8b9f341edf100ec248ef39a82cb0e51fafe93dd1b99cadd47871"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNonUniformNode.MixVectorNonUniformNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNonUniformNode::MixVectorNonUniformNode"
+upstream_lines = [5779, 5779]
+sha256 = "04e3a9b00887173a324b271ab38367f8a05f20da36b707ca543c76dfcc74ab99"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/InvertNode.InvertNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "InvertNode::InvertNode"
+upstream_lines = [5430, 5430]
+sha256 = "7bf9d82192da503da0fc74ed54d48ed315bbce80599a04374a34f646c2458988"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/GammaNode.GammaNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "GammaNode::GammaNode"
+upstream_lines = [5932, 5932]
+sha256 = "1da71fb2b1c756e62dc0c4d331d630ddbadd8b0bb6535e33d9b8207ca09491d7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BrightContrastNode.BrightContrastNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BrightContrastNode::BrightContrastNode"
+upstream_lines = [5985, 5985]
+sha256 = "635edafab2cb1899573914b6a1a7803eee9db259703738da51bb02db6c70e4a4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HSVNode.HSVNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HSVNode::HSVNode"
+upstream_lines = [6144, 6144]
+sha256 = "c0e92fb843b7816e0901107fec8bb2bab5a8950d9bd4c3568976ceb78b7f4dd4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateColorNode.SeparateColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateColorNode::SeparateColorNode"
+upstream_lines = [6032, 6032]
+sha256 = "2532d282b7f799587595c3570bcff04469586adbf152bf4a76df2718ab26d02e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineColorNode.CombineColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineColorNode::CombineColorNode"
+upstream_lines = [5836, 5836]
+sha256 = "006654c5a6e1365c5d78f41daa6c0ef60f7eabc5d6813f045620540d2c06c8d9"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateXYZNode.SeparateXYZNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateXYZNode::SeparateXYZNode"
+upstream_lines = [6082, 6082]
+sha256 = "9d7d80b2c616bbad0834517d2c22c1c6a3b6370736b9b2741e9c0aced9663fa7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineXYZNode.CombineXYZNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineXYZNode::CombineXYZNode"
+upstream_lines = [5879, 5879]
+sha256 = "40c7f923094859c158d3b580e0e16acb324d3873a198c16df75c4bb0dd9b4ff8"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixColorNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixColorNode::constant_fold"
+upstream_lines = [5627, 5638]
+sha256 = "6a92e07681be1eef460358540f3a68a860d8aa1f4ea64c93c96349f1d9f7dbd4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixFloatNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixFloatNode::constant_fold"
+upstream_lines = [5690, 5701]
+sha256 = "b49fc604d1cae674ba2d6fc1cd948a86b492bae269c64cc1eebab0e80879ac67"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNode::constant_fold"
+upstream_lines = [5745, 5756]
+sha256 = "0e4cb002a63ef6c6fa6f964e5d1fc2f1990ac39497aacd345de9a03e68e887e6"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNonUniformNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNonUniformNode::constant_fold"
+upstream_lines = [5800, 5808]
+sha256 = "63d014d156a75827d0b6fce6f1acdc1f1f513f37a5d467571f2c18382488deaf"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/InvertNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "InvertNode::constant_fold"
+upstream_lines = [5432, 5446]
+sha256 = "ffff3fc5f1ebe1952c5e251f0ae55b35996fe23b247e4dfdd29015c1a444b42f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/GammaNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "GammaNode::constant_fold"
+upstream_lines = [5934, 5952]
+sha256 = "58db81c2092f517edf9a0fcbbf476e78a4a08a12a490e5d74630a7005ffe1209"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BrightContrastNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BrightContrastNode::constant_fold"
+upstream_lines = [5987, 5992]
+sha256 = "895f598157ec35da146c199f34076d431aa9bdc3e83c53ab7fb8b90a925720ca"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateColorNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateColorNode::constant_fold"
+upstream_lines = [6034, 6046]
+sha256 = "b67a3e4dc3a64c8072a16f25f5d71e89d4c4ea918a3ef27bb471fbcb40c39060"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineColorNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineColorNode::constant_fold"
+upstream_lines = [5838, 5843]
+sha256 = "3870029bbcc46e90105a2f7d3bf969477009c372d0d3fa698a4acabf8c6d3011"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateXYZNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateXYZNode::constant_fold"
+upstream_lines = [6084, 6094]
+sha256 = "f05ddc80b0b8ad71545808fd71717a20fe4460cc7e3acd908fe3193ac04b137f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineXYZNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineXYZNode::constant_fold"
+upstream_lines = [5881, 5886]
+sha256 = "579d611a65e1e5b28c377ad21c5655b6e402848d966eb6250b30b7377bd8f25a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MapRangeNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MapRangeNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6664, 6678]
+sha256 = "2e9d9926ca8d0ddd1327a01aa17f83e61156bc661dbbcd12fd739130b5f268e8"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorMapRangeNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorMapRangeNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6725, 6740]
+sha256 = "0d78faf6745551b434d9318463cf2352e55cdd4f33d65a41baa9ab2835da8f1f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixColorNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixColorNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5604, 5617]
+sha256 = "4feef4ca94cd9b32e1b2ef5b73abcbceb553824cb1b8390aef7fc964edb18fa1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixFloatNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixFloatNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5671, 5682]
+sha256 = "c23ef73649185226e2064cb90aabcec8e12cba7f9685e98f577def4ca30b9e3e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5726, 5737]
+sha256 = "1227e2931271468b068433dbf145c36125ff2bb396d4172010b0f2c63a42f17d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNonUniformNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNonUniformNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5781, 5792]
+sha256 = "419bf469a353f4560be293546e335a1961c71622a15dc8ce265ac113328c0ae7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/InvertNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "InvertNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5448, 5457]
+sha256 = "fb0bff899e3e5f8106d9b219207fce1a90c992d40eb8aba13bf337749623e096"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/GammaNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "GammaNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5954, 5963]
+sha256 = "e553350b1023e8061705e164ffa88dfa15a8e6126bd63971e184d7816c3941be"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BrightContrastNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BrightContrastNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5994, 6004]
+sha256 = "25c0a187ea5a19d92b6b5c0d20b0923c5ba69d222a8f2cd8e38cbf98af58afca"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HSVNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HSVNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6146, 6158]
+sha256 = "ae23b2b90d11f61918ded3f45c800117d70be1cec49c6f004cf2a85bf4dc8971"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateColorNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateColorNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6048, 6059]
+sha256 = "41a0632ae38693cc84b00ea61a51ba5ec7eda28a6c36a02b966fe8c4611733b6"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineColorNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineColorNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5845, 5856]
+sha256 = "a40c91db5739ac001b4bc532f0c9009bfedd806b38f0dca9f44a68df8dc61582"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateXYZNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateXYZNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6096, 6120]
+sha256 = "6729d3a9a45bf6eb4b2f69e9a1c1fa734fa3207fa296f2f2cdb40a1ceb090c2b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineXYZNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineXYZNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5888, 5912]
+sha256 = "0648d10d66c8e2dfc8c65176c4aa6968b0abb4fedd33d437bbcfb6a4a1cbdd1f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MapRangeNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MapRangeNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6680, 6684]
+sha256 = "206cef6af50cf9c27740e25e2aa84e4468db81c9218d0ba2f51322b2d43fb168"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorMapRangeNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorMapRangeNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6742, 6747]
+sha256 = "e81d25632cd165cbe8ce94dcf3886ad8fb910b18a7eb6e770cdd70971a2dae5d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixColorNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixColorNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5619, 5625]
+sha256 = "49e3c2e0feb0c088f06dea16646df6087958a9e5b47824c3e5779f9e93f27f5f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixFloatNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixFloatNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5684, 5688]
+sha256 = "8dc854221587098d6eb8a5e10487b8c89b68bfeb2414b556a8444ee8a907bb4c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5739, 5743]
+sha256 = "a4b4578329daace7b76c3c3dfcf2e5009329da7d9431d0ab7f97eca3ffde716f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNonUniformNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNonUniformNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5794, 5798]
+sha256 = "0f7ea26d4e73579b3db93ad7a9e660cf93a01d6b4eb1d039f488b43431bbbea1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/InvertNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "InvertNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5459, 5462]
+sha256 = "731208ecc21ea02e17056e1337ce3f69d229f4a96459837ef8c7c1f359ef9205"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/GammaNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "GammaNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5965, 5968]
+sha256 = "56f165e226a8e7f8770eed76731dffe0be36d8e55e352bce8264b7f0bd50dca0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BrightContrastNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BrightContrastNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6006, 6009]
+sha256 = "4c5390af6b7afa881236e708c9c8d1c0bf83e867a55275c268d3977ef89151df"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HSVNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HSVNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6160, 6163]
+sha256 = "f77fa087e5a0b67713c489469a1abbd50b2133b609b124238d8fdfd5281b568e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateColorNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateColorNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6061, 6065]
+sha256 = "95b530856690a11654d9ac61e9efdab0c392516db2fd27e433729920ee0ceffd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineColorNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineColorNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5858, 5862]
+sha256 = "cbf897ffc495f950c4ab089a81572727ad7ade888ae2ceb9c8f1e6bf2d96d886"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SeparateXYZNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SeparateXYZNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6122, 6125]
+sha256 = "0d472af345b51b842b1ecefbe02cff5c61d064d0e2efe69d1f0f527cd6ae5dd4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CombineXYZNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CombineXYZNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5914, 5917]
+sha256 = "5bb7b9a9e426e767a0845e3b94083b328706044b19159d35b17328b0dc2327bd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MapRangeNode.expand"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MapRangeNode::expand"
+upstream_lines = [6630, 6653]
+sha256 = "5b82d1962119d68cba7d4d34d4fadf6930dcb4bd2bb534041a8d36e60335184a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorMapRangeNode.expand"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorMapRangeNode::expand"
+upstream_lines = [6714, 6714]
+sha256 = "6e29ca5d6f62d1e73ee0616c398e65a550a0f88d753b34b90eebd9736ddfbbe4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MapRangeNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MapRangeNode::is_linear_operation"
+upstream_lines = [6655, 6662]
+sha256 = "2157c5b7e7e6173101118335de370e46f956ac22178bb3b1722efb62e929e9d1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorMapRangeNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorMapRangeNode::is_linear_operation"
+upstream_lines = [6716, 6723]
+sha256 = "9355736371cdf6fa63fc34030e12cf31d30945aa0aa8bc11f39c704646deb52b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixColorNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixColorNode::is_linear_operation"
+upstream_lines = [5640, 5652]
+sha256 = "41b21c12e734381d09285b896fd535a40955638321ab31b6c0aeeaabb461af1b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixFloatNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixFloatNode::is_linear_operation"
+upstream_lines = [5703, 5706]
+sha256 = "ae846c1b95ce6a1000a5d97d9c80ff6a32e87f0a87a50efe191f1356cb3b210e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNode::is_linear_operation"
+upstream_lines = [5758, 5761]
+sha256 = "e0965516edb30dca2055a7f4d7eecba0bd05f4298e733352b7881696f7d71797"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixVectorNonUniformNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixVectorNonUniformNode::is_linear_operation"
+upstream_lines = [5810, 5813]
+sha256 = "5b6155b16af30d799b67bb05a1a477a2a5c651743310e2db25ad6b5fb6a1f60b"
