@@ -535,20 +535,48 @@ def test_an_all_black_principled_is_black_diffuse(lights_scene) -> None:
     assert emission == (0.0, 0.0, 0.0)
 
 
-def test_no_material_and_an_unlinked_surface_are_blenders_default_grey(lights_scene) -> None:
-    """A face with no material, and a material whose Surface is unlinked, are the default grey.
+def test_a_face_with_no_material_is_blenders_default_grey(lights_scene) -> None:
+    """A face with no material is Blender's default grey (Cycles' ``default_surface``).
 
-    Calls T5.3's constant mapping directly. The subject is the mapping, and :class:`MaterialTable`
-    would send this Principled material down the node path (batch 11 gives Principled a row).
+    Calls T5.3's constant mapping directly, as the other constant-mapping tests do.
+    """
+    lobes, emission = material_sync.material_lobes(None, [].append)
+
+    assert lobes == [("diffuse", BLENDER_DEFAULT_GREY, 0.0)]
+    assert emission == (0.0, 0.0, 0.0)
+
+
+def test_an_unlinked_surface_is_black_as_cycles_renders_it(lights_scene) -> None:
+    """A material whose Surface is unlinked is black, not grey (ADDON-2, Opus's ruling in TQ.7).
+
+    Cycles renders such a material black (``intern/cycles/blender/shader.cpp:1349``, :1451), so the
+    mapping gives one black diffuse lobe, emitting nothing. Calls T5.3's constant mapping directly,
+    as the other constant-mapping tests do.
     """
     material = bpy.data.materials.new("T5.3 unlinked")
     material.node_tree.links.clear()
 
-    expected = [("diffuse", BLENDER_DEFAULT_GREY, 0.0)]
-    for face_material in (None, material):
-        lobes, emission = material_sync.material_lobes(face_material, [].append)
-        assert lobes == expected
-        assert emission == (0.0, 0.0, 0.0)
+    lobes, emission = material_sync.material_lobes(material, [].append)
+
+    assert lobes == [("diffuse", (0.0, 0.0, 0.0), 0.0)]
+    assert emission == (0.0, 0.0, 0.0)
+
+
+def test_a_material_with_no_cycles_output_is_black(lights_scene) -> None:
+    """A node tree with no Cycles output has no shader for the surface, so it is black (ADDON-2).
+
+    Cycles renders such a material black too (TQ.7's third Cycles case; ``shader.cpp:1349``).
+    """
+    material = bpy.data.materials.new("T5.3 no output")
+    tree = material.node_tree
+    for node in list(tree.nodes):
+        if node.bl_idname == "ShaderNodeOutputMaterial":
+            tree.nodes.remove(node)
+
+    lobes, emission = material_sync.material_lobes(material, [].append)
+
+    assert lobes == [("diffuse", (0.0, 0.0, 0.0), 0.0)]
+    assert emission == (0.0, 0.0, 0.0)
 
 
 def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:

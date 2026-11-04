@@ -5,13 +5,16 @@
 The background is the radiance a ray that misses every object sees. Until M6 it is one constant
 colour, read as Cycles reads a world (``intern/cycles/blender/shader.cpp:1772-1797``): the
 Background node linked to the Cycles World Output, as ``color · strength``. A world whose output
-has no shader linked is black. Only a world with no node tree uses its viewport colour, and so
-does a world whose linked shader is not a Background (with a warning). No world at all is black.
-The view layer's ``world_override``, when set, replaces the scene's world (``shader.cpp:1772``).
+has no shader linked is black. A node tree with no Cycles output is black too, since Cycles has no
+shader for the background then (``shader.cpp:1349``). Only a world with no node tree uses its
+viewport colour, and so does a world whose linked shader is not a Background (with a warning). No
+world at all is black. The view layer's ``world_override``, when set, replaces the scene's world
+(``shader.cpp:1772``).
 """
 
 from __future__ import annotations
 
+from .image import end_sync
 from .material import (
     BLACK,
     CYCLES_TARGET,
@@ -22,7 +25,7 @@ from .material import (
     rgb,
     scaled,
 )
-from .shader.export import export_world
+from .shader.export import export_world, tiled_image_messages
 from .shader.flatten import PainterlyUnsupportedNode, flatten_tree
 from .shader.node_table import PainterlyUnknownNode
 
@@ -76,8 +79,12 @@ def sync_world(scene_core, scene, world_override=None, stats=None, images=None) 
     """Set the core's background from the world the frame renders with.
 
     A world whose node graph the node table can export becomes a node background (B8,
-    ``Scene.set_background_shader``). Any other world takes the constant radiance of
+    ``Scene.set_background_shader``). A world whose output's Surface is unlinked is such a graph
+    with no link to the output, so it is black. Any other world takes the constant radiance of
     :func:`world_radiance`, with one warning naming the node that the table lacks.
+
+    It is the sync's last step, so it ends the sync's colour-space cache
+    (:func:`~sync.image.end_sync`).
 
     Args:
         scene_core: the ``_painterly.Scene`` being built.
@@ -97,14 +104,27 @@ def sync_world(scene_core, scene, world_override=None, stats=None, images=None) 
     """
     world = scene.world if world_override is None else world_override
     warn = WarnOnce()
-    if _has_cycles_output(world):
-        try:
-            export_world(scene_core, flatten_tree(world.node_tree), images)
-            return
-        except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
-            message = f"{error}; {world.name} uses world.color"
-            warn(message)
-            if stats is not None:
-                stats.warnings.append(message)
-    radiance = BLACK if world is None else world_radiance(world, warn)
-    scene_core.set_background(radiance)
+
+    def record(message: str) -> None:
+        """Warn once, and keep the message in the stats when there are any."""
+        warn(message)
+        if stats is not None:
+            stats.warnings.append(message)
+
+    try:
+        if _has_cycles_output(world):
+            try:
+                flat = flatten_tree(world.node_tree)
+                pending = tiled_image_messages(flat, images)
+                export_world(scene_core, flat, images)
+            except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
+                record(f"{error}; {world.name} uses world.color")
+            else:
+                for message in pending:
+                    record(message)
+                return
+        radiance = BLACK if world is None else world_radiance(world, warn)
+        scene_core.set_background(radiance)
+    finally:
+        # The sync's last step (sync.build_scene): its colour-space classes end with it (ADDON-3).
+        end_sync()

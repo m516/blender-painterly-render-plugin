@@ -75,6 +75,12 @@ _CORE_EXTENSION: dict[str, str] = {
 # The defaults: Scene.add_image's own (python.cpp add_image's nb::arg), in the Cycles names.
 _DEFAULT_INTERPOLATION = "linear"
 _DEFAULT_EXTENSION = "black"
+# Blender's Image.source of a UDIM image (one image with several tiles, each a file or a buffer).
+TILED_SOURCE = "TILED"
+# The classes of the current sync, by colour-space name; ``None`` outside a sync (no cache). A sync
+# starts with :func:`begin_sync` (a :class:`~sync.material.MaterialTable` calls it) and ends with
+# :func:`end_sync` (:func:`sync.world.sync_world`, the sync's last step, calls it).
+_sync_classes: dict[str, ImageColorspace] | None = None
 
 
 def ocio_module():
@@ -172,12 +178,54 @@ def _is_builtin_colorspace(config, name: str) -> tuple[bool, bool]:
     return is_scene_linear, is_scene_linear_srgb
 
 
+def begin_sync() -> None:
+    """Start a sync: its colour-space classes are cached by name until :func:`end_sync` (ADDON-3).
+
+    A sync that starts while another is open empties the cache, so a sync never answers from the
+    classes of an earlier one.
+    """
+    global _sync_classes
+    _sync_classes = {}
+
+
+def end_sync() -> None:
+    """End a sync: drop its colour-space classes, so each later call classifies afresh (ADDON-3)."""
+    global _sync_classes
+    _sync_classes = None
+
+
 def classify_colorspace(colorspace: str) -> ImageColorspace:
+    """Return the storage class of ``colorspace``, once per name within a sync.
+
+    Between :func:`begin_sync` and :func:`end_sync` each name is classified once, however many
+    image nodes and images use it. Outside a sync every call classifies (see :func:`_classify`).
+    The OCIO configuration is fixed for the Blender session, so a cached class is the class a
+    fresh call would give.
+
+    Args:
+        colorspace: a colour-space name of Blender's configuration, such as ``"sRGB"``.
+
+    Returns:
+        The class of :func:`_classify`.
+
+    Raises:
+        RuntimeError: when PyOpenColorIO is not importable.
+        ValueError: when ``colorspace`` is neither builtin nor in the configuration.
+    """
+    if _sync_classes is None:
+        return _classify(colorspace)
+    if colorspace not in _sync_classes:
+        _sync_classes[colorspace] = _classify(colorspace)
+    return _sync_classes[colorspace]
+
+
+def _classify(colorspace: str) -> ImageColorspace:
     """Return the storage class of ``colorspace`` in Blender's own configuration.
 
     The order is upstream's (``detect_known_colorspace()``, colorspace.cpp:281-383): the builtin
     names, then ``colorspace_is_data()`` (colorspace.cpp:171-206), then ``is_builtin_colorspace()``.
-    A colour space in none of the three classes is ``"converted"``.
+    A colour space in none of the three classes is ``"converted"``. This reloads the configuration
+    on each call, so callers go through :func:`classify_colorspace`.
 
     Args:
         colorspace: a colour-space name of Blender's configuration, such as ``"sRGB"``.
@@ -276,11 +324,14 @@ def export_image(
     """Add ``image`` to ``scene_core`` and return its index (``Scene.add_image``'s).
 
     The pixels are read with ``foreach_get`` in Blender's row order: row 0 is the bottom scanline
-    (``v = 0``), so there is no flip. A byte image exports ``round(255 * p)`` as uint8, which is the
-    file's byte (experiment 013, H3). A float image exports its float32 bits, and its class is
-    ``data`` for a data colour space and ``scene_linear`` otherwise, because a float buffer is
-    already converted on the Blender side (intern/cycles/blender/image.cpp:72-84). A byte image's
-    class is :func:`classify_colorspace` of its colour space (image.cpp:85-91). The alpha type is
+    (``v = 0``), so there is no flip. A tiled (UDIM) image exports its first tile: ``Image.pixels``
+    and ``Image.size`` read the first tile whichever tile is active (checked on Blender 5.2.2), and
+    the sync warns once per image (:func:`~sync.shader.export.tiled_image_messages`). A byte image
+    exports ``round(255 * p)`` as uint8, which is the file's byte (experiment 013, H3). A float
+    image exports its float32 bits, and its class is ``data`` for a data colour space and
+    ``scene_linear`` otherwise, because a float buffer is already converted on the Blender side
+    (intern/cycles/blender/image.cpp:72-84). A byte image's class is :func:`classify_colorspace` of
+    its colour space (image.cpp:85-91). The alpha type is
     ``image.alpha_mode`` through :data:`_ALPHA_TYPE`. A converted byte image also passes its
     scene-linear pixels, from the source pixels, as ``converted``.
 

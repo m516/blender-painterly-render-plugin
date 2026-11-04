@@ -44,6 +44,18 @@ class RecordingScene:
         return self.answer
 
 
+@pytest.fixture(autouse=True)
+def no_sync_cache():
+    """No sync is running, so no colour-space class is cached and each call classifies (ADDON-3).
+
+    A test that makes a :class:`~sync.material.MaterialTable` starts a sync, which caches the
+    classes of its names; this fixture ends any such sync before and after the test.
+    """
+    sync_image.end_sync()
+    yield
+    sync_image.end_sync()
+
+
 @pytest.fixture
 def images():
     """The Blender images a test creates; they are removed at teardown."""
@@ -159,6 +171,57 @@ def test_a_converted_class_image_passes_the_converted_floats(monkeypatch, images
     assert call["colorspace"] == "converted"
     assert call["converted"].dtype == np.float32
     assert np.array_equal(call["converted"], 2 * expected_source)
+
+
+def _counting_classifier(monkeypatch) -> list[str]:
+    """Replace the uncached classifier with a spy; the returned list logs each call's name."""
+    calls: list[str] = []
+
+    def spy(name: str) -> str:
+        calls.append(name)
+        return "scene_linear_srgb"
+
+    monkeypatch.setattr(sync_image, "_classify", spy)
+    return calls
+
+
+def test_within_a_sync_each_name_is_classified_once(monkeypatch):
+    """ADDON-3: between ``begin_sync`` and ``end_sync`` a name is classified once."""
+    calls = _counting_classifier(monkeypatch)
+    sync_image.begin_sync()
+    sync_image.classify_colorspace("sRGB")
+    sync_image.classify_colorspace("sRGB")
+    sync_image.end_sync()
+    assert calls == ["sRGB"]
+
+
+def test_each_begin_sync_starts_the_cache_afresh(monkeypatch):
+    """ADDON-3: a ``begin_sync`` while a cache is open still starts afresh.
+
+    Without the reset in ``begin_sync`` the second sync's call would be answered from the first
+    sync's cache and make no spy call.
+    """
+    calls = _counting_classifier(monkeypatch)
+    sync_image.begin_sync()
+    sync_image.classify_colorspace("sRGB")
+    sync_image.begin_sync()
+    sync_image.classify_colorspace("sRGB")
+    assert calls == ["sRGB", "sRGB"]
+
+
+def test_a_classify_after_end_sync_is_uncached(monkeypatch):
+    """ADDON-3: ``end_sync`` drops the cache, so a call outside a sync classifies every time.
+
+    Without the drop in ``end_sync`` the calls after it would be answered from the cache and make
+    no spy call.
+    """
+    calls = _counting_classifier(monkeypatch)
+    sync_image.begin_sync()
+    sync_image.classify_colorspace("sRGB")
+    sync_image.end_sync()
+    sync_image.classify_colorspace("sRGB")
+    sync_image.classify_colorspace("sRGB")
+    assert calls == ["sRGB", "sRGB", "sRGB"]
 
 
 def test_the_classifier_needs_pyopencolorio_and_names_it(monkeypatch):

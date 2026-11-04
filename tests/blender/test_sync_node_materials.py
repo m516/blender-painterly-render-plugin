@@ -11,10 +11,14 @@ and each fallback is compared with the constant path it must equal. No tolerance
 from __future__ import annotations
 
 import re
+import struct
+import zlib
 from types import SimpleNamespace
 
 import bpy
+import numpy as np
 import pytest
+from painterly.sync import image as sync_image
 from painterly.sync import material as material_sync
 from painterly.sync import world as world_sync
 from painterly.sync.geometry import SyncStats
@@ -30,6 +34,18 @@ E1_NODES_LINKS = (
     ],
     [(0, "Generated", 1, "Color"), (1, "Emission", -1, "Surface")],
 )
+
+
+@pytest.fixture(autouse=True)
+def no_sync_cache():
+    """Each test starts and ends with no colour-space cache, so no test's classes leak (ADDON-3).
+
+    A test that makes a :class:`~sync.material.MaterialTable` without a ``sync_world`` after it
+    leaves the cache open; resetting it here keeps one test's cache from answering the next.
+    """
+    sync_image.end_sync()
+    yield
+    sync_image.end_sync()
 
 
 class RecordingScene:
@@ -60,6 +76,13 @@ class RecordingScene:
 
     def set_background(self, radiance) -> None:
         self.calls.append(("set_background", tuple(radiance)))
+
+    def add_image(
+        self, pixels, colorspace="scene_linear", alpha_type="auto", interpolation="linear", **kwargs
+    ) -> int:
+        self.calls.append(("add_image", pixels, colorspace, alpha_type, interpolation))
+        self.images = getattr(self, "images", 0) + 1
+        return self.images - 1
 
 
 def _disabled(*_args, **_kwargs):
@@ -112,6 +135,69 @@ def _unknown_node_material(name: str) -> bpy.types.Material:
     tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
     _node(tree, "ShaderNodeLightPath", "lightpath")
     return material
+
+
+def test_an_unlinked_surface_material_is_black_on_both_paths(monkeypatch) -> None:
+    """ADDON-2: a material whose Surface is unlinked is black, as Cycles renders it.
+
+    The node path adds the graph with no link to the output, which is no closure, so it is black.
+    The constant path (the fallback, forced here with ``_disabled``) gives one black diffuse lobe.
+    """
+    material = _material("unlinked surface")
+    tree = material.node_tree
+    _node(tree, "ShaderNodeOutputMaterial", "output")
+    _node(tree, "ShaderNodeBsdfPrincipled", "principled")
+    scene = RecordingScene()
+    MaterialTable(scene).material_index_of(material)
+    assert [call[0] for call in scene.calls] == ["add_shader", "add_node_material"]
+    assert scene.calls[0][2] == []
+    monkeypatch.setattr(material_sync, "export_material", _disabled)
+    constant = RecordingScene()
+    MaterialTable(constant).material_index_of(material)
+    assert constant.calls == [
+        ("add_material", [("diffuse", (0.0, 0.0, 0.0), 0.0)], (0.0, 0.0, 0.0))
+    ]
+
+
+def test_a_material_without_a_cycles_output_is_black() -> None:
+    """ADDON-2: a material with no Cycles output takes the constant path, which is black."""
+    material = _material("no output")
+    _node(material.node_tree, "ShaderNodeBsdfPrincipled", "principled")
+    scene = RecordingScene()
+    stats = SyncStats()
+    MaterialTable(scene, stats=stats).material_index_of(material)
+    assert scene.calls == [("add_material", [("diffuse", (0.0, 0.0, 0.0), 0.0)], (0.0, 0.0, 0.0))]
+    assert stats.warnings == []
+
+
+def test_an_unlinked_surface_world_is_black_through_sync_world() -> None:
+    """ADDON-1: ``sync_world`` on a world whose output's Surface is unlinked gives black.
+
+    The Background is exported with no link to the World Output, so the background shader has no
+    closure and renders black. The world's viewport colour (0.25, 0.5, 0.75) never reaches the core.
+    This locks the node path's behaviour through ``sync_world`` (the caller, not
+    ``world_radiance``): a sync that sent such a world to its viewport colour would set the
+    background to that colour, and the calls below would differ.
+    """
+    world = _world("unlinked world")
+    world.color = (0.25, 0.5, 0.75)
+    tree = world.node_tree
+    _node(tree, "ShaderNodeOutputWorld", "output")
+    background = _node(tree, "ShaderNodeBackground", "background")
+    background.inputs["Color"].default_value = (0.25, 0.5, 0.75, 1.0)
+    background.inputs["Strength"].default_value = 1.0
+    scene = RecordingScene()
+    stats = SyncStats()
+    sync_world(scene, SimpleNamespace(world=world), stats=stats)
+    assert scene.calls == [
+        (
+            "add_shader",
+            [("background_shader", {}, {"Color": (0.25, 0.5, 0.75), "Strength": 1.0})],
+            [],
+        ),
+        ("set_background_shader", 0),
+    ]
+    assert stats.warnings == []
 
 
 def test_a_material_with_a_supported_graph_becomes_a_node_material() -> None:
@@ -297,3 +383,135 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
         "lightpath: the node type ShaderNodeLightPath is not in the node table; "
         "evening recorded uses world.color"
     ]
+
+
+def _png(path, width: int, height: int, rgba) -> str:
+    """An 8-bit RGBA PNG of one colour, written with ``zlib`` and ``struct``."""
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    row = b"\x00" + bytes(rgba) * width
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(row * height))
+        + chunk(b"IEND", b"")
+    )
+    path.write_bytes(png)
+    return str(path)
+
+
+def _udim(tmp_path) -> bpy.types.Image:
+    """A tiled image: tile 1001 is a red 2 x 2 file and tile 1002 a blue 4 x 4 one.
+
+    ``Image.pixels`` and ``Image.size`` read tile 1001 whichever tile is active (checked on Blender
+    5.2.2), so the export of this image has tile 1001's 2 x 2 red pixels.
+    """
+    _png(tmp_path / "udim.1001.png", 2, 2, (255, 0, 0, 255))
+    _png(tmp_path / "udim.1002.png", 4, 4, (0, 0, 255, 255))
+    image = bpy.data.images.load(str(tmp_path / "udim.1001.png"), check_existing=False)
+    image.source = "TILED"
+    image.filepath = str(tmp_path / "udim.<UDIM>.png")
+    image.reload()
+    if 1002 not in [tile.number for tile in image.tiles]:
+        image.tiles.new(tile_number=1002)
+        image.reload()
+    return image
+
+
+def _image_material(name: str, image, *interpolations: str) -> bpy.types.Material:
+    """A material whose output takes a Principled BSDF, with one unlinked Image Texture per entry.
+
+    Each entry of ``interpolations`` is one Image Texture node of ``image`` with that interpolation.
+    The flattener visits every node, so an unlinked texture is still exported.
+    """
+    material = _material(name)
+    tree = material.node_tree
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
+    tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    for index, interpolation in enumerate(interpolations):
+        texture = _node(tree, "ShaderNodeTexImage", f"texture {index}")
+        texture.image = image
+        texture.interpolation = interpolation
+    return material
+
+
+def test_a_tiled_image_warns_once_and_exports_its_first_tile(monkeypatch, tmp_path) -> None:
+    """ADDON-4: a UDIM image warns once through the sync's warning path, and exports tile 1001.
+
+    The material has two Image Texture nodes on the image with different interpolations, so the
+    image is added twice (one entry per sampling mode), and a second material shares it. The
+    warning is still once, and the image is exported at tile 1001's 2 x 2 size.
+    """
+    monkeypatch.setattr(sync_image, "_classify", lambda name: "scene_linear_srgb")
+    image = _udim(tmp_path)
+    scene = RecordingScene()
+    stats = SyncStats()
+    table = MaterialTable(scene, stats=stats)
+    table.material_index_of(_image_material("tiled one", image, "Linear", "Closest"))
+    table.material_index_of(_image_material("tiled two", image, "Linear"))
+    assert stats.warnings == [
+        f"Painterly: the image {image.name!r} is tiled (UDIM); only its first tile is exported"
+    ]
+    exported = [call for call in scene.calls if call[0] == "add_image"]
+    assert len(exported) == 2
+    first_tile = exported[0][1]
+    assert first_tile.shape == (2, 2, 4)
+    assert np.array_equal(first_tile, np.tile(np.array([255, 0, 0, 255], np.uint8), (2, 2, 1)))
+
+
+def test_sync_world_ends_the_sync_so_the_classifier_is_uncached(monkeypatch) -> None:
+    """ADDON-3: ``sync_world``, the sync's last step, ends the cache, so a later call classifies.
+
+    The table starts the sync and the first ``sRGB`` call is cached. ``sync_world`` on a world with
+    no node tree (the constant path, which needs no image) ends the sync, so the second call makes
+    a second spy call. Without the ``end_sync`` in ``sync_world`` the spy would be called once.
+    """
+    calls: list[str] = []
+
+    def spy(name: str) -> str:
+        calls.append(name)
+        return "scene_linear_srgb"
+
+    monkeypatch.setattr(sync_image, "_classify", spy)
+    MaterialTable(RecordingScene())
+    sync_image.classify_colorspace("sRGB")
+    sync_world(RecordingScene(), SimpleNamespace(world=None))
+    sync_image.classify_colorspace("sRGB")
+    assert calls == ["sRGB", "sRGB"]
+
+
+def test_each_colourspace_name_is_classified_once_in_a_sync(monkeypatch, tmp_path) -> None:
+    """ADDON-3: in one sync the classifier runs once per colour-space name, not once per node.
+
+    The material has three Image Texture nodes, two on one sRGB image and one on a Non-Color image,
+    so the classifier would be asked for "sRGB" three times and "Non-Color" once without the cache.
+    The spy is the uncached classifier, which is what the cache saves.
+    """
+    monkeypatch.setattr(sync_image, "_sync_classes", None)
+    calls: list[str] = []
+
+    def spy(name: str) -> str:
+        calls.append(name)
+        return "data" if name == "Non-Color" else "scene_linear_srgb"
+
+    monkeypatch.setattr(sync_image, "_classify", spy)
+    srgb = bpy.data.images.new("classify srgb", width=1, height=1, alpha=True)
+    data = bpy.data.images.new("classify data", width=1, height=1, alpha=True)
+    data.colorspace_settings.name = "Non-Color"
+    material = _material("classify material")
+    tree = material.node_tree
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
+    tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    for name, image in (("a", srgb), ("b", srgb), ("c", data)):
+        node = _node(tree, "ShaderNodeTexImage", f"texture {name}")
+        node.image = image
+    try:
+        MaterialTable(RecordingScene()).material_index_of(material)
+    finally:
+        bpy.data.images.remove(srgb)
+        bpy.data.images.remove(data)
+    assert sorted(calls) == ["Non-Color", "sRGB"]

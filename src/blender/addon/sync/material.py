@@ -12,6 +12,8 @@ instead, with a warning. M6 replaces this with node graphs evaluated per hit (SP
   Strength. A lobe of zero weight is dropped, but one lobe is always kept.
 - The plain shaders map one to one (see :data:`CONSTANT_SHADERS`).
 - Any other shader is grey diffuse, with a warning that names it once per sync.
+- A face with no material is Blender's default grey. A material whose Cycles output is missing, or
+  whose Surface is unlinked, is black, as Cycles renders it (ADDON-2).
 
 B8 adds the node path: a material whose node tree the node table can export (see
 :mod:`sync.shader.export`) becomes a node material, and any other material falls back to the
@@ -28,7 +30,8 @@ import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from .shader.export import export_material
+from .image import begin_sync
+from .shader.export import export_material, tiled_image_messages
 from .shader.flatten import PainterlyUnsupportedNode, flatten_tree
 from .shader.node_table import PainterlyUnknownNode
 
@@ -152,6 +155,18 @@ def _grey() -> tuple[list[Lobe], tuple[float, float, float]]:
     return [("diffuse", DEFAULT_GREY, 0.0)], NO_WEIGHT
 
 
+def _black() -> tuple[list[Lobe], tuple[float, float, float]]:
+    """A material with no shader: one black diffuse lobe, not emitting.
+
+    Cycles gives a material with a node tree but no shader linked to its Cycles output no closure,
+    so it renders black (``intern/cycles/blender/shader.cpp:1349``, the output node lookup, and
+    ``:1451``, where only that node's Surface input becomes the graph's output). Blender's default
+    grey is for a face with no material, which Cycles gives ``default_surface``
+    (``shader.cpp:50-57``, ``:1644``).
+    """
+    return [("diffuse", NO_WEIGHT, 0.0)], NO_WEIGHT
+
+
 def _principled(node, warn: Warn) -> tuple[list[Lobe], tuple[float, float, float]]:
     """The lobes and emission of a Principled BSDF (see the module docstring).
 
@@ -211,15 +226,17 @@ def material_lobes(material, warn: Warn) -> tuple[list[Lobe], tuple[float, float
         warn: where the warnings go; one call per distinct message is the caller's to limit.
 
     Returns:
-        ``(lobes, emission)``. ``None`` and a material whose Surface is unlinked are grey diffuse.
-        Blender 5.2 always evaluates a material's nodes (``Material.use_nodes`` is deprecated), so
-        there is no separate path for a material without them.
+        ``(lobes, emission)``. ``None`` (a face with no material) is Blender's default grey. A
+        material whose node tree has no Cycles output, or whose Cycles output has no Surface link,
+        is black, as Cycles renders it (see :func:`_black`). Blender 5.2 always evaluates a
+        material's nodes (``Material.use_nodes`` is deprecated), so there is no separate path for a
+        material without them.
     """
     if material is None:
         return _grey()
     node = output_surface_node(material.node_tree)
     if node is None:
-        return _grey()
+        return _black()
     return _shader(node, warn)
 
 
@@ -230,6 +247,10 @@ class MaterialTable:
     one core material. ``None`` (a face with no material) has its own entry. A material is first
     exported as a node graph (B8); one that cannot be is added with the constant mapping, and its
     fallback is cached like any other, so its warning is emitted once.
+
+    Making the table starts a sync, which empties the colour-space cache
+    (:func:`~sync.image.begin_sync`, ADDON-3). The sync ends with :func:`~sync.world.sync_world`,
+    the last step of :func:`sync.build_scene`, which makes one table per sync.
 
     Args:
         scene_core: the ``_painterly.Scene`` the materials are added to.
@@ -254,6 +275,7 @@ class MaterialTable:
         self._warn = WarnOnce() if warn is None else warn
         self.stats = stats
         self.warnings: list[str] = []
+        begin_sync()
 
     def material_index_of(self, material) -> int:
         """The core material index of ``material``, adding the material on the first call.
@@ -287,16 +309,22 @@ class MaterialTable:
         if tree is None or tree.get_output_node(CYCLES_TARGET) is None:
             return None
         try:
-            return export_material(self._scene, flatten_tree(tree), self.images)
+            flat = flatten_tree(tree)
+            pending = tiled_image_messages(flat, self.images)
+            index = export_material(self._scene, flat, self.images)
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
             self._record(f"{error}; {material.name} uses the constant mapping")
             return None
+        for message in pending:
+            self._record(message)
+        return index
 
     def _record(self, message: str) -> None:
-        """Keep one fallback message in the stats (or the table, with no stats) and warn once.
+        """Keep one sync message in the stats (or the table, with no stats) and warn once.
 
         Args:
-            message: the fallback's message, naming the node and the material.
+            message: a fallback's message, naming the node and the material, or a tiled image's
+                message (see :func:`~sync.shader.export.tiled_image_messages`).
         """
         (self.warnings if self.stats is None else self.stats.warnings).append(message)
         self._warn(message)

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from ..image import export_image
+from ..image import TILED_SOURCE, export_image
 from .flatten import OUTPUT_NODE, FlattenedTree
 from .node_table import (
     CYCLES_OUTPUT,
@@ -176,6 +176,42 @@ def _export_images(
             parameters = {**parameters, "image": images[key]}
         exported.append((cycles_type, parameters, defaults))
     return exported
+
+
+# The message of a tiled image: only its first tile is exported (ADDON-4).
+TILED_MESSAGE = "Painterly: the image {name!r} is tiled (UDIM); only its first tile is exported"
+
+
+def tiled_image_messages(
+    tree: FlattenedTree,
+    images: dict[tuple[bpy.types.Image, str, str], int] | None = None,
+) -> list[str]:
+    """The warnings for the tiled images of ``tree`` that ``images`` does not hold yet (ADDON-4).
+
+    Call it before the export that adds the images, and record the messages once that export has
+    succeeded. One message per image, in node order: the entries of one image share its tiles, so
+    a tiled image warns the first time any of its sampling entries is added, and only then.
+
+    Args:
+        tree: the flattened tree of a material or a world.
+        images: the images added so far in this sync, as ``export_material`` takes them; ``None``
+            when no image is added yet.
+
+    Returns:
+        The messages, one per tiled image that the export will add, each naming the image.
+    """
+    known = {} if images is None else images
+    messages: list[str] = []
+    seen: set[bpy.types.Image] = set()
+    nodes, _ = export_graph(tree)
+    for _, parameters, _ in nodes:
+        image = parameters.get("image")
+        if image is None or image.source != TILED_SOURCE or image in seen:
+            continue
+        seen.add(image)
+        if not any(added == image for added, _, _ in known):
+            messages.append(TILED_MESSAGE.format(name=image.name))
+    return messages
 
 
 def export_material(
