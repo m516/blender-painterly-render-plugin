@@ -3932,6 +3932,12 @@ registry), as for N10 and N11.
 Outcome: the card's Acceptance; `CHECK`, `make test-blender` and `make blender-it` exit 0.
 allowedPaths: `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender_it/render_golden.py`, `tests/blender/test_sync_shader_batch_15.py`, `tests/blender_it/golden_batch_15_scenes.py`, `tests/blender_it/test_golden_batch_15.py`, `src/test/test_cycles_svm_batch_15.cpp`, `src/test/CMakeLists.txt`, `src/blender/addon/sync/shader/export.py`, `src/blender/addon/sync/image.py`, `src/blender/addon/sync/material.py`, `tests/blender/test_sync_image.py`
 
+## V1X-N16: node batch 16, converters (Map Range, Clamp, Mix, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate/Combine Color and XYZ)
+Card: `docs/tasks/V1X/NODES-batches-13-15.md` (the pattern section and "Batch 16"). Branch: `v1x`. Vendoring goes
+through `tools/vendor_sync.py` only.
+Outcome: the card's Acceptance; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
+allowedPaths: `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/**`, `src/cycles/fragment_units.toml`, `src/cycles/svm_nodes.toml`, `src/cycles/shim/scene/osl.h`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender_it/render_golden.py`, `tests/blender/test_sync_shader_batch_16.py`, `tests/blender_it/golden_batch_16_scenes.py`, `tests/blender_it/test_golden_batch_16.py`, `src/test/test_cycles_svm_batch_16.cpp`, `src/test/CMakeLists.txt`
+
 ## V1X-BOUNCE: a selectable Cycles-consistent diffuse bounce (approved by Micah 2026-11-04)
 Why: on the user's Cornell box (`tests/CornellBox.blend`, uncommitted, Micah's), smallpaint's bounce gives surface
 means 0.01x (boxes) to 1.63x (white walls) of Cycles. Opus's throwaway prototype (2026-11-04, not landed) reached

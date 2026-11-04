@@ -64,6 +64,25 @@ commits are in `git log --grep 'M6b-N1\|M6b-N5'`.
 - The Attribute node is **not** in this batch: the geometry sync passes only Generated and the active UV map
   (M6b-FIX-SYNCATTR). It needs its own card.
 
+## Batch 16: converters (vendoring first)
+
+- `ShaderNodeMapRange` (`MapRangeNode`, `VectorMapRangeNode`), `ShaderNodeClamp` (`ClampNode`, already vendored), `ShaderNodeMix`
+  (`MixColorNode`, `MixFloatNode`, `MixVectorNode`, `MixVectorNonUniformNode`; the `data_type` and `factor_mode` decide
+  the class, as `intern/cycles/blender/shader.cpp` does; the socket-name ladder in `node_table.py` (`MIX_*`) exists for this),
+  `ShaderNodeInvert`, `ShaderNodeGamma`, `ShaderNodeBrightContrast`, `ShaderNodeHueSaturation`, `ShaderNodeSeparateColor` and
+  `ShaderNodeCombineColor` (every `mode`: RGB, HSV, HSL), `ShaderNodeSeparateXYZ` and `ShaderNodeCombineXYZ`.
+- **Vendoring first**, through `tools/vendor_sync.py` only: each class's `NODE_DEFINE` and members are added with
+  `add-fragment` as N10's step 3 shows (`docs/tasks/M6b/N10-batch-10-image-texture.md`, step 3, and its anchors from
+  `list-anchors`). The kernel files (`kernel/svm/map_range.h`, `mix.h`, `invert.h`, `gamma.h`, `brightness.h`, `hsv.h`,
+  `sepcomb_color.h`, `sepcomb_vector.h`) are already vendored. If `painterly_svm_has_case` lacks a node's case, add
+  the case through `vendor_sync.py` and `src/cycles/svm_nodes.toml`, as N10 did. Standing ruling (N5, N6): a header in
+  `[unit.shader_nodes]`'s includes (`src/cycles/fragment_units.toml`) or an `OSLCompiler` member stub
+  (`src/cycles/shim/scene/osl.h`, no-op with upstream's signature) may be added, with a comment naming the caller, and
+  nothing else in those files.
+- Quote step 1's preconditions: for each class, the count of `VENDORED.toml` entries naming it before you start (0
+  expected for all except Clamp), and `has_case` for each SVM node type.
+- `make vendor-check` must pass, and `git diff --stat` of `third_party/` must contain only what `vendor_sync.py` wrote.
+
 ## Acceptance (every batch)
 
 1. `make.sh check test-blender blender-it vendor-check` exits 0; audit RESULT: PASS; T5.4 parity and every earlier golden
