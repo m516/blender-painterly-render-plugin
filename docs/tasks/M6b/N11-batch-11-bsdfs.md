@@ -672,3 +672,19 @@ test files join this card's allowedPaths, for these changes only:
 - The Principled doctest's expected weights are literals, evaluated from T6.7's table by a quoted script and derived in
   the comment, like the other six cases. The runtime lookup may remain as a cross-check, not as the expectation.
 - The card's `check_lobes` helper: add it, or record the deviation in the commit message.
+
+### Opus rulings (2026-11-03, at landing)
+N11's tree was green except for one test: T5.4's look parity rejected every plane key (r3-r7). The cause is the one B11's
+card derives (`B11-node-material-parity.md` step 5). The reference generator authors the seven diffuse objects as
+Principled BSDFs. Once Principled has a row, the SVM gives each of them a specular layer of f0 = 0.04 and a diffuse
+layer weighted by 1 − F, so it is no longer smallpaint's bare diffuse. N11 cannot land without that generator change,
+and B11 needs N12 (the Background row), which in turn must pass `make blender-it`. So B11's step 5 moves into N11:
+- `tools/make_reference_scene.py` joins this card's allowedPaths. The seven diffuse objects (SPEC §9 objects 2-8)
+  become `ShaderNodeBsdfDiffuse` with `Color` = `cl/10` and `Roughness` 0. The mirror and glass spheres stay the
+  Principled nodes of B11 step 5 (Base Color 1, Metallic 1; Base Color 1, Transmission Weight 1, IOR 1.5; Roughness 0),
+  and the generator sets `scene.world = None` (B11 ruling 5). Each choice cites B11 step 5's derivation in a comment.
+- The T5.4 parity must then pass unchanged, and the report gives its table. If a plane key is still rejected, stop and
+  report.
+- The worker's uncommitted test changes, which force the fallback with an unlinked Light Path and keep the message
+  counts, are accepted as the reading of the previous ruling.
+B11's step 5 is done here, and B11 keeps the rest of its card.

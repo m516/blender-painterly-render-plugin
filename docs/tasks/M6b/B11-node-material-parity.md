@@ -741,3 +741,7 @@ first failing check.
   `make blender-it` builds the extension zip and runs, so the worker runs it and reports everything the item lists.
   A skip is reported as a skip, not a pass.
 - Panel `review B11 design` 0 (queue text): no card change. The worker runs commands with this host's knobs.
+
+- Note (2026-11-03, at N11's landing): step 5 (the generator's materials and `scene.world = None`) moved into N11,
+  because N11's Principled row changed the reference scene's look and N11 could not land without it. This card keeps
+  its other steps; check the generator as N11 left it, and change it only if a step here needs more.
