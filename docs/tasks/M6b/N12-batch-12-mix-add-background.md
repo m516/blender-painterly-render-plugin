@@ -734,3 +734,22 @@ mutation you ran with its first failing check.
 - 7: as the card takes it.
 - 8: (b) in B9's form: the golden-scene rule above (`_batch_builder`, a lazy load by path).
 - Panel `review N12 design` 2: the queue-text rule above.
+
+### Opus rulings (2026-11-03, after the first run)
+Giving `ShaderNodeBackground` a row sends a Background world down the node path, as this card intends. Seven earlier
+world tests used a Background world as T5.3's constant case or as B8's fallback example. As for N11's Principled row,
+`tests/blender/test_sync_lights_materials.py` joins this card's allowedPaths, for these changes only:
+- A test whose subject is T5.3's constant world (`world_radiance`: no shader, colour times strength, the override's
+  radiance) reaches it directly through `world_sync.world_radiance(world, warn)`, with its expected values unchanged.
+- A test whose subject is routing (`build_scene` setting the scene's world, `build_scene` taking the view layer's
+  override) expects the node path. Its recording fake gains `add_shader` and `set_background_shader`, and the expected
+  calls are derived.
+- The world-fallback tests of `tests/blender/test_sync_node_materials.py` (`..._warned_once_without_stats`,
+  `..._reaches_a_recording_warn_once`) force the fallback with an unlinked `ShaderNodeLightPath` beside the
+  Background node. No batch gives that node a row, and the export walks every node. Their message counts stay as
+  they are, and only the node name in the message changes, as N11 did for materials.
+- Every changed test is listed in the commit message with its reason, and `git diff -U0` shows the changes.
+- The Add Shader golden scene must vary in every channel. On the flat plane Generated's z is constant 0.5, so drive
+  the third channel from x or y, as N5 did with Vector Math. Keep it inside the domain and derive the bound.
+- Emission Strength 0.5 in both mixer scenes is accepted, because the band's domain forces it. Re-derive the export
+  literals with a quoted probe under 0.5, and record the deviation in the commit message.

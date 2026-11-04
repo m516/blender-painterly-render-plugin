@@ -1600,7 +1600,7 @@ may follow).
   (`src/cycles/shim/scene/osl.h`, as a no-op stub with upstream's signature), add exactly that, with a comment naming
   the caller, and nothing else in those files.
 Outcome: the card's Acceptance, translated; `CHECK`, `make test-blender` and `make blender-it` exit 0.
-allowedPaths: `tests/blender/test_sync_shader_batch_12.py`, `tests/blender_it/golden_batch_12_scenes.py`, `tests/blender_it/test_golden_batch_12.py`, `src/test/test_cycles_svm_batch_12.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender_it/golden_scenes.py`, `src/test/CMakeLists.txt`, `src/cycles/fragment_units.toml`, `src/cycles/shim/scene/osl.h`
+allowedPaths: `tests/blender/test_sync_shader_batch_12.py`, `tests/blender_it/golden_batch_12_scenes.py`, `tests/blender_it/test_golden_batch_12.py`, `src/test/test_cycles_svm_batch_12.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender_it/golden_scenes.py`, `src/test/CMakeLists.txt`, `src/cycles/fragment_units.toml`, `src/cycles/shim/scene/osl.h`, `tests/blender/test_sync_lights_materials.py`
 
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
 Why (Sonnet reader E, landing-5 review of M3-FIX-TQ3a, 2026-10-25): `src/painterly/session/session.cpp:122-130` caps a
