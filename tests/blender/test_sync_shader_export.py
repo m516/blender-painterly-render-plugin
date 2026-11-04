@@ -191,19 +191,25 @@ def test_a_second_output_node_is_not_exported(tmp_path) -> None:
     assert _export(_reload(tmp_path, material).materials[0].node_tree) == EMISSION_PLANE
 
 
-def test_the_background_node_has_no_row_in_this_card(tmp_path) -> None:
-    """E7: a Background node has no row before batch 12, so the export names it and raises."""
+def test_the_sky_texture_node_has_no_row(tmp_path) -> None:
+    """E7: a Background has a row from batch 12, so the export names the Sky Texture linked into it.
+
+    The world is B8's E7 world with a Sky Texture linked into the Background's Color. Sky Texture is
+    in no batch (N12 step 8), so the export raises naming it.
+    """
     world = _world("evening")
     tree = world.node_tree
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
+    sky = _node(tree, "ShaderNodeTexSky", "sky")
+    tree.links.new(sky.outputs["Color"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     loaded = _reload(tmp_path, world).worlds[0].node_tree
     with pytest.raises(PainterlyUnknownNode) as error:
         _export(loaded)
-    assert str(error.value) == (
-        "background: the node type ShaderNodeBackground is not in the node table"
-    )
+    assert str(error.value) == "sky: the node type ShaderNodeTexSky is not in the node table"
+    assert error.value.node_name == "sky"
+    assert error.value.idname == "ShaderNodeTexSky"
 
 
 def test_an_empty_tree_exports_no_nodes(tmp_path) -> None:

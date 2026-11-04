@@ -9,9 +9,9 @@ inputs and outputs, and the getter that reads the node's parameters from Blender
 transcribed from the vendored node definition named beside it. The table holds B8's four rows,
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
 Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
-Texture) and batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row). A node outside them has no row and
-:func:`export_graph` reports it.
+Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
+Transparent BSDFs; Emission is B8's row) and batch 12's three (N12: Mix Shader, Add Shader and
+Background). A node outside them has no row and :func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -503,6 +503,18 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # TransparentBsdfNode.inc:3-8.
     "ShaderNodeBsdfTransparent": NodeRow("transparent_bsdf", ("Color",), ("BSDF",)),
+    # MixClosureNode.inc:3-9. `Fac` is the only non-closure input; `Closure1` and `Closure2` are the
+    # two closure sockets, which Blender's `Shader` and `Shader_001` reach through the input ladder
+    # (Shader -> Closure -> Closure1, Shader_001 -> Closure_001 -> Closure2). No parameter: `fac` is
+    # a socket (MixClosureNode.inc:5), not a member of the node's type alone.
+    "ShaderNodeMixShader": NodeRow("mix_closure", ("Fac", "Closure1", "Closure2"), ("Closure",)),
+    # AddClosureNode.inc:3-7. No `Fac`: an add has no factor, and its two closures carry the same
+    # names as a mix's.
+    "ShaderNodeAddShader": NodeRow("add_closure", ("Closure1", "Closure2"), ("Closure",)),
+    # BackgroundNode.inc:3-9. `SurfaceMixWeight` is SVM_INTERNAL (:7) and Blender's own `Weight`
+    # input is unavailable (N12 step 1's probe), so the row names neither; the output is
+    # `Background`.
+    "ShaderNodeBackground": NodeRow("background_shader", ("Color", "Strength"), ("Background",)),
 }
 
 

@@ -42,6 +42,15 @@ class RecordingScene:
         self.objects: list[dict[str, object]] = []
         self.suns: list[dict[str, object]] = []
         self.background: tuple[float, ...] | None = None
+        self.shaders: list[dict[str, object]] = []
+        self.background_shader: int | None = None
+
+    def add_shader(self, nodes, links) -> int:
+        self.shaders.append({"nodes": list(nodes), "links": list(links)})
+        return len(self.shaders) - 1
+
+    def set_background_shader(self, shader: int) -> None:
+        self.background_shader = shader
 
     def add_material(self, lobes, emission=(0.0, 0.0, 0.0)) -> int:
         self.materials.append({"lobes": list(lobes), "emission": emission})
@@ -611,16 +620,16 @@ def test_a_world_with_no_node_tree_is_its_viewport_colour() -> None:
 
 
 def test_a_world_whose_output_has_no_shader_is_black(lights_scene) -> None:
-    """A world with a Background node but no link to the World Output renders black (A4)."""
+    """A world with a Background node but no link to the World Output renders black (A4).
+
+    The subject is T5.3's constant world, so it is read through ``world_radiance`` directly. A
+    Background world now takes the node path in ``sync_world`` (batch 12 gives Background a row).
+    """
     world = bpy.data.worlds.new("T5.3 unlinked world")
     world.color = (0.25, 0.5, 0.75)
     world.node_tree.links.clear()
-    lights_scene.scene.world = world
-    scene_core = RecordingScene()
 
-    world_sync.sync_world(scene_core, lights_scene.scene)
-
-    assert scene_core.background == (0.0, 0.0, 0.0)
+    assert world_sync.world_radiance(world, lambda message: None) == (0.0, 0.0, 0.0)
 
 
 def test_a_world_with_no_world_output_is_black(lights_scene) -> None:
@@ -661,7 +670,10 @@ def test_an_unsupported_world_shader_warns_once_and_is_the_viewport_colour(light
 
 
 def test_a_linked_background_gives_color_times_strength(lights_scene) -> None:
-    """The Background node linked to the World Output gives ``Color · Strength``."""
+    """The Background node linked to the World Output gives ``Color · Strength``.
+
+    The subject is T5.3's constant world, so it is read through ``world_radiance`` directly.
+    """
     world = bpy.data.worlds.new("T5.3 background world")
     tree = world.node_tree
     for node in list(tree.nodes):
@@ -671,16 +683,17 @@ def test_a_linked_background_gives_color_times_strength(lights_scene) -> None:
     background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
     background.inputs["Strength"].default_value = 2.0
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    lights_scene.scene.world = world
-    scene_core = RecordingScene()
 
-    world_sync.sync_world(scene_core, lights_scene.scene)
-
-    assert scene_core.background == (1.0, 0.5, 2.0)
+    assert world_sync.world_radiance(world, lambda message: None) == (1.0, 0.5, 2.0)
 
 
 def test_the_view_layer_world_override_replaces_the_scene_world(lights_scene) -> None:
-    """With a world_override set on the view layer, the background is the override's (A10)."""
+    """With a world_override set on the view layer, the background is the override's (A10).
+
+    The subject is routing, so the override takes the node path (batch 12). The override's
+    Background is the only shader exported: its Color is (0.5, 0.25, 1.0) and its Strength 2.0,
+    and the scene world's white Color never reaches the core.
+    """
     scene_world = bpy.data.worlds.new("T5.3 scene world")
     tree = scene_world.node_tree
     for node in list(tree.nodes):
@@ -705,7 +718,13 @@ def test_the_view_layer_world_override_replaces_the_scene_world(lights_scene) ->
 
     world_sync.sync_world(scene_core, depsgraph.scene, depsgraph.view_layer.world_override)
 
-    assert scene_core.background == (1.0, 0.5, 2.0)
+    assert scene_core.shaders == [
+        {
+            "nodes": [("background_shader", {}, {"Color": (0.5, 0.25, 1.0), "Strength": 2.0})],
+            "links": [(0, "Background", -1, "Surface")],
+        }
+    ]
+    assert scene_core.background_shader == 0
 
 
 def test_no_world_is_black(lights_scene) -> None:
@@ -724,6 +743,7 @@ class SpyScene(_painterly.Scene):
     def __init__(self) -> None:
         super().__init__()
         self.background_seen: tuple[float, ...] | None = None
+        self.background_shader_seen: int | None = None
         self.lobes_seen: list[list] = []
         self.shaders_seen: list[tuple[list, list]] = []
         self.node_materials_seen: list[int] = []
@@ -731,6 +751,10 @@ class SpyScene(_painterly.Scene):
     def set_background(self, radiance) -> None:
         self.background_seen = tuple(radiance)
         super().set_background(radiance)
+
+    def set_background_shader(self, shader: int) -> None:
+        self.background_shader_seen = shader
+        super().set_background_shader(shader)
 
     def add_material(self, lobes, emission=(0.0, 0.0, 0.0)) -> int:
         self.lobes_seen.append(list(lobes))
@@ -754,7 +778,11 @@ def _build_spy_scene(fixture, monkeypatch) -> SpyScene:
 def test_build_scene_sets_the_background_of_the_scene_world(
     lights_scene, addon: ModuleType, monkeypatch
 ) -> None:
-    """build_scene gives the core the scene world's background (I1)."""
+    """build_scene gives the core the scene world's background (I1).
+
+    The subject is routing, so the world takes the node path (batch 12): one background_shader node
+    whose inputs are its Color and Strength, set as the background shader.
+    """
     world = bpy.data.worlds.new("T5.3 build world")
     tree = world.node_tree
     for node in list(tree.nodes):
@@ -768,7 +796,13 @@ def test_build_scene_sets_the_background_of_the_scene_world(
 
     scene_core = _build_spy_scene(lights_scene, monkeypatch)
 
-    assert scene_core.background_seen == (1.0, 0.5, 2.0)
+    assert scene_core.shaders_seen == [
+        (
+            [("background_shader", {}, {"Color": (0.5, 0.25, 1.0), "Strength": 2.0})],
+            [(0, "Background", -1, "Surface")],
+        )
+    ]
+    assert scene_core.background_shader_seen == 0
 
 
 def test_build_scene_takes_the_view_layer_world_override(
@@ -777,8 +811,8 @@ def test_build_scene_takes_the_view_layer_world_override(
     """build_scene gives the core the view layer's world_override, not the scene world (A10).
 
     The scene world is white with strength 1 and the override is (0.5, 0.25, 1.0) with strength 2,
-    so the background is the override's (1.0, 0.5, 2.0) and a build that ignores the override
-    gives (1.0, 1.0, 1.0).
+    so the background shader is the override's Background (Color (0.5, 0.25, 1.0), Strength 2.0),
+    and a build that ignores the override exports the white Color with Strength 1.0.
     """
     scene_world = bpy.data.worlds.new("T5.3 build scene world")
     tree = scene_world.node_tree
@@ -805,7 +839,13 @@ def test_build_scene_takes_the_view_layer_world_override(
     finally:
         bpy.context.view_layer.world_override = None
 
-    assert scene_core.background_seen == (1.0, 0.5, 2.0)
+    assert scene_core.shaders_seen == [
+        (
+            [("background_shader", {}, {"Color": (0.5, 0.25, 1.0), "Strength": 2.0})],
+            [(0, "Background", -1, "Surface")],
+        )
+    ]
+    assert scene_core.background_shader_seen == 0
 
 
 def _available_defaults(node) -> dict[str, object]:

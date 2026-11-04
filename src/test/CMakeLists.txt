@@ -124,6 +124,10 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_closures.cpp)
 # M6b N11: the lobe lists of the seven BSDF and emission nodes of batch 11 (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_11.cpp)
 
+# M6b N12: the lobe lists of the Mix and Add Shader and the world radiance of the Background node (cycles_svm,
+# cycles_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_12.cpp)
+
 # T6.8: image texture SVM nodes (cycles_svm) and the in-memory ImageManager (cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)

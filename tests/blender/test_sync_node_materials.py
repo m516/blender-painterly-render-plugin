@@ -213,7 +213,11 @@ def test_a_world_with_a_supported_graph_sets_the_background_shader() -> None:
 
 
 def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypatch) -> None:
-    """E16: a Background world takes T5.3's constant world, with one warning naming the node."""
+    """E16: a world with an unsupported node takes T5.3's constant world, one warning naming it.
+
+    The unsupported node is a Sky Texture linked into a Background (N12 step 8: the Background has a
+    row now, the Sky Texture has none).
+    """
     _fresh(bpy.data.worlds, "evening")
     world = bpy.data.worlds.new("evening")
     world.use_nodes = True
@@ -221,6 +225,8 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     tree.nodes.clear()
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
+    sky = _node(tree, "ShaderNodeTexSky", "sky")
+    tree.links.new(sky.outputs["Color"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     scene = RecordingScene()
     stats = SyncStats()
@@ -231,8 +237,7 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     sync_world(constant, SimpleNamespace(world=world))
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "background: the node type ShaderNodeBackground is not in the node table; "
-        "evening uses world.color"
+        "sky: the node type ShaderNodeTexSky is not in the node table; evening uses world.color"
     ]
 
 
@@ -259,8 +264,9 @@ def test_a_world_fallback_is_warned_once_without_stats() -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    _node(tree, "ShaderNodeLightPath", "lightpath")
     expected = (
-        "background: the node type ShaderNodeBackground is not in the node table; "
+        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
         "evening warned uses world.color"
     )
     scene = RecordingScene()
@@ -282,11 +288,12 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    _node(tree, "ShaderNodeLightPath", "lightpath")
     messages: list[str] = []
     monkeypatch.setattr(world_sync, "WarnOnce", lambda: messages.append)
     scene = RecordingScene()
     sync_world(scene, SimpleNamespace(world=world), stats=SyncStats())
     assert messages == [
-        "background: the node type ShaderNodeBackground is not in the node table; "
+        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
         "evening recorded uses world.color"
     ]
