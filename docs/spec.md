@@ -215,15 +215,18 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
   units, read so that a directly seen emitter renders at the brightness Cycles gives it. In `blender` units:
   - Emission shaders, world colours and node-material emission are radiance already, and are used as they are.
   - Each light's power becomes the radiance Cycles gives that light type, from Cycles' own conversion (cited in the
-    sync). This covers point and spot (power over the sphere), area (power over the area) and sun (irradiance over the
-    disk's solid angle). The colour, temperature and `2^exposure` terms below still apply. A light whose conversion
-    divides by zero (radius 0, area 0, angle 0) is skipped with one warning.
+    sync). This covers point and spot (power over the sphere), area (power over the area) and sun (irradiance over
+    `π·sin²(angle/2)`). Painterly's sun is a cone of half-angle θ = angle/2, and a uniform cone of radiance L delivers
+    `L·π·sin²θ` at normal incidence, so the sun's irradiance is Blender's exactly. The colour, temperature and
+    `2^exposure` terms below still apply. A light whose conversion divides by zero (radius 0, area 0, or angle 0 on a
+    normalized sun) is skipped with one warning.
   - The film writes `L / emission_gain · exposure` (§8), so `emission_gain` cancels for directly seen emitters, and
     the output goes through Blender's view transform: no 255 clip. Experiment 014 measured a directly seen emitter and
     the world exactly at Cycles' value this way. Diffuse bounces stay smallpaint's estimator and are 1.3 to 1.9 times
     brighter than Cycles' (014); that is the look, not a units error.
-  - Ghost lights are unchanged by units. A ghost point light does not follow Cycles' inverse-square falloff (014), so
-    point and spot lights do not match Cycles' brightness in either unit system.
+  - Units change a ghost sphere's emission (the conversion above), not its geometry or visibility. A ghost point light
+    does not follow Cycles' inverse-square falloff (014), so point and spot lights do not match Cycles' brightness in
+    either unit system.
 - A light's colour and power follow Cycles' own sync (`intern/cycles/blender/light.cpp:50-58`): its colour is `color`,
   multiplied channel by channel by Blender's `temperature_color` when `use_temperature` is set, and its power is `energy`
   (a sun's `strength`) times `2^exposure`. Below, `color` and `energy` name these two (amended 2026-11-03, M5 review TQ.6:

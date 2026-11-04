@@ -1352,6 +1352,20 @@ Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, and the T5.4
 unchanged.
 allowedPaths: `src/blender/addon/properties.py`, `src/blender/addon/presets.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/session.py`, `src/blender/addon/film.py`, `src/blender/addon/ui.py`, `src/blender/addon/operators.py`, `src/blender/addon/sync/light.py`, `src/blender/addon/sync/__init__.py`, `tools/make_reference_scene.py`, `tests/blender_it/render_golden.py`, `tests/blender_it/run_reference.py`, `tests/blender_it/run_reference_blend.py`, `tests/core/test_film.py`, `tests/blender/test_properties.py`, `tests/blender/test_render_reference.py`, `tests/blender/test_sync_lights.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_ui_surface.py`, `tests/blender/test_units.py`
 
+## M5-FIX-T54b: the reference .blend generator is deterministic
+Why (M5-FIX-UNITS' worker, 2026-11-03): `tools/make_reference_scene.py` gives a different polygon order on each run.
+`bmesh.ops.create_uvsphere` was measured with four different orders in four runs of the same code. The T5.4 parity's
+Painterly columns therefore move by about 1e-3 relative from one regeneration to the next (`r2.mean.R` 76.8667 to
+76.8682), on main too. The parity tests pass, because their criteria are statistical, but CLAUDE.md rule 6 requires
+deterministic tests, and "unchanged against main" cannot be checked exactly.
+Do: find why the order varies, measured and not guessed, and make the generator's output byte-for-byte reproducible.
+Possible routes are an explicit vertex and face order built from the UV sphere's analytic parametrisation, or a sort
+by a key computed from the geometry. Add a test that runs the generator twice and compares the saved meshes' vertex
+and polygon arrays exactly. The T5.4 parity table is re-measured once; its expected decisions do not change, and any
+change of value is reported.
+Outcome: `CHECK` and `make blender-it` exit 0, and two generator runs give identical meshes.
+allowedPaths: `tools/make_reference_scene.py`, `tests/core/test_reference_scene_math.py`, `tests/blender_it/test_reference_blend.py`
+
 ## EXP-UNITS: experiment 014, the light and emission units against Cycles (SPEC §6's provisional mapping)
 Why (Micah, 2026-11-03, after installing the extension: "The colors are very harsh"; Opus's renders of his
 `tests/indirect-lighting.blend` and of the Cornell box): Painterly's film uses smallpaint's scale, where `L = 255` is
