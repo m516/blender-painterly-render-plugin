@@ -209,6 +209,21 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
 **Self-intersection.** The knob `ray_epsilon` is smallpaint's `eps`, parametric along d. The default is 1e-4 (`painterly.cpp:39`).
 
 **Blender extras** (absent from smallpaint):
+- **Units** (add-on property `units`, decided 2026-11-03 by Micah after experiment 014). `smallpaint` is smallpaint's
+  scale, where the film's 255 is white and watts are emission; the reference scene, the "Smallpaint Reference"
+  preset, the oracle parity and the golden harness use it. `blender` is the default for a Blender scene: Blender's own
+  units, read so that a directly seen emitter renders at the brightness Cycles gives it. In `blender` units:
+  - Emission shaders, world colours and node-material emission are radiance already, and are used as they are.
+  - Each light's power becomes the radiance Cycles gives that light type, from Cycles' own conversion (cited in the
+    sync). This covers point and spot (power over the sphere), area (power over the area) and sun (irradiance over the
+    disk's solid angle). The colour, temperature and `2^exposure` terms below still apply. A light whose conversion
+    divides by zero (radius 0, area 0, angle 0) is skipped with one warning.
+  - The film writes `L / emission_gain · exposure` (§8), so `emission_gain` cancels for directly seen emitters, and
+    the output goes through Blender's view transform: no 255 clip. Experiment 014 measured a directly seen emitter and
+    the world exactly at Cycles' value this way. Diffuse bounces stay smallpaint's estimator and are 1.3 to 1.9 times
+    brighter than Cycles' (014); that is the look, not a units error.
+  - Ghost lights are unchanged by units. A ghost point light does not follow Cycles' inverse-square falloff (014), so
+    point and spot lights do not match Cycles' brightness in either unit system.
 - A light's colour and power follow Cycles' own sync (`intern/cycles/blender/light.cpp:50-58`): its colour is `color`,
   multiplied channel by channel by Blender's `temperature_color` when `use_temperature` is set, and its power is `energy`
   (a sun's `strength`) times `2^exposure`. Below, `color` and `energy` name these two (amended 2026-11-03, M5 review TQ.6:
@@ -284,6 +299,8 @@ jx = rng_signed(seed, PURPOSE_JITTER_X, 0, row, col, pass) · jitter;  jy likewi
 - `display_referred` (default): write `srgb_to_linear(min(L/255, 1))` into the Combined pass. Under Blender's
   *Standard* view transform with dither 0, this reproduces smallpaint's bytes up to rounding.
 - `scene_linear`: write `L/255 · exposure`.
+- In `blender` units (§6) the film writes `L / emission_gain · exposure` whatever `output_mode` says, with no transfer
+  function. `output_mode` applies to `smallpaint` units only.
 - The engine never changes the scene's view transform by itself. A preset or operator does that.
 
 **Knobs** live on `PainterlyIntegrator` (C++ reflection). Blender properties are generated from them, and every default

@@ -1300,6 +1300,47 @@ Card: `docs/tasks/M6b/B6-shader-graph-api.md`. Depends on: M6b-B2, M6b-B4.
 Outcome: the card's Acceptance, translated; `CHECK` exits 0.
 allowedPaths: `src/test/test_shader_api.cpp`, `tests/core/test_shader_graph_api.py`, `src/blender/_painterly.pyi`, `src/blender/python.cpp`, `src/test/CMakeLists.txt`
 
+## M5-FIX-UNITS: Blender units, the default for a Blender scene (SPEC §6 and §8, amended 2026-11-03)
+Why: Micah found Blender scenes render harshly ("The colors are very harsh"). Experiment 014 measured why: Painterly read
+Blender's emission and world at 1/127.5 of Cycles' brightness and clipped at 255, and mapped watts straight to
+emission. Micah chose Blender units as the default, keeping smallpaint units for the reference look. SPEC §6
+("Units") and §8 now define them.
+Do:
+- `src/blender/addon/properties.py`: a hand-written `units` EnumProperty (`blender`, `smallpaint`; default `blender`),
+  with a description that says what each means in one sentence, beside `reference_scene`. `presets.py` stores it.
+- `session.py` and `film.py`:
+  - In `blender` units the film writes `L / emission_gain · exposure`, with no transfer function, whatever
+    `output_mode` says. `film.blender_linear(sum, passes, emission_gain, exposure)`, or a name as plain, is tested
+    beside `scene_linear` in `tests/core/test_film.py`.
+  - `reference_scene` forces `smallpaint` units, as it forces the reference knobs.
+- `sync/light.py`: in `blender` units, each light's power becomes Cycles' radiance for its type, from Cycles' own
+  conversion. Read it in `MAIN/.cache/vendor/blender-v5.2.2/intern/cycles/` (blender/light.cpp and the light type's
+  kernel and scene code) and cite file:line in the code. Apply it after the colour, temperature and `2^exposure` terms.
+  - A conversion that divides by zero skips the light with one warning (`WarnOnce`).
+  - `smallpaint` units keep today's mapping exactly.
+  - `sync/__init__.py` passes the units through.
+- `ui.py`: in `blender` units, grey out `output_mode` and `emission_gain` (they have no effect on the image), as the
+  reference scene greys out its knobs. `operators.py` and the "Smallpaint Reference" preset
+  (`presets/painterly/render/smallpaint_reference.py`) set `units = "smallpaint"`.
+- Pin `smallpaint` units wherever a committed number depends on today's mapping, so no expected value moves:
+  - `tools/make_reference_scene.py` (T5.4's `.blend`);
+  - `tests/blender_it/render_golden.py` (B9's harness: experiment 012's band is in smallpaint units);
+  - `tests/blender_it/run_reference.py` and `run_reference_blend.py`.
+  Existing tests that read the default settings or the light mapping either set `units = "smallpaint"` explicitly
+  (their expected values unchanged) or, where they test the default itself, expect the new default. Each test changed
+  is listed in the report with its reason.
+- New tests:
+  - each light type's `blender`-units radiance against Cycles' formula, with literal values derived in the test;
+  - the zero-divisor skip and its one warning;
+  - `units` defaulting to `blender` and being forced by `reference_scene`;
+  - the preset and the operator setting `smallpaint`;
+  - the film mapping;
+  - an end-to-end check that a directly seen Emission of strength E renders as E in the Combined pass under `blender`
+    units (a 1-pass render of a plane filling the frame: experiment 014's H1 shows it is exact).
+Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, and the T5.4 parity and every golden scene are
+unchanged.
+allowedPaths: `src/blender/addon/properties.py`, `src/blender/addon/presets.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/session.py`, `src/blender/addon/film.py`, `src/blender/addon/ui.py`, `src/blender/addon/operators.py`, `src/blender/addon/sync/light.py`, `src/blender/addon/sync/__init__.py`, `tools/make_reference_scene.py`, `tests/blender_it/render_golden.py`, `tests/blender_it/run_reference.py`, `tests/blender_it/run_reference_blend.py`, `tests/core/test_film.py`, `tests/blender/test_properties.py`, `tests/blender/test_render_reference.py`, `tests/blender/test_sync_lights.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_ui_surface.py`, `tests/blender/test_units.py`
+
 ## EXP-UNITS: experiment 014, the light and emission units against Cycles (SPEC §6's provisional mapping)
 Why (Micah, 2026-11-03, after installing the extension: "The colors are very harsh"; Opus's renders of his
 `tests/indirect-lighting.blend` and of the Cornell box): Painterly's film uses smallpaint's scale, where `L = 255` is
