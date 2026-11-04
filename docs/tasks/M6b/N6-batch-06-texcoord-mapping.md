@@ -597,3 +597,15 @@ first failing check.
   expected value changes.
 - Panel `review N6 executability` 8: the expected-values rule above.
 - Vendoring: through `tools/vendor_sync.py` only, and `make vendor-check` must pass.
+
+### Opus rulings (2026-11-03, after the first run)
+- The generated `shader_nodes` unit needs `kernel/svm/mapping_util.h` for `MappingNode::constant_fold`'s `svm_mapping`
+  (`third_party/cycles/kernel/svm/mapping_util.h:16`). The card's premise that `svm_nodes.toml` makes it reachable is
+  false for that unit. `src/cycles/fragment_units.toml` joins this card's allowedPaths for one change: the entry
+  `"kernel/svm/mapping_util.h"` after `"kernel/svm/ramp_util.h"` in `[unit.shader_nodes]`'s includes, with a one-line
+  comment naming the caller, as N5 did for `ramp_util.h`.
+- The scenes' literals differ from the card's: Strength 0.5, Mapping Location (0.5, 0.5, 0.5), Rotation (0, 0.5, 0)
+  and Scale (0.5, 0.5, 0.5). That is accepted where B9's domain rule forces it, provided the builder's comment
+  derives each value. Measure the radiance bound with a quoted probe rather than copying a figure, and record the
+  derivations in the commit message.
+- Never leave a green tree uncommitted.

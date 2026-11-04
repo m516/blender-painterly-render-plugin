@@ -1532,7 +1532,7 @@ Card: `docs/tasks/M6b/N6-batch-06-texcoord-mapping.md`. Depends on: M6b-B3, M6b-
 - A Claude Haiku worker implements the card in its own worktree with this host's knobs; Opus lands it after two
   independent checks.
 Outcome: the card's Acceptance, translated; `CHECK`, `make vendor-check`, `make test-blender` and `make blender-it` exit 0.
-allowedPaths: `tests/blender/test_sync_shader_batch_06.py`, `tests/blender_it/golden_batch_06_scenes.py`, `tests/blender_it/test_golden_batch_06.py`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender/test_sync_shader_node_table.py`
+allowedPaths: `tests/blender/test_sync_shader_batch_06.py`, `tests/blender_it/golden_batch_06_scenes.py`, `tests/blender_it/test_golden_batch_06.py`, `third_party/cycles/VENDORED.toml`, `third_party/cycles/fragments/scene/shader_nodes_cpp/**`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender_it/golden_scenes.py`, `tests/blender/test_sync_shader_node_table.py`, `src/cycles/fragment_units.toml`
 
 ## M6b-N10: node batch 10, Image Texture
 Card: `docs/tasks/M6b/N10-batch-10-image-texture.md`. Depends on: M6b-B3, M6b-B8, M6b-B9, M6b-B10, M6b-N6 (batch order).
