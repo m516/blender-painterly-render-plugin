@@ -653,3 +653,22 @@ first failing check.
   test then counts the batches landed at the branch's start.
 - 7: as the card takes it.
 - Panel `review N11 design` 2: the Opus sentence is `T6.7:224-225`, quoted at `:222-225`.
+
+### Opus rulings (2026-11-03, after the first run)
+Giving `ShaderNodeBsdfPrincipled` a row sends Principled materials down the node path, as this card intends. Eleven
+earlier tests used Principled either as the constant mapping's subject or as the example of a node with no row. Three
+test files join this card's allowedPaths, for these changes only:
+- `tests/blender/test_sync_lights_materials.py`: a test whose subject is T5.3's constant mapping (the Principled
+  parameter cases, the default grey, the linked-input warning) reaches the mapper directly through
+  `material_sync.material_lobes(material, warn)`, as `_lobes_of` already does. Its expected values are unchanged. A test
+  whose subject is the routing (`build_scene` mapping each material with the `MaterialTable`) expects the node path for
+  Principled: its recording fake gains `add_shader` and `add_node_material`, and the expected calls are derived.
+- `tests/blender/test_sync_node_materials.py` and `tests/blender/test_sync_shader_export.py`: a test that needs a node
+  with no row uses `ShaderNodeBsdfSheen` for a surface shader (no batch gives it a row) and `ShaderNodeLightPath` for
+  any other node, as ruling 3 says. The expected warning texts follow the new node's name, and the counts are
+  unchanged.
+- Every changed test is listed in the commit message with its reason, and `git diff -U0` shows the changes. No
+  expected value is changed except a node name in a message.
+- The Principled doctest's expected weights are literals, evaluated from T6.7's table by a quoted script and derived in
+  the comment, like the other six cases. The runtime lookup may remain as a cross-check, not as the expectation.
+- The card's `check_lobes` helper: add it, or record the deviation in the commit message.

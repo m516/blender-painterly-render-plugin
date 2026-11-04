@@ -1585,7 +1585,7 @@ Card: `docs/tasks/M6b/N11-batch-11-bsdfs.md`. Depends on: M6b-B4, M6b-B8, M6b-B9
   (`src/cycles/shim/scene/osl.h`, as a no-op stub with upstream's signature), add exactly that, with a comment naming
   the caller, and nothing else in those files.
 Outcome: the card's Acceptance, translated; `CHECK` and `make test-blender` exit 0.
-allowedPaths: `tests/blender/test_sync_shader_batch_11.py`, `src/test/test_cycles_svm_batch_11.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `src/test/CMakeLists.txt`, `src/cycles/fragment_units.toml`, `src/cycles/shim/scene/osl.h`
+allowedPaths: `tests/blender/test_sync_shader_batch_11.py`, `src/test/test_cycles_svm_batch_11.cpp`, `src/blender/addon/sync/shader/node_table.py`, `tests/blender/test_sync_shader_node_table.py`, `src/test/CMakeLists.txt`, `src/cycles/fragment_units.toml`, `src/cycles/shim/scene/osl.h`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_sync_shader_export.py`
 
 ## M6b-N12: node batch 12, Mix Shader, Add Shader and Background
 Card: `docs/tasks/M6b/N12-batch-12-mix-add-background.md`. Depends on: M6b-B5, M6b-B8, M6b-B9, M6b-N11 (batch order; N10
