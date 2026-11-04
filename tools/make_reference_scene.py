@@ -89,8 +89,11 @@ UNIT_TINT = (1.0, 1.0, 1.0)
 PRINCIPLED = "ShaderNodeBsdfPrincipled"
 # The seven diffuse objects (SPEC §9 objects 2-8) are Diffuse BSDFs, not Principled ones: a
 # Principled node would add a specular layer of f0 = 0.04 and attenuate its diffuse layer by 1 - F
-# under the SVM, which is not SPEC §9's single diffuse lobe. B11 step 5 derives this (its "Diffuse
-# BSDF" bullet).
+# under the SVM, which is not SPEC §9's single diffuse lobe. The two closure lines that make the
+# Diffuse BSDF the node with the reference look are third_party/cycles/kernel/svm/closure.h:426-470
+# (the Principled layering: the specular layer of f0 = F0_from_ior(1.5) and closure_layering_weight
+# = 1 - F on the diffuse layer) and :524-540 (CLOSURE_BSDF_DIFFUSE_ID: one diffuse closure of
+# Color). B11 step 5 derives this (its "Diffuse BSDF" bullet).
 DIFFUSE = "ShaderNodeBsdfDiffuse"
 
 # The Blender names of the ten SPEC §9 objects, in list order. The number is the object id, so a
