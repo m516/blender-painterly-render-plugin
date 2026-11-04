@@ -745,3 +745,31 @@ with a scope larger than the card's `## Modify`:
   - an export test that one sync adds a shared image once;
   - a test that `clear()` resets the image handles.
 - Baselines are the branch's start. Queue text: no card edit, and the worker runs commands with this host's knobs.
+
+### Opus rulings (2026-11-03, after the first run)
+The first run stopped correctly: the vendored `ImageTextureNode` members (`scene/shader_nodes.cpp:295-318`,
+`:432-485`) read four names the shim lacks. T6.8 lets a later card add members to the manager's types (T6.8:833), so
+the shim gains exactly these, with no change to an existing member:
+- `src/cycles/shim/scene/image.h`:
+  - `ImageParams` gains `bool animated = false;` and `ustring colorspace = u_colorspace_scene_linear;`, which upstream's
+    `image_params()` writes (`:308-317`). The in-memory path reads neither: the colour space arrives with the pixels.
+  - `using ImageMetaData = PainterlyImageMetaData;`, so `compile`'s `const ImageMetaData metadata` names the shim's
+    type.
+  - `ImageMetaData ImageHandle::metadata(Progress &) const`, which returns `manager->metadata(*this)`. An empty handle
+    returns the default metadata.
+- `src/cycles/shim/util/colorspace.h` and `colorspace.cpp` (new; the shim may shadow `util/colorspace.h`):
+  - the five ustrings upstream declares (`util/colorspace.h:13-21`);
+  - `ColorSpaceManager` with only `static bool colorspace_is_data(ustring)`.
+  Painterly classifies colour spaces in Python (B10, experiment 013), so a node's `colorspace` member holds B10's class
+  name (`"scene_linear"`, `"scene_linear_srgb"`, `"data"`, `"converted"`), not an OCIO name. The ustrings'
+  values are those class names where a class exists: `u_colorspace_scene_linear = "scene_linear"`,
+  `u_colorspace_scene_linear_srgb = "scene_linear_srgb"`, `u_colorspace_data = "data"`. `u_colorspace_auto` and
+  `u_colorspace_srgb` get upstream's spellings, and nothing in Painterly reads them. `colorspace_is_data(c)` is
+  `c == u_colorspace_data`. The header comment says why it is not upstream's.
+- `src/cycles/CMakeLists.txt` builds `colorspace.cpp` into the library the shim's other sources go to.
+- A doctest in `src/test/test_scene_image.cpp`:
+  - `colorspace_is_data` is true for `"data"` and false for the other classes;
+  - a compiled Image Texture node with a `scene_linear_srgb` image sets `NODE_IMAGE_COMPRESS_AS_SRGB` in its SVM node
+    flags (from the handle's metadata), and one with a `scene_linear` image does not.
+- Card text: the node table already has 11 rows (N1, N5 and N6 landed), so the guard test's set is the 11 idnames plus
+  this card's one. Count from the tree, not the card.
