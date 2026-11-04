@@ -1501,6 +1501,77 @@ Do:
 Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, and the reference parity is unchanged.
 allowedPaths: `src/blender/addon/sync/geometry.py`, `tests/blender/test_sync_geometry.py`
 
+## M6b-FIX-TQ7a: the device scene owns its image arrays, the scene's mutators are serialized, and shader references balance (TQ.7)
+Why: `docs/audits/TQ.7.md` CORE-1 (High), CORE-2, CORE-3, CORE-4, CORE-6, CORE-7. Line numbers are at `aba8995`.
+Do:
+- CORE-1: `device_update` copies the image arrays (`image_textures`, `image_info` and the pixel storage they point to,
+  or shared ownership of it) into the device scene, as it already copies every other array, and the kernel reads only
+  the copy. A later `add_image` or `clear()` cannot change what a running render reads.
+- CORE-2: `PainterlyScene` holds a mutex across `device_update` and every mutator (`add_*`, `set_*`, `clear`). Drop the
+  `const` from `device_update`, since it writes `shader->id` and `cycles_->dscene`.
+- CORE-3: `set_background_shader` dereferences the previous world shader before it references the new one; unbinding
+  (-1) dereferences too.
+- CORE-4: `device_update` throws `std::invalid_argument` naming the shader when a material or the background names a
+  shader whose `reference_count()` is 0.
+- CORE-6: `add_image` and the binding reject a dimension above INT_MAX, or a pixel count whose product overflows
+  `size_t`, with `std::invalid_argument` and a `ValueError` naming the image, before any resize.
+- CORE-7: one core constant for the RGBA channel count, used by both scene.cpp sites.
+- Tests (doctest, `src/test/`), each shown failing under its mutant:
+  - start a session, call `add_image` until the vectors reallocate (and, separately, `clear()`), and check the
+    render's image lookups still read the original pixels (run under the sanitizer build if one exists; otherwise
+    compare the finished image to one rendered without the mutation);
+  - two threads, one calling `device_update` and one calling `add_shader`, finish without a data race (a TSan build if
+    available; otherwise the lock's presence asserted through a test hook);
+  - bind an unsupported-node world shader, rebind the world to a supported one, and `device_update` succeeds;
+  - an unreferenced shader named by a material makes `device_update` throw;
+  - an oversized dimension raises.
+Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0, audit PASS, and the report lists each mutant with
+its failing test.
+allowedPaths: `src/painterly/scene/device_scene.cpp`, `src/painterly/scene/device_scene.h`, `src/painterly/scene/scene.cpp`, `src/painterly/scene/scene.h`, `src/painterly/session/session.cpp`, `src/painterly/session/session.h`, `src/cycles/shim/scene/image.cpp`, `src/cycles/shim/scene/image.h`, `src/blender/python.cpp`, `src/test/test_scene_image.cpp`, `src/test/test_cycles_shader_manager.cpp`, `src/test/test_session.cpp`, `src/test/CMakeLists.txt`
+
+## M6b-FIX-TQ7b: an unlinked Surface is black as in Cycles, and the image export caches its colour-space classes (TQ.7)
+Why: `docs/audits/TQ.7.md` ADDON-1 to ADDON-5. Opus ruling (2026-11-04, from a Cycles render in TQ.7's checks): a
+material whose Surface is unlinked renders **black**, as Cycles does. Blender's default grey (0.8) is only for a face
+with no material. The node path already renders black; the constant path, its docstring and its test change.
+Do:
+- ADDON-2: `material_lobes` returns black (no lobe weight, no emission) for a material whose Cycles output has no
+  Surface link. Before coding, render each case in Cycles headless and quote the result: no material, a material with
+  an unlinked Surface, a material with no output node. The constant path follows each Cycles result, and the docstring
+  says so with the Cycles citation (`intern/cycles/blender/shader.cpp`).
+- ADDON-1 and ADDON-5: `sync_world` on a world whose output's Surface is unlinked gives black. Test it through
+  `sync_world`, not `world_radiance`. Add the missing docstring sentence (a node tree with no Cycles output is black).
+- ADDON-3: cache `classify_colorspace` by colour-space name for one sync, and classify each image once.
+- ADDON-4: a tiled (UDIM) image warns once per image through the sync's warning path and exports its first tile.
+- Tests, each failing under its mutant: `MaterialTable` on an unlinked-Surface material gives black; `sync_world` on an
+  unlinked world gives black; the classifier is called once per colour-space name in a sync with two nodes on one
+  image; a TILED image warns once.
+Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0 (T5.4 parity unchanged: the reference scene has no
+unlinked material), and the report quotes the three Cycles renders.
+allowedPaths: `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/sync/image.py`, `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/shader/export.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_sync_image.py`
+
+## M6b-FIX-TQ7c: the surviving M6b mutants die, B11's parity runs under test-blender, and the batch verifiers' minors are closed (TQ.7)
+Why: `docs/audits/TQ.7.md` TESTS-1 to TESTS-11, and the minor findings the batch verifiers left at landing.
+Do:
+- TESTS-1: `test-blender` depends on `reference-blend`, and the B11 parity tests fail (not skip) when the `.blend` is
+  missing under `make test-blender`.
+- TESTS-2 to TESTS-8, TESTS-10, TESTS-11: one test per surviving mutant, with a non-default value, each shown failing
+  under the mutant the audit names. For TESTS-11, remove the Mix ladder renames and `MIX_*` constants if no row exports
+  `ShaderNodeMix`; otherwise test `Factor_Vector`.
+- TESTS-9: a golden image scene whose UVs leave [0, 1] with a non-default extension (Repeat or Clip), inside the band's
+  domain, or the gap recorded in the N10 card with the reason.
+- Minors from the batch verifiers:
+  - N10: `util/color.h` citation ranges (12-17, 19-22, 63-69); name the byte maximum in `golden_batch_10_scenes.py`.
+  - N12: the golden module comment says the domain forces Strength 0.5 for the Add scene only; drop
+    `World.use_nodes` if 5.2 supplies the tree; wrap the CMake comment to 100 columns.
+  - B11: the export tests build their materials with the generator's own functions (load
+    `tools/make_reference_scene.py` by path), so a generator change fails them; delete the unused `_load_by_path` if
+    not used; assert the generated scene's world is None.
+  - N5: name `curves[3]`'s index; B8: the world-fallback message says what is used; B10: `clear()`'s comment states
+    that the kernel arrays dangle until the next `device_update`.
+Outcome: `CHECK`, `make test-blender` (B11's three parity tests run, not skip) and `make blender-it` exit 0; the report
+is a table of each mutant and its failing test.
+allowedPaths: `Makefile`, `tests/blender/test_reference_node_materials.py`, `tests/blender/test_sync_shader_node_table.py`, `tests/blender/test_sync_shader_export.py`, `tests/blender/test_sync_shader_flatten.py`, `tests/blender/test_sync_shader_batch_01.py`, `tests/blender/test_sync_shader_batch_10.py`, `tests/blender/test_sync_image.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender_it/golden_batch_10_scenes.py`, `tests/blender_it/test_golden_batch_10.py`, `tests/blender_it/golden_batch_12_scenes.py`, `src/test/CMakeLists.txt`, `src/blender/addon/sync/shader/node_table.py`, `src/blender/addon/sync/world.py`, `src/painterly/scene/scene.cpp`
+
 ## M6b-B9: the golden-test harness
 Card: `docs/tasks/M6b/B9-golden-harness.md`. Depends on: M6b-B8, M6b-B5.
 - Opus approved the card on 2026-11-03; its `### Opus rulings` section rules on every `## Open for Opus` item, on the
@@ -3751,3 +3822,58 @@ rules as EXP-007 apply. PLAN's render and disk-preflight steps are already done 
 Depends on: EXP-008.
 Outcome: PLAN.md's Acceptance, translated; and `make lint` with the KNOBS passes.
 allowedPaths: `experiments/009-2026-10-15-scale-limits/README.md`, `experiments/009-2026-10-15-scale-limits/analyze.py`, `experiments/009-2026-10-15-scale-limits/test_analyze.py`, `experiments/009-2026-10-15-scale-limits/results.json`, `experiments/009-2026-10-15-scale-limits/fig_*.png`, `experiments/README.md`, `analysis/painterly_analysis/metrics.py`, `analysis/painterly_analysis/__init__.py`, `analysis/tests/test_scale_metrics.py`.
+
+# v1.x roadmap (decided 2026-11-04 by Micah; after the v1.0 tag)
+
+Micah's decisions (2026-11-04): ship v1.0 as planned (M6b fixes, then M8), and deliver these as v1.x releases. "The
+Painterly render extension [should be] just a painterly version of Cycles." Micah's order: Cycles-Painterly
+similarity, in-view (viewport) rendering, colour management, support for all shaders and textures; HDR, render passes
+and compositing are nice to have. Each item below is a planning item: Opus writes its cards (and, where marked, a
+pre-registered experiment) before any worker runs it.
+
+## V1X-BOUNCE: a selectable Cycles-consistent diffuse bounce (approved by Micah 2026-11-04)
+Why: on the user's Cornell box (`tests/CornellBox.blend`, uncommitted, Micah's), smallpaint's bounce gives surface
+means 0.01x (boxes) to 1.63x (white walls) of Cycles. Opus's throwaway prototype (2026-11-04, not landed) reached
+0.92-1.02x on every surface; the rest follows the light's colour (Blackbody is unsupported). Causes found: the open
+front with the camera spiral frame (bounces escape), smallpaint's weight `cost = 1 + cos` (mean 1.5), `u1 = u2` (a
+one-dimensional set of directions), and correlated draws within one path. The prototype: `s` on the full sphere
+(`z = 2u - 1`), so `normalize(N + F s)` is cosine-weighted and the Lambert weight is the albedo; a Cranley-Patterson shift
+per (pass, depth, dimension) shared by every pixel, which keeps neighbouring pixels correlated (the strokes) and makes each
+pixel's estimate unbiased; and a fixed stride per pixel (`K0 + col * max_depth + depth + 1`), which restores stroke
+structure in open scenes.
+Plan: experiment 015, pre-registered in its own commit before any result (two-commit workflow; 014's lesson), measuring
+per-surface means against Cycles (an ensemble criterion from `ensemble.py`, never a hand-picked tolerance) and the stroke
+statistics of experiment 003 at 64 and 1024 passes, for: the shift alone, the shift with the fixed stride, and each spiral
+frame. Then a SPEC amendment (a knob, provisionally `bounce = smallpaint | cycles`, smallpaint the default, oracle parity
+untouched) and a core card. The smallpaint estimator stays bit-identical.
+
+## V1X-VIEWPORT: interactive viewport rendering
+Why: Micah's second priority. `docs/plan.md` already lists `view_update`/`view_draw` and progressive rendering as after v1.
+Plan: cards for `view_update` (depsgraph updates into a persistent core scene; depends on M6b-FIX-TQ7a's
+serialized mutators and owned image arrays), `view_draw` (progressive passes drawn through Blender's GPU module), and
+cancellation on edit. TQ.7's CORE-5 (the ShaderData zeroing per hit) is measured here.
+
+## V1X-COLOUR: colour management as Cycles does it
+Why: Micah's third priority, and the question "can the 0...255 colour space be expanded into Cycles' internal
+datatypes?". Opus's answer on 2026-11-04: in Blender units it already is. The render result is unclamped float32
+scene-linear (a directly seen emitter of strength 100 reads 99.8 in the EXR), and Blender's view transform applies: Standard
+and AgX differ by up to 0.93 per pixel on the Cornell box. The remaining work:
+- the scene's working colour space (Blender 5's per-file Rec.709 / ACEScg / Rec.2020 setting): read colours in it, and
+  take the closure-selection luminance from the working space's coefficients as Cycles' `rgb_to_y` does, not fixed
+  Rec.709 weights (SPEC §6);
+- image colour spaces: a Cycles comparison per OCIO space Blender ships (sRGB, Non-Color, Linear Rec.709, ACEScg, AgX
+  Log, Filmic Log...), each a golden scene where the band applies (TQ.7's TESTS-7 covers Non-Color first);
+- `smallpaint` units: whether the 1/255 film scale should become a plain exposure, so both unit systems write HDR.
+
+## V1X-NODES: all shaders and textures
+Why: Micah's fourth priority. 18 node types have rows; anything else falls back to the constant mapping with a warning.
+Plan: a planning card lists every Cycles shader node in Blender 5.2.2 with its SVM status in the vendored tree, and splits
+them into batches like M6b's N-cards: Blackbody and Wavelength first (the Cornell box needs Blackbody), then converters
+(Separate/Combine, Map Range, Clamp, Mix Color, Invert, Hue/Saturation, Gamma, Bright/Contrast), procedural textures
+(Noise, Voronoi, Wave, Gradient, Checker, Brick, Magic, Environment, Sky), inputs (Geometry, Object Info, Attribute,
+Light Path, Fresnel, Layer Weight), Bump and Normal Map, and shaders (Sheen, Toon, Translucent, Holdout). Closures that
+Painterly's lobe model cannot carry (subsurface, volume, hair) each need a SPEC decision first.
+
+## V1X-PASSES: render passes, HDR output and compositing (nice to have)
+Plan: register Cycles-named passes (Depth, Normal, Albedo/Diffuse Color, Emission, Object/Material Index) so the
+compositor and EXR multilayer output work as with Cycles. HDR is already available in Blender units (see V1X-COLOUR).
