@@ -270,6 +270,11 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 12 (N12): golden_batch_12_scenes.py, loaded by path when its scene is called.
     "mix_shader": _batch_builder("golden_batch_12_scenes.py", "mix_shader_scene"),
     "add_shader": _batch_builder("golden_batch_12_scenes.py", "add_shader_scene"),
+    # Batch 14 (N14): golden_batch_14_scenes.py, loaded by path when its scene is called. Magic and
+    # Wave have no entry: their goldens are not committed (V1X ruling 2, the gaps table of V1X-N14).
+    "gradient": _batch_builder("golden_batch_14_scenes.py", "gradient_scene"),
+    "checker": _batch_builder("golden_batch_14_scenes.py", "checker_scene"),
+    "brick": _batch_builder("golden_batch_14_scenes.py", "brick_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
