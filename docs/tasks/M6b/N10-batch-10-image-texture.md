@@ -823,3 +823,20 @@ The near-black golden render has two causes outside the core:
     the second run).
 - The "exactly 0" chase: say in the commit message whether a Non-Color render was measured with the fixed export. If
   it was not, measure one (a Non-Color byte image on the golden plane, Closest) and record its result.
+
+### Opus rulings (2026-11-03, after the fourth run)
+- No Non-Color defect. A diagnosis traced a Non-Color byte image through the export, the node's parameters, the shim's
+  storage, the kernel fetch (one division by 255, as upstream) and the render. The "1/255 of Cycles" came from
+  comparing Painterly's film output (`L/255` in smallpaint units, `film.py`, SPEC §8) with raw Cycles radiance. The
+  golden rule maps Cycles through the same `scene_linear` (`golden_rule.py`), and under it the Non-Color byte image
+  meets the band exactly (max |P − rule(C)| = 0), as the sRGB byte and linear float scenes do. The commit message
+  states this result and drops the "OPEN" note. Correct the card's Non-Color mutation text only through the message:
+  the card is not this card's path.
+- The shared-image dict keyed by `(image, interpolation, extension)` is accepted. The core stores the sampling with
+  each image, so one Blender image sampled two ways is two core images. Add a test that one image sampled Closest by
+  one node and Linear by another gives two core entries, each node taking its own index, and that it fails when the
+  key drops the interpolation.
+- Name the golden test's literals (the byte maximum 255 and the sRGB decode constants), citing `util/color.h`, as
+  `sync/image.py` does. Fix the DOMAIN_MAX comment.
+- Rebase onto main: N11 has landed. The node-table rows, the guard test's idname set (now N11's eighteen plus this
+  card's one) and the earlier tests N11 changed must be merged, not overwritten. Re-run everything after the rebase.
