@@ -773,3 +773,34 @@ the shim gains exactly these, with no change to an existing member:
     flags (from the handle's metadata), and one with a `scene_linear` image does not.
 - Card text: the node table already has 11 rows (N1, N5 and N6 landed), so the guard test's set is the 11 idnames plus
   this card's one. Count from the tree, not the card.
+
+### Opus rulings (2026-11-03, after the second run)
+A diagnosis probe found the C++ image path correct. `add_image`, the bound arrays (bound after the shader manager), the
+compiled `NODE_TEX_IMAGE` id and flags, and the UVs all give the texel exactly, decoded once for `scene_linear_srgb`.
+The near-black golden render has two causes outside the core:
+- B10's `export_image` classifies a float image by its colour-space setting. Cycles does not: a float buffer is
+  `data` when its colour space is data and `scene_linear` otherwise, because "float images are already converted on
+  the Blender side" (`intern/cycles/blender/image.cpp:72-84`). Only a byte buffer uses the setting (`:85-91`). An
+  sRGB-tagged float image was therefore decoded twice. Fix `sync/image.py` (already in this card's paths): a float
+  image's class is `data` for a data colour space and `scene_linear` otherwise, with the citation. Add tests:
+  - a float image tagged sRGB exports `scene_linear`;
+  - a float image tagged Non-Color exports `data`;
+  - a byte image keeps the classification of its setting.
+- Blender converts a packed float image tagged sRGB when the file is reopened: its pixels come back as sRGB→linear of
+  the stored values. `render_golden.py` renders Cycles before the save and Painterly after the reopen, so a float sRGB
+  image differs between the two engines. The golden scenes therefore use images whose bytes or floats survive the
+  reopen:
+  - `image_texture_float`: a float image made in memory and tagged Linear Rec.709 (scene linear);
+  - `image_texture_byte`: a byte image tagged sRGB with dyadic bytes, which exercises `NODE_IMAGE_COMPRESS_AS_SRGB`
+    in both engines. Bytes survive the reopen exactly (experiment 013, H3(a)).
+  Both are inside the band's domain, non-degenerate per channel, with their bounds derived. The golden test asserts,
+  before the band, that the pixels of the reopened image equal the pixels set (bytes exactly, floats bit for bit), so
+  a reopen conversion fails loudly.
+- The second run reported Painterly rendering exactly 0 for a Non-Color or Linear image. The probe could not reproduce
+  that at the hit, so chase it in a real render with the fixed export. If it persists, it is a defect to find before
+  committing.
+- Commit the probe as a doctest in `src/test/test_scene_image.cpp`: `add_image`, a TexCoord(UV) → ImageTexture →
+  Emission graph, a node material on a quad with corner UVs, `device_update`, then the emitted colour at texel centres
+  equals the texel (once decoded for `scene_linear_srgb`), for each class. B10's doctests checked metadata only.
+- `src/cycles/shim_markers.cpp` joins this card's paths for one change: the marker `tests/core/test_shims.py` requires
+  for the new `util/colorspace.h` shim.
