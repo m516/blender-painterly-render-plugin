@@ -65,6 +65,37 @@ Use this without online access, or to install a specific release.
    zip.
 4. In **Properties → Render**, set **Render Engine** to **Painterly**.
 
+### First render
+
+1. Set **Render Engine** to **Painterly** (see the install steps above), then press **F12**.
+2. Painterly reads the scene in Blender's units by default: lights and emission are the ones you set in Blender. The
+   **Units** setting in the render panel can switch to smallpaint's scale, where 255 is white and watts are emission.
+3. The **Smallpaint Reference Scene** checkbox in the Film panel renders smallpaint's built-in GUI scene in place of
+   your scene. The **Smallpaint Reference** preset in the render properties header's preset menu sets the same switch.
+   It needs a square image, so set **Resolution X** and **Y** to the same value in **Output Properties → Format**
+   first. Blender's default 1920 × 1080 is not square, and the render stops with that
+   message.
+4. Painterly tells you about a problem in two places. A render that cannot start, such as a missing camera or a
+   non-square reference render, stops with an error report pop-up in Blender. A node or world shader that
+   Painterly does not support yet renders with a fallback and prints a warning to the system console: start Blender
+   from a terminal to see it, or on Windows choose **Window → Toggle System Console**. Each warning names the node and
+   says what to replace it with.
+
+### Supported nodes
+
+Painterly evaluates these nodes in materials and in the world. A node outside this list makes its material (or the
+world) fall back, with a warning that names it. Replace that node with one from the list.
+
+| Group | Nodes |
+|---|---|
+| Output | Material Output (its Cycles target), World Output |
+| Shaders | Principled BSDF, Diffuse BSDF, Glossy BSDF, Glass BSDF, Refraction BSDF, Transparent BSDF, Emission, Background, Mix Shader, Add Shader |
+| Textures | Image Texture |
+| Input | Texture Coordinate |
+| Converters | Value, RGB, Math, Vector Math, Color Ramp, RGB Curves, Mapping |
+
+Interactive viewport rendering, and nodes outside this list, are planned for v1.x.
+
 ## Uninstall
 
 In **Get Extensions**, open the menu at the right end of Painterly's row (⌄) and choose **Uninstall**. To also remove

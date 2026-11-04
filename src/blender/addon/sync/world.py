@@ -20,6 +20,7 @@ from .material import (
     CYCLES_TARGET,
     SURFACE_INPUT,
     WarnOnce,
+    fallback_message,
     input_value,
     linked_node,
     rgb,
@@ -58,7 +59,8 @@ def world_radiance(world, warn) -> tuple[float, float, float]:
     if node.bl_idname != BACKGROUND:
         warn(
             f"Painterly: the world's shader node {node.name!r} ({node.bl_idname}) is not "
-            "supported before M6; the world's viewport colour is used"
+            "supported yet; the world's viewport colour is used: replace the node with a "
+            "Background node (see docs/install.md)"
         )
         return viewport_colour
     colour = rgb(input_value(node, "Color", warn))
@@ -118,7 +120,7 @@ def sync_world(scene_core, scene, world_override=None, stats=None, images=None) 
                 pending = tiled_image_messages(flat, images)
                 export_world(scene_core, flat, images)
             except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
-                record(f"{error}; {world.name} uses the world's viewport colour")
+                record(fallback_message(error, f"the world {world.name!r}"))
             else:
                 for message in pending:
                     record(message)

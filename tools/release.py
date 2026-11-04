@@ -49,6 +49,7 @@ import sys
 import tarfile
 import tomllib
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -105,9 +106,24 @@ STABLE_ABI_TAG = "abi3"
 WHEEL_NAME_SEPARATORS = re.compile(r"[-_.]+")
 # A release ships only auditwheel-repaired manylinux wheels; the glibc baseline that T2.9 enforces.
 UNREPAIRED_LINUX_TAG_PREFIX = "linux_"
-# The member paths of a source tarball carry the archive prefix; tarfile names a directory member
-# without the trailing "/".
+# git-archive's pax global header that records the id of the archived commit (git-archive(1)).
 PAX_COMMENT = "comment"
+# The top-level paths a release reads (REL.1 WORKFLOWS-2, narrowed by M8-FIX-REL1b).
+# build_extension.py stages src/blender/addon/ and the licence files (LICENSE,
+# THIRD_PARTY_NOTICES.md, LICENSES/). The wheel build (pyproject.toml, CMakeLists.txt) reads src/,
+# cmake/ and third_party/. An untracked file under one of them would be swept into an asset, so
+# check_clean_tree refuses it. Untracked files elsewhere are read by no asset and are named in the
+# release notes instead.
+STAGED_PATHS: tuple[str, ...] = (
+    "src",
+    "cmake",
+    "third_party",
+    "LICENSES",
+    "CMakeLists.txt",
+    "pyproject.toml",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+)
 
 
 class ReleaseError(Exception):
@@ -399,20 +415,35 @@ def _git_bytes(root: Path, *args: str) -> bytes:
     return proc.stdout
 
 
-def check_clean_tree(root: Path) -> None:
-    """Refuse a working tree with a change or an untracked, unignored file.
+def check_clean_tree(root: Path) -> list[str]:
+    """Refuse a working tree with a tracked change, or an untracked file under ``STAGED_PATHS``.
 
-    The test is ``git status --porcelain``.
+    A tracked change is any modified, added or deleted file (``git status --porcelain
+    --untracked-files=no``). An untracked file is refused only under ``STAGED_PATHS``, the paths
+    the release reads; any other untracked file is returned, so the notes can name it.
+
+    Returns:
+        The untracked files outside ``STAGED_PATHS``, sorted, as repository-relative paths.
 
     Raises:
         ReleaseError: naming the changed paths, if the tree is dirty.
     """
-    status = _git(root, "status", "--porcelain")
-    if status:
+    changed = _git(root, "status", "--porcelain", "--untracked-files=no")
+    if changed:
         raise ReleaseError(
             f"{root}: the working tree is dirty; a release is built from a clean tree "
-            f"(git status --porcelain):\n{status.rstrip()}"
+            f"(git status --porcelain --untracked-files=no):\n{changed.rstrip()}"
         )
+    # -z: NUL-separated entries with no quoting, so any file name is read as written.
+    listed = _git(root, "status", "--porcelain", "-z", "--untracked-files=all")
+    untracked = sorted(entry[3:] for entry in listed.split("\0") if entry.startswith("?? "))
+    staged = [path for path in untracked if path.split("/", 1)[0] in STAGED_PATHS]
+    if staged:
+        raise ReleaseError(
+            f"{root}: the working tree is dirty; untracked files under the paths the release "
+            "reads would be swept into an asset:\n" + "\n".join(f"?? {path}" for path in staged)
+        )
+    return untracked
 
 
 def _head_commit(root: Path) -> str:
@@ -460,6 +491,8 @@ def _verify_tracked_tree(tarball: Path, repo: Path, rev: str, prefix: str) -> No
                 f"{tarball.name}: archived from commit {comment}, not from {rev} {commit}"
             )
         for member in archive.getmembers():
+            # The member paths carry the archive prefix; tarfile names a directory member without
+            # its trailing "/", so the prefix directory itself is the one member that lacks it.
             if member.name == prefix.rstrip("/"):
                 continue
             if not member.name.startswith(prefix):
@@ -682,12 +715,15 @@ def write_sha256sums(out_dir: Path) -> Path:
     return path
 
 
-def write_notes(notes: Path, out_dir: Path, root: Path, commit_embree: str) -> None:
+def write_notes(
+    notes: Path, out_dir: Path, root: Path, commit_embree: str, untracked: Sequence[str] = ()
+) -> None:
     """Write the release notes, with one row per ``SHA256SUMS`` line.
 
     The rows are read back from ``SHA256SUMS`` in its order, so the notes and the checksums cannot
     disagree. ``<licence>`` is the manifest's ``license`` list with each ``SPDX:`` prefix removed.
-    The notes say what each source asset holds (REL.1 LICENCES-1).
+    The notes say what each source asset holds (REL.1 LICENCES-1). ``untracked`` are the untracked
+    files outside ``STAGED_PATHS`` that the build did not read; the build line names them.
     """
     manifest = read_manifest(root)
     version = release_version(root)
@@ -700,9 +736,18 @@ def write_notes(notes: Path, out_dir: Path, root: Path, commit_embree: str) -> N
         rows.append(f"| `{name}` | {(out_dir / name).stat().st_size} | `{digest}` |")
     source = source_tarball_name(extension_id, version)
     embree_source = embree_source_tarball_name(commit_embree)
-    text = (
+    build_line = (
         f"Painterly {version} for Blender {manifest['blender_version_min']} or later, built from "
-        f"commit {commit}.\n"
+        f"commit {commit}."
+    )
+    if untracked:
+        build_line += (
+            " Untracked files outside the paths the release reads, in no asset: "
+            + ", ".join(f"`{path}`" for path in untracked)
+            + "."
+        )
+    text = (
+        f"{build_line}\n"
         "\n"
         "Download the zip for your platform and install it with **Install from Disk** in Blender's "
         "Get Extensions preferences.\n"
@@ -754,7 +799,7 @@ def package(
     Raises:
         ReleaseError: if the tree is dirty, a check fails, or ``out_dir`` already exists.
     """
-    check_clean_tree(root)
+    untracked = check_clean_tree(root)
     version = release_version(root)
     extension_id = str(read_manifest(root)["id"])
     commit = embree_commit(root)
@@ -810,7 +855,7 @@ def package(
     expected_names = release_asset_names(extension_id, version, commit)
     if names != expected_names:
         raise ReleaseError(f"{out_dir} holds {names}, not {expected_names}")
-    write_notes(notes, out_dir, root, commit)
+    write_notes(notes, out_dir, root, commit, untracked)
     return [out_dir / name for name in expected_names]
 
 

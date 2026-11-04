@@ -145,7 +145,8 @@ def input_value(node, name: str, warn: Warn) -> Any:
     if socket.is_linked:
         warn(
             f"Painterly: the input {name!r} of the node {node.name!r} is linked to another node, "
-            "which is not followed before M6; its default value is used"
+            "which is not followed yet; its default value is used. Use only supported nodes in "
+            "this material, or set the value on the node (see docs/install.md)"
         )
     return socket.default_value
 
@@ -212,8 +213,8 @@ def _shader(node, warn: Warn) -> tuple[list[Lobe], tuple[float, float, float]]:
         ior = float(input_value(node, "IOR", warn)) if lobe_kind in GLASS_LOBES else 0.0
         return [(lobe_kind, colour, ior)], NO_WEIGHT
     warn(
-        f"Painterly: the shader node {node.name!r} ({kind}) is not supported before M6; "
-        "its material is rendered as grey diffuse"
+        f"Painterly: the shader node {node.name!r} ({kind}) is not supported yet; its material "
+        "renders as grey diffuse: replace the node with a supported one (see docs/install.md)"
     )
     return _grey()
 
@@ -238,6 +239,29 @@ def material_lobes(material, warn: Warn) -> tuple[list[Lobe], tuple[float, float
     if node is None:
         return _black()
     return _shader(node, warn)
+
+
+def fallback_message(error: PainterlyUnknownNode | PainterlyUnsupportedNode, subject: str) -> str:
+    """The warning for a node graph that falls back to constant values, with the fix (DOCS-3).
+
+    Args:
+        error: the exception the export raised for the unsupported node or zone.
+        subject: what takes the fallback, e.g. ``"material 'Glass'"`` or ``"the world 'Sky'"``.
+
+    Returns:
+        ``Painterly: <what is unsupported>; <subject> uses constant values instead of its node
+        graph: replace the node with a supported one (see docs/install.md)``. It names no milestone.
+    """
+    if isinstance(error, PainterlyUnknownNode):
+        what = f"the node {error.node_name!r} ({error.idname}) is not supported yet"
+    elif error.zone == "group":
+        what = f"the node group {error.node_name!r} contains itself, which is not supported"
+    else:
+        what = f"the {error.zone} zone of node {error.node_name!r} is not supported yet"
+    return (
+        f"Painterly: {what}; {subject} uses constant values instead of its node graph: "
+        "replace the node with a supported one (see docs/install.md)"
+    )
 
 
 class MaterialTable:
@@ -313,7 +337,7 @@ class MaterialTable:
             pending = tiled_image_messages(flat, self.images)
             index = export_material(self._scene, flat, self.images)
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
-            self._record(f"{error}; {material.name} uses the constant mapping")
+            self._record(fallback_message(error, f"material {material.name!r}"))
             return None
         for message in pending:
             self._record(message)

@@ -628,39 +628,64 @@ def test_write_embree_refuses_a_commit_the_repository_lacks(
 
 @pytest.mark.slow
 def test_embree_source_tarball_of_the_pinned_clone(tmp_path: Path) -> None:
-    """The real Embree commit, when ``PAINTERLY_EMBREE_SRC`` names a clone.
+    """The real Embree commit, from the clone that ``PAINTERLY_EMBREE_SRC`` names.
 
-    Skipped otherwise.
+    The clone defaults to ``.cache/src/embree``, where CI and ``make.sh`` put it, as blender-it's
+    release test does. A clone without the pinned commit fails the test; it does not skip.
     """
-    value = os.environ.get("PAINTERLY_EMBREE_SRC")
-    if not value:
-        pytest.skip(
-            "PAINTERLY_EMBREE_SRC is unset: name a clone that holds the pinned Embree commit"
+    clone = Path(os.environ.get("PAINTERLY_EMBREE_SRC") or REPO_ROOT / ".cache" / "src" / "embree")
+    found = subprocess.run(
+        ["git", "-C", str(clone), "cat-file", "-e", f"{EMBREE_COMMIT}^{{commit}}"],
+        capture_output=True,
+        text=True,
+    )
+    if found.returncode != 0:
+        pytest.fail(
+            f"no Embree clone holds {EMBREE_COMMIT} under {clone}; set PAINTERLY_EMBREE_SRC"
         )
-    repo = Path(value)
-    tarball = release.write_embree_source_tarball(repo, EMBREE_COMMIT, tmp_path)
-    release.verify_embree_source_tarball(tarball, repo, EMBREE_COMMIT)
+    tarball = release.write_embree_source_tarball(clone, EMBREE_COMMIT, tmp_path)
+    release.verify_embree_source_tarball(tarball, clone, EMBREE_COMMIT)
 
 
-# --- The dirty-tree refusal (REL.1 WORKFLOWS-2) ---
+# --- The dirty-tree refusal (REL.1 WORKFLOWS-2, narrowed by M8-FIX-REL1b) ---
 
 
 def test_check_clean_tree_passes_a_clean_repository(tmp_path: Path) -> None:
     repo = tmp_path / "clean"
-    _fake_repo(repo, {"a.txt": b"a\n"})
-    release.check_clean_tree(repo)
+    _fake_repo(repo, {"a.txt": b"a\n", "src/blender/addon/__init__.py": b"x\n"})
+    assert release.check_clean_tree(repo) == []
 
 
-@pytest.mark.parametrize("edit", ["modified", "untracked"])
-def test_check_clean_tree_refuses_a_dirty_repository(tmp_path: Path, edit: str) -> None:
+def test_check_clean_tree_refuses_a_modified_tracked_file(tmp_path: Path) -> None:
     repo = tmp_path / "dirty"
     _fake_repo(repo, {"a.txt": b"a\n"})
-    if edit == "modified":
-        (repo / "a.txt").write_bytes(b"changed\n")
-    else:
-        (repo / "new.txt").write_bytes(b"new\n")
+    (repo / "a.txt").write_bytes(b"changed\n")
     with pytest.raises(release.ReleaseError, match="dirty"):
         release.check_clean_tree(repo)
+
+
+@pytest.mark.parametrize(
+    "path", ["src/blender/addon/new.py", "third_party/cycles/new.h", "LICENSES/new.txt"]
+)
+def test_check_clean_tree_refuses_an_untracked_file_under_a_staged_path(
+    tmp_path: Path, path: str
+) -> None:
+    repo = tmp_path / "dirty"
+    _fake_repo(repo, {"a.txt": b"a\n"})
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"new\n")
+    with pytest.raises(release.ReleaseError, match="dirty") as raised:
+        release.check_clean_tree(repo)
+    assert f"?? {path}" in str(raised.value)
+
+
+def test_check_clean_tree_allows_an_untracked_file_under_tests_and_names_it(tmp_path: Path) -> None:
+    repo = tmp_path / "benchmark"
+    _fake_repo(repo, {"a.txt": b"a\n"})
+    (repo / "tests").mkdir()
+    (repo / "tests" / "bench.blend").write_bytes(b"blend\n")
+    assert release.check_clean_tree(repo) == ["tests/bench.blend"]
 
 
 def test_package_refuses_a_dirty_tree_before_it_writes_anything(tmp_path: Path) -> None:

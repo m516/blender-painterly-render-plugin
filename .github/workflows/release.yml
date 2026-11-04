@@ -2,7 +2,7 @@
 # per platform with `blender --command extension build --split-platforms`, writes the GPL source tarball and the Embree source
 # tarball (embree-<commit>-source.tar.gz: the commit cmake/painterly_embree.cmake pins, REL.1 LICENCES-1), installs and
 # renders each zip in Blender on Linux and Windows, and publishes the assets as a GitHub Release. A tag v<version>-dryrun.<n>, or a
-# manual dispatch, runs every job except publish. tools/release.py decides the mode and builds and verifies every asset.
+# manual dispatch, runs every job except publish, pages-check and pages. tools/release.py decides the mode and builds and verifies every asset.
 # T8.2: package also builds the remote-repository index (tools/repo_index.py, artifact site); pages calls static.yml, the only Pages publisher, for a release.
 name: Release
 
@@ -212,6 +212,9 @@ jobs:
           test -f "$out/blender.json"
 
   # Only a v<version> tag publishes. GH_REPO names the repository, so no checkout is needed.
+  # publish makes the GitHub Release the Latest, and pages-check then checks its archive URLs. If pages-check fails,
+  # fix the cause and re-run the failed pages-check job alone (the run's "Re-run failed jobs" or "Re-run this job");
+  # publish has already created the Release, so do not re-run publish.
   publish:
     needs: [plan, package, install]
     if: needs.plan.outputs.mode == 'release'

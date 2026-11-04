@@ -601,10 +601,12 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
 
     # Two messages, in this order: B8's fallback first, then T5.3's linked-input warning.
     assert messages == [
-        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
-        "T5.3 linked base uses the constant mapping",
+        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; material "
+        "'T5.3 linked base' uses constant values instead of its node graph: replace the node with "
+        "a supported one (see docs/install.md)",
         "Painterly: the input 'Base Color' of the node 'Principled BSDF' is linked to another "
-        "node, which is not followed before M6; its default value is used",
+        "node, which is not followed yet; its default value is used. Use only supported nodes in "
+        "this material, or set the value on the node (see docs/install.md)",
     ]
     # Base Color is the default SHADER_COLOUR, so the diffuse lobe takes it.
     assert scene_core.materials[0]["lobes"] == [("diffuse", SHADER_COLOUR, 0.0)]
@@ -629,12 +631,15 @@ def test_an_unsupported_node_warns_once_and_is_grey(lights_scene) -> None:
     # mapper's warning is once per table, so the third call for the first material adds nothing.
     messages = [str(w.message) for w in caught if "ShaderNodeBsdfSheen" in str(w.message)]
     assert messages == [
-        "Sheen BSDF: the node type ShaderNodeBsdfSheen is not in the node table; "
-        "T5.3 sheen one uses the constant mapping",
-        "Painterly: the shader node 'Sheen BSDF' (ShaderNodeBsdfSheen) is not supported before M6; "
-        "its material is rendered as grey diffuse",
-        "Sheen BSDF: the node type ShaderNodeBsdfSheen is not in the node table; "
-        "T5.3 sheen two uses the constant mapping",
+        "Painterly: the node 'Sheen BSDF' (ShaderNodeBsdfSheen) is not supported yet; material "
+        "'T5.3 sheen one' uses constant values instead of its node graph: replace the node with a "
+        "supported one (see docs/install.md)",
+        "Painterly: the shader node 'Sheen BSDF' (ShaderNodeBsdfSheen) is not supported yet; its "
+        "material renders as grey diffuse: replace the node with a supported one "
+        "(see docs/install.md)",
+        "Painterly: the node 'Sheen BSDF' (ShaderNodeBsdfSheen) is not supported yet; material "
+        "'T5.3 sheen two' uses constant values instead of its node graph: replace the node with a "
+        "supported one (see docs/install.md)",
     ]
     expected = [("diffuse", BLENDER_DEFAULT_GREY, 0.0)]
     assert [m["lobes"] for m in scene_core.materials] == [expected, expected]
@@ -695,6 +700,7 @@ def test_an_unsupported_world_shader_warns_once_and_is_the_viewport_colour(light
     assert len(messages) == 1
     assert "ShaderNodeBsdfSheen" in messages[0]
     assert "the world's viewport colour is used" in messages[0]
+    assert messages[0].endswith("replace the node with a Background node (see docs/install.md)")
 
 
 def test_a_linked_background_gives_color_times_strength(lights_scene) -> None:
@@ -955,3 +961,41 @@ def test_build_scene_wires_lights_and_world_into_one_stats(lights_scene, addon: 
     assert scene_core is not None
     assert stats.object_ids[lamp.name] == 1
     assert stats.objects == len(stats.object_ids) == 2
+
+
+def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None:
+    """DOCS-3: every material and world warning names no milestone, no internal table, and a fix.
+
+    The unsupported Sheen shader and the unsupported Light Path node, in a material and in a world,
+    each give the node-path fallback's message and the constant mapping's own warning. Every one
+    of them is checked, including the node-path lines, which reach the user through ``warnings``.
+    """
+    messages: list[str] = []
+    table = material_sync.MaterialTable(RecordingScene(), warn=messages.append)
+    table.material_index_of(_shader_material("T5.3 scan sheen", "ShaderNodeBsdfSheen", {}))
+    table.material_index_of(_shader_material("T5.3 scan light path", "ShaderNodeLightPath", {}))
+    world = bpy.data.worlds.new("T5.3 scan sheen world")
+    tree = world.node_tree
+    for node in list(tree.nodes):
+        if node.bl_idname == "ShaderNodeBackground":
+            tree.nodes.remove(node)
+    sheen = tree.nodes.new("ShaderNodeBsdfSheen")
+    tree.links.new(sheen.outputs["BSDF"], tree.get_output_node("CYCLES").inputs["Surface"])
+    world_sync.world_radiance(world, messages.append)
+    world_stats = SyncStats()
+    scene_world = bpy.data.worlds.new("T5.3 scan light path world")
+    scene_tree = scene_world.node_tree
+    for node in list(scene_tree.nodes):
+        if node.bl_idname == "ShaderNodeBackground":
+            scene_tree.nodes.remove(node)
+    output = scene_tree.get_output_node("CYCLES")
+    light_path = scene_tree.nodes.new("ShaderNodeLightPath")
+    scene_tree.links.new(light_path.outputs["Is Camera Ray"], output.inputs["Surface"])
+    world_sync.sync_world(RecordingScene(), SimpleNamespace(world=scene_world), stats=world_stats)
+    messages.extend(world_stats.warnings)
+
+    assert len(messages) >= 6, messages
+    for message in messages:
+        assert "M6" not in message, message
+        assert "node table" not in message, message
+        assert message.endswith("(see docs/install.md)"), message

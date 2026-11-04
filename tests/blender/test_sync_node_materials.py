@@ -234,8 +234,9 @@ def test_an_unsupported_material_falls_back_to_the_constant_mapping_with_one_war
     MaterialTable(constant).material_index_of(material)
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
-        "principled material uses the constant mapping"
+        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; material "
+        "'principled material' uses constant values instead of its node graph: replace the node "
+        "with a supported one (see docs/install.md)"
     ]
 
 
@@ -267,7 +268,9 @@ def test_a_zone_in_a_material_tree_falls_back_with_the_zones_message(monkeypatch
     MaterialTable(constant).material_index_of(material)
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "zone: the closure zone is not supported; zone material uses the constant mapping"
+        "Painterly: the closure zone of node 'zone' is not supported yet; material 'zone material' "
+        "uses constant values instead of its node graph: replace the node with a supported one "
+        "(see docs/install.md)"
     ]
 
 
@@ -324,8 +327,9 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     sync_world(constant, SimpleNamespace(world=world))
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "sky: the node type ShaderNodeTexSky is not in the node table; "
-        "evening uses the world's viewport colour"
+        "Painterly: the node 'sky' (ShaderNodeTexSky) is not supported yet; the world 'evening' "
+        "uses constant values instead of its node graph: replace the node with a supported one "
+        "(see docs/install.md)"
     ]
 
 
@@ -340,8 +344,9 @@ def test_a_material_fallback_reaches_a_recording_warn_once() -> None:
     table.material_index_of(material)
     table.material_index_of(material)
     assert messages == [
-        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
-        "principled material uses the constant mapping"
+        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; material "
+        "'principled material' uses constant values instead of its node graph: replace the node "
+        "with a supported one (see docs/install.md)"
     ]
 
 
@@ -354,8 +359,9 @@ def test_a_world_fallback_is_warned_once_without_stats() -> None:
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     _node(tree, "ShaderNodeLightPath", "lightpath")
     expected = (
-        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
-        "evening warned uses the world's viewport colour"
+        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; the world "
+        "'evening warned' uses constant values instead of its node graph: replace the node with a "
+        "supported one (see docs/install.md)"
     )
     scene = RecordingScene()
     with pytest.warns(UserWarning) as record:
@@ -382,8 +388,9 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
     scene = RecordingScene()
     sync_world(scene, SimpleNamespace(world=world), stats=SyncStats())
     assert messages == [
-        "lightpath: the node type ShaderNodeLightPath is not in the node table; "
-        "evening recorded uses the world's viewport colour"
+        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; the world "
+        "'evening recorded' uses constant values instead of its node graph: replace the node with "
+        "a supported one (see docs/install.md)"
     ]
 
 

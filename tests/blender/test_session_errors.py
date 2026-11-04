@@ -86,3 +86,25 @@ def test_a_panoramic_camera_reports_one_error_and_renders_nothing(scene_for_rend
     assert kinds == {"ERROR"}
     assert message.startswith("Painterly: panoramic cameras are not supported")
     assert engine.results_begun == 0
+
+
+def test_a_non_square_reference_render_names_the_fix(scene_for_render) -> None:
+    """DOCS-1: the square-image error says how to fix it; DOCS-3: it names no internal milestone."""
+    scene = scene_for_render
+    saved_size = (scene.render.resolution_x, scene.render.resolution_y)
+    scene.painterly.reference_scene = True
+    scene.render.resolution_x = 1920
+    scene.render.resolution_y = 1080
+    engine = RecordingEngine()
+    try:
+        session.render(engine, _depsgraph())
+    finally:
+        scene.render.resolution_x, scene.render.resolution_y = saved_size
+
+    assert len(engine.reports) == 1
+    kinds, message = engine.reports[0]
+    assert kinds == {"ERROR"}
+    assert message.startswith("Painterly: the reference scene needs a square image")
+    assert "set Resolution X and Y to the same value" in message
+    assert "M6" not in message
+    assert engine.results_begun == 0

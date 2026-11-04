@@ -26,9 +26,10 @@ is B4's per-lobe work and, for the images, B9's golden harness (BRIEF.md:237-255
 test ``tests/blender_it/test_reference_blend.py`` decides the look against the oracle, and it says
 nothing about a node outside the three of this file.
 
-The three build_scene tests fail, with the reason "run `make reference-blend`", when the scene file
-is missing; they never skip (TQ.7 TESTS-1), and ``make test-blender`` depends on
-``reference-blend``. The export tests build their materials with
+The three build_scene tests need the scene file. When it is missing they fail, with the reason "run
+`make reference-blend`", if ``PAINTERLY_REQUIRE_REFERENCE_BLEND`` is set (``make test-blender`` sets
+it and depends on ``reference-blend``, TQ.7 TESTS-1), and skip with that reason otherwise, so
+``make test`` does not fetch Blender. The export tests build their materials with
 ``tools/make_reference_scene.py``'s own functions, loaded by path, so a change to the generator
 fails them too. The Blender tests need ``bpy`` (``make env-blender``), and ``conftest.py`` skips the
 whole file without it.
@@ -37,6 +38,7 @@ whole file without it.
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 from types import ModuleType
 
@@ -55,6 +57,8 @@ from painterly import sync
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # `make reference-blend` writes the scene here (tools/make_reference_scene.py).
 BLEND_PATH = REPO_ROOT / "build" / "scenes" / "smallpaint_reference.blend"
+# `make test-blender` sets this: a missing scene then fails the B11 tests instead of skipping them.
+REQUIRE_BLEND_ENV = "PAINTERLY_REQUIRE_REFERENCE_BLEND"
 
 # The image side and the passes of the exact comparison (BRIEF.md:174): 100 px, 4 passes, and one
 # thread, because Session(core, 1) is one sequence (SPEC §3).
@@ -70,7 +74,10 @@ EMISSION_COLOUR = (1.0, 1.0, 1.0)
 # The fallback warnings of the constant path: one per material of the nine SPEC §9 surfaces, in the
 # names the generator gives them (``<object name>.material``, make_reference_scene.py). The tenth
 # object is the light, which takes no material from MaterialTable.
-FALLBACK_SUFFIX = " uses the constant mapping"
+FALLBACK_SUFFIX = (
+    "' uses constant values instead of its node graph: replace the node with a supported one "
+    "(see docs/install.md)"
+)
 MATERIAL_NAMES = (
     "sp_00_middle_sphere.material",
     "sp_01_right_sphere.material",
@@ -196,9 +203,10 @@ def reference_blend(addon):
     ``scene.painterly``, so the file opens with its settings.
     """
     if not BLEND_PATH.exists():
-        pytest.fail(
-            "run `make reference-blend` (build/scenes/smallpaint_reference.blend is missing)"
-        )
+        message = "run `make reference-blend` (build/scenes/smallpaint_reference.blend is missing)"
+        if os.environ.get(REQUIRE_BLEND_ENV):
+            pytest.fail(message)
+        pytest.skip(message)
     bpy.ops.wm.open_mainfile(filepath=str(BLEND_PATH))
     bpy.context.view_layer.update()
     # The generator pins the world to none (B11 ruling 5), so sync_world takes the constant branch.
@@ -236,7 +244,7 @@ def test_the_node_material_scene_renders_bit_for_bit_like_the_constant_mapping(
     core_node = _sync(reference_blend, SyncStats())
     with monkeypatch.context() as patch:
         patch.setattr(material_module, "export_material", _raise_unknown)
-        with pytest.warns(UserWarning, match=FALLBACK_SUFFIX):
+        with pytest.warns(UserWarning, match="uses constant values instead of its node graph"):
             core_constant = _sync(reference_blend, SyncStats())
 
     combined_node, k_node = _render(core_node)
@@ -271,11 +279,14 @@ def test_the_constant_path_warns_once_per_material(reference_blend, monkeypatch)
     stats = SyncStats()
     with monkeypatch.context() as patch:
         patch.setattr(material_module, "export_material", _raise_unknown)
-        with pytest.warns(UserWarning, match=FALLBACK_SUFFIX):
+        with pytest.warns(UserWarning, match="uses constant values instead of its node graph"):
             _sync(reference_blend, stats)
 
     assert all(message.endswith(FALLBACK_SUFFIX) for message in stats.warnings)
-    names = [message.removesuffix(FALLBACK_SUFFIX).rsplit("; ", 1)[1] for message in stats.warnings]
+    names = [
+        message.removesuffix(FALLBACK_SUFFIX).rsplit("material '", 1)[1]
+        for message in stats.warnings
+    ]
     assert len(stats.warnings) == len(MATERIAL_NAMES) == 9
     assert sorted(names) == sorted(MATERIAL_NAMES)
     assert len(set(names)) == len(names)

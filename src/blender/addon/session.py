@@ -146,7 +146,8 @@ def render(engine, depsgraph) -> None:
             engine.report(
                 {"ERROR"},
                 f"Painterly: the reference scene needs a square image, but the render is "
-                f"{width}x{height} px",
+                f"{width}x{height} px: set Resolution X and Y to the same value in Output "
+                "Properties, or pick another preset",
             )
             return
         core_scene = _painterly.Scene()

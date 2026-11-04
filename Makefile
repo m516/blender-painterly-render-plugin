@@ -61,19 +61,20 @@ wheel:
 test-cpp: build
 	ctest --test-dir $(BUILD_DIR) --output-on-failure
 
-# `pytest` with no path runs tests/blender too, whose B11 parity tests open the reference .blend and fail without it,
-# so the blend is built first (TQ.7 TESTS-1). `check` runs this target on a fresh checkout.
-test-py: build reference-blend
+# `pytest` with no path runs tests/blender too. Its B11 parity tests need the reference .blend, which only
+# `test-blender` builds: without it they skip with the reason, so `make test` never fetches Blender (CI runs it).
+test-py: build
 	$(VENV)/bin/python -m pytest -m "not slow" -q
 
 test: test-cpp test-py
 
-test-slow: build reference-blend
+test-slow: build
 	$(VENV)/bin/python -m pytest -q
 
 # The Blender add-on tests. They import bpy, which only `make env-blender` installs, and the built _painterly
-# module that `build` provides. The B11 parity tests open the reference .blend that `reference-blend` writes and
-# fail, not skip, without it, so this target depends on `reference-blend` too.
+# module that `build` provides. This target depends on `reference-blend` and exports PAINTERLY_REQUIRE_REFERENCE_BLEND=1,
+# so the B11 parity tests fail, not skip, when the .blend is missing (TQ.7 TESTS-1).
+test-blender: export PAINTERLY_REQUIRE_REFERENCE_BLEND = 1
 test-blender: build reference-blend
 	$(VENV)/bin/python -m pytest tests/blender -q
 
