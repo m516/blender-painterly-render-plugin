@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "painterly/scene/analytic.h"
@@ -30,6 +31,11 @@ CCL_NAMESPACE_BEGIN
 constexpr std::array<double, 9> PAINTERLY_IDENTITY_3X3 = {
     1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
 
+/* The channels of one image pixel: RGBA, the last axis of the (H, W, 4) pixels that
+ * Scene.add_image takes (set_image_bytes, set_image_floats). Its single definition in the core
+ * (CORE-7): a count of channels, not a tuned value. */
+constexpr size_t PAINTERLY_RGBA_CHANNELS = 4;
+
 class ImageHandle;
 class ImageParams;
 class PainterlyDeviceScene;
@@ -39,7 +45,14 @@ struct PainterlyImagePixels;
 
 /* PainterlyScene owns the Cycles host scene (cycles_, BRIEF.md section 1, decision 4): its shader
  * manager, its shaders and the scratch DeviceScene that device_update writes. The shaders are the
- * only Cycles state a caller sees, through add_shader and add_node_material. */
+ * only Cycles state a caller sees, through add_shader and add_node_material.
+ *
+ * Thread safety (CORE-2): one mutex serializes device_update and every mutator (add_*, set_*,
+ * clear), and image_handle. The binding releases the GIL during Session.start, which calls
+ * device_update, so another Python thread may mutate the scene at the same time; the lock keeps
+ * the two apart. The public lists below are read by device_update under the lock, and a caller
+ * that edits them directly (the tests do, and nothing else does) must not do so while another
+ * thread runs a method of this class. */
 class PainterlyScene {
  public:
   std::vector<PainterlyMaterial> materials;
@@ -59,7 +72,8 @@ class PainterlyScene {
   PainterlyScene &operator=(const PainterlyScene &) = delete;
 
   /* Empties every list, the shaders and the camera, the background, the integrator, the spiral
-   * object and the automatic object-id counter. */
+   * object and the automatic object-id counter. Images are cleared too, but a device scene that
+   * was updated before keeps the pixels it copied (CORE-1). */
   void clear();
 
   /* A material with at least one lobe (SPEC §6). Validated by PainterlyMaterial::validate().
@@ -68,16 +82,23 @@ class PainterlyScene {
 
   /* An image for the shader graphs (BRIEF.md section 2, "B10"). Adds the pixels to the host
    * scene's image manager with the given params (scene/image.h) and returns the image's index into
-   * the kernel array image_textures, dense from 0 because every call adds one image. Add images
-   * before a device update (the kernel arrays point into the manager's vectors, which a later
-   * add_image may move). Invalid pixels give a missing image whose index is still assigned. The
-   * handle of every call is kept, so image_handle() can give it to an image node (M6b N10). */
+   * the kernel array image_textures, dense from 0 because every call adds one image. device_update
+   * copies the image arrays and shares the pixel storage (CORE-1), so a later add_image or clear()
+   * does not change what a running render reads: the render reads its own copies. An image added
+   * after an update is seen by the next update. Invalid pixels give a missing image whose index is
+   * still assigned. The handle of every call is kept, so image_handle() can give it to an image
+   * node (M6b N10). */
   int add_image(const PainterlyImagePixels &pixels, const ImageParams &params);
 
+  /* The number of images since the last clear(): the index that the next add_image returns. The
+   * binding names it in the error of an image too large to hold (CORE-6). */
+  int image_count() const;
+
   /* The ImageHandle of an index that add_image returned, which an image node takes as its image
-   * (the `image` parameter of add_shader). Throws std::invalid_argument for an index that
-   * add_image did not return since the last clear(). */
-  const ImageHandle &image_handle(int image) const;
+   * (the `image` parameter of add_shader). Returned by value, so the lock covers the copy
+   * (CORE-2). Throws std::invalid_argument for an index that add_image did not return since the
+   * last clear(). */
+  ImageHandle image_handle(int image) const;
 
   /* A shader graph, compiled at the next device_update (BRIEF.md section 2, "B2"). Returns the
    * shader index, which is also Cycles' shader id (sd->shader). The scene takes ownership of the
@@ -144,12 +165,27 @@ class PainterlyScene {
   void set_spiral_object(const double rotation[9]);
 
   /* Writes every kernel-consumed field into ds and rebuilds the Embree scene when the scene has
-   * triangles (device_scene.h). Throws std::invalid_argument for a mesh that does not validate, a
-   * material index out of range, a singular object transform of an object with triangles, or
+   * triangles (device_scene.h). Holds the scene's mutex for the whole update (CORE-2). It is not
+   * const: it writes the shaders' ids and the scratch DeviceScene of cycles_ through the owning
+   * pointer, and the session holds a non-const scene for that reason. Throws std::invalid_argument
+   * for a mesh that does not validate, a material index out of range, a material or world shader
+   * that is not referenced (CORE-4), a singular object transform of an object with triangles, or
    * spiral_frame `object` with no spiral object set. */
-  void device_update(PainterlyDeviceScene &ds) const;
+  void device_update(PainterlyDeviceScene &ds);
+
+  /* Test hook (CORE-2): the number of times the scene's mutex has been taken since construction.
+   * device_update and every mutator take it exactly once, so a test that sees the count rise by
+   * one per call knows the call took the lock, without relying on timing. */
+  size_t lock_acquisitions() const;
 
  private:
+  /* Takes the scene's mutex and counts the take (lock_acquisitions). */
+  std::unique_lock<std::mutex> lock_scene() const;
+
+  /* Guards every member of the class: the public lists, cycles_, image_handles_ and the fields
+   * below (CORE-2). mutable, so that the const reader image_handle() takes it too. */
+  mutable std::mutex mutex_;
+  mutable size_t lock_acquisitions_ = 0;
   /* The Cycles host scene this object owns. device_update writes only its scratch dscene: graph
    * finalization and shader numbering are a cache that Cycles fills at the first device update. */
   std::unique_ptr<Scene> cycles_;
@@ -173,16 +209,23 @@ class PainterlyScene {
  * first) is required and becomes the floats; the bytes are cleared and the source type is kept, so
  * a converted byte source is still BYTE4 and the manager stores it as HALF4 (image.cpp:180-183,
  * :210-220). For any other class `converted_rgba` must be nullptr. A mismatch throws
- * std::invalid_argument. Declared with a forward-declared image so that this header stays free of
- * shim includes (python.cpp:34). */
+ * std::invalid_argument. A dimension above INT_MAX, or a pixel count that does not fit in size_t,
+ * throws std::invalid_argument naming `index`, the index the image gets from add_image, and the
+ * dimensions, before anything is resized (CORE-6). The pixel-count product test is unreachable on
+ * a 64-bit size_t, where two dimensions each at most INT_MAX multiply to less than 2^62; it guards
+ * a 32-bit size_t. The dimensions are size_t because the binding passes the array's shape
+ * unconverted, so a value above INT_MAX reaches this check and is not truncated. Declared with a
+ * forward-declared image so that this header stays free of shim includes (python.cpp:34). */
 void set_image_bytes(PainterlyImagePixels &image,
-                     int width,
-                     int height,
+                     size_t index,
+                     size_t width,
+                     size_t height,
                      const uint8_t *rgba,
                      const float *converted_rgba);
 void set_image_floats(PainterlyImagePixels &image,
-                      int width,
-                      int height,
+                      size_t index,
+                      size_t width,
+                      size_t height,
                       const float *rgba,
                       const float *converted_rgba);
 

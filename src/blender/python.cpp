@@ -630,8 +630,8 @@ struct ImagePixelsArray {
   nb::ndarray<nb::numpy, const uint8_t, nb::c_contig> bytes;
   nb::ndarray<nb::numpy, const float, nb::c_contig> floats;
   bool is_byte = false;
-  int width = 0;
-  int height = 0;
+  size_t width = 0;
+  size_t height = 0;
 };
 
 ImagePixelsArray image_pixels_from_python(nb::handle value)
@@ -645,8 +645,8 @@ ImagePixelsArray image_pixels_from_python(nb::handle value)
       throw nb::type_error(message);
     }
     array.is_byte = true;
-    array.width = int(array.bytes.shape(1));
-    array.height = int(array.bytes.shape(0));
+    array.width = array.bytes.shape(1);
+    array.height = array.bytes.shape(0);
   }
   else if (nb::try_cast<nb::ndarray<nb::numpy, const float, nb::c_contig>>(
                value, array.floats, false))
@@ -654,8 +654,8 @@ ImagePixelsArray image_pixels_from_python(nb::handle value)
     if (array.floats.ndim() != 3 || array.floats.shape(2) != PAINTERLY_IMAGE_CHANNELS) {
       throw nb::type_error(message);
     }
-    array.width = int(array.floats.shape(1));
-    array.height = int(array.floats.shape(0));
+    array.width = array.floats.shape(1);
+    array.height = array.floats.shape(0);
   }
   else {
     throw nb::type_error(message);
@@ -673,8 +673,8 @@ nb::ndarray<nb::numpy, const float, nb::c_contig> converted_from_python(
     throw nb::type_error(
         "Scene.add_image: converted must be a C-contiguous float32 array of shape (H, W, 4)");
   }
-  if (array.ndim() != 3 || array.shape(0) != size_t(pixels.height) ||
-      array.shape(1) != size_t(pixels.width) || array.shape(2) != PAINTERLY_IMAGE_CHANNELS)
+  if (array.ndim() != 3 || array.shape(0) != pixels.height || array.shape(1) != pixels.width ||
+      array.shape(2) != PAINTERLY_IMAGE_CHANNELS)
   {
     throw nb::type_error("Scene.add_image: converted must have the shape (H, W, 4) of pixels");
   }
@@ -1390,14 +1390,18 @@ void bind_module(nb::module_ &m)
                   "Scene.add_image: converted is given only with colorspace \"converted\"");
             }
             if (pixel_array.is_byte) {
+              const size_t index = size_t(self.image_count());
               set_image_bytes(image,
+                              index,
                               pixel_array.width,
                               pixel_array.height,
                               pixel_array.bytes.data(),
                               converted_rgba);
             }
             else {
+              const size_t index = size_t(self.image_count());
               set_image_floats(image,
+                               index,
                                pixel_array.width,
                                pixel_array.height,
                                pixel_array.floats.data(),
@@ -1530,7 +1534,7 @@ void bind_module(nb::module_ &m)
       });
 
   nb::class_<PainterlySession>(m, "Session")
-      .def(nb::init<const PainterlyScene &, int>(),
+      .def(nb::init<PainterlyScene &, int>(),
            nb::arg("scene"),
            nb::arg("threads") = 0,
            // The session holds a reference to its scene until start() takes the snapshot, so the

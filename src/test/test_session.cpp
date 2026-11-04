@@ -39,10 +39,13 @@
 #include <cstring>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <thread>
 #include <vector>
 
+#include "cycles/shader_node_registry.h"
+#include "graph/node_type.h"
 #include "painterly/integrator/buffers.h"
 #include "painterly/integrator/path_trace.h"
 #include "painterly/kernel/types.h"
@@ -51,6 +54,9 @@
 #include "painterly/session/session.h"
 #include "painterly/util/math_double3.h"
 #include "painterly/util/thread_pool.h"
+#include "scene/shader_graph.h"
+#include "scene/shader_nodes.h"
+#include "util/string.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -185,9 +191,7 @@ PainterlySessionProgress wait_for_first_batch(const PainterlySession &session)
 
 /* Renders the scene directly, in the same batches as the session: object ids once, then the passes
  * batch by batch (T3.14). This is the reference the session's buffers must equal. */
-PainterlyRenderBuffers render_directly(const PainterlyScene &scene,
-                                       const int passes,
-                                       const int batch)
+PainterlyRenderBuffers render_directly(PainterlyScene &scene, const int passes, const int batch)
 {
   PainterlyDeviceScene ds;
   scene.device_update(ds);
@@ -526,6 +530,134 @@ TEST_CASE("painterly session: an exception on the render thread becomes STATE_ER
   CHECK(failed.passes_done == 0);
   CHECK(failed.passes_total == DONE_PASSES);
   CHECK(failed.error.find("max_depth") != std::string::npos);
+}
+
+/* CORE-2 (M6b-FIX-TQ7a): the scene's mutex covers device_update and every mutator. */
+
+namespace {
+
+/* One take of the scene's lock per call. */
+constexpr size_t ONE_TAKE = 1;
+
+/* Creates a node from its Cycles type name, with the node types registered once (as
+ * test_cycles_shader_manager.cpp's create_node_by_name does). */
+ShaderNode *create_node_by_name(ShaderGraph &graph, const char *type_name)
+{
+  static const bool node_types_registered = (painterly_cycles_shader_node_types(), true);
+  (void)node_types_registered;
+  const NodeType *type = NodeType::find(ustring(type_name));
+  REQUIRE(type != nullptr);
+  return graph.create_node(type);
+}
+
+/* A graph whose Surface is a diffuse BSDF of colour `color`, for add_shader. */
+std::unique_ptr<ShaderGraph> diffuse_graph(const float3 color)
+{
+  std::unique_ptr<ShaderGraph> graph = std::make_unique<ShaderGraph>();
+  ShaderNode *diffuse = create_node_by_name(*graph, "diffuse_bsdf");
+  diffuse->input("Color")->set(color);
+  graph->connect(diffuse->output("BSDF"), graph->output()->input("Surface"));
+  return graph;
+}
+
+/* Calls of each thread in the two-thread case. The count only has to let the calls overlap; the
+ * final state is exact for any interleaving. */
+constexpr int RACE_CALLS = 64;
+
+}  // namespace
+
+TEST_CASE("painterly scene: device_update and every mutator take the scene's lock once")
+{
+  /* The hook counts the takes (scene.h, lock_acquisitions). Each call below must add exactly one:
+   * a call that skipped the lock would leave the count where it was. */
+  PainterlyScene scene;
+  const auto takes = [&scene](auto &&call) {
+    const size_t before = scene.lock_acquisitions();
+    call();
+    return scene.lock_acquisitions() - before;
+  };
+  CHECK(scene.lock_acquisitions() == 0);
+
+  int material = -1;
+  CHECK(takes([&] {
+          material = scene.add_material({lobe(LOBE_DIFFUSE, make_double3(0.5), 0.0)},
+                                        make_double3(0.0));
+        }) == ONE_TAKE);
+  CHECK(takes([&] {
+          scene.add_sphere(make_double3(0.0, 0.0, -3.0), 0.5, material, SPHERE_GHOST, -1, nullptr);
+        }) == ONE_TAKE);
+  CHECK(takes([&] { scene.add_plane(make_double3(0.0, 0.0, 1.0), 4.0, material, -1); }) ==
+        ONE_TAKE);
+  const std::vector<float> vertices = {0.0f, 0.0f, -3.0f, 1.0f, 0.0f, -3.0f, 0.0f, 1.0f, -3.0f};
+  int mesh = -1;
+  CHECK(takes([&] { mesh = scene.add_mesh(vertices, {0, 1, 2}, {material}, {}, {}, {}); }) ==
+        ONE_TAKE);
+  const float identity[12] = {
+      1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  CHECK(takes([&] { scene.add_object(mesh, identity, -1); }) == ONE_TAKE);
+  CHECK(takes([&] { scene.set_camera_smallpaint(WIDTH, HEIGHT); }) == ONE_TAKE);
+  const double raster_to_camera[16] = {
+      1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0};
+  const double camera_to_world[12] = {1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+  CHECK(
+      takes([&] {
+        scene.set_camera_perspective(
+            WIDTH, HEIGHT, raster_to_camera, camera_to_world, PainterlyCameraFit::FIT_HORIZONTAL);
+      }) == ONE_TAKE);
+  CHECK(
+      takes([&] {
+        scene.set_camera_orthographic(
+            WIDTH, HEIGHT, raster_to_camera, camera_to_world, PainterlyCameraFit::FIT_HORIZONTAL);
+      }) == ONE_TAKE);
+  CHECK(takes([&] { scene.set_background(make_double3(0.25)); }) == ONE_TAKE);
+  CHECK(takes([&] { scene.add_sun(make_double3(0.0, 0.0, 1.0), 0.01, make_double3(1.0)); }) ==
+        ONE_TAKE);
+  CHECK(takes([&] { scene.set_spiral_object(PAINTERLY_IDENTITY_3X3.data()); }) == ONE_TAKE);
+  int shader = -1;
+  CHECK(takes([&] { shader = scene.add_shader(diffuse_graph(make_float3(0.5f))); }) == ONE_TAKE);
+  int node_material = -1;
+  CHECK(takes([&] { node_material = scene.add_node_material(shader); }) == ONE_TAKE);
+  CHECK(takes([&] { scene.set_background_shader(shader); }) == ONE_TAKE);
+  CHECK(takes([&] { scene.set_background_shader(-1); }) == ONE_TAKE);
+  CHECK(node_material >= 0);
+  PainterlyDeviceScene ds;
+  CHECK(takes([&] { scene.device_update(ds); }) == ONE_TAKE);
+
+  /* The image calls: add_image and the image_handle reader. */
+  const float rgba[4] = {0.5f, 0.5f, 0.5f, 1.0f};
+  PainterlyImagePixels pixels;
+  set_image_floats(pixels, 0, 1, 1, rgba, nullptr);
+  int image = -1;
+  CHECK(takes([&] { image = scene.add_image(pixels, ImageParams()); }) == ONE_TAKE);
+  CHECK(takes([&] { (void)scene.image_handle(image); }) == ONE_TAKE);
+  CHECK(takes([&] { (void)scene.image_count(); }) == ONE_TAKE);
+  CHECK(takes([&] { scene.clear(); }) == ONE_TAKE);
+}
+
+TEST_CASE(
+    "painterly scene: device_update and add_shader on two threads finish with every call done")
+{
+  /* The two threads share the scene's shader list: device_update reads it and writes the shaders'
+   * ids while add_shader appends to it, which is a data race and a reallocation without the lock.
+   * The indices that add_shader returns and the count of the lock takes are exact for any
+   * interleaving. */
+  PainterlyScene scene;
+  scene.set_camera_smallpaint(WIDTH, HEIGHT);
+  std::thread updater([&scene] {
+    PainterlyDeviceScene ds;
+    for (int i = 0; i < RACE_CALLS; i++) {
+      scene.device_update(ds);
+    }
+  });
+  for (int i = 0; i < RACE_CALLS; i++) {
+    CHECK(scene.add_shader(diffuse_graph(make_float3(0.5f))) == i);
+  }
+  updater.join();
+
+  /* One take for the camera, RACE_CALLS for the shaders and RACE_CALLS for the updates. */
+  CHECK(scene.lock_acquisitions() == size_t(1 + 2 * RACE_CALLS));
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
 }
 
 CCL_NAMESPACE_END

@@ -148,7 +148,7 @@ ImageManager::~ImageManager() = default;
 
 ImageHandle ImageManager::add_image(const PainterlyImagePixels &pixels, const ImageParams &params)
 {
-  unique_ptr<Storage> storage = make_unique<Storage>();
+  std::shared_ptr<Storage> storage = std::make_shared<Storage>();
   PainterlyImageMetaData &metadata = storage->metadata;
 
   /* scene/image.cpp:482-489: the texture's size, interpolation and extension. The metadata's

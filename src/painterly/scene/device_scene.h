@@ -20,6 +20,7 @@
 #include "painterly/bvh/embree.h"
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/types.h"
+#include "scene/image.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -57,6 +58,14 @@ class PainterlyDeviceScene {
   std::vector<AttributeMap> cycles_attributes_map;
   std::vector<float2> cycles_attributes_float2;
   std::vector<packed_float3> cycles_attributes_float3;
+  /* The Cycles image arrays (CORE-1): copies of the host scene's image_textures and image_info,
+   * taken by device_update. The kernel reads these copies and never the host manager's vectors,
+   * which a later Scene.add_image may reallocate. cycles_image_pixels holds shared ownership of
+   * the pixel storage that each image_info's data points into, so a Scene.clear() cannot free the
+   * pixels a render reads. */
+  std::vector<KernelImageTexture> cycles_image_textures;
+  std::vector<KernelImageInfo> cycles_image_info;
+  std::vector<std::shared_ptr<const ImageManager::Storage>> cycles_image_pixels;
 
   /* The read-only view of this device scene for one render. Valid until the next device_update or
    * until this object is destroyed: it points into the vectors above. */

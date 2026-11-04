@@ -4,7 +4,9 @@
 #include "painterly/scene/device_scene.h"
 
 #include <memory>
+#include <mutex>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "painterly/scene/scene.h"
@@ -113,6 +115,11 @@ void PainterlyDeviceScene::bind_globals()
   cycles_.attributes_float2.width = int(cycles_attributes_float2.size());
   cycles_.attributes_float3.data = array_or_null(cycles_attributes_float3);
   cycles_.attributes_float3.width = int(cycles_attributes_float3.size());
+  /* The image arrays (CORE-1): the device scene's copies, never the host manager's vectors. */
+  cycles_.image_textures.data = array_or_null(cycles_image_textures);
+  cycles_.image_textures.width = int(cycles_image_textures.size());
+  cycles_.image_info.data = array_or_null(cycles_image_info);
+  cycles_.image_info.width = int(cycles_image_info.size());
 }
 
 PainterlyGlobalsCPU PainterlyDeviceScene::globals() const
@@ -130,8 +137,11 @@ const DeviceScene &PainterlyDeviceScene::cycles_device_scene() const
   return *cycles_dscene_;
 }
 
-void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
+void PainterlyScene::device_update(PainterlyDeviceScene &ds)
 {
+  /* CORE-2: the scene's mutex covers the whole update, which writes cycles_->dscene and the
+   * shaders' ids and reads every list that a mutator writes. */
+  const std::unique_lock<std::mutex> lock = lock_scene();
   /* The strong guarantee: every array and the Embree scene are built in locals below, and `ds` is
    * written only by the commit at the end, after every check has passed. A throw therefore leaves
    * the device scene exactly as it was: its arrays, its kernel data, the BVH and the pointers that
@@ -162,6 +172,19 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   std::unique_ptr<PainterlyEmbreeScene, decltype(&painterly_embree_scene_free)> new_bvh(
       nullptr, painterly_embree_scene_free);
 
+  /* The image arrays of the host scene's manager (T6.8:836-838), copied here (CORE-1): the
+   * manager's vectors may move on the next add_image, and its storage is freed by clear(), so the
+   * device scene keeps its own copies and shares the pixel storage. */
+  const ImageManager &images = *cycles_->image_manager;
+  const auto &manager_textures = images.get_image_textures();
+  const auto &manager_info = images.get_image_info();
+  const auto &manager_pixels = images.get_image_storage();
+  std::vector<KernelImageTexture> new_image_textures(manager_textures.begin(),
+                                                     manager_textures.end());
+  std::vector<KernelImageInfo> new_image_info(manager_info.begin(), manager_info.end());
+  std::vector<std::shared_ptr<const ImageManager::Storage>> new_image_pixels(
+      manager_pixels.begin(), manager_pixels.end());
+
   /* --- Materials: flatten the lobes (SPEC §6). --- */
   for (const PainterlyMaterial &material : materials) {
     material.validate();
@@ -170,6 +193,15 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
     if (material.shader >= 0 && size_t(material.shader) >= cycles_->shaders.size()) {
       throw std::invalid_argument(
           "PainterlyScene::device_update: material shader index out of range");
+    }
+    /* CORE-4: Cycles compiles only a referenced shader (SVMCompiler.compile_type.inc:69), so an
+     * unreferenced one would render black with no error. add_node_material references the shader;
+     * an edit of the public `materials` list may not have. */
+    if (material.shader >= 0 && cycles_->shaders[size_t(material.shader)]->reference_count() == 0)
+    {
+      throw std::invalid_argument("PainterlyScene::device_update: material shader " +
+                                  std::to_string(material.shader) +
+                                  " is not referenced (its reference_count() is 0)");
     }
     KernelPainterlyMaterial kernel_material{};
     kernel_material.lobe_offset = int(new_lobes.size());
@@ -438,6 +470,15 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
     throw std::invalid_argument(
         "PainterlyScene::device_update: background shader index out of range");
   }
+  /* CORE-4: the world shader is referenced by set_background_shader, but `background` is public,
+   * so an unreferenced index is refused here, as a material's is. */
+  if (background.cycles_shader >= 0 &&
+      cycles_->shaders[size_t(background.cycles_shader)]->reference_count() == 0)
+  {
+    throw std::invalid_argument("PainterlyScene::device_update: background shader " +
+                                std::to_string(background.cycles_shader) +
+                                " is not referenced (its reference_count() is 0)");
+  }
   /* The world shader the compiler tags as the background (shader_manager.h:48, :242), derived
    * from the scene's field at every update, so that a clear() or a re-bind cannot leave a stale
    * pointer behind. A nullptr means no shader is the background, which is Cycles' state before a
@@ -472,6 +513,9 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   ds.cycles_attributes_map = std::move(new_cycles_attributes_map);
   ds.cycles_attributes_float2 = std::move(new_cycles_attributes_float2);
   ds.cycles_attributes_float3 = std::move(new_cycles_attributes_float3);
+  ds.cycles_image_textures = std::move(new_image_textures);
+  ds.cycles_image_info = std::move(new_image_info);
+  ds.cycles_image_pixels = std::move(new_image_pixels);
   ds.data = new_data;
   /* The Cycles arrays, by pointer: steal_data() frees this device scene's old array and takes the
    * scratch's, so nothing here throws (util/array.h:113-125). The pointers the previous
@@ -484,17 +528,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds) const
   ds.cycles_dscene_->data = cycles_->dscene.data;
   ds.cycles_dscene_->data.cam = new_cycles_cam;
   PainterlyShaderManager::bind_kernel_globals(*ds.cycles_dscene_, ds.cycles_);
-  /* The image arrays of the host scene's manager (T6.8:836-838). Bound here and not in the
-   * manager, because the globals are the device scene's: KernelImageInfo::data points into the
-   * manager's pixel storage, which stays valid until the manager is destroyed (image.h:191-194),
-   * and every device update rebinds, so an image added after a previous update is seen by the next
-   * one. Every other image array stays empty. Assignments only, so nothing here throws. */
-  const ImageManager &images = *cycles_->image_manager;
-  KernelGlobalsCPU &cycles = ds.cycles_;
-  cycles.image_textures.data = images.get_image_textures().data();
-  cycles.image_textures.width = int(images.get_image_textures().size());
-  cycles.image_info.data = images.get_image_info().data();
-  cycles.image_info.width = int(images.get_image_info().size());
+  /* The image arrays are bound by bind_globals, from the copies committed above (CORE-1). */
   /* Takes ownership of the new Embree scene; releases the previous one, or none when the scene has
    * no triangles. */
   ds.set_bvh(new_bvh.release());

@@ -93,7 +93,7 @@ void build_scene(PainterlyScene &scene, const int material)
 // Renders the scene directly, as the render loop of test_session.cpp:186-207 (render_directly)
 // does: object ids once, then the passes, on one thread. Both sides of every comparison use this
 // helper.
-PainterlyRenderBuffers render_one_thread(const PainterlyScene &scene)
+PainterlyRenderBuffers render_one_thread(PainterlyScene &scene)
 {
   PainterlyDeviceScene ds;
   scene.device_update(ds);

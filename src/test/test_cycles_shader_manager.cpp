@@ -654,4 +654,90 @@ TEST_CASE("cycles shader manager: the closure budget comes from kernel_data.max_
         nullptr);
 }
 
+/* CORE-3 and CORE-4 (M6b-FIX-TQ7a). */
+
+namespace {
+
+/* The side of the smallpaint camera of the reference-count cases. */
+constexpr int REFERENCE_SIDE = 8;
+
+/* Geometry.Position -> VectorTransform.Vector -> Emission.Color: NODE_VECTOR_TRANSFORM, which the
+ * SVM refuses (test_cycles_svm_unsupported.cpp), so a world that still references it throws. */
+unique_ptr<ShaderGraph> unsupported_graph()
+{
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *geometry = create_node_by_name(*graph, "geometry");
+  ShaderNode *transform = create_node_by_name(*graph, "vector_transform");
+  ShaderNode *emission = create_node_by_name(*graph, "emission");
+  graph->connect(geometry->output("Position"), transform->input("Vector"));
+  graph->connect(transform->output("Vector"), emission->input("Color"));
+  graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+  return graph;
+}
+
+}  // namespace
+
+TEST_CASE("cycles shader manager: a replaced world shader is dereferenced and no longer compiled")
+{
+  /* CORE-3: set_background_shader dereferences the shader it replaces, and unbinding dereferences
+   * too. The unsupported world is refused while it is referenced, so the rebind must release it
+   * before device_update runs. Under the mutant that never dereferences, the second update throws.
+   */
+  PainterlyScene scene;
+  scene.set_camera_smallpaint(REFERENCE_SIDE, REFERENCE_SIDE);
+  const int unsupported = scene.add_shader(unsupported_graph());
+  const int supported = scene.add_shader(diffuse_graph(make_float3(0.5f)));
+
+  scene.set_background_shader(unsupported);
+  PainterlyDeviceScene ds;
+  /* The premise: a referenced unsupported world shader is refused. */
+  CHECK_THROWS_AS(scene.device_update(ds), std::runtime_error);
+
+  scene.set_background_shader(supported);
+  CHECK_NOTHROW(scene.device_update(ds));
+  CHECK(ds.data.background.cycles_shader == supported);
+
+  /* Bound again and unbound: each change balances its reference, so the unsupported graph is
+   * referenced again only while it is bound, and an unbound world compiles nothing that refuses.
+   */
+  scene.set_background_shader(unsupported);
+  scene.set_background_shader(-1);
+  CHECK_NOTHROW(scene.device_update(ds));
+  CHECK(ds.data.background.cycles_shader == -1);
+}
+
+TEST_CASE(
+    "cycles shader manager: an unreferenced shader named by a material or the world is an error")
+{
+  /* CORE-4: Cycles compiles only a referenced shader, so a material that names an unreferenced one
+   * would render black with no error. add_shader does not reference, so an edit of the public
+   * `materials` list that names it is the case the check catches. */
+  PainterlyScene scene;
+  scene.set_camera_smallpaint(REFERENCE_SIDE, REFERENCE_SIDE);
+  const int shader = scene.add_shader(diffuse_graph(make_float3(1.0f)));
+  PainterlyMaterial stray;
+  stray.shader = shader;
+  scene.materials.push_back(stray);
+  PainterlyDeviceScene ds;
+  CHECK_THROWS_WITH_AS(scene.device_update(ds),
+                       "PainterlyScene::device_update: material shader 0 is not referenced "
+                       "(its reference_count() is 0)",
+                       std::invalid_argument);
+
+  /* add_node_material references the shader, and then the same update succeeds. */
+  scene.add_node_material(shader);
+  CHECK_NOTHROW(scene.device_update(ds));
+
+  /* The world is public too: an unreferenced index written to it is refused as a material's is. */
+  PainterlyScene world;
+  world.set_camera_smallpaint(REFERENCE_SIDE, REFERENCE_SIDE);
+  world.add_shader(diffuse_graph(make_float3(1.0f)));
+  world.background.cycles_shader = 0;
+  PainterlyDeviceScene world_ds;
+  CHECK_THROWS_WITH_AS(world.device_update(world_ds),
+                       "PainterlyScene::device_update: background shader 0 is not referenced "
+                       "(its reference_count() is 0)",
+                       std::invalid_argument);
+}
+
 CCL_NAMESPACE_END

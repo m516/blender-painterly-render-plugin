@@ -15,7 +15,7 @@
 
 CCL_NAMESPACE_BEGIN
 
-PainterlySession::PainterlySession(const PainterlyScene &scene, const int threads)
+PainterlySession::PainterlySession(PainterlyScene &scene, const int threads)
     : scene_(&scene), pool_(threads)
 {
 }

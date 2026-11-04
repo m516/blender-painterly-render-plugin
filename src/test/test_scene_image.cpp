@@ -33,7 +33,11 @@
 #include <stdexcept>
 #include <vector>
 
+#include "painterly/integrator/buffers.h"
+#include "painterly/session/session.h"
+#include <climits>
 #include <doctest/doctest.h>
+#include <string>
 
 CCL_NAMESPACE_BEGIN
 
@@ -152,7 +156,7 @@ TEST_CASE("painterly image: the colour space and the source type decide the stor
      */
     PainterlyImagePixels bytes;
     bytes.colorspace = PAINTERLY_IMAGE_COLORSPACE_CONVERTED;
-    set_image_bytes(bytes, 2, 1, source_bytes.data(), converted_rgba.data());
+    set_image_bytes(bytes, 0, 2, 1, source_bytes.data(), converted_rgba.data());
     CHECK(bytes.source_type == IMAGE_DATA_TYPE_BYTE4);
     CHECK(bytes.is_unassociated_alpha);
     CHECK(bytes.bytes.empty());
@@ -165,7 +169,7 @@ TEST_CASE("painterly image: the colour space and the source type decide the stor
     /* A float32 array of class converted: FLOAT4 kept, floats = the converted pixels. */
     PainterlyImagePixels floats;
     floats.colorspace = PAINTERLY_IMAGE_COLORSPACE_CONVERTED;
-    set_image_floats(floats, 2, 1, source_floats.data(), converted_rgba.data());
+    set_image_floats(floats, 0, 2, 1, source_floats.data(), converted_rgba.data());
     CHECK(floats.source_type == IMAGE_DATA_TYPE_FLOAT4);
     CHECK(!floats.is_unassociated_alpha);
     CHECK(floats.bytes.empty());
@@ -175,14 +179,14 @@ TEST_CASE("painterly image: the colour space and the source type decide the stor
     /* The other classes keep their own pixels: a byte buffer as bytes, a float buffer as floats.
      */
     PainterlyImagePixels scene_bytes;
-    set_image_bytes(scene_bytes, 2, 1, source_bytes.data(), nullptr);
+    set_image_bytes(scene_bytes, 0, 2, 1, source_bytes.data(), nullptr);
     CHECK(scene_bytes.source_type == IMAGE_DATA_TYPE_BYTE4);
     REQUIRE(scene_bytes.bytes.size() == 2);
     CHECK(scene_bytes.bytes[0].x == 1);
     CHECK(scene_bytes.bytes[1].w == 128);
     CHECK(scene_bytes.floats.empty());
     PainterlyImagePixels scene_floats;
-    set_image_floats(scene_floats, 2, 1, source_floats.data(), nullptr);
+    set_image_floats(scene_floats, 0, 2, 1, source_floats.data(), nullptr);
     CHECK(scene_floats.source_type == IMAGE_DATA_TYPE_FLOAT4);
     REQUIRE(scene_floats.floats.size() == 2);
     CHECK(scene_floats.floats[1].w == 0.5f);
@@ -191,13 +195,14 @@ TEST_CASE("painterly image: the colour space and the source type decide the stor
     /* The converted pixels are required for the class and refused for the others. */
     PainterlyImagePixels missing;
     missing.colorspace = PAINTERLY_IMAGE_COLORSPACE_CONVERTED;
-    CHECK_THROWS_AS(set_image_bytes(missing, 2, 1, source_bytes.data(), nullptr),
+    CHECK_THROWS_AS(set_image_bytes(missing, 0, 2, 1, source_bytes.data(), nullptr),
                     std::invalid_argument);
-    CHECK_THROWS_AS(set_image_floats(missing, 2, 1, source_floats.data(), nullptr),
+    CHECK_THROWS_AS(set_image_floats(missing, 0, 2, 1, source_floats.data(), nullptr),
                     std::invalid_argument);
     PainterlyImagePixels unexpected;
-    CHECK_THROWS_AS(set_image_bytes(unexpected, 2, 1, source_bytes.data(), converted_rgba.data()),
-                    std::invalid_argument);
+    CHECK_THROWS_AS(
+        set_image_bytes(unexpected, 0, 2, 1, source_bytes.data(), converted_rgba.data()),
+        std::invalid_argument);
 
     /* Through the manager: the converted byte source is stored as half floats, the float source
      * as floats. */
@@ -483,7 +488,7 @@ TEST_CASE("painterly image end to end: every storage class emits its texel at th
         }
         rgba.push_back(1.0f);
       }
-      set_image_floats(pixels, PROBE_SIDE, PROBE_SIDE, rgba.data(), nullptr);
+      set_image_floats(pixels, 0, PROBE_SIDE, PROBE_SIDE, rgba.data(), nullptr);
     }
     else {
       std::vector<uint8_t> rgba;
@@ -497,6 +502,7 @@ TEST_CASE("painterly image end to end: every storage class emits its texel at th
         converted.push_back(1.0f);
       }
       set_image_bytes(pixels,
+                      0,
                       PROBE_SIDE,
                       PROBE_SIDE,
                       rgba.data(),
@@ -544,6 +550,175 @@ TEST_CASE("painterly image end to end: every storage class emits its texel at th
         CHECK(emitted.z == expected[2]);
       }
     }
+  }
+}
+
+/* CORE-1 and CORE-6 (M6b-FIX-TQ7a). */
+
+/* The image of the CORE-1 cases: 2 x 2 float texels, none equal, so a lookup of any texel changes
+ * the render. Texel k channel c is 1/8 (k + 1) + 1/16 c (dyadic, inside [0, 1]). */
+constexpr int TEXEL_SIDE = 2;
+constexpr int TEXEL_COUNT = TEXEL_SIDE * TEXEL_SIDE;
+/* The side of the smallpaint camera of the CORE-1 session cases. */
+constexpr int SESSION_SIDE = 8;
+/* Passes of the CORE-1 session cases, in batches of one: each batch publishes a finished pass. */
+constexpr int SESSION_PASSES = 4;
+/* Images added after start(): the host manager's vectors double their capacity from 1, so 16 adds
+ * reallocate them several times. */
+constexpr int REALLOCATING_ADDS = 16;
+/* The threads of the session in the CORE-1 cases. Any count gives the same bits (SPEC §3). */
+constexpr int SESSION_THREADS = 2;
+
+PainterlyImagePixels texel_image()
+{
+  std::vector<float> rgba;
+  for (int k = 0; k < TEXEL_COUNT; k++) {
+    for (int c = 0; c < 3; c++) {
+      rgba.push_back(0.125f * float(k + 1) + 0.0625f * float(c));
+    }
+    rgba.push_back(1.0f);
+  }
+  PainterlyImagePixels image;
+  set_image_floats(image, 0, TEXEL_SIDE, TEXEL_SIDE, rgba.data(), nullptr);
+  return image;
+}
+
+/* The CORE-1 scene: a plane at z = -4 in front of the smallpaint camera, emitting the image's
+ * Color through an Image Texture (its Vector is unlinked, so it takes the default coordinates). */
+void build_image_plane(PainterlyScene &scene)
+{
+  painterly_cycles_shader_node_types();
+  const int image = scene.add_image(texel_image(), ImageParams());
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ImageTextureNode *image_node = static_cast<ImageTextureNode *>(
+      graph->create_node(NodeType::find(ustring("image_texture"))));
+  set_image_slot_handle(*image_node, scene.image_handle(image));
+  ShaderNode *emission = graph->create_node(NodeType::find(ustring("emission")));
+  emission->input("Strength")->set(1.0f);
+  graph->connect(image_node->output("Color"), emission->input("Color"));
+  graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+  const int shader = scene.add_shader(std::move(graph));
+  const int material = scene.add_node_material(shader);
+  scene.add_plane(make_double3(0.0, 0.0, 1.0), 4.0, material, -1);
+  scene.set_camera_smallpaint(SESSION_SIDE, SESSION_SIDE);
+}
+
+/* What a session does to the scene once start() has returned. */
+enum class SessionMutation { NONE, REALLOCATE, CLEAR };
+
+/* Renders the CORE-1 scene through a session, applies `mutation` right after start(), and returns
+ * the published buffers of the finished render. */
+PainterlyRenderBuffers render_with_mutation(const SessionMutation mutation)
+{
+  PainterlyScene scene;
+  build_image_plane(scene);
+  PainterlySession session(scene, SESSION_THREADS);
+  session.start(SESSION_PASSES, 1);
+  if (mutation == SessionMutation::REALLOCATE) {
+    for (int i = 0; i < REALLOCATING_ADDS; i++) {
+      scene.add_image(texel_image(), ImageParams());
+    }
+  }
+  else if (mutation == SessionMutation::CLEAR) {
+    scene.clear();
+  }
+  REQUIRE(session.wait(-1.0));
+  REQUIRE(session.progress().state == PainterlySessionState::STATE_DONE);
+  return session.buffers_copy();
+}
+
+/* True when two buffer sets hold the same size, pass count and bits. */
+bool same_render(const PainterlyRenderBuffers &a, const PainterlyRenderBuffers &b)
+{
+  return a.width == b.width && a.height == b.height && a.passes_done == b.passes_done &&
+         a.combined.size() == b.combined.size() && a.k_consumed.size() == b.k_consumed.size() &&
+         a.object_id.size() == b.object_id.size() &&
+         std::memcmp(a.combined.data(), b.combined.data(), a.combined.size() * sizeof(double)) ==
+             0 &&
+         std::memcmp(a.k_consumed.data(),
+                     b.k_consumed.data(),
+                     a.k_consumed.size() * sizeof(uint64_t)) == 0 &&
+         std::memcmp(
+             a.object_id.data(), b.object_id.data(), a.object_id.size() * sizeof(int32_t)) == 0;
+}
+
+TEST_CASE("painterly image: a device update keeps its image arrays through add_image and clear()")
+{
+  /* CORE-1: the kernel reads the device scene's copies of image_textures and image_info, and the
+   * pixels they point to. A later add_image may reallocate the host manager's vectors, and clear()
+   * frees its storage; neither may change what the device scene reads. The mutant that binds the
+   * manager's vectors directly reads a freed buffer here. */
+  PainterlyScene scene;
+  CHECK(scene.add_image(float_image(TEXEL_SIDE, TEXEL_SIDE, 0.5f), ImageParams()) == 0);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  for (int i = 0; i < REALLOCATING_ADDS; i++) {
+    scene.add_image(float_image(1, 1, 0.25f), ImageParams());
+  }
+  const KernelGlobalsCPU &cycles = cycles_globals(ds);
+  REQUIRE(cycles.image_textures.width == 1);
+  REQUIRE(cycles.image_info.width == 1);
+  const KernelImageInfo info = cycles.image_info.fetch(0);
+  REQUIRE(info.width == TEXEL_SIDE);
+  const float4 *pixels = reinterpret_cast<const float4 *>(uintptr_t(info.data));
+  for (int k = 0; k < TEXEL_COUNT; k++) {
+    CHECK(pixels[k].x == 0.5f);
+  }
+
+  scene.clear();
+  REQUIRE(cycles_globals(ds).image_info.width == 1);
+  const float4 *after_clear = reinterpret_cast<const float4 *>(
+      uintptr_t(cycles_globals(ds).image_info.fetch(0).data));
+  for (int k = 0; k < TEXEL_COUNT; k++) {
+    CHECK(after_clear[k].x == 0.5f);
+  }
+}
+
+TEST_CASE(
+    "painterly image session: add_image or clear() after start() leaves the render as it was")
+{
+  /* CORE-1, through a render: the session takes its snapshot in start(), so the images the scene
+   * gains or loses afterwards must not reach the pixels. The reference is the same session with no
+   * mutation. Under the mutant the render reads the host manager's freed vectors, and the pixels
+   * depend on the timing of the mutation. */
+  const PainterlyRenderBuffers reference = render_with_mutation(SessionMutation::NONE);
+  CHECK(reference.passes_done == SESSION_PASSES);
+  CHECK(same_render(render_with_mutation(SessionMutation::REALLOCATE), reference));
+  CHECK(same_render(render_with_mutation(SessionMutation::CLEAR), reference));
+}
+
+TEST_CASE("painterly image: a dimension above INT_MAX is rejected before any resize")
+{
+  /* CORE-6: the kernel's extents are ints (scene/image.cpp:483-484), and the binding passes the
+   * array's shape unconverted. A width above INT_MAX must throw std::invalid_argument, which the
+   * binding reports as a ValueError, and nothing is resized. The height is 0, so a mutant without
+   * the bound allocates nothing and fails by not throwing. The message names the index the image
+   * would get (here 3, the fourth image of a scene) and the dimensions. */
+  const size_t too_wide = size_t(INT_MAX) + 1;
+  const size_t index = 3;
+  PainterlyImagePixels image;
+  image.colorspace = PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR;
+  CHECK_THROWS_AS(set_image_bytes(image, index, too_wide, 0, nullptr, nullptr),
+                  std::invalid_argument);
+  CHECK_THROWS_AS(set_image_floats(image, index, too_wide, 0, nullptr, nullptr),
+                  std::invalid_argument);
+  /* The height has the same bound, and a width of 0 keeps the product test from applying. */
+  CHECK_THROWS_AS(set_image_bytes(image, index, 0, too_wide, nullptr, nullptr),
+                  std::invalid_argument);
+  CHECK_THROWS_AS(set_image_floats(image, index, 0, too_wide, nullptr, nullptr),
+                  std::invalid_argument);
+  CHECK(image.bytes.empty());
+  CHECK(image.floats.empty());
+  CHECK(image.width == 0);
+  try {
+    set_image_floats(image, index, too_wide, 0, nullptr, nullptr);
+  }
+  catch (const std::invalid_argument &error) {
+    /* The message names the image's index and dimensions. */
+    const std::string message = error.what();
+    CHECK(message.find("image 3 ") != std::string::npos);
+    CHECK(message.find("2147483648 x 0") != std::string::npos);
   }
 }
 

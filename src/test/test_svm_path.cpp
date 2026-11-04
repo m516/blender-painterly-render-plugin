@@ -159,7 +159,7 @@ void build_reference_scene(PainterlyScene &scene,
 }
 
 /* Renders all passes on one thread, as test_path_trace.cpp's render_scene does. */
-PainterlyRenderBuffers render_one_thread(const PainterlyScene &scene)
+PainterlyRenderBuffers render_one_thread(PainterlyScene &scene)
 {
   PainterlyDeviceScene ds;
   scene.device_update(ds);
@@ -552,7 +552,7 @@ void independent_lobes(const PainterlyGlobalsCPU &kg,
 
 /* painterly_trace_pixel of pixel (row, col), pass 0, on `scene`, with K at the chain start of
  * that row (the film's own start, so the K draws match a render). */
-PainterlyPathResult trace_one_pixel(const PainterlyScene &scene, const int row, const int col)
+PainterlyPathResult trace_one_pixel(PainterlyScene &scene, const int row, const int col)
 {
   PainterlyDeviceScene ds;
   scene.device_update(ds);

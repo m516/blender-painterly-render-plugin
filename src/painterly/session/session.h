@@ -68,10 +68,11 @@ struct PainterlySessionProgress {
 class PainterlySession {
  public:
   /* Holds a reference to `scene` until start() takes the snapshot, so the scene must outlive the
-   * session (T3.15: the Python Session keeps its Scene alive). `threads` is the size of the render
-   * pool: 0 means std::thread::hardware_concurrency() (PainterlyThreadPool). Throws
+   * session (T3.15: the Python Session keeps its Scene alive). The reference is not const: start()
+   * calls PainterlyScene::device_update, which is not const (CORE-2). `threads` is the size of the
+   * render pool: 0 means std::thread::hardware_concurrency() (PainterlyThreadPool). Throws
    * std::invalid_argument for a negative count. Nothing is copied yet. */
-  PainterlySession(const PainterlyScene &scene, int threads);
+  PainterlySession(PainterlyScene &scene, int threads);
   /* Cancels a running render and joins its thread. */
   ~PainterlySession();
 
@@ -117,7 +118,7 @@ class PainterlySession {
   /* Seconds from the start of the current render. The caller holds mutex_. */
   double seconds_since_start() const;
 
-  const PainterlyScene *scene_;
+  PainterlyScene *scene_;
   /* The snapshot of start(); the render thread reads it through PainterlyGlobalsCPU. */
   PainterlyDeviceScene device_scene_;
   /* The render pool of `threads`. */

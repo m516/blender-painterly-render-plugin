@@ -3,7 +3,11 @@
 
 #include "painterly/scene/scene.h"
 
+#include <climits>
+#include <cstdint>
+#include <mutex>
 #include <stdexcept>
+#include <string>
 
 #include "painterly/scene/device_scene.h"
 #include "painterly/scene/svm/shader_manager.h"
@@ -34,8 +38,23 @@ PainterlyScene::PainterlyScene() : cycles_(make_unique<Scene>())
  * before ~LookupTables asserts that none is left (intern/cycles/scene/tables.cpp:24). */
 PainterlyScene::~PainterlyScene() = default;
 
+/* CORE-2: the one place that takes mutex_. It counts the take for the test hook (scene.h). */
+std::unique_lock<std::mutex> PainterlyScene::lock_scene() const
+{
+  std::unique_lock<std::mutex> lock(mutex_);
+  lock_acquisitions_++;
+  return lock;
+}
+
+size_t PainterlyScene::lock_acquisitions() const
+{
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return lock_acquisitions_;
+}
+
 void PainterlyScene::clear()
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   materials.clear();
   analytic.clear();
   meshes.clear();
@@ -58,6 +77,7 @@ void PainterlyScene::clear()
 int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,
                                  const double3 emission)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   PainterlyMaterial material;
   material.lobes = lobes;
   material.emission = emission;
@@ -69,11 +89,9 @@ int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,
 /* The pixels of `count` RGBA float32 values, row 0 first, as the image's floats. */
 static vector<float4> float4_pixels(const float *rgba, const size_t count)
 {
-  /* RGBA: the four channels of an image, the last axis of the pyi's (H, W, 4). */
-  constexpr size_t RGBA_CHANNELS = 4;
   vector<float4> pixels(count);
   for (size_t i = 0; i < count; i++) {
-    const float *px = rgba + i * RGBA_CHANNELS;
+    const float *px = rgba + i * PAINTERLY_RGBA_CHANNELS;
     pixels[i] = make_float4(px[0], px[1], px[2], px[3]);
   }
   return pixels;
@@ -94,17 +112,39 @@ static void check_converted_pixels(const PainterlyImagePixels &image, const floa
   }
 }
 
+/* CORE-6: the pixel count of a width x height image, which add_image will give the index `index`.
+ * Each dimension is at most INT_MAX, the extent the kernel's int arrays and KernelImageTexture
+ * hold (scene/image.cpp:483-484), and the product is at most SIZE_MAX, so the allocation below can
+ * be sized. Throws std::invalid_argument naming the index and the dimensions, so the binding
+ * reports a ValueError for an image it cannot hold. With each dimension at most INT_MAX, the
+ * product is at most (2^31 - 1)^2 < 2^62, so on a 64-bit size_t the product test never fails; it
+ * is kept for a 32-bit size_t, where a product can overflow. */
+static size_t painterly_image_pixel_count(const size_t index,
+                                          const size_t width,
+                                          const size_t height)
+{
+  if (width > size_t(INT_MAX) || height > size_t(INT_MAX) ||
+      (width != 0 && height > SIZE_MAX / width))
+  {
+    throw std::invalid_argument("add_image: image " + std::to_string(index) + " of " +
+                                std::to_string(width) + " x " + std::to_string(height) +
+                                " pixels is too large: each dimension must be at most INT_MAX and "
+                                "the pixel count must fit in size_t");
+  }
+  return width * height;
+}
+
 void set_image_bytes(PainterlyImagePixels &image,
-                     const int width,
-                     const int height,
+                     const size_t index,
+                     const size_t width,
+                     const size_t height,
                      const uint8_t *rgba,
                      const float *converted_rgba)
 {
+  const size_t count = painterly_image_pixel_count(index, width, height);
   check_converted_pixels(image, converted_rgba);
-  constexpr size_t RGBA_CHANNELS = 4;
-  const size_t count = size_t(width) * size_t(height);
-  image.width = width;
-  image.height = height;
+  image.width = int(width);
+  image.height = int(height);
   /* A byte buffer is unassociated (blender/image.cpp:62), and its source type is BYTE4 whatever
    * the colour space: a converted byte source is stored as half floats (image.cpp:180-183). */
   image.source_type = IMAGE_DATA_TYPE_BYTE4;
@@ -118,21 +158,22 @@ void set_image_bytes(PainterlyImagePixels &image,
   }
   image.bytes.resize(count);
   for (size_t i = 0; i < count; i++) {
-    const uint8_t *px = rgba + i * RGBA_CHANNELS;
+    const uint8_t *px = rgba + i * PAINTERLY_RGBA_CHANNELS;
     image.bytes[i] = make_uchar4(px[0], px[1], px[2], px[3]);
   }
 }
 
 void set_image_floats(PainterlyImagePixels &image,
-                      const int width,
-                      const int height,
+                      const size_t index,
+                      const size_t width,
+                      const size_t height,
                       const float *rgba,
                       const float *converted_rgba)
 {
+  const size_t count = painterly_image_pixel_count(index, width, height);
   check_converted_pixels(image, converted_rgba);
-  const size_t count = size_t(width) * size_t(height);
-  image.width = width;
-  image.height = height;
+  image.width = int(width);
+  image.height = int(height);
   /* A float buffer is not associated (blender/image.cpp:62). */
   image.source_type = IMAGE_DATA_TYPE_FLOAT4;
   image.is_unassociated_alpha = false;
@@ -142,6 +183,7 @@ void set_image_floats(PainterlyImagePixels &image,
 
 int PainterlyScene::add_image(const PainterlyImagePixels &pixels, const ImageParams &params)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   /* The Cycles host scene is B2's `cycles_` (BRIEF.md:38-39); its image manager is the one this
    * card adds. Every call adds a new image (image.h:170-175), so the index is the count of images
    * so far: dense from 0, which the pyi promises. Invalid pixels give a missing image whose
@@ -152,8 +194,15 @@ int PainterlyScene::add_image(const PainterlyImagePixels &pixels, const ImagePar
   return index;
 }
 
-const ImageHandle &PainterlyScene::image_handle(const int image) const
+int PainterlyScene::image_count() const
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  return int(image_handles_.size());
+}
+
+ImageHandle PainterlyScene::image_handle(const int image) const
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
   if (image < 0 || size_t(image) >= image_handles_.size()) {
     throw std::invalid_argument("PainterlyScene::image_handle: image index out of range");
   }
@@ -162,6 +211,7 @@ const ImageHandle &PainterlyScene::image_handle(const int image) const
 
 int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   unique_ptr<Shader> shader = make_unique<Shader>();
   /* A null graph is stored as is: the shader manager reports it at device_update (TQ.4 F5).
    * Shader::set_graph would dereference it (scene/shader.cpp:283-312 reads graph->output()). */
@@ -174,6 +224,7 @@ int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph)
 
 int PainterlyScene::add_node_material(const int shader)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   if (shader < 0 || size_t(shader) >= cycles_->shaders.size()) {
     throw std::invalid_argument("PainterlyScene::add_node_material: shader index out of range");
   }
@@ -192,6 +243,7 @@ int PainterlyScene::add_sphere(const double3 center,
                                const int object_id,
                                const KernelPainterlySpotProfile *spot)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   PainterlyAnalyticPrimitive prim;
   prim.type = ANALYTIC_SPHERE;
   prim.intersection = intersection;
@@ -211,6 +263,7 @@ int PainterlyScene::add_plane(const double3 normal,
                               const int material,
                               const int object_id)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   PainterlyAnalyticPrimitive prim;
   prim.type = ANALYTIC_PLANE;
   prim.material = material;
@@ -228,6 +281,7 @@ int PainterlyScene::add_mesh(const std::vector<float> &vertices,
                              const std::vector<float> &corner_uvs,
                              const std::vector<float> &generated)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   PainterlyMesh mesh;
   mesh.vertices = vertices;
   mesh.triangles = triangles;
@@ -244,6 +298,7 @@ int PainterlyScene::add_object(const int mesh,
                                const float object_to_world[12],
                                const int object_id)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   if (mesh < 0 || size_t(mesh) >= meshes.size()) {
     throw std::invalid_argument("PainterlyScene::add_object: mesh index out of range");
   }
@@ -259,6 +314,7 @@ int PainterlyScene::add_object(const int mesh,
 
 void PainterlyScene::set_camera_smallpaint(const int width, const int height)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   camera.set_smallpaint(width, height);
 }
 
@@ -268,6 +324,7 @@ void PainterlyScene::set_camera_perspective(const int width,
                                             const double camera_to_world[12],
                                             const PainterlyCameraFit fit)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   camera.set_projective(
       PAINTERLY_CAMERA_PERSPECTIVE, width, height, raster_to_camera, camera_to_world, fit);
 }
@@ -278,17 +335,20 @@ void PainterlyScene::set_camera_orthographic(const int width,
                                              const double camera_to_world[12],
                                              const PainterlyCameraFit fit)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   camera.set_projective(
       PAINTERLY_CAMERA_ORTHOGRAPHIC, width, height, raster_to_camera, camera_to_world, fit);
 }
 
 void PainterlyScene::set_background(const double3 radiance)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   background.radiance = radiance;
 }
 
 void PainterlyScene::set_background_shader(const int shader)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   /* -1 is the constant radiance (BRIEF.md:184), so it is accepted and unbinds. An index is checked
    * here, where the caller chooses it; device_update checks it again, because `background` is a
    * public member and can be written directly. */
@@ -298,21 +358,32 @@ void PainterlyScene::set_background_shader(const int shader)
   }
   /* BRIEF.md:47-48: Cycles compiles a shader only while it is referenced
    * (SVMCompiler.compile_type.inc:69). Binding the same shader twice must not count twice, and
-   * nothing else tests the count than non-zero. */
-  if (shader >= 0 && shader != background.cycles_shader) {
-    cycles_->shaders[size_t(shader)]->reference();
+   * nothing else tests the count than non-zero. CORE-3: the previous world shader is dereferenced
+   * before the new one is referenced, and unbinding (-1) dereferences it, so a replaced world
+   * shader is no longer compiled. The previous index is checked as the new one is: the field can
+   * have been written directly. */
+  if (shader != background.cycles_shader) {
+    const int previous = background.cycles_shader;
+    if (previous >= 0 && size_t(previous) < cycles_->shaders.size()) {
+      cycles_->shaders[size_t(previous)]->dereference();
+    }
+    if (shader >= 0) {
+      cycles_->shaders[size_t(shader)]->reference();
+    }
   }
   background.cycles_shader = shader;
 }
 
 int PainterlyScene::add_sun(const double3 direction, const double angle, const double3 radiance)
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   background.add_sun(direction, angle, radiance);
   return int(background.suns.size()) - 1;
 }
 
 void PainterlyScene::set_spiral_object(const double rotation[9])
 {
+  const std::unique_lock<std::mutex> lock = lock_scene();
   for (int i = 0; i < 9; i++) {
     spiral_object_rotation_[i] = rotation[i];
   }

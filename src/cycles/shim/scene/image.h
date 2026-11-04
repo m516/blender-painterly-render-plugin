@@ -14,6 +14,8 @@
 
 #define PAINTERLY_SHIM_SCENE_IMAGE_H 1
 
+#include <memory>
+
 #include "util/colorspace.h"
 #include "util/half.h"
 #include "util/param.h"
@@ -185,6 +187,16 @@ void set_image_slot_handle(ShaderNode &node, const ImageHandle &handle);
  * from one thread, before rendering. */
 class ImageManager {
  public:
+  /* The pixels of one image in its storage type; only the vector of that type is non-empty. The
+   * device scene holds shared ownership of it (CORE-1, get_image_storage), so the pixels outlive
+   * a clear() of this manager. */
+  struct Storage {
+    PainterlyImageMetaData metadata;
+    vector<uchar4> bytes;
+    vector<half4> halfs;
+    vector<float4> floats;
+  };
+
   ImageManager();
   ~ImageManager();
 
@@ -224,17 +236,15 @@ class ImageManager {
   {
     return image_info;
   }
+  /* CORE-1: the pixel storage of every image, in index order. KernelImageInfo::data points into
+   * the storage of its image, so a device scene that keeps these pointers keeps them alive. */
+  const vector<std::shared_ptr<const Storage>> &get_image_storage() const
+  {
+    return images;
+  }
 
  private:
-  /* The pixels of one image in its storage type; only the vector of that type is non-empty. */
-  struct Storage {
-    PainterlyImageMetaData metadata;
-    vector<uchar4> bytes;
-    vector<half4> halfs;
-    vector<float4> floats;
-  };
-
-  vector<unique_ptr<Storage>> images;
+  vector<std::shared_ptr<const Storage>> images;
   vector<KernelImageTexture> image_textures;
   vector<KernelImageInfo> image_info;
 };
