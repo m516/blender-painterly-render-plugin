@@ -3919,6 +3919,21 @@ Do:
 Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0.
 allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `tests/blender/test_reference_node_materials.py`, `tools/build_extension.py`, `tests/core/test_release.py`, `tests/blender_it/test_release_package.py`, `tests/blender_it/test_repo_index_client.py`
 
+## M8-FIX-REL1c: REL1b's non-blocking minors (after v1.0 if need be)
+Why: REL1b's verifiers (2026-11-05). Opus ruling: DOCS-2 is met by the Film checkbox's label ("Smallpaint Reference
+Scene") and install.md's "First render" text. Blender labels a preset from its file name, so renaming the preset file is
+optional.
+Do:
+- `tools/release.py`: STAGED_PATHS includes `tools/` (the wheel build runs `tools/gen_svm_switch.py` and
+  `gen_fragment_units.py`); fix the module docstring's dirty-tree rule; a test that pins each STAGED_PATHS entry (an
+  untracked file there refuses) and the release notes' untracked-file line.
+- A test of the B11 gate's missing-blend branch (`PAINTERLY_REQUIRE_REFERENCE_BLEND` set and no blend: fail; unset:
+  skip).
+- `docs/install.md`: the supported-node list names Group, Reroute and Frame.
+- Stale "Until M6" docstrings; the no-milestone test's bare lower bound gets its origin or goes.
+- Optional: rename the preset file to `smallpaint_reference_scene.py`.
+allowedPaths: `tools/release.py`, `tests/core/test_release.py`, `tests/blender/test_reference_node_materials.py`, `docs/install.md`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `tests/blender/test_sync_lights_materials.py`, `src/blender/addon/presets/painterly/render/`
+
 ## M8-VERSION: the 1.0.0 version commit (REL.1 WORKFLOWS-6; run last, before the dry-run tag)
 Do: one commit that sets 1.0.0 in `pyproject.toml`, `src/blender/addon/blender_manifest.toml` and `CMakeLists.txt`
 (T8.1's procedure). `python3 -I tools/release.py plan --tag v1.0.0` then prints the release plan and exits 0.
