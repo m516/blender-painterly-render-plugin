@@ -12,20 +12,25 @@ Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's
 Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
 Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
 Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14:
-Gradient, Checker, Brick, Magic and Wave) and batch 15's two (N15: Geometry and Environment
-Texture). A node outside them has no row and :func:`export_graph` reports it. A Geometry output
-that Painterly's ShaderData does not provide has a row like any other, and
-:data:`UNPROVIDED_OUTPUTS` names it: its links are dropped.
+Gradient, Checker, Brick, Magic and Wave), batch 15's two (N15: Geometry and Environment
+Texture) and batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation,
+Separate and Combine Color, Separate and Combine XYZ). A node outside them has no row and
+:func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide
+has a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and
+Map Range are not rows: their Cycles class depends on the node's ``data_type`` (and Mix's
+``factor_mode``, shader.cpp:467-493, :518-532), while ``export._node_spec`` takes the type from
+the row alone (``row.cycles_type``, export.py:84-96), and export.py is outside batch 16's paths
+(N16 report).
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
 first candidate that the row names.
 
-Rule 3: :func:`enum_name` turns an RNA enum identifier (a Math or Vector Math ``operation``, or a
-BSDF's ``distribution`` or Principled's ``subsurface_method``) into Cycles' ``NodeEnum`` name: the
-lowercase of the identifier, except the four entries of :data:`ENUM_ALIASES`. Every BSDF identifier
-of bpy 5.2.2 lowercases onto its Cycles name, so the BSDF rows need no alias (batch 11's test pins
-it).
+Rule 3: :func:`enum_name` turns an RNA enum identifier (a Math or Vector Math ``operation``, a
+BSDF's ``distribution``, Principled's ``subsurface_method``, a Clamp ``clamp_type`` or a Separate or
+Combine Color ``mode``) into Cycles' ``NodeEnum`` name: the lowercase of the identifier, except the
+four entries of :data:`ENUM_ALIASES`. Every BSDF identifier of bpy 5.2.2 lowercases onto its Cycles
+name, so the BSDF rows need no alias (batch 11's test pins it); batch 16's enums do too.
 
 No value here is a tunable: every entry is a Cycles or Blender definition. Nothing is exported by
 this module; :mod:`export` uses it.
@@ -546,6 +551,33 @@ def _wave_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
+def _clamp_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `clamp_type` (a NodeEnum name): MINMAX or RANGE (ClampNode.inc:6-8).
+
+    Args:
+        node: a ``ShaderNodeClamp``; its ``clamp_type`` is Cycles' ``custom1`` (shader.cpp:533-536).
+
+    Returns:
+        ``{"clamp_type": str}``, one of ``minmax`` and ``range``.
+    """
+    return {"clamp_type": enum_name(node.clamp_type)}
+
+
+def _color_mode_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `color_type` (a NodeEnum name) of Separate and Combine Color (shader.cpp:494-504).
+
+    Blender's ``mode`` is Cycles' ``NodeCombSepColorType`` (``storage.mode``); the NodeEnum names
+    are ``rgb``, ``hsv`` and ``hsl`` (SeparateColorNode.inc:6-9, CombineColorNode.inc:6-9).
+
+    Args:
+        node: a ``ShaderNodeSeparateColor`` or ``ShaderNodeCombineColor``.
+
+    Returns:
+        ``{"color_type": str}``.
+    """
+    return {"color_type": enum_name(node.mode)}
+
+
 # The 31 linkable inputs of PrincipledBsdfNode.inc:21-60, in file order: the file's 32 SOCKET_IN_
 # lines less the internal SurfaceMixWeight (:62).
 PRINCIPLED_INPUTS: Final[tuple[str, ...]] = (
@@ -866,6 +898,44 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeTexEnvironment": NodeRow(
         "environment_texture", ("Vector",), ("Color", "Alpha"), _environment_texture_parameters
     ),
+    # ClampNode.inc:3-14. `Value`, `Min` and `Max` are floats, the output `Result`; `clamp_type` is
+    # a parameter (:6-8), read from Blender's `clamp_type` (shader.cpp:533-536).
+    "ShaderNodeClamp": NodeRow("clamp", ("Value", "Min", "Max"), ("Result",), _clamp_parameters),
+    # InvertNode.inc:3-10. `Fac` and `Color` are the linkable inputs, `Color` the output; no
+    # parameter.
+    "ShaderNodeInvert": NodeRow("invert", ("Fac", "Color"), ("Color",)),
+    # GammaNode.inc:3-10. `Color` and `Gamma` are the inputs, `Color` the output; no parameter.
+    "ShaderNodeGamma": NodeRow("gamma", ("Color", "Gamma"), ("Color",)),
+    # BrightContrastNode.inc:3-12. Blender's `Bright` and `Contrast` sockets (named Brightness and
+    # Contrast in the UI) keep their identifiers, so Cycles' `Bright` and `Contrast` are the names.
+    "ShaderNodeBrightContrast": NodeRow(
+        "brightness_contrast", ("Color", "Bright", "Contrast"), ("Color",)
+    ),
+    # HSVNode.inc:3-14. The Blender idname is ShaderNodeHueSaturation; its `Fac` socket is named
+    # Factor in the UI and keeps the identifier `Fac`, which is Cycles' name. No parameter.
+    "ShaderNodeHueSaturation": NodeRow(
+        "hsv", ("Hue", "Saturation", "Value", "Fac", "Color"), ("Color",)
+    ),
+    # SeparateColorNode.inc:3-15. `Type` is the `color_type` parameter (:6-9, `rgb`, `hsv`, `hsl`);
+    # the three outputs keep Blender's identifiers in every mode (`Red`, `Green`, `Blue`).
+    "ShaderNodeSeparateColor": NodeRow(
+        "separate_color",
+        ("Color",),
+        ("Red", "Green", "Blue"),
+        _color_mode_parameters,
+    ),
+    # CombineColorNode.inc:3-15. The same `color_type` parameter; the three inputs keep their
+    # identifiers in every mode, and the output is `Color`.
+    "ShaderNodeCombineColor": NodeRow(
+        "combine_color",
+        ("Red", "Green", "Blue"),
+        ("Color",),
+        _color_mode_parameters,
+    ),
+    # SeparateXYZNode.inc:3-12. One vector input and three float outputs; no parameter.
+    "ShaderNodeSeparateXYZ": NodeRow("separate_xyz", ("Vector",), ("X", "Y", "Z")),
+    # CombineXYZNode.inc:3-12. Three float inputs and one vector output; no parameter.
+    "ShaderNodeCombineXYZ": NodeRow("combine_xyz", ("X", "Y", "Z"), ("Vector",)),
 }
 
 

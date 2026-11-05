@@ -305,6 +305,21 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "environment_texture_mirror_ball": _batch_builder(
         "golden_batch_15_scenes.py", "environment_texture_mirror_ball_scene"
     ),
+    # Batch 16 (N16): golden_batch_16_scenes.py, loaded by path when its scene is called.
+    "clamp_minmax": _batch_builder("golden_batch_16_scenes.py", "clamp_minmax_scene"),
+    "clamp_range": _batch_builder("golden_batch_16_scenes.py", "clamp_range_scene"),
+    "invert": _batch_builder("golden_batch_16_scenes.py", "invert_scene"),
+    "gamma": _batch_builder("golden_batch_16_scenes.py", "gamma_scene"),
+    "brightness_contrast": _batch_builder("golden_batch_16_scenes.py", "brightness_contrast_scene"),
+    "hue_saturation": _batch_builder("golden_batch_16_scenes.py", "hue_saturation_scene"),
+    "separate_combine_color_rgb": _batch_builder(
+        "golden_batch_16_scenes.py", "separate_combine_color_rgb_scene"
+    ),
+    # The HSV and HSL colour modes are not registered: their scenes miss the band (V1X-N16 gaps
+    # table, EXP-016); their builders stay in golden_batch_16_scenes.py for that experiment.
+    "separate_combine_xyz": _batch_builder(
+        "golden_batch_16_scenes.py", "separate_combine_xyz_scene"
+    ),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
