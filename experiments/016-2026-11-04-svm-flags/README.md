@@ -207,3 +207,87 @@ against every build and both kernels: Magic 26.06, Wave 4.125 and 2.125, and Noi
 C_sse42). Their constant-input scenes are bit for bit, so the remaining difference is how the two engines compute
 Generated, which a steep node amplifies; texcoord_generated's own 0.875 band units are that difference before
 amplification.
+
+## Review (2026-11-05)
+
+Independent review of 46ea3d6 against the pre-registration 2904f6b. Results and Conclusion above are unchanged.
+
+**Pre-registration.** Background, Hypothesis and Method are byte-identical between 2904f6b and 46ea3d6 (`diff` of
+the README up to `## Results`); 2904f6b's Results and Conclusion read "Pending."
+
+**Deviations.** All seven are declared. None changes a pre-registered number:
+1. Merging N13 and N14 instead of waiting for them to land on `v1x` is harmless. The node rows the Method names are
+   the ones measured.
+2. Builds patched the tracked `cmake/painterly_embree_config.cmake` in place (`build_variants.sh:51,56`), not in
+   throwaway worktrees. The results are unaffected: in the experiment's worktree, each `build/exp016-<v>/build.ninja`
+   gives `path_trace.cpp` the declared flags, and each installed module has the same GNU BuildID as its build-directory
+   module. This review rebuilt all three from 46ea3d6 in scratch copies and got the same build-directory module
+   sha256 (f2da5a23…, 76bba7f1…, b03b56dc…). The procedure is unsafe on this host, though: a host restart during a
+   build leaves the tracked file modified. That happened to this review's first run of `build_variants.sh` (restart
+   at about 14:17; the coordinator restored the file). Future flag experiments should build in a scratch copy.
+3. The empty `-D__KERNEL_*__=` defines match `kernel_avx2.cpp:16-22`, which defines the same seven names without a
+   value. Harmless.
+4. The kernel switch is legitimate. `engine.reset` (`blender/addon/engine.py:126-130`) itself calls
+   `_cycles.debug_flags_update` when both preferences are on, and `debug_flags_reset` otherwise. The reset would
+   restore the default `debug_use_cpu_avx2 = True` (`properties.py:1100`). `debug_flags_update`
+   (`blender/python.cpp:624-633`) copies `debug_use_cpu_avx2` into `DebugFlags().cpu.avx2` (`:63-69`). The kernel is
+   chosen once, in the function-local static of `Device::get_cpu_kernels` (`device/device.cpp:515-520`), by
+   `get_best_kernel_info` (`device/cpu/kernel_function.h:54-65`). That function picks AVX2 only if
+   `DebugFlags().cpu.has_avx2()` (`util/debug.h:33-36`) and the CPU supports AVX2. `render_matrix.py:229` calls
+   `debug_flags_update` before the first device exists, and the log lines confirm the result (below). One Background
+   citation is imprecise: `device/cpu/device.cpp:51` is `device_cpu_capabilities()`, a reporting string, not the
+   selection. The selection is `kernel_function.h:60`.
+5. Saving each scene and rendering both engines from that file is fair to both engines. The exploratory
+   `GOLDEN_SCENES` numbers, however, come from saved-and-reopened scenes, whereas B9's `render_golden.py` renders
+   Cycles before the save. They may therefore differ slightly from what `make blender-it` measures.
+6. and 7. Harmless. The Math ADD control is exact in float32 at every step (`render_matrix.py` X_AXIS comment). The
+   determinism check and the sha256-verified reuse of the builds cover the restarts.
+
+**Scripts.** `analyse.py` computes what the README states. `max_abs_difference` is the golden rule's own function.
+H1 is decided in the same output space (`scene_linear`). H2-H4 apply the pre-registered "bit for bit = 0" over
+exactly the five node scenes (`analyse.py:128-131`). The controls and determinism are checked as declared.
+`results.json` agrees with every number in both Results tables and in the golden list, including gradient: 1.0 band
+units for P0 against C_sse42 and 0.75 against C_avx2. The kernel log counts match: 78 per process = 39 scenes × 2
+devices. Every log is free of `error` and `Traceback`. The Painterly logs do not record which module was loaded.
+The renders show it indirectly: P2 alone matches C_avx2 on `const_noise`, and P0 ≠ P1 on `wave_bands`.
+
+**Re-run** (this review, 2026-11-05 after 14:17). Builds from scratch copies of 46ea3d6, as above. Scenes were built
+fresh by `render_matrix.py`'s `_constant_scene`: the seven pre-registered constant-input scenes, plus the five node
+scenes at a second constant (0.137, 0.62, 0.891). Each was rendered twice with C_avx2, C_sse42, P0, P1 and P2 through
+`render_matrix.py`'s workers. Every C_avx2 log line is `Using AVX2 CPU kernels.` × 24; every C_sse42 log line is
+`Using default CPU kernels.` × 24. Repetitions agree bit for bit. In band units:
+
+| scene | C_avx2 vs C_sse42 | P0/avx2 | P0/sse42 | P1/avx2 | P1/sse42 | P2/avx2 | P2/sse42 |
+|---|---|---|---|---|---|---|---|
+| const_noise | 9.438 | 9.438 | 0 | 9.438 | 0 | 0 | 9.438 |
+| Magic, Wave ×2, Voronoi, both controls | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| const_noise at (0.137, 0.62, 0.891) | 32.62 | 32.62 | 0 | 32.62 | 0 | 0 | 32.62 |
+| Magic, Wave ×2, Voronoi at (0.137, 0.62, 0.891) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+The pre-registered rows equal `results.json` exactly. The raw Cycles float32 arrays of the two kernels are also
+bit-identical on every scene where the output-space difference is 0.
+
+**Verdicts** (whether each Results verdict stands):
+- **H1, supported: upheld.** The kernels differ on `const_noise` (9.44 band units here and in `results.json`; 32.62
+  at the second constant).
+- **H2, supported: upheld.** P1 = C_sse42 on all five node scenes, and also at the second constant. The evidence is
+  narrower than "five scenes" suggests: Magic, both Waves and Voronoi give 0 in all six combinations and in
+  C_avx2 vs C_sse42, so they cannot tell any build or kernel apart. Only Noise discriminates.
+- **H3, supported: upheld.** P2 = C_avx2 on all five node scenes and at the second constant. The same caveat
+  applies: only Noise discriminates.
+- **H4, refuted: upheld.** P0 = C_sse42 on all five node scenes, and also at the second constant. P0 and P1 render
+  the same images on every constant-input scene. The refutation is scoped to constant inputs. P0 and P1 differ on
+  the Generated-driven `wave_bands` and `wave_rings` (`build_pairs_scenes_that_differ`), so `-freciprocal-math`
+  does change Painterly's output there, but by the same max |P − C| (4.125 and 2.125 band units).
+
+**Caveats.**
+- The pre-registered decision (H2 holds and H4 fails, so only the references change) follows correctly from the
+  numbers. But it rests on one discriminating node (Noise) at the constant input; this review adds a second constant
+  input. It does not show that a separate SVM translation unit with `CYCLES_MATH_FLAGS` would never matter.
+  `wave_bands` and `wave_rings` show that reciprocal-math reaches Painterly's output on non-constant inputs.
+- Switching references to C_sse42 moves `gradient` from 0.75 to exactly 1.0 band unit (P0), which is on the band's
+  edge. It moves `voronoi_smooth_f1` from 0.5 to 0. A future one-ulp change on gradient's path would fail its golden.
+- The Conclusion's last paragraph attributes the Generated-driven gaps to how the two engines compute Generated. That
+  is plausible (texcoord_generated is 0.875 band units; constant inputs are bit for bit at two points), but it is
+  exploratory and was not tested here. Bit-equality at two input points does not prove bit-equality of Magic's or
+  Wave's evaluation everywhere.
