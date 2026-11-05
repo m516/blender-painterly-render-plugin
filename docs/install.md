@@ -93,6 +93,7 @@ world) fall back, with a warning that names it. Replace that node with one from 
 | Textures | Image Texture |
 | Input | Texture Coordinate |
 | Converters | Value, RGB, Math, Vector Math, Color Ramp, RGB Curves, Mapping |
+| Layout | Group (node groups, with Group Input and Group Output, are expanded in place), Reroute, Frame |
 
 Interactive viewport rendering, and nodes outside this list, are planned for v1.x.
 

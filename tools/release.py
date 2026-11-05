@@ -23,9 +23,11 @@ The six assets of a release, written into ``--out-dir``:
   module links this Embree statically;
 - ``SHA256SUMS``: ``<64 lowercase hex>  <name>\\n`` per asset above, sorted by name.
 
-``package`` refuses a dirty working tree (``git status --porcelain`` non-empty): the zips are
-staged from the working tree, so a release is built only from a clean tree whose content is the
-committed one.
+``package`` refuses a dirty working tree: a tracked change (``git status --porcelain
+--untracked-files=no`` non-empty), or an untracked file under ``STAGED_PATHS``, the paths the
+release reads. The zips are staged from the working tree, so a release is built only from a tree
+whose content under those paths is the committed one. An untracked file elsewhere is read by no
+asset; the release notes name it.
 
 Every check in this module is an exact equality, never a tolerance: a byte differs or it does not.
 Standard library only, because the release workflow runs this tool under ``actions/setup-python``
@@ -111,13 +113,15 @@ PAX_COMMENT = "comment"
 # The top-level paths a release reads (REL.1 WORKFLOWS-2, narrowed by M8-FIX-REL1b).
 # build_extension.py stages src/blender/addon/ and the licence files (LICENSE,
 # THIRD_PARTY_NOTICES.md, LICENSES/). The wheel build (pyproject.toml, CMakeLists.txt) reads src/,
-# cmake/ and third_party/. An untracked file under one of them would be swept into an asset, so
+# cmake/ and third_party/, and runs tools/gen_svm_switch.py and tools/gen_fragment_units.py
+# (src/cycles/CMakeLists.txt). An untracked file under one of them could change an asset, so
 # check_clean_tree refuses it. Untracked files elsewhere are read by no asset and are named in the
 # release notes instead.
 STAGED_PATHS: tuple[str, ...] = (
     "src",
     "cmake",
     "third_party",
+    "tools",
     "LICENSES",
     "CMakeLists.txt",
     "pyproject.toml",

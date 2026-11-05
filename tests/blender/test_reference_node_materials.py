@@ -6,7 +6,8 @@
 BSDF for the mirror and the glass sphere, and a Diffuse BSDF for the seven diffuse objects. The
 light stays a point light, and its ghost sphere is a constant emitter (SPEC §5). Seven tests pin
 that the node path (B8's export, through the SVM) and the constant path (M5's mapping, T5.3) give
-the same scene, and that the Emission node reproduces the constant light:
+the same scene, and that the Emission node reproduces the constant light (three more tests pin the
+missing-scene gate described below):
 
 - three export tests build each kind of surface material in memory and pin its exported node
   (the Cycles type, the parameters, the count of defaults, the lobe-relevant defaults and the link);
@@ -195,6 +196,34 @@ def test_the_diffuse_material_exports_one_diffuse_node() -> None:
     assert links == SURFACE_LINK
 
 
+def _require_blend(path: Path) -> None:
+    """Return if ``path`` exists; otherwise fail if ``REQUIRE_BLEND_ENV`` is set, else skip."""
+    if not path.exists():
+        message = f"run `make reference-blend` ({path} is missing)"
+        if os.environ.get(REQUIRE_BLEND_ENV):
+            pytest.fail(message)
+        pytest.skip(message)
+
+
+def test_a_missing_blend_fails_when_the_blend_is_required(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv(REQUIRE_BLEND_ENV, "1")
+    with pytest.raises(pytest.fail.Exception, match="make reference-blend"):
+        _require_blend(tmp_path / "missing.blend")
+
+
+def test_a_missing_blend_skips_when_the_blend_is_not_required(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv(REQUIRE_BLEND_ENV, raising=False)
+    with pytest.raises(pytest.skip.Exception, match="make reference-blend"):
+        _require_blend(tmp_path / "missing.blend")
+
+
+def test_a_present_blend_passes_the_gate(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv(REQUIRE_BLEND_ENV, "1")
+    present = tmp_path / "present.blend"
+    present.write_bytes(b"")
+    _require_blend(present)
+
+
 @pytest.fixture
 def reference_blend(addon):
     """Open the generated reference scene and return its settings, or fail without the file.
@@ -202,11 +231,7 @@ def reference_blend(addon):
     The ``addon`` fixture registers the add-on, which defines the PAINTERLY engine and
     ``scene.painterly``, so the file opens with its settings.
     """
-    if not BLEND_PATH.exists():
-        message = "run `make reference-blend` (build/scenes/smallpaint_reference.blend is missing)"
-        if os.environ.get(REQUIRE_BLEND_ENV):
-            pytest.fail(message)
-        pytest.skip(message)
+    _require_blend(BLEND_PATH)
     bpy.ops.wm.open_mainfile(filepath=str(BLEND_PATH))
     bpy.context.view_layer.update()
     # The generator pins the world to none (B11 ruling 5), so sync_world takes the constant branch.

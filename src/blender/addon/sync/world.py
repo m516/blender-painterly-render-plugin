@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Blender's world → the core's background radiance (T5.3, SPEC §6).
 
-The background is the radiance a ray that misses every object sees. Until M6 it is one constant
-colour, read as Cycles reads a world (``intern/cycles/blender/shader.cpp:1772-1797``): the
-Background node linked to the Cycles World Output, as ``color · strength``. A world whose output
+The background is the radiance a ray that misses every object sees. A world whose node graph the
+node table can export is a node background (B8, :func:`sync_world`). Any other world falls back to
+one constant colour, read as Cycles reads a world
+(``intern/cycles/blender/shader.cpp:1772-1797``): the Background node linked to the Cycles World
+Output, as ``color · strength``. A world whose output
 has no shader linked is black. A node tree with no Cycles output is black too, since Cycles has no
 shader for the background then (``shader.cpp:1349``). Only a world with no node tree uses its
 viewport colour, and so does a world whose linked shader is not a Background (with a warning). No

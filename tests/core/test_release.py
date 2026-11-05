@@ -664,9 +664,29 @@ def test_check_clean_tree_refuses_a_modified_tracked_file(tmp_path: Path) -> Non
         release.check_clean_tree(repo)
 
 
-@pytest.mark.parametrize(
-    "path", ["src/blender/addon/new.py", "third_party/cycles/new.h", "LICENSES/new.txt"]
-)
+# One untracked path per STAGED_PATHS entry, written out so that dropping an entry fails a test:
+# a directory entry gets a file inside it, a file entry is the file itself.
+UNTRACKED_STAGED_PATHS: dict[str, str] = {
+    "src": "src/blender/addon/new.py",
+    "cmake": "cmake/new.cmake",
+    "third_party": "third_party/cycles/new.h",
+    "tools": "tools/new.py",
+    "LICENSES": "LICENSES/new.txt",
+    "CMakeLists.txt": "CMakeLists.txt",
+    "pyproject.toml": "pyproject.toml",
+    "LICENSE": "LICENSE",
+    "THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+}
+
+
+def test_staged_paths_are_the_paths_the_release_reads() -> None:
+    """The wheel build runs tools/gen_svm_switch.py and tools/gen_fragment_units.py, so tools/
+    is read (src/cycles/CMakeLists.txt)."""
+    assert set(release.STAGED_PATHS) == set(UNTRACKED_STAGED_PATHS)
+    assert len(release.STAGED_PATHS) == len(UNTRACKED_STAGED_PATHS)
+
+
+@pytest.mark.parametrize("path", sorted(UNTRACKED_STAGED_PATHS.values()))
 def test_check_clean_tree_refuses_an_untracked_file_under_a_staged_path(
     tmp_path: Path, path: str
 ) -> None:
@@ -686,6 +706,27 @@ def test_check_clean_tree_allows_an_untracked_file_under_tests_and_names_it(tmp_
     (repo / "tests").mkdir()
     (repo / "tests" / "bench.blend").write_bytes(b"blend\n")
     assert release.check_clean_tree(repo) == ["tests/bench.blend"]
+
+
+def test_write_notes_names_the_untracked_files(tmp_path: Path) -> None:
+    (tmp_path / "a.zip").write_bytes(b"a")
+    release.write_sha256sums(tmp_path)
+    notes = tmp_path / "notes.md"
+    untracked = ["tests/bench.blend", "x y.txt"]
+    release.write_notes(notes, tmp_path, REPO_ROOT, EMBREE_COMMIT, untracked)
+    text = notes.read_text(encoding="utf-8")
+    assert (
+        " Untracked files outside the paths the release reads, in no asset: "
+        "`tests/bench.blend`, `x y.txt`.\n"
+    ) in text
+
+
+def test_write_notes_without_untracked_files_has_no_untracked_line(tmp_path: Path) -> None:
+    (tmp_path / "a.zip").write_bytes(b"a")
+    release.write_sha256sums(tmp_path)
+    notes = tmp_path / "notes.md"
+    release.write_notes(notes, tmp_path, REPO_ROOT, EMBREE_COMMIT)
+    assert "Untracked" not in notes.read_text(encoding="utf-8")
 
 
 def test_package_refuses_a_dirty_tree_before_it_writes_anything(tmp_path: Path) -> None:

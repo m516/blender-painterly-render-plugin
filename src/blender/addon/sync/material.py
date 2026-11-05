@@ -3,9 +3,10 @@
 """Blender's materials → the core's constant lobe mixtures (T5.3, SPEC §6).
 
 Mirrors Cycles' reading of a material: the surface shader linked to the Cycles output node
-(``get_output_node('CYCLES')``) decides the material. Until M6 only constant values are read:
-every input that is linked to another node is not followed, and its default value is used
-instead, with a warning. M6 replaces this with node graphs evaluated per hit (SPEC §6).
+(``get_output_node('CYCLES')``) decides the material. A material whose node tree the node table
+can export is a node graph evaluated per hit (B8, SPEC §6; see below). Any other material takes the
+constant mapping of this module: only constant values are read, every input that is linked to
+another node is not followed, and its default value is used instead, with a warning.
 
 - The Principled BSDF becomes up to three lobes: ``diffuse``, ``mirror`` and ``glass``, weighted by
   its Base Color, Metallic and Transmission Weight; its emission is Emission Color times Emission
@@ -131,7 +132,7 @@ def output_surface_node(tree) -> Any:
 def input_value(node, name: str, warn: Warn) -> Any:
     """The default value of input ``name`` of ``node``, warning if a link feeds it.
 
-    Until M6 a linked input is not followed, so its default value is the one used.
+    The constant mapping does not follow a linked input, so its default value is the one used.
 
     Args:
         node: a node of the tree being read.

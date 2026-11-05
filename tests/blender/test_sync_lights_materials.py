@@ -994,7 +994,11 @@ def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None
     world_sync.sync_world(RecordingScene(), SimpleNamespace(world=scene_world), stats=world_stats)
     messages.extend(world_stats.warnings)
 
-    assert len(messages) >= 6, messages
+    # Six messages: two per material (the node-path fallback and the constant mapping's warning),
+    # one from world_radiance (the constant mapping alone, called directly), and one in the world's
+    # SyncStats (sync_world records only the node-path fallback there; its constant-mapping warning
+    # goes to ``warnings`` alone, world.py's ``record``).
+    assert len(messages) == 6, messages
     for message in messages:
         assert "M6" not in message, message
         assert "node table" not in message, message
