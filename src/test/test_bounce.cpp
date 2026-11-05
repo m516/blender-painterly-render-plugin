@@ -411,4 +411,382 @@ TEST_CASE("diffuse bounce with a permuted spiral frame is bitwise smallpaint's N
   CHECK_EQ(mismatches, 0);
 }
 
+// ---------------------------------------------------------------------------------------------
+// bounce = cycles (SPEC §4, Cycles-consistent bounce). The expected values are SPEC §4's formulas
+// written out in the test, with the same operations in the same order. Every comparison is exact.
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+// Seed of the stateless RNG in the Cycles tests. Any value works: the kernel and the test evaluate
+// the same hash.
+constexpr std::uint32_t CYCLES_TEST_SEED = 11;
+// max_depth of the Cycles tests (SPEC §6 reference value).
+constexpr int CYCLES_TEST_MAX_DEPTH = 20;
+// Image size of the image-chain base test. It is not a tuning value: any size exercises the
+// formula, and the two differ so that a swapped W and H changes the result.
+constexpr int CYCLES_TEST_WIDTH = 37;
+constexpr int CYCLES_TEST_HEIGHT = 23;
+// Lane length of the lane-chain base test. It does not divide the column range, so the last lane
+// is short, as SPEC §3 allows.
+constexpr int CYCLES_TEST_LANE_LENGTH = 5;
+// Pass and row ranges of the base test, and the number of random cases per check.
+constexpr int CYCLES_TEST_PASSES = 7;
+constexpr int CYCLES_TEST_ROWS = 19;
+constexpr int CYCLES_TEST_CASES = 100000;
+// Arbitrary counters that the draw index must ignore (the second test).
+constexpr std::uint64_t CYCLES_K_OFFSETS[] = {0, 12345, 999999, (std::uint64_t(1) << 22) - 1};
+
+// K0 of the chain (SPEC §3) with lane_in_row, phase lock off, written from the definition.
+std::uint64_t test_chain_k0(const int row, const int lane_in_row, const int pass)
+{
+  const std::uint32_t h = smallpaint_oracle::rng_u32(CYCLES_TEST_SEED,
+                                                     std::uint32_t(PURPOSE_LANE_K0),
+                                                     0,
+                                                     std::uint32_t(row),
+                                                     std::uint32_t(lane_in_row),
+                                                     std::uint32_t(pass));
+  return std::uint64_t(h & ((std::uint32_t(1) << PAINTERLY_K0_BITS) - 1));
+}
+
+// SPEC §4's base(pixel) of the row chain: K0 + col * max_depth.
+std::uint64_t test_row_base(const int row, const int col, const int pass)
+{
+  return test_chain_k0(row, 0, pass) + std::uint64_t(col) * std::uint64_t(CYCLES_TEST_MAX_DEPTH);
+}
+
+// SPEC §4 evaluated literally: the direction d = N + F s for the draw index base + depth + 1, with
+// the two shifts of SPEC §4 and the frame F = p.spiral_frame (row-major, SPEC §1).
+double3 expected_cycles_direction(const KernelPainterlyIntegrator &p,
+                                  const double3 N,
+                                  const std::uint64_t base,
+                                  const int pass,
+                                  const int depth)
+{
+  const std::uint64_t k_f = base + std::uint64_t(depth) + 1;
+  const double x = painterly_vdc(k_f);
+  const double a0 = smallpaint_oracle::rng_unit(p.seed,
+                                                std::uint32_t(PURPOSE_BOUNCE_SHIFT),
+                                                std::uint32_t(depth),
+                                                0,
+                                                0,
+                                                std::uint32_t(pass));
+  const double a1 = smallpaint_oracle::rng_unit(p.seed,
+                                                std::uint32_t(PURPOSE_BOUNCE_SHIFT),
+                                                std::uint32_t(depth),
+                                                1,
+                                                0,
+                                                std::uint32_t(pass));
+  const double u1 = (x + a0) - std::floor(x + a0);
+  const double u2 = (x + a1) - std::floor(x + a1);
+  const double z = 2.0 * u1 - 1.0;
+  const double r = std::sqrt(std::max(0.0, 1.0 - z * z));
+  const double phi = 2 * SMALLPAINT_PI * u2;
+  const double3 s = make_double3(std::cos(phi) * r, std::sin(phi) * r, z);
+  const double m[9] = {p.spiral_frame[0],
+                       p.spiral_frame[1],
+                       p.spiral_frame[2],
+                       p.spiral_frame[3],
+                       p.spiral_frame[4],
+                       p.spiral_frame[5],
+                       p.spiral_frame[6],
+                       p.spiral_frame[7],
+                       p.spiral_frame[8]};
+  const double3 fs = make_double3(m[0] * s.x + m[1] * s.y + m[2] * s.z,
+                                  m[3] * s.x + m[4] * s.y + m[5] * s.z,
+                                  m[6] * s.x + m[7] * s.y + m[8] * s.z);
+  return N + fs;
+}
+
+// The identity frame and the permuted frame of the smallpaint test, row-major.
+void set_cycles_frame(KernelPainterlyIntegrator &p, const bool permuted)
+{
+  if (permuted) {
+    std::copy(PERMUTED_SPIRAL_FRAME, PERMUTED_SPIRAL_FRAME + 9, p.spiral_frame);
+  }
+  else {
+    set_identity_frame(p);
+  }
+}
+
+}  // namespace
+
+namespace {
+
+// The fixed table of smallpaint's diffuse bounce (SPEC §4, bounce = smallpaint). The expected
+// values are the output of main's bounce.h (aea2804), whose smallpaint block is the one kept here,
+// run on these inputs; the bit patterns are the IEEE double values of the cost and of each
+// component of d. Each row: N, K0 before the draw (the draw is K0 + 1), row, col, pass, depth,
+// u2_mode, seed, alpha, the spiral frame (0 identity, 1 PERMUTED_SPIRAL_FRAME), then the expected
+// cost and d.
+struct FixedDiffuseCase {
+  double N[3];
+  std::uint64_t K0;
+  int row, col, pass, depth;
+  int u2_mode;
+  std::uint32_t seed;
+  double alpha;
+  int frame;
+  std::uint64_t cost_bits;
+  std::uint64_t d_bits[3];
+};
+
+constexpr FixedDiffuseCase SMALLPAINT_FIXED_TABLE[] = {
+    {{0.0, 0.0, 1.0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     U2_SAME,
+     0,
+     0.0,
+     0,
+     0x3ff8000000000000ull,
+     {0xbfebb67ae8584caaull, 0xbda3701f4cc37154ull, 0x3ff8000000000000ull}},
+    {{0.6, 0.0, 0.8},
+     1234,
+     5,
+     7,
+     3,
+     2,
+     U2_SAME,
+     0,
+     0.5,
+     0,
+     0x3ff452ea971d2391ull,
+     {0x3fe1eb9396a1fce7ull, 0xbfdb7d425b9c518cull, 0x3ff2af4de467ad9full}},
+    {{0.0, 1.0, 0.0},
+     (std::uint64_t(1) << PAINTERLY_K0_BITS) - 3,
+     17,
+     3,
+     9,
+     4,
+     U2_INDEPENDENT,
+     7,
+     0.0,
+     0,
+     0x3ffa52b6ea191638ull,
+     {0x3fe27c6e5c58ad28ull, 0x3ffa52b6ea191638ull, 0x3fdfffff00000000ull}},
+    {{1.0, 0.0, 0.0},
+     99999,
+     2,
+     40,
+     1,
+     1,
+     U2_SAME,
+     0,
+     0.0,
+     1,
+     0x3fef53d000000000ull,
+     {0x3fef53d000000000ull, 0x3fefb6de9594e4c6ull, 0xbfc0da0593636b54ull}},
+    {{-1.0, 0.0, 0.0},
+     (std::uint64_t(1) << PAINTERLY_K0_BITS) - 1,
+     0,
+     0,
+     0,
+     0,
+     U2_SAME,
+     0,
+     0.0,
+     0,
+     0x3d543e0000000000ull,
+     {0xbd543e0000000000ull, 0x3ea921fb54448419ull, 0x3e80000000000000ull}},
+    {{0.3, -0.4, 0.5},
+     7,
+     9,
+     9,
+     2,
+     19,
+     U2_INDEPENDENT,
+     3,
+     0.0,
+     1,
+     0xbfaf257bc9e8bd0cull,
+     {0x3fce666666666666ull, 0x3fe154c62dcec180ull, 0x3fc5a57ed6970272ull}},
+};
+
+// The bit pattern of a double (IEEE 754 binary64), for the exact comparison of the table.
+std::uint64_t bits_of(const double x)
+{
+  std::uint64_t u = 0;
+  std::memcpy(&u, &x, sizeof u);
+  return u;
+}
+
+}  // namespace
+
+TEST_CASE("smallpaint diffuse bounce is bit-identical to main's output on a fixed table (SPEC §4)")
+{
+  int index = 0;
+  for (const FixedDiffuseCase &c : SMALLPAINT_FIXED_TABLE) {
+    CAPTURE(index);
+    KernelPainterlyIntegrator p{};
+    p.u2_mode = c.u2_mode;
+    p.seed = c.seed;
+    p.alpha = c.alpha;
+    if (c.frame == 0) {
+      set_identity_frame(p);
+    }
+    else {
+      std::copy(PERMUTED_SPIRAL_FRAME, PERMUTED_SPIRAL_FRAME + 9, p.spiral_frame);
+    }
+    PainterlyRay ray{make_double3(0.5, -0.25, 2.0), make_double3(0.1, 0.2, -0.3)};
+    std::uint64_t K = c.K0;
+    const double3 N = make_double3(c.N[0], c.N[1], c.N[2]);
+    const double cost = painterly_diffuse_bounce(p, N, &K, c.row, c.col, c.pass, c.depth, &ray);
+
+    CHECK_EQ(K, c.K0 + 1);
+    CHECK_EQ(bits_of(cost), c.cost_bits);
+    CHECK_EQ(bits_of(ray.d.x), c.d_bits[0]);
+    CHECK_EQ(bits_of(ray.d.y), c.d_bits[1]);
+    CHECK_EQ(bits_of(ray.d.z), c.d_bits[2]);
+    index++;
+  }
+}
+
+TEST_CASE("bounce knob: smallpaint is the zero value, so every existing test runs it")
+{
+  KernelPainterlyIntegrator p{};
+  CHECK_EQ(p.bounce, int(BOUNCE_SMALLPAINT));
+  CHECK_EQ(int(BOUNCE_SMALLPAINT), 0);
+  CHECK_EQ(int(BOUNCE_CYCLES), 1);
+}
+
+TEST_CASE("cycles bounce is SPEC §4's formula for every draw, exactly, with cost 1")
+{
+  for (const bool permuted : {false, true}) {
+    CAPTURE(permuted);
+    std::mt19937_64 rng(BOUNCE_TEST_SEED);
+    KernelPainterlyIntegrator p{};
+    p.bounce = BOUNCE_CYCLES;
+    p.chain = CHAIN_ROW;
+    p.seed = CYCLES_TEST_SEED;
+    p.max_depth = CYCLES_TEST_MAX_DEPTH;
+    set_cycles_frame(p, permuted);
+
+    int mismatches = 0;
+    for (int draw = 0; draw < CYCLES_TEST_CASES; draw++) {
+      const BounceCase c = draw_case(rng);
+      const double3 N = to_double3(c.normal);
+      PainterlyRay ray = make_ray(c.origin, c.incoming);
+      std::uint64_t K = c.K0;
+      const std::uint64_t base = test_row_base(c.row, c.col, c.pass);
+      const double cost = painterly_cycles_bounce(p, N, &K, base, c.pass, c.depth, &ray);
+
+      const double3 d_expected = expected_cycles_direction(p, N, base, c.pass, c.depth);
+      const bool same = K == c.K0 + 1 && cost == 1.0 && ray.d.x == d_expected.x &&
+                        ray.d.y == d_expected.y && ray.d.z == d_expected.z &&
+                        same_vec(ray.o, to_double3(c.origin));
+      mismatches += !same;
+    }
+    CHECK_EQ(mismatches, 0);
+  }
+}
+
+TEST_CASE("cycles base(pixel) is SPEC §4's formula for the row, lane and image chains")
+{
+  std::mt19937_64 rng(BOUNCE_TEST_SEED);
+  std::uniform_int_distribution<int> pass_dist(0, CYCLES_TEST_PASSES - 1);
+  std::uniform_int_distribution<int> row_dist(0, CYCLES_TEST_ROWS - 1);
+  std::uniform_int_distribution<int> col_dist(0, CYCLES_TEST_WIDTH - 1);
+
+  KernelPainterlyIntegrator p{};
+  p.seed = CYCLES_TEST_SEED;
+  p.max_depth = CYCLES_TEST_MAX_DEPTH;
+  p.lane_length = CYCLES_TEST_LANE_LENGTH;
+
+  int mismatches = 0;
+  for (int draw = 0; draw < CYCLES_TEST_CASES; draw++) {
+    const int pass = pass_dist(rng);
+    const int row = row_dist(rng);
+    const int col = col_dist(rng);
+
+    // Row chain: K0 + col * max_depth.
+    p.chain = CHAIN_ROW;
+    const std::uint64_t row_expected = test_row_base(row, col, pass);
+    mismatches += painterly_bounce_base(
+                      p, CYCLES_TEST_WIDTH, CYCLES_TEST_HEIGHT, row, col, pass) != row_expected;
+
+    // Lane chain: K0 of the lane + (col - j0) * max_depth, with j0 = lane_length * lane index.
+    p.chain = CHAIN_LANE;
+    const int lane_in_row = col / CYCLES_TEST_LANE_LENGTH;
+    const int j0 = CYCLES_TEST_LANE_LENGTH * lane_in_row;
+    const std::uint64_t lane_expected = test_chain_k0(row, lane_in_row, pass) +
+                                        std::uint64_t(col - j0) *
+                                            std::uint64_t(CYCLES_TEST_MAX_DEPTH);
+    mismatches += painterly_bounce_base(
+                      p, CYCLES_TEST_WIDTH, CYCLES_TEST_HEIGHT, row, col, pass) != lane_expected;
+
+    // Image chain: ((pass * H + row) * W + col) * max_depth, with K0 = 0 (SPEC §3, §4).
+    p.chain = CHAIN_IMAGE;
+    const std::uint64_t image_expected =
+        ((std::uint64_t(pass) * CYCLES_TEST_HEIGHT + std::uint64_t(row)) * CYCLES_TEST_WIDTH +
+         std::uint64_t(col)) *
+        std::uint64_t(CYCLES_TEST_MAX_DEPTH);
+    mismatches += painterly_bounce_base(
+                      p, CYCLES_TEST_WIDTH, CYCLES_TEST_HEIGHT, row, col, pass) != image_expected;
+  }
+  CHECK_EQ(mismatches, 0);
+}
+
+TEST_CASE(
+    "cycles draw index ignores K: any *K gives the same direction and cost, and K advances by one")
+{
+  std::mt19937_64 rng(BOUNCE_TEST_SEED);
+  KernelPainterlyIntegrator p{};
+  p.bounce = BOUNCE_CYCLES;
+  p.chain = CHAIN_ROW;
+  p.seed = CYCLES_TEST_SEED;
+  p.max_depth = CYCLES_TEST_MAX_DEPTH;
+  set_identity_frame(p);
+
+  int mismatches = 0;
+  for (int draw = 0; draw < CYCLES_TEST_CASES; draw++) {
+    const BounceCase c = draw_case(rng);
+    const double3 N = to_double3(c.normal);
+    const std::uint64_t base = test_row_base(c.row, c.col, c.pass);
+
+    PainterlyRay reference_ray = make_ray(c.origin, c.incoming);
+    std::uint64_t K_reference = c.K0;
+    const double cost_reference = painterly_cycles_bounce(
+        p, N, &K_reference, base, c.pass, c.depth, &reference_ray);
+
+    for (const std::uint64_t offset : CYCLES_K_OFFSETS) {
+      PainterlyRay ray = make_ray(c.origin, c.incoming);
+      std::uint64_t K = c.K0 + offset;
+      const double cost = painterly_cycles_bounce(p, N, &K, base, c.pass, c.depth, &ray);
+      const bool same = K == c.K0 + offset + 1 && cost == cost_reference &&
+                        same_vec(ray.d, reference_ray.d) && same_vec(ray.o, reference_ray.o);
+      mismatches += !same;
+    }
+  }
+  CHECK_EQ(mismatches, 0);
+}
+
+TEST_CASE("cycles zero-length d: the direction is N and the cost is +0.0 (SPEC §4)")
+{
+  KernelPainterlyIntegrator p{};
+  p.bounce = BOUNCE_CYCLES;
+  p.seed = CYCLES_TEST_SEED;
+  p.max_depth = CYCLES_TEST_MAX_DEPTH;
+  set_identity_frame(p);
+
+  // With F = I, d = N + s is exactly 0 when N = -s, because x + (-x) = +0 in IEEE arithmetic. The
+  // s of the draw is computed from SPEC §4 in the test, with the kernel's own operations, so it is
+  // the same bits as the kernel's s.
+  const std::uint64_t base = test_row_base(3, 4, 2);
+  const std::uint64_t K0 = 0;
+  const double3 s_zero_check = expected_cycles_direction(
+      p, make_double3(0.0, 0.0, 0.0), base, 2, 0);
+  const double3 N = make_double3(-s_zero_check.x, -s_zero_check.y, -s_zero_check.z);
+  std::uint64_t K = K0;
+  PainterlyRay ray{make_double3(0.5, 0.25, -1.0), make_double3(1.0, 0.0, 0.0)};
+  const double cost = painterly_cycles_bounce(p, N, &K, base, 2, 0, &ray);
+
+  CHECK_EQ(K, K0 + 1);
+  CHECK(same_bits(cost, 0.0));
+  CHECK(same_vec(ray.d, N));
+}
+
 CCL_NAMESPACE_END

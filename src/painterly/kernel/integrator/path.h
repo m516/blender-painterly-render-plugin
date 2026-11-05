@@ -129,7 +129,17 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {
         /* Spiral diffuse (SPEC §4). This is the only vertex that draws from K. */
-        const double cost = painterly_diffuse_bounce(p, N, K, row, col, pass, depth, &ray);
+        /* bounce selects smallpaint's draw or the Cycles-consistent one (SPEC §4). The smallpaint
+         * call is unchanged. */
+        double cost;
+        if (p.bounce == BOUNCE_CYCLES) {
+          const uint64_t base = painterly_bounce_base(
+              p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
+          cost = painterly_cycles_bounce(p, N, K, base, pass, depth, &ray);
+        }
+        else {
+          cost = painterly_diffuse_bounce(p, N, K, row, col, pass, depth, &ray);
+        }
         scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, cost, lobe.weight};
         break;
       }

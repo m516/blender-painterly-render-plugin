@@ -688,7 +688,7 @@ def test_integrator_sockets_are_complete() -> None:
     }
     groups = {"Sampling", "Brush", "Path", "Lights", "Film"}
     sockets = _painterly.integrator_sockets()
-    assert len(sockets) == 21
+    assert len(sockets) == 22
     names = [socket["name"] for socket in sockets]
     assert names == [
         "chain",
@@ -696,6 +696,7 @@ def test_integrator_sockets_are_complete() -> None:
         "seed",
         "seed_per_frame",
         "passes",
+        "bounce",
         "spiral_frame",
         "spiral_rotation",
         "u2_mode",
@@ -733,6 +734,8 @@ def test_integrator_sockets_are_complete() -> None:
     # The enum items are the C++ value order (D16), and the default is one of them.
     assert by_name["chain"]["enum_items"] == ["image", "row", "lane"]
     assert by_name["chain"]["default"] == "row"
+    assert by_name["bounce"]["enum_items"] == ["smallpaint", "cycles"]
+    assert by_name["bounce"]["default"] == "smallpaint"
     assert by_name["u2_mode"]["enum_items"] == ["same", "independent"]
     assert by_name["u2_mode"]["default"] == "same"
     assert by_name["spiral_frame"]["enum_items"] == ["camera", "world", "object", "smallpaint"]
@@ -774,6 +777,7 @@ def test_set_integrator_round_trips_every_socket() -> None:
         seed=7,
         seed_per_frame=True,
         passes=12,
+        bounce="cycles",
         spiral_frame="world",
         spiral_rotation=(0.25, -0.5, 1.0),
         u2_mode="independent",
@@ -797,6 +801,7 @@ def test_set_integrator_round_trips_every_socket() -> None:
     assert values["seed"] == 7
     assert values["seed_per_frame"] is True
     assert values["passes"] == 12
+    assert values["bounce"] == "cycles"
     assert values["spiral_frame"] == "world"
     assert values["spiral_rotation"] == (0.25, -0.5, 1.0)
     assert values["u2_mode"] == "independent"

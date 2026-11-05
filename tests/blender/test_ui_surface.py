@@ -635,6 +635,7 @@ def test_the_add_preset_operator_round_trips_every_setting(
         "seed": 7,
         "seed_per_frame": True,
         "passes": 32,
+        "bounce": "cycles",
         "spiral_frame": "world",
         "spiral_rotation": (0.0, 0.5, 0.0),
         "u2_mode": "independent",
