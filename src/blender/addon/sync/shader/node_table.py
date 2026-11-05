@@ -20,7 +20,7 @@ batch 20's two (V1X-N20: Attribute and UV Map). A node outside them has no row a
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are not rows: their Cycles class depends on the node's ``data_type`` (and Mix's
 ``factor_mode``, shader.cpp:467-493, :518-532), while ``export._node_spec`` takes the type from the
-row alone (``row.cycles_type``, export.py:84-96), and export.py is outside batch 16's paths (N16
+row alone (``row.cycles_type``, export.py:89-105), and export.py is outside batch 16's paths (N16
 report).
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
