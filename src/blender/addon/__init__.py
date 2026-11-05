@@ -44,12 +44,22 @@ class PainterlyRender(bpy.types.RenderEngine):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.session = None
+        # The interactive viewport's persistent scene and its texture (V1X-VIEWPORT).
+        self.viewport = None
+        self.display = None
 
     def __del__(self):
         engine.free(self)
 
     def render(self, depsgraph):
         engine.render(self, depsgraph)
+
+    # The interactive viewport (V1X-VIEWPORT), as Cycles' `view_update`/`view_draw`.
+    def view_update(self, context, depsgraph):
+        engine.view_update(self, context, depsgraph)
+
+    def view_draw(self, context, depsgraph):
+        engine.view_draw(self, context, depsgraph)
 
     def update_render_passes(self, scene, view_layer):
         engine.register_passes(self, scene, view_layer)

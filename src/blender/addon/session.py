@@ -88,20 +88,22 @@ def _set_integrator(core_scene, settings, scene, *, reference_mode: bool) -> Non
     core_scene.set_integrator(**knobs)
 
 
-def _write_result(engine, result, settings, sums, passes_done: int) -> None:
-    """Map ``sums`` to the Combined pass and hand the result to Blender.
+def film_rgba(settings, sums, passes_done: int) -> np.ndarray:
+    """Map the radiance sums to the Combined pass's pixels, in Blender's row order.
 
     In ``blender`` units the output mode does not apply: the film writes ``L / emission_gain ·
     exposure`` (SPEC §8). The reference scene is always in smallpaint units (SPEC §9), so the
-    emission gain read here is the one the core rendered with.
+    emission gain read here is the one the core rendered with. The F12 loop and the viewport
+    (V1X-VIEWPORT) share this mapping.
 
     Args:
-        engine: the ``bpy.types.RenderEngine`` instance.
-        result: the render result of ``engine.begin_result``.
         settings: ``scene.painterly``, for the units, the output mode, the emission gain and the
             exposure.
         sums: the (H, W, 3) float64 radiance sums of ``Session.combined()``.
         passes_done: the number of passes ``sums`` covers, at least 1.
+
+    Returns:
+        A C-contiguous (H, W, 4) float32 scene-linear image, bottom row first (Blender's order).
     """
     if properties.effective_units(settings) == properties.UNITS_BLENDER:
         rgba = film.blender_linear(sums, passes_done, settings.emission_gain, settings.exposure)
@@ -109,8 +111,38 @@ def _write_result(engine, result, settings, sums, passes_done: int) -> None:
         rgba = film.scene_linear(sums, passes_done, settings.exposure)
     else:
         rgba = film.display_referred(sums, passes_done)
+    return np.ascontiguousarray(film.to_blender_rows(rgba), np.float32)
+
+
+def film_error(settings) -> str | None:
+    """The reason the film has no image to write, or ``None``.
+
+    SPEC §8: blender units write ``L / emission_gain · exposure``, so a gain that is not positive
+    has no image (SPEC §6, §8).
+    """
+    if (
+        properties.effective_units(settings) == properties.UNITS_BLENDER
+        and settings.emission_gain <= 0.0
+    ):
+        return (
+            f"Painterly: blender units divide by the emission gain, which must be above 0, not "
+            f"{settings.emission_gain:g}; set the emission gain or use smallpaint units"
+        )
+    return None
+
+
+def _write_result(engine, result, settings, sums, passes_done: int) -> None:
+    """Map ``sums`` to the Combined pass (:func:`film_rgba`) and hand the result to Blender.
+
+    Args:
+        engine: the ``bpy.types.RenderEngine`` instance.
+        result: the render result of ``engine.begin_result``.
+        settings: ``scene.painterly``.
+        sums: the (H, W, 3) float64 radiance sums of ``Session.combined()``.
+        passes_done: the number of passes ``sums`` covers, at least 1.
+    """
     rect = result.layers[0].passes[COMBINED_PASS].rect
-    rect.foreach_set(np.ascontiguousarray(film.to_blender_rows(rgba), np.float32).ravel())
+    rect.foreach_set(film_rgba(settings, sums, passes_done).ravel())
     engine.update_result(result)
 
 
@@ -125,17 +157,10 @@ def render(engine, depsgraph) -> None:
     settings = scene.painterly
     width, height = resolution(scene)
 
-    # SPEC §8: blender units write L / emission_gain · exposure, so a gain that is not positive
-    # has no image to write. The render reports it and renders nothing (SPEC §6, §8).
-    if (
-        properties.effective_units(settings) == properties.UNITS_BLENDER
-        and settings.emission_gain <= 0.0
-    ):
-        engine.report(
-            {"ERROR"},
-            f"Painterly: blender units divide by the emission gain, which must be above 0, not "
-            f"{settings.emission_gain:g}; set the emission gain or use smallpaint units",
-        )
+    # The render reports a film with no image and renders nothing (SPEC §6, §8).
+    error = film_error(settings)
+    if error is not None:
+        engine.report({"ERROR"}, error)
         return
 
     # The core scene: SPEC §9 in reference mode, the Blender scene otherwise (M5).
