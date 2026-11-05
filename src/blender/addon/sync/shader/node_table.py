@@ -10,8 +10,9 @@ transcribed from the vendored node definition named beside it. The table holds B
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
 Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
 Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row) and batch 12's three (N12: Mix Shader, Add Shader and
-Background). A node outside them has no row and :func:`export_graph` reports it.
+Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
+Background) and batch 13's three (V1X-N13: Noise, White Noise and Voronoi). A node outside them has
+no row and :func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -342,6 +343,88 @@ def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"mapping_type": enum_name(node.vector_type)}
 
 
+# The Cycles NodeEnum names of the `dimensions` enum (NoiseTextureNode.inc:7-12 and its
+# WhiteNoise and Voronoi twins): RNA's `1D`..`4D` are Cycles' names too, but `enum_name` would
+# lowercase them, so the four are listed here. Private to the three batch-13 rows.
+_TEXTURE_DIMENSION_NAMES: Final[Mapping[str, str]] = {
+    "1D": "1D",
+    "2D": "2D",
+    "3D": "3D",
+    "4D": "4D",
+}
+# The Cycles NodeEnum name of Noise's `type` whose RNA identifier is not its lowercase: Cycles has
+# `fBM` (NoiseTextureNode.inc:16), RNA has `FBM` (bpy 5.2.2's noise_type items). The other four
+# lowercase onto their names.
+_NOISE_TYPE_NAMES: Final[Mapping[str, str]] = {"FBM": "fBM"}
+
+
+def _dimensions_name(identifier: str) -> str:
+    """The Cycles NodeEnum name of a `noise_dimensions` or `voronoi_dimensions` RNA identifier.
+
+    Args:
+        identifier: ``"1D"``, ``"2D"``, ``"3D"`` or ``"4D"``.
+
+    Returns:
+        The same name, as Cycles' ``dimensions`` enum has it (:data:`_TEXTURE_DIMENSION_NAMES`).
+    """
+    return _TEXTURE_DIMENSION_NAMES[identifier]
+
+
+def _noise_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `dimensions`, `type` and `use_normalize` of the Noise Texture
+    (NoiseTextureNode.inc:7-22).
+
+    ``noise_type`` is the RNA enum of Blender's Noise Texture; ``type`` is Cycles' ``NodeEnum``
+    (:data:`_NOISE_TYPE_NAMES`, then :func:`enum_name`). ``normalize`` is Cycles' ``Normalize``
+    boolean (:22).
+
+    Args:
+        node: a ``ShaderNodeTexNoise``.
+
+    Returns:
+        ``{"dimensions": str, "type": str, "use_normalize": bool}``.
+    """
+    return {
+        "dimensions": _dimensions_name(node.noise_dimensions),
+        "type": _NOISE_TYPE_NAMES.get(node.noise_type, enum_name(node.noise_type)),
+        "use_normalize": bool(node.normalize),
+    }
+
+
+def _white_noise_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `dimensions` of the White Noise Texture (WhiteNoiseTextureNode.inc:3-16).
+
+    Args:
+        node: a ``ShaderNodeTexWhiteNoise``; its ``noise_dimensions`` is Cycles' ``dimensions``.
+
+    Returns:
+        ``{"dimensions": str}``.
+    """
+    return {"dimensions": _dimensions_name(node.noise_dimensions)}
+
+
+def _voronoi_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `dimensions`, `metric`, `feature` and `use_normalize` of the Voronoi Texture.
+
+    Blender's ``voronoi_dimensions``, ``distance`` and ``feature`` are Cycles' ``dimensions``,
+    ``metric`` and ``feature`` (VoronoiTextureNode.inc:7-29). Every RNA identifier of ``distance``
+    and ``feature`` lowercases onto its Cycles name (bpy 5.2.2's items, batch 13's probe), so
+    :func:`enum_name` maps them.
+
+    Args:
+        node: a ``ShaderNodeTexVoronoi``.
+
+    Returns:
+        ``{"dimensions": str, "metric": str, "feature": str, "use_normalize": bool}``.
+    """
+    return {
+        "dimensions": _dimensions_name(node.voronoi_dimensions),
+        "metric": enum_name(node.distance),
+        "feature": enum_name(node.feature),
+        "use_normalize": bool(node.normalize),
+    }
+
+
 # The 31 linkable inputs of PrincipledBsdfNode.inc:21-60, in file order: the file's 32 SOCKET_IN_
 # lines less the internal SurfaceMixWeight (:62).
 PRINCIPLED_INPUTS: Final[tuple[str, ...]] = (
@@ -515,6 +598,53 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
     "ShaderNodeBackground": NodeRow("background_shader", ("Color", "Strength"), ("Background",)),
+    # NoiseTextureNode.inc:1-35. Nine linkable inputs (Vector is LINK_TEXTURE_GENERATED, the rest
+    # are FLOAT sockets) and two outputs. `dimensions`, `type` and `normalize` are parameters
+    # (:7-22); the TEXTURE_MAPPING_DEFINE members are the identity mapping, which Painterly's
+    # export does not read (the Noise Texture has no Mapping socket).
+    "ShaderNodeTexNoise": NodeRow(
+        "noise_texture",
+        (
+            "Vector",
+            "W",
+            "Scale",
+            "Detail",
+            "Roughness",
+            "Lacunarity",
+            "Offset",
+            "Gain",
+            "Distortion",
+        ),
+        ("Fac", "Color"),
+        _noise_texture_parameters,
+    ),
+    # WhiteNoiseTextureNode.inc:1-16. Two linkable inputs (Vector and W) and two outputs; its only
+    # parameter is `dimensions` (:7-10).
+    "ShaderNodeTexWhiteNoise": NodeRow(
+        "white_noise_texture",
+        ("Vector", "W"),
+        ("Value", "Color"),
+        _white_noise_texture_parameters,
+    ),
+    # VoronoiTextureNode.inc:1-45. Nine linkable inputs and five outputs (Distance, Color, Position,
+    # W and Radius). `dimensions`, `metric`, `feature` and `normalize` are parameters (:7-29); the
+    # TEXTURE_MAPPING_DEFINE members are as the Noise Texture's.
+    "ShaderNodeTexVoronoi": NodeRow(
+        "voronoi_texture",
+        (
+            "Vector",
+            "W",
+            "Scale",
+            "Detail",
+            "Roughness",
+            "Lacunarity",
+            "Smoothness",
+            "Exponent",
+            "Randomness",
+        ),
+        ("Distance", "Color", "Position", "W", "Radius"),
+        _voronoi_texture_parameters,
+    ),
 }
 
 

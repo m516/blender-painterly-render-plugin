@@ -270,6 +270,25 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 12 (N12): golden_batch_12_scenes.py, loaded by path when its scene is called.
     "mix_shader": _batch_builder("golden_batch_12_scenes.py", "mix_shader_scene"),
     "add_shader": _batch_builder("golden_batch_12_scenes.py", "add_shader_scene"),
+    # Batch 13 (V1X-N13): golden_batch_13_scenes.py, loaded by path when its scene is called. The
+    # Noise scenes are measured for experiment 016 (no golden test, Opus ruling 2).
+    "noise": _batch_builder("golden_batch_13_scenes.py", "noise_scene"),
+    "noise_1d": _batch_builder("golden_batch_13_scenes.py", "noise_1d_scene"),
+    "noise_ridged_multifractal": _batch_builder(
+        "golden_batch_13_scenes.py", "noise_ridged_multifractal_scene"
+    ),
+    "noise_unnormalized": _batch_builder("golden_batch_13_scenes.py", "noise_unnormalized_scene"),
+    "noise_small_scale": _batch_builder("golden_batch_13_scenes.py", "noise_small_scale_scene"),
+    "white_noise": _batch_builder("golden_batch_13_scenes.py", "white_noise_scene"),
+    "white_noise_4d": _batch_builder("golden_batch_13_scenes.py", "white_noise_4d_scene"),
+    "voronoi": _batch_builder("golden_batch_13_scenes.py", "voronoi_scene"),
+    "voronoi_distance_scaled": _batch_builder(
+        "golden_batch_13_scenes.py", "voronoi_distance_scaled_scene"
+    ),
+    "voronoi_manhattan": _batch_builder("golden_batch_13_scenes.py", "voronoi_manhattan_scene"),
+    "voronoi_smooth_f1": _batch_builder("golden_batch_13_scenes.py", "voronoi_smooth_f1_scene"),
+    "voronoi_1d": _batch_builder("golden_batch_13_scenes.py", "voronoi_1d_scene"),
+    "voronoi_normalized": _batch_builder("golden_batch_13_scenes.py", "voronoi_normalized_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
