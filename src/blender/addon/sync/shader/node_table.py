@@ -6,22 +6,22 @@ Rule 1: :data:`NODE_TABLE` maps a Blender node's ``bl_idname`` to a :class:`Node
 the Cycles type name (``NodeType::add``'s first argument, e.g. ``"emission"``, which is a Cycles
 type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the node's linkable
 inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
-transcribed from the vendored node definition named beside it. The table holds B8's four rows,
-batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
-Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
-Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
-Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14:
-Gradient, Checker, Brick, Magic and Wave), batch 15's two (N15: Geometry and Environment
-Texture), batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation,
-Separate and Combine Color, Separate and Combine XYZ) and batch 17's four (V1X-N17: RGB to BW,
-Vector Rotate, Wavelength and Blackbody). A node outside them has no row and :func:`export_graph`
-reports it. A Geometry output that Painterly's ShaderData does not provide
-has a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and
-Map Range are not rows: their Cycles class depends on the node's ``data_type`` (and Mix's
-``factor_mode``, shader.cpp:467-493, :518-532), while ``export._node_spec`` takes the type from
-the row alone (``row.cycles_type``, export.py:84-96), and export.py is outside batch 16's paths
-(N16 report).
+transcribed from the vendored node definition named beside it. The table holds B8's four rows, batch
+1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB Curves),
+batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image Texture),
+batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and Transparent BSDFs;
+Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and Background), batch 13's
+three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14: Gradient, Checker, Brick,
+Magic and Wave), batch 15's two (N15: Geometry and Environment Texture), batch 16's nine (N16:
+Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Color, Separate and
+Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength and Blackbody) and
+batch 20's two (V1X-N20: Attribute and UV Map). A node outside them has no row and
+:func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide has
+a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
+Range are not rows: their Cycles class depends on the node's ``data_type`` (and Mix's
+``factor_mode``, shader.cpp:467-493, :518-532), while ``export._node_spec`` takes the type from the
+row alone (``row.cycles_type``, export.py:84-96), and export.py is outside batch 16's paths (N16
+report).
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -120,12 +120,18 @@ class NodeRow:
         outputs: the Cycles UI names of the outputs, in Cycles' order.
         parameters: reads the node's parameters from Blender's RNA, keyed by Cycles member name,
             or ``None`` for a node with no parameter a caller must set.
+        hidden_inputs: reads the values of the Cycles linkable inputs that Blender's node has no
+            socket for, keyed by Cycles UI name, or ``None`` when there are none. Cycles' Blender
+            sync sets such an input from the node's RNA (UV Map's ``from dupli``,
+            ``shader.cpp:1161``), and B6 takes a linkable input only among the defaults
+            (``src/blender/python.cpp:1015-1018``), so :mod:`export` merges these into them.
     """
 
     cycles_type: str
     inputs: tuple[str, ...] = ()
     outputs: tuple[str, ...] = ()
     parameters: Callable[[bpy.types.Node], dict[str, object]] | None = None
+    hidden_inputs: Callable[[bpy.types.Node], dict[str, object]] | None = None
 
 
 def _texture_coordinate_parameters(node: bpy.types.Node) -> dict[str, object]:
@@ -695,6 +701,57 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
     ),
 }
 
+# The prefix Cycles gives an Attribute node's name for each ``attribute_type``
+# (``blender_attribute_name_add_type``, blender/shader.cpp:127-143): a GEOMETRY name is kept, the
+# other three are marked so that the object, instancer or view-layer attribute is looked up.
+ATTRIBUTE_TYPE_PREFIXES: Final[Mapping[str, str]] = {
+    "GEOMETRY": "",
+    "OBJECT": "\x01object:",
+    "INSTANCER": "\x01instancer:",
+    "VIEW_LAYER": "\x01layer:",
+}
+
+
+def _attribute_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `attribute` member: the name with its type's prefix (shader.cpp:585-590).
+
+    Args:
+        node: a ``ShaderNodeAttribute``.
+
+    Returns:
+        ``{"attribute": str}``, :data:`ATTRIBUTE_TYPE_PREFIXES` of ``attribute_type`` followed by
+        ``attribute_name``.
+    """
+    return {"attribute": ATTRIBUTE_TYPE_PREFIXES[node.attribute_type] + str(node.attribute_name)}
+
+
+def _uv_map_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `attribute` member: the UV map name, empty for the render map (shader.cpp:1160).
+
+    Args:
+        node: a ``ShaderNodeUVMap``.
+
+    Returns:
+        ``{"attribute": str}``.
+    """
+    return {"attribute": str(node.uv_map)}
+
+
+def _uv_map_hidden_inputs(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `from dupli` input (UVMapNode.inc:5, a linkable boolean) from ``from_instancer``.
+
+    Cycles sets it with ``set_from_dupli(b_node.custom1)`` (shader.cpp:1161); bpy 5.2.2 names
+    ``custom1`` ``from_instancer``.
+
+    Args:
+        node: a ``ShaderNodeUVMap``.
+
+    Returns:
+        ``{"from dupli": bool}``.
+    """
+    return {"from dupli": bool(node.from_instancer)}
+
+
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
@@ -978,6 +1035,16 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # BlackbodyNode.inc:3-8: `Temperature` in kelvin, output `Color` (shader.cpp:843-845). Cycles'
     # default Temperature is 1200 K and Blender's 6500 K; the export carries Blender's value.
     "ShaderNodeBlackbody": NodeRow("blackbody", ("Temperature",), ("Color",)),
+    # AttributeNode.inc:3-13. `Attribute` is a SOCKET_STRING parameter (no linkable input); the four
+    # outputs are the node's four (Blender's names match).
+    "ShaderNodeAttribute": NodeRow(
+        "attribute", (), ("Color", "Vector", "Fac", "Alpha"), _attribute_parameters
+    ),
+    # UVMapNode.inc:3-11. `attribute` is a SOCKET_STRING parameter; `from dupli` is a linkable
+    # boolean that Blender's node has no socket for, so it comes from `hidden_inputs`.
+    "ShaderNodeUVMap": NodeRow(
+        "uvmap", ("from dupli",), ("UV",), _uv_map_parameters, _uv_map_hidden_inputs
+    ),
 }
 
 

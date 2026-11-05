@@ -327,6 +327,11 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "rgb_to_bw": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_scene"),
     "vector_rotate_axis": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_axis_scene"),
     "vector_rotate_euler": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_euler_scene"),
+    # Batch 20 (V1X-N20): golden_batch_20_scenes.py, loaded by path when its scene is called.
+    "uv_map": _batch_builder("golden_batch_20_scenes.py", "uv_map_scene"),
+    "attribute_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_uv_scene"),
+    "attribute_generated": _batch_builder("golden_batch_20_scenes.py", "attribute_generated_scene"),
+    "attribute_fac": _batch_builder("golden_batch_20_scenes.py", "attribute_fac_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is

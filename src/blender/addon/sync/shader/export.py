@@ -100,6 +100,8 @@ def _node_spec(flat_node) -> NodeSpec:
         value = _default_of(socket)
         if value is not None:
             defaults[name] = value
+    if row.hidden_inputs is not None:
+        defaults.update(row.hidden_inputs(flat_node.node))
     return row.cycles_type, parameters, defaults
 
 
@@ -253,6 +255,64 @@ def tiled_image_messages(
         seen.add(image)
         if not any(added == image for added, _, _ in known):
             messages.append(TILED_MESSAGE.format(name=image.name))
+    return messages
+
+
+# The attribute names whose data the geometry sync passes to ``Scene.add_mesh``: Cycles'
+# ``Attribute::standard_name`` of ATTR_STD_GENERATED and ATTR_STD_UV (scene/attribute.cpp), which
+# ``SVMCompiler::attribute_standard`` resolves to the standard ids (scene/svm.cpp:546-550), and
+# which ``sync/geometry.py`` passes as ``generated`` and ``corner_uvs``. Every other name is looked
+# up by ``ShaderManager::get_attribute_id(name)``, which no mesh entry carries (V1X-N20, A20-1).
+SYNCED_ATTRIBUTE_NAMES: Final = frozenset({"generated", "uv"})
+
+# The Blender idnames of the nodes whose lookups :func:`unsynced_attribute_messages` checks.
+ATTRIBUTE_IDNAME: Final = "ShaderNodeAttribute"
+UV_MAP_IDNAME: Final = "ShaderNodeUVMap"
+
+# The warnings of a lookup the core does not provide; the node then reads Cycles' "not found",
+# zero (kernel/svm/attribute.h:30-35). One per node (V1X-N20 card, "Which lookups Painterly
+# provides").
+UNSYNCED_ATTRIBUTE_MESSAGE = (
+    "Painterly: the node {node!r} reads the attribute {name!r}, which the geometry sync does not "
+    "pass (only Generated and the active render UV map are synced); it reads zero"
+)
+UNSYNCED_UV_MAP_MESSAGE = (
+    "Painterly: the node {node!r} reads the UV map {name!r} by name, which the geometry sync does "
+    "not pass (only the active render UV map is synced, for an empty name); it reads zero"
+)
+UNSYNCED_INSTANCER_UV_MESSAGE = (
+    "Painterly: the node {node!r} reads the instancer's UV, which the sync does not pass "
+    "(KernelObject.dupli_uv is 0); it reads zero for an instance"
+)
+
+
+def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the attribute lookups of ``tree`` that the core cannot answer (V1X-N20).
+
+    A node is checked only when one of its outputs is linked, because Cycles compiles an Attribute
+    or UV Map node's lookup only then (AttributeNode::compile, UVMapNode::compile). The node is
+    still exported as Cycles compiles it; this only says that it reads zero where Cycles may not.
+
+    Args:
+        tree: the flattened tree of a material.
+
+    Returns:
+        One message per such node, in node order, each naming the node and the attribute.
+    """
+    linked = {link.from_node for link in tree.links}
+    messages: list[str] = []
+    for index, flat_node in enumerate(tree.nodes):
+        if index not in linked or flat_node.idname not in (ATTRIBUTE_IDNAME, UV_MAP_IDNAME):
+            continue
+        row = NODE_TABLE[flat_node.idname]
+        name = str(row.parameters(flat_node.node)["attribute"])  # type: ignore[misc]
+        if flat_node.idname == ATTRIBUTE_IDNAME:
+            if name not in SYNCED_ATTRIBUTE_NAMES:
+                messages.append(UNSYNCED_ATTRIBUTE_MESSAGE.format(node=flat_node.name, name=name))
+        elif row.hidden_inputs(flat_node.node)["from dupli"]:  # type: ignore[misc]
+            messages.append(UNSYNCED_INSTANCER_UV_MESSAGE.format(node=flat_node.name))
+        elif name:
+            messages.append(UNSYNCED_UV_MAP_MESSAGE.format(node=flat_node.name, name=name))
     return messages
 
 
