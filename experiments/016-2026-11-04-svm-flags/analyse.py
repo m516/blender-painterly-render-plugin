@@ -63,10 +63,16 @@ def _npy(run: str, scene: str) -> np.ndarray:
     return np.load(OUT / run / f"{scene}.npy")
 
 
-def _kernel_lines(run: str) -> list[str]:
-    """Every ``Using <uarch> CPU kernels.`` line of a run's log, verbatim."""
+def _kernel_lines(run: str) -> dict[str, int]:
+    """Each distinct ``Using <uarch> CPU kernels.`` message of a run's log (the text after the
+    log's time and category columns), with the number of times it appears."""
     text = (OUT / "logs" / f"{run}.log").read_text(encoding="utf-8", errors="replace")
-    return [line.strip() for line in text.splitlines() if KERNEL_RE.search(line)]
+    counts: dict[str, int] = {}
+    for line in text.splitlines():
+        match = KERNEL_RE.search(line)
+        if match:
+            counts[match.group(0)] = counts.get(match.group(0), 0) + 1
+    return counts
 
 
 def _sha256(path: Path) -> str:
@@ -97,6 +103,16 @@ def main() -> int:
                 ref: rule.max_abs_difference(painterly, cycles[ref]) for ref in REFERENCES
             }
         matrix[scene] = row
+
+    # Pairs of builds whose renders are bit-identical on every scene, and the scenes where not.
+    build_pairs = {}
+    for i, first in enumerate(BUILDS):
+        for second in BUILDS[i + 1 :]:
+            build_pairs[f"{first}-{second}"] = [
+                s
+                for s in scenes
+                if not np.array_equal(_npy(f"{first}-r1", s), _npy(f"{second}-r1", s))
+            ]
 
     kernel_diff = {}
     radiance = {}
@@ -136,6 +152,7 @@ def main() -> int:
         "determinism": determinism,
         "controls_all_zero": controls_ok,
         "hypotheses": {"H1": h1, "H2": h2, "H3": h3, "H4": h4},
+        "build_pairs_scenes_that_differ": build_pairs,
         "c_avx2_vs_c_sse42": kernel_diff,
         "cycles_radiance_max": radiance,
         "max_abs_P_minus_C": matrix,
@@ -150,6 +167,8 @@ def main() -> int:
     print(f"H1={h1} H2={h2} H3={h3} H4={h4}")
     for run, lines in kernels.items():
         print(run, lines)
+    for pair, differing in build_pairs.items():
+        print(pair, "differ on:", differing)
     header = (
         "scene".ljust(28)
         + "avx2-sse42".rjust(11)
