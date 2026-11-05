@@ -51,7 +51,7 @@ def check_native_version() -> None:
 # from a module that was already imported.
 check_native_version()
 
-from . import session  # noqa: E402 - the version check above must run before this import
+from . import passes, session  # noqa: E402 - the version check above must run before this import
 
 
 def init() -> None:
@@ -81,11 +81,12 @@ def register_passes(engine, scene, view_layer) -> None:
 
     These are Blender's render passes, not the sample passes that the ``passes`` setting counts
     (SPEC §0:12); the name stays ``register_passes`` as in Cycles. Blender registers nothing for
-    an engine that registers no pass, so the engine registers its one pass, ``Combined``, itself,
-    as Cycles does (Cycles' ``intern/cycles/blender/addon/engine.py:184``, ``:275-277``): four
-    channels, ``"RGBA"``, colour data.
+    an engine that registers no pass, so the engine registers ``Combined`` itself, as Cycles does
+    (Cycles' ``intern/cycles/blender/addon/engine.py:184``, ``:275-277``), and then each data pass
+    the view layer enables under Cycles' name (:func:`passes.list_render_passes`, V1X-PASSES).
     """
-    engine.register_pass(scene, view_layer, session.COMBINED_PASS, 4, "RGBA", "COLOR")
+    for name, channel_ids, channel_type in passes.list_render_passes(view_layer):
+        engine.register_pass(scene, view_layer, name, len(channel_ids), channel_ids, channel_type)
 
 
 def render(engine, depsgraph) -> None:

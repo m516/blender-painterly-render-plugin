@@ -148,3 +148,51 @@ def to_blender_rows(rgba: np.ndarray) -> np.ndarray:
         A new C-contiguous (H, W, 4) float32 array in Blender's bottom-row-first order.
     """
     return np.ascontiguousarray(np.asarray(rgba, dtype=np.float32)[::-1])
+
+
+# --- Data passes (V1X-PASSES, docs/tasks/V1X/PASSES-render-passes.md) ---
+
+# Cycles reads a depth buffer value of 0, which is a pixel no camera ray hit, as 1e10
+# (``intern/cycles/kernel/film/read.h:116``). The core writes 0 on a miss too, so the Depth pass
+# maps it the same way. A definition of Cycles' output, not a tunable.
+CYCLES_DEPTH_MISS = 1e10
+
+# The index Cycles' Object Index and Material Index passes hold where no object was hit: the render
+# buffer's initial 0 (``kernel/film/data_passes.h:59-66`` writes only on a hit).
+INDEX_MISS = 0.0
+
+
+def depth_pass(depth) -> np.ndarray:
+    """The Depth pass: the core's depth, with Cycles' miss value.
+
+    Args:
+        depth: the (H, W) float32 camera depth of the unjittered primary hit, in Blender units
+            (metres), 0 on a miss (``Session.data_pass("depth")``).
+
+    Returns:
+        A (H, W, 1) float32 array in the core's row order: the depth, or
+        :data:`CYCLES_DEPTH_MISS` where it is 0, as Cycles' ``film_get_pass_pixel_depth`` reads it.
+    """
+    values = np.asarray(depth, dtype=np.float32)
+    return np.where(values == 0.0, np.float32(CYCLES_DEPTH_MISS), values)[..., None]
+
+
+def index_pass(core_ids, pass_indices: dict[int, int]) -> np.ndarray:
+    """An Object Index or Material Index pass: core ids → Blender ``pass_index``.
+
+    Args:
+        core_ids: the (H, W) int32 core object ids (``Session.object_id()``) or core material
+            indices (``Session.data_pass("material_index")``), -1 on a miss.
+        pass_indices: the Blender ``pass_index`` of each core id that has one. A core id that is
+            missing (a light, or the reference scene) maps to :data:`INDEX_MISS`, as does -1.
+
+    Returns:
+        A (H, W, 1) float32 array in the core's row order.
+    """
+    ids = np.asarray(core_ids, dtype=np.int64)
+    size = max(int(ids.max(initial=-1)), max(pass_indices, default=-1)) + 1
+    # Slot 0 of the table is the miss; core id i reads slot i + 1.
+    table = np.full(size + 1, INDEX_MISS, dtype=np.float32)
+    for core_id, pass_index in pass_indices.items():
+        table[core_id + 1] = pass_index
+    return table[ids + 1][..., None]

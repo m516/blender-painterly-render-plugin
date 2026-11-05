@@ -46,6 +46,12 @@ class PainterlyPathTrace {
    * the sums or passes_done. */
   void render_object_id();
 
+  /* Fills the data-pass vectors that buffers.data_passes selects with
+   * painterly_primary_data_passes of each pixel, rounded once to float32 (V1X-PASSES). Parallel
+   * over rows. It does not touch the sums, k_consumed, object_id or passes_done, and with no
+   * data-pass flag set it does nothing. */
+  void render_data_passes();
+
  private:
   void check_buffers() const;
   bool render_image_chain(int pass_begin, int pass_end, const std::atomic<bool> &cancel);
