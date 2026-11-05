@@ -272,8 +272,10 @@ classes = (
     RENDER_PT_painterly_path,
     RENDER_PT_painterly_lights,
     RENDER_PT_painterly_film,
-    VIEWLAYER_PT_painterly_layer_passes_data,
 )
+
+# The panels of the View Layer properties (V1X-PASSES), registered after the render panels.
+view_layer_classes = (VIEWLAYER_PT_painterly_layer_passes_data,)
 
 # Blender's render panels that Painterly does not use, so it does not lend them to our engine.
 EXCLUDE_PANELS = {
@@ -324,7 +326,7 @@ def register() -> None:
         panel.COMPAT_ENGINES.add("PAINTERLY")
     getattr(bpy.types, PASSES_PARENT_PANEL).COMPAT_ENGINES.add("PAINTERLY")
 
-    for cls in classes:
+    for cls in classes + view_layer_classes:
         register_class(cls)
 
 
@@ -332,7 +334,7 @@ def unregister() -> None:
     """Undo :func:`register`."""
     from bpy.utils import unregister_class
 
-    for cls in classes:
+    for cls in classes + view_layer_classes:
         unregister_class(cls)
 
     for panel in get_panels():

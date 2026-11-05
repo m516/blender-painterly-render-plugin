@@ -193,6 +193,12 @@ def test_registered_passes_are_cycles_entries(passes_scene) -> None:
     assert ours == theirs
     # Object Index works with the current binding, so it is always among them.
     assert ("Object Index", "X", "VALUE") in ours
+    # The whole table, supported or not, is Cycles' entries in Cycles' order, so a pass that the
+    # binding amendment enables later is registered exactly as Cycles registers it.
+    names = {p.name for p in passes.DATA_PASSES}
+    table = [(p.name, p.channels, p.channel_type) for p in passes.DATA_PASSES]
+    cycles_entries = cycles.engine.list_render_passes(passes_scene, view_layer)
+    assert [entry for entry in cycles_entries if entry[0] in names] == table
 
 
 def test_multilayer_exr_has_the_cycles_layers(passes_scene, tmp_path: Path) -> None:
@@ -282,3 +288,19 @@ def test_data_pass_pixels_maps_each_pass(addon: ModuleType) -> None:  # noqa: AR
     np.testing.assert_array_equal(pixels("Object Index"), [[[6.0], [0.0]]])
     np.testing.assert_array_equal(pixels("Material Index"), [[[9.0], [0.0]]])
     np.testing.assert_array_equal(pixels("Emission"), [[[1.0, 2.0, 4.0], [0.0, 0.0, 0.0]]])
+
+
+def test_the_sync_records_the_pass_indices(passes_scene) -> None:
+    """The sync maps the plane's core object id and material index to their ``pass_index``."""
+    from painterly.sync.geometry import SyncStats
+
+    from painterly import sync
+
+    # A scene that is not the context's has no depsgraph until it is evaluated; frame_set does it.
+    passes_scene.frame_set(passes_scene.frame_current)
+    depsgraph = passes_scene.view_layers[0].depsgraph
+    stats = SyncStats()
+    sync.build_scene(depsgraph, passes_scene.painterly, SIZE, SIZE, stats)
+    plane_id = stats.object_ids["plane"]
+    assert stats.object_pass_indices == {plane_id: OBJECT_PASS_INDEX}
+    assert list(stats.material_pass_indices.values()) == [MATERIAL_PASS_INDEX]
