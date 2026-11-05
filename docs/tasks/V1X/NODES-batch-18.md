@@ -50,9 +50,9 @@ vendor_sync.py add-fragment scene/shader_nodes.cpp node_define FresnelNode Layer
 vendor_sync.py add-fragment scene/shader_nodes.cpp member FresnelNode::FresnelNode LayerWeightNode::LayerWeightNode \
     ObjectInfoNode::ObjectInfoNode CameraNode::CameraNode
 vendor_sync.py add-fragment scene/shader_nodes.cpp member FresnelNode::compile LayerWeightNode::compile \
-    ObjectInfoNode::compile CameraNode::compile --params 'SVMCompiler &compiler'
+    ObjectInfoNode::compile CameraNode::compile --params SVMCompiler
 vendor_sync.py add-fragment scene/shader_nodes.cpp member FresnelNode::compile LayerWeightNode::compile \
-    ObjectInfoNode::compile CameraNode::compile --params 'OSLCompiler &compiler'
+    ObjectInfoNode::compile CameraNode::compile --params OSLCompiler
 ```
 
 Then `src/cycles/svm_nodes.toml` gains the two includes and the four cases. The OSL members call
@@ -148,19 +148,29 @@ outputs the ruling makes exact; the warnings for the rest.
 
 ## Step 5: golden scenes (`tests/blender_it/golden_batch_18_scenes.py`, `test_golden_batch_18.py`)
 
-- **Smooth sphere** (ruling 3 of batches 13-15): Fresnel and Layer Weight read `N`, which is constant on B9's plane.
-  The plane object's mesh is replaced by a smooth-shaded UV sphere of radius 2 (64 × 32 segments) at the same
-  location, so the ortho frame (2 × 2 world units, `golden_scenes.ORTHO_SCALE`) lies inside the sphere's silhouette
-  (half-diagonal √2 < 2): no silhouette pixel, alpha 1 everywhere. `N·wi` runs from 1 at the centre to
-  √(1 − 2/4) ≈ 0.707 at the corners.
-  - `fresnel`: Fac at IOR 1.45 (non-default); radiance ≤ 1.
-  - `layer_weight_fresnel`: Fresnel at Blend 0.3; `layer_weight_facing`: Facing at Blend 0.3 (`powf` branch,
-    `fresnel.h`, blend ≠ 0.5). Both outputs lie in [0, 1); each bound is derived in the module.
+- **Smooth sphere, measured first** (ruling 3 of batches 13-15): the plane's mesh replaced by a smooth-shaded UV
+  sphere of radius 2 (64 × 32 segments), which fills B9's ortho frame. It misses the band for all three Fresnel-type
+  scenes (Fresnel 13.2, Layer Weight Fresnel 12.7, Facing 109.7 band units; the commit's gaps table). The implied
+  `N·wi` differs by up to 3.8e-5 between the engines, growing towards the frame's corners. Cause: Cycles stores a
+  smooth mesh's vertex normals as `packed_normal`, an octahedral encoding with 16 bits per axis
+  (`intern/cycles/util/types_normal.h:26-40`, written at `blender/mesh.cpp:667-674`), and Painterly interpolates
+  Blender's float32 corner normals (`painterly/kernel/geom/triangle.h:40-57`). Every node that reads `N` on a smooth
+  mesh differs this way (open question 5). The sphere scenes are not committed.
+- **Perspective plane** (committed for Fresnel and Layer Weight): B9's plane scaled 4 × in x and y, and B9's camera
+  made perspective with a 30 mm lens. The image spans 6.6 world units at the plane, inside its 8, so alpha is 1
+  everywhere. The plane is flat-shaded, so `N` is the face normal in both engines, and `N·wi` runs from 1 to 0.7625
+  over the frame.
+  - `fresnel`: Fac at IOR 1.45 (non-default); in [0.0337, 0.0393].
+  - `layer_weight_fresnel` and `layer_weight_facing`: Blend 0.3 (`powf` branch of `fresnel.h`, blend ≠ 0.5); in
+    [0.0311, 0.0365] and [0, 0.1502].
 - **Plane** (B9's): `object_info_location`: Object coordinates through a POINT Mapping whose Location input is
   Object Info's Location, then a Vector Math ADD that keeps every channel positive; Strength 0.5.
   `camera_view_distance`: View Distance × 1/8 (Math MULTIPLY); the distance runs over [5.5, √(5.5² + 2)].
-- Measured and not committed (expected to miss, for the gaps table): View Vector and View Z Depth on the sphere, to
-  confirm the camera-space sign finding with numbers.
+- Measured and not committed: View Vector and View Z Depth on the sphere, with the two outputs added to the row for
+  the measurement only. View Vector's x and y match and its z has the opposite sign; |View Z Depth| matches
+  (0.25 band units), so the camera-space finding is the sign alone.
+- **Doctests** (`src/test/test_cycles_svm_batch_18.cpp`): the four cases are reached by no earlier doctest, so one case
+  per node, with the conventions of `test_cycles_svm_textures.cpp`, including Fresnel on a back face (eta → 1/eta).
 
 ## Mutations
 
@@ -177,10 +187,12 @@ within the paths below, `third_party/` only as `vendor_sync.py` wrote it.
 ## Paths
 
 Create: `docs/tasks/V1X/NODES-batch-18.md`, `tests/blender/test_sync_shader_batch_18.py`,
-`tests/blender_it/golden_batch_18_scenes.py`, `tests/blender_it/test_golden_batch_18.py`, the vendored files.
+`tests/blender_it/golden_batch_18_scenes.py`, `tests/blender_it/test_golden_batch_18.py`,
+`src/test/test_cycles_svm_batch_18.cpp`, the vendored files.
 Modify: `src/cycles/svm_nodes.toml`, `third_party/cycles/VENDORED.toml` (tool), `src/blender/addon/sync/shader/node_table.py`,
 `src/blender/addon/sync/shader/export.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`,
-`tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py` (registry entries only).
+`tests/blender/test_sync_shader_node_table.py`, `tests/blender_it/golden_scenes.py` (registry entries only),
+`src/test/CMakeLists.txt` (one `target_sources` line).
 
 ## Open for Opus
 
@@ -197,3 +209,8 @@ Modify: `src/cycles/svm_nodes.toml`, `third_party/cycles/VENDORED.toml` (tool), 
    colour, pass index, random id; `add_shader` or `add_node_material`: pass index). Material Index alone could be done
    with no contract change, by exporting a Value node of `material.pass_index` in its place; this batch does not, as
    that is a new export mechanism.
+5. Smooth normals: Cycles quantizes a smooth mesh's vertex normals (`packed_normal`, 16 bits per axis); Painterly uses
+   float32 corner normals. Matching Cycles would mean encoding and decoding each corner normal through
+   `packed_normal` at device update (a core change outside this batch). Cycles packs both paths: vertex normals
+   (`blender/mesh.cpp:667-674`) and corner normals (`:755-767`), so the encoding applies to every smooth mesh. Until then, Fresnel-type
+   goldens use flat surfaces; the coordinator's "smooth sphere" instruction was measured and could not be met.

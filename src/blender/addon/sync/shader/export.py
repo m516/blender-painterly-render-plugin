@@ -30,6 +30,7 @@ from .flatten import OUTPUT_NODE, FlattenedTree
 from .node_table import (
     CYCLES_OUTPUT,
     NODE_TABLE,
+    UNPROVIDED_OUTPUTS,
     PainterlyUnknownNode,
     socket_name,
 )
@@ -211,6 +212,44 @@ def tiled_image_messages(
         seen.add(image)
         if not any(added == image for added, _, _ in known):
             messages.append(TILED_MESSAGE.format(name=image.name))
+    return messages
+
+
+# The message of a linked output that Painterly cannot give exactly (V1X-N18, node_table's
+# UNPROVIDED_OUTPUTS): its link is dropped, as for any socket a row does not name.
+UNPROVIDED_OUTPUT_MESSAGE = (
+    "Painterly: the output {output!r} of the node {node!r} is not supported ({reason}); "
+    "its link is dropped"
+)
+
+
+def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the linked outputs of ``tree`` that Painterly cannot give (V1X-N18).
+
+    One message per (node, output) whose output identifier is in the node's
+    :data:`~sync.shader.node_table.UNPROVIDED_OUTPUTS` entry and that has at least one link, in
+    link order. A material is exported once per sync, so the material table records each message
+    once per material.
+
+    Args:
+        tree: the flattened tree of a material or a world.
+
+    Returns:
+        The messages, each naming the node, the output and the reason.
+    """
+    messages: list[str] = []
+    seen: set[tuple[int, str]] = set()
+    for link in tree.links:
+        flat_node = tree.nodes[link.from_node]
+        reason = UNPROVIDED_OUTPUTS.get(flat_node.idname, {}).get(link.from_socket)
+        if reason is None or (link.from_node, link.from_socket) in seen:
+            continue
+        seen.add((link.from_node, link.from_socket))
+        messages.append(
+            UNPROVIDED_OUTPUT_MESSAGE.format(
+                output=link.from_socket, node=flat_node.name, reason=reason
+            )
+        )
     return messages
 
 

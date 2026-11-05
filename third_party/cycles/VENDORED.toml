@@ -1438,6 +1438,22 @@ upstream_sha256 = "ba9a1a78f46bda84138e9d1dec5f440f2216fa3832b5dba603834dc7925f9
 sha256 = "ba9a1a78f46bda84138e9d1dec5f440f2216fa3832b5dba603834dc7925f9048"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/fresnel.h"
+dest = "kernel/svm/fresnel.h"
+upstream_sha256 = "70e511649b3fb48f9b30fe1a21a4d00e28b11f33bebd4f490d4c8dfe29526ab0"
+sha256 = "70e511649b3fb48f9b30fe1a21a4d00e28b11f33bebd4f490d4c8dfe29526ab0"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/camera.h"
+dest = "kernel/svm/camera.h"
+upstream_sha256 = "51c67768868271d9e5b56ec168e48c056eeb93f13baef97f0d24a54a15b23748"
+sha256 = "51c67768868271d9e5b56ec168e48c056eeb93f13baef97f0d24a54a15b23748"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -5256,3 +5272,191 @@ kind = "member"
 anchor = "MixVectorNonUniformNode::is_linear_operation"
 upstream_lines = [5810, 5813]
 sha256 = "5b6155b16af30d799b67bb05a1a477a2a5c651743310e2db25ad6b5fb6a1f60b"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_FRESNEL"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_FRESNEL"
+upstream_lines = [332, 334]
+sha256 = "ed98419e49979c0645ef2e75cc39674543a24963e6567a88c2aff03be07d10b3"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_LAYER_WEIGHT"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_LAYER_WEIGHT"
+upstream_lines = [335, 337]
+sha256 = "ac12ebab04a405d68a7f9e72e6ebd92785ff33a37985e2e0c4e82ed31a243097"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_OBJECT_INFO"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_OBJECT_INFO"
+upstream_lines = [400, 402]
+sha256 = "1ebf69047dfcce58431fcda59b975d278d1abed82894787d6043dd9c9cdfabe9"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_CAMERA"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_CAMERA"
+upstream_lines = [437, 439]
+sha256 = "234434428240e096b1ec012a626ddf8d915bc85d1ab5c9e78be6aac76a1ab0fb"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/FresnelNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "FresnelNode"
+upstream_lines = [6356, 6367]
+sha256 = "8d9d0158a3910ca841649d2d9bc40743b87ee2f2747008856dc5d4b5b207c7cf"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/LayerWeightNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "LayerWeightNode"
+upstream_lines = [6389, 6401]
+sha256 = "fc260bed1f466ca126d39e8787c383a2f3640a3a395705589b5e8c6d29342a71"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/ObjectInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "ObjectInfoNode"
+upstream_lines = [4644, 4656]
+sha256 = "0cbb518fd98e71de0727c1cea927ecfc747471781d543d87d0406831e47c9304"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/CameraNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "CameraNode"
+upstream_lines = [6325, 6334]
+sha256 = "1a293da357da5f293d36094ce09abfaf2687d97d2cd9fb2936c8ee40ccd73a6a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/FresnelNode.FresnelNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "FresnelNode::FresnelNode"
+upstream_lines = [6369, 6369]
+sha256 = "5c798320f584e59623b8f030c39365806ed6c090f650f582a2f023733a1215ff"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LayerWeightNode.LayerWeightNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LayerWeightNode::LayerWeightNode"
+upstream_lines = [6403, 6403]
+sha256 = "0e17334df3a839460a5a05817d0485766b1ebfbe69e4d2807005c9c10881416d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ObjectInfoNode.ObjectInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ObjectInfoNode::ObjectInfoNode"
+upstream_lines = [4658, 4658]
+sha256 = "582d5ae27018c557333b627321998f81d43a347b8a3dc5066ec25848666b736e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CameraNode.CameraNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CameraNode::CameraNode"
+upstream_lines = [6336, 6336]
+sha256 = "7dbfef67a3ec481f871b1bb9bae3fe25496e8401e8e342da11c38efbac5e795e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/FresnelNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "FresnelNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6371, 6380]
+sha256 = "208cb51d642436f3a6237f6f190cc20cfba596597c5d8df569ac3a59196524f8"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LayerWeightNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LayerWeightNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6405, 6431]
+sha256 = "2ef9f17b84d858a40354d313ef0233950faf93f2ec8640b40fc494957970ce20"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ObjectInfoNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ObjectInfoNode::compile"
+params = "SVMCompiler"
+upstream_lines = [4660, 4721]
+sha256 = "db548a4a1eb65ef5f9ce15783fefd521fb0e0f18360bb142ada7cac7ad5de347"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CameraNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CameraNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6338, 6347]
+sha256 = "5df696d48a23488078c73a3d19ec1ce6ebf96bb296af338cf3797aab4a3ad29c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/FresnelNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "FresnelNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6382, 6385]
+sha256 = "63e8e66bc59e72d472545509b500edec2bffa76742641b96029fab27309ef12a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LayerWeightNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LayerWeightNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6433, 6436]
+sha256 = "4f15449eaa29ae087d1ed187b2f06c5b5bb27c37de5e1af7c3911853bf664c63"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ObjectInfoNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ObjectInfoNode::compile"
+params = "OSLCompiler"
+upstream_lines = [4723, 4726]
+sha256 = "6f7c62fc6eccf6e1739162edec633efe05306d6f0704eec86a908be682197b8b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/CameraNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "CameraNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6349, 6352]
+sha256 = "515d21bb2391d34c4fbf0f0eaf97208f7175c0e682387755666e9ab2e2217a23"

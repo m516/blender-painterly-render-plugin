@@ -10,8 +10,10 @@ transcribed from the vendored node definition named beside it. The table holds B
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
 Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
 Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row) and batch 12's three (N12: Mix Shader, Add Shader and
-Background). A node outside them has no row and :func:`export_graph` reports it.
+Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
+Background) and batch 18's four (V1X-N18: Fresnel, Layer Weight, Object Info and Camera
+Data). A node outside them has no row and :func:`export_graph` reports it. A row may leave out an
+output Painterly cannot give exactly; :data:`UNPROVIDED_OUTPUTS` says which and why.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -515,6 +517,42 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
     "ShaderNodeBackground": NodeRow("background_shader", ("Color", "Strength"), ("Background",)),
+    # FresnelNode.inc:3-13. `Normal` is LINK_NORMAL | OSL_INTERNAL: unlinked, the SVM reads sd->N
+    # (fresnel.h, stack_load_float3_default). Blender lists IOR first; the row keeps Cycles' order.
+    # Blender's output identifier is `Fac` (its name is "Factor").
+    "ShaderNodeFresnel": NodeRow("fresnel", ("Normal", "IOR"), ("Fac",)),
+    # LayerWeightNode.inc:3-14. Both outputs; each compiles one NODE_LAYER_WEIGHT only when linked
+    # (LayerWeightNode.compile-SVMCompiler.inc).
+    "ShaderNodeLayerWeight": NodeRow("layer_weight", ("Normal", "Blend"), ("Fresnel", "Facing")),
+    # ObjectInfoNode.inc:3-13 has six outputs; the row names only Location, the one Painterly
+    # provides (UNPROVIDED_OUTPUTS below has the other five and why).
+    "ShaderNodeObjectInfo": NodeRow("object_info", (), ("Location",)),
+    # CameraNode.inc:3-9 has three outputs; the row names only View Distance (UNPROVIDED_OUTPUTS).
+    "ShaderNodeCameraData": NodeRow("camera_info", (), ("View Distance",)),
+}
+
+# The reasons of the outputs that a row leaves out because Painterly cannot give Cycles' value
+# (docs/tasks/V1X/NODES-batch-18.md, step 3). Their links are dropped by the export, as for any
+# socket a row does not name, and :func:`~sync.shader.export.unprovided_output_messages` warns once
+# per material for each. Keyed by idname, then by the output's socket identifier.
+_NO_OBJECT_DATA: Final = (
+    "the core's objects carry no colour, pass index or random id (Scene.add_object)"
+)
+_FLIPPED_CAMERA_Z: Final = (
+    "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
+)
+UNPROVIDED_OUTPUTS: Final[Mapping[str, Mapping[str, str]]] = {
+    "ShaderNodeObjectInfo": {
+        "Color": _NO_OBJECT_DATA,
+        "Alpha": _NO_OBJECT_DATA,
+        "Object Index": _NO_OBJECT_DATA,
+        "Material Index": "the core's shaders carry no pass index (Scene.add_shader)",
+        "Random": _NO_OBJECT_DATA,
+    },
+    "ShaderNodeCameraData": {
+        "View Vector": _FLIPPED_CAMERA_Z,
+        "View Z Depth": _FLIPPED_CAMERA_Z,
+    },
 }
 
 

@@ -31,7 +31,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from .image import begin_sync
-from .shader.export import export_material, tiled_image_messages
+from .shader.export import export_material, tiled_image_messages, unprovided_output_messages
 from .shader.flatten import PainterlyUnsupportedNode, flatten_tree
 from .shader.node_table import PainterlyUnknownNode
 
@@ -310,7 +310,7 @@ class MaterialTable:
             return None
         try:
             flat = flatten_tree(tree)
-            pending = tiled_image_messages(flat, self.images)
+            pending = tiled_image_messages(flat, self.images) + unprovided_output_messages(flat)
             index = export_material(self._scene, flat, self.images)
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
             self._record(f"{error}; {material.name} uses the constant mapping")
