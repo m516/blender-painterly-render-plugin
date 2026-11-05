@@ -5,7 +5,7 @@
 Two halves in one file:
 
 - **Host** (``python render_matrix.py [stage ...]``, the project venv): runs Blender once per
-  stage and repetition, each call under the host wrapper's build-slot loop (``make.sh``), and
+  stage and repetition, one at a time at the host wrapper's low priority (``nice``/``ionice``), and
   writes the logs next to the renders under ``out/``. Stages, in order:
 
   1. ``prepare``: one Blender builds every scene of :func:`scene_builders` and saves it as
@@ -32,13 +32,11 @@ its first render; the log line then names the kernel that ran.
 
 from __future__ import annotations
 
-import fcntl
 import importlib.util
 import json
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 from types import ModuleType
 
@@ -51,16 +49,13 @@ BLENDER = Path(
     os.environ.get("BLENDER", str(MAIN / ".cache/blender/blender-5.2.2-linux-x64/blender"))
 )
 
-# The host wrapper's slots (make.sh): PAINTERLY_SLOTS slot files, the shared GPU lock, and its
-# low CPU and IO priority. A slot is held for one Blender process.
-SLOT_DIR = Path("/home/ai/.cache/painterly-slots")
-SLOTS = int(os.environ.get("PAINTERLY_SLOTS", "2"))
-SLOT_POLL_SECONDS = 5
-GPU_LOCK = "/home/ai/.cache/adp/gpu.lock"
-PRIORITY = ["nice", "-n", "10", "ionice", "-c3", "flock", "-s", GPU_LOCK]
+# The host wrapper's low CPU and IO priority. The Blender processes run one at a time; CPU-only jobs
+# take no machine-wide lock (coordinator ruling, 2026-11-05).
+PRIORITY = ["nice", "-n", "10", "ionice", "-c3"]
 
-# Cycles' info-level log, which carries "Using <uarch> CPU kernels." (Blender 5.2.2 `--help`).
-LOG_ARGS = ["--log", "cycles", "--log-level", "info"]
+# Every category at info level: Cycles writes "Using <uarch> CPU kernels." in category `cycles`
+# (a `--log "cycles*"` filter printed no Cycles line in this run; `"*"` does).
+LOG_ARGS = ["--log", "*", "--log-level", "info"]
 KERNEL_LINE = "CPU kernels."
 
 # The Method's determinism check: every value is rendered twice.
@@ -263,22 +258,8 @@ def blender_main(argv: list[str]) -> int:
 # --- Host half ---------------------------------------------------------------------------------
 
 
-def _take_slot() -> int:
-    """Block until one of the wrapper's slots is free; return its locked file descriptor."""
-    SLOT_DIR.mkdir(parents=True, exist_ok=True)
-    while True:
-        for i in range(SLOTS):
-            fd = os.open(SLOT_DIR / f"slot{i}", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return fd
-            except BlockingIOError:
-                os.close(fd)
-        time.sleep(SLOT_POLL_SECONDS)
-
-
 def run_blender(args: list[str], log: Path, env: dict[str, str] | None = None) -> None:
-    """Run Blender with ``args`` in a slot, at the wrapper's priority; output to ``log``."""
+    """Run Blender with ``args`` at low priority, one at a time; output to ``log``."""
     cmd = [
         *PRIORITY,
         str(BLENDER),
@@ -293,12 +274,8 @@ def run_blender(args: list[str], log: Path, env: dict[str, str] | None = None) -
         *args,
     ]
     log.parent.mkdir(parents=True, exist_ok=True)
-    fd = _take_slot()
-    try:
-        with log.open("w", encoding="utf-8") as handle:
-            proc = subprocess.run(cmd, stdout=handle, stderr=subprocess.STDOUT, env=env)
-    finally:
-        os.close(fd)
+    with log.open("w", encoding="utf-8") as handle:
+        proc = subprocess.run(cmd, stdout=handle, stderr=subprocess.STDOUT, env=env)
     if proc.returncode != 0:
         raise RuntimeError(f"Blender failed ({proc.returncode}): {' '.join(cmd)}; log {log}")
 

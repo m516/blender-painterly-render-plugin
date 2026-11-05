@@ -14,12 +14,11 @@
 #      reuses build/{wheel_tag} across variants); the directory is removed first, so nothing is reused;
 #   3. revert the patch;
 #   4. copy the zip to out/<v>/, record the compile flags of the SVM's translation unit (path_trace.cpp) from the
-#      build's compile_commands.json or build.ninja, and the sha256 of the zip and of the built _painterly module;
-#   5. install the zip into a new, empty Blender profile out/<v>/profile (BLENDER_USER_RESOURCES), under the same
-#      build-slot loop as the host wrapper.
+#      build's build.ninja, and the sha256 of the zip and of the built _painterly module;
+#   5. install the zip into a new, empty Blender profile out/<v>/profile (BLENDER_USER_RESOURCES), at low
+#      priority.
 #
-# Knobs (environment): MAKE_WRAPPER (the host wrapper), BLENDER (the executable), PAINTERLY_SLOTS (slot count, as
-# the wrapper reads it).
+# Knobs (environment): MAKE_WRAPPER (the host wrapper), BLENDER (the executable).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,22 +32,10 @@ VARIANTS=("$@")
 # The one file the patches change; reverted after each build.
 PATCHED=cmake/painterly_embree_config.cmake
 
-# The host wrapper's slot loop (make.sh), for the Blender calls that do not go through make.
-with_slot() {
-  local slots="${PAINTERLY_SLOTS:-2}" slotdir=/home/ai/.cache/painterly-slots i
-  mkdir -p "$slotdir"
-  while :; do
-    for i in $(seq 0 $((slots - 1))); do
-      exec 9>"$slotdir/slot$i"
-      if flock -n 9; then break 2; fi
-      exec 9>&-
-    done
-    sleep 5
-  done
-  nice -n 10 ionice -c3 flock -s /home/ai/.cache/adp/gpu.lock "$@"
-  local status=$?
-  exec 9>&-
-  return $status
+# The Blender calls that do not go through make run at the wrapper's low CPU and IO priority, one at a time
+# (coordinator ruling 2026-11-05: CPU-only jobs take no machine-wide lock).
+low_priority() {
+  nice -n 10 ionice -c3 "$@"
 }
 
 cd "$ROOT"
@@ -73,18 +60,14 @@ for v in "${VARIANTS[@]}"; do
   fi
   zip="$(cat build/extension/zip_path.txt)"
   cp "$zip" "$dest/"
-  # The flags of the translation unit that header-includes the vendored SVM.
-  if [ -f "$build_dir/compile_commands.json" ]; then
-    grep -o '"command": "[^"]*path_trace.cpp[^"]*"' "$build_dir/compile_commands.json" >"$dest/flags.txt" || true
-  fi
-  if [ ! -s "$dest/flags.txt" ]; then
-    grep -A3 'build [^:]*path_trace.cpp.o:' "$build_dir/build.ninja" >"$dest/flags.txt" || true
-  fi
+  # The flags and defines of the translation unit that header-includes the vendored SVM, from build.ninja.
+  awk '/^build [^:]*path_trace.cpp.o:/{f=1} f&&/^  (FLAGS|DEFINES) =/{print} f&&/^$/{exit}' \
+    "$build_dir/build.ninja" >"$dest/flags.txt"
   so="$(find "$build_dir" -name '_painterly*.so' -print -quit)"
   sha256sum "$dest"/*.zip "$so" >"$dest/sha256.txt"
   profile="$dest/profile"
   mkdir -p "$profile"
-  BLENDER_USER_RESOURCES="$profile" with_slot "$BLENDER" --command extension install-file -r user_default \
+  BLENDER_USER_RESOURCES="$profile" low_priority "$BLENDER" --command extension install-file -r user_default \
     -e "$dest/$(basename "$zip")" >"$dest/install.log" 2>&1
   echo "== $v: installed into $profile" >&2
 done
