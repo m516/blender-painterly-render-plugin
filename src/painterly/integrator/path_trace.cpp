@@ -66,8 +66,7 @@ bool data_passes_sized(const PainterlyRenderBuffers &buffers, const size_t pixel
          buffers.material_index.size() == expected(DATA_PASS_MATERIAL_INDEX, 1);
 }
 
-/* Writes a double3 into the 3-channel float32 vector at pixel `pixel`, one rounding per channel.
- */
+/* Writes v into the 3-channel float32 vector at `pixel`, one rounding per channel. */
 void store_rgb(std::vector<float> &values, const int64_t pixel, const double3 v)
 {
   float *out = &values[size_t(PAINTERLY_CHANNELS * pixel)];

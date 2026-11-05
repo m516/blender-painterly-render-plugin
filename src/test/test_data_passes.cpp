@@ -10,8 +10,8 @@
 //   the combined sums and k_consumed of a render are bit-identical with and without the data
 //   passes.
 // - On a plane z = 0 facing a perspective camera at z = 5, every pixel has depth 5, normal
-// (0,0,1),
-//   position on the plane, the material's diffuse weight and emission term, and its index.
+//   (0, 0, 1), position on the plane, the material's diffuse weight and emission term, and its
+//   material index.
 // - A scene the camera misses everywhere leaves the miss values.
 // Every comparison is exact (memcmp compares representations); no tolerance appears.
 
@@ -101,22 +101,13 @@ void build_reference_scene(PainterlyScene &scene)
 void set_plane_camera(PainterlyScene &scene, const double camera_z)
 {
   const double s = 2.0 * HALF_EXTENT / PLANE_SIZE;
-  const double raster_to_camera[16] = {s,
-                                       0.0,
-                                       0.0,
-                                       -HALF_EXTENT,
-                                       0.0,
-                                       -s,
-                                       0.0,
-                                       HALF_EXTENT,
-                                       0.0,
-                                       0.0,
-                                       0.0,
-                                       -1.0,
-                                       0.0,
-                                       0.0,
-                                       0.0,
-                                       1.0};
+  /* Row-major 4x4, one row per line. */
+  // clang-format off
+  const double raster_to_camera[16] = {s,   0.0, 0.0, -HALF_EXTENT,
+                                       0.0, -s,  0.0, HALF_EXTENT,
+                                       0.0, 0.0, 0.0, -1.0,
+                                       0.0, 0.0, 0.0, 1.0};
+  // clang-format on
   const double camera_to_world[12] = {
       1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, camera_z};
   scene.set_camera_perspective(PLANE_SIZE,
