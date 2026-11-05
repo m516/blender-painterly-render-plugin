@@ -43,11 +43,11 @@ struct PainterlyRenderBuffers {
    * otherwise, so a render without data passes allocates nothing for them. Stored as float32,
    * the precision of Blender's render passes; computed in double and rounded once. */
   uint32_t data_passes = 0;
-  std::vector<float> depth;          /* DATA_PASS_DEPTH: 0 on a miss. */
-  std::vector<float> position;       /* DATA_PASS_POSITION: 3 channels, 0 on a miss. */
-  std::vector<float> normal;         /* DATA_PASS_NORMAL: 3 channels, 0 on a miss. */
-  std::vector<float> diffuse_color;  /* DATA_PASS_DIFFUSE_COLOR: 3 channels, 0 on a miss. */
-  std::vector<float> emission;       /* DATA_PASS_EMISSION: 3 channels, 0 on a miss. */
+  std::vector<float> depth;            /* DATA_PASS_DEPTH: 0 on a miss. */
+  std::vector<float> position;         /* DATA_PASS_POSITION: 3 channels, 0 on a miss. */
+  std::vector<float> normal;           /* DATA_PASS_NORMAL: 3 channels, 0 on a miss. */
+  std::vector<float> diffuse_color;    /* DATA_PASS_DIFFUSE_COLOR: 3 channels, 0 on a miss. */
+  std::vector<float> emission;         /* DATA_PASS_EMISSION: 3 channels, 0 on a miss. */
   std::vector<int32_t> material_index; /* DATA_PASS_MATERIAL_INDEX: -1 on a miss. */
 
   /* Sizes the buffers to new_width x new_height, clears the sums and sets passes_done = 0. The

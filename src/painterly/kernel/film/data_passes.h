@@ -45,8 +45,9 @@ ccl_device PainterlyDataPassSample painterly_primary_data_passes(PainterlyGlobal
 {
   const KernelPainterlyIntegrator &p = kg->data->integrator;
   const KernelPainterlyCamera &cam = kg->data->cam;
-  const double3 zero = make_double3(0.0);
-  PainterlyDataPassSample sample{0.0, zero, zero, zero, zero, PAINTERLY_MATERIAL_INDEX_MISS};
+  const double3 no_value = make_double3(0.0);
+  PainterlyDataPassSample sample{
+      0.0, no_value, no_value, no_value, no_value, PAINTERLY_MATERIAL_INDEX_MISS};
 
   /* The unjittered ray does not depend on the pass, so pass 0 is used (as for object_id). */
   const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false);
@@ -72,7 +73,7 @@ ccl_device PainterlyDataPassSample painterly_primary_data_passes(PainterlyGlobal
     E = E * painterly_spot_attenuation(prim->spot, N);
   }
 
-  double3 diffuse_color = zero;
+  double3 diffuse_color = no_value;
   for (int i = 0; i < hit.num_lobes; i++) {
     if (hit.lobes[i].kind == LOBE_DIFFUSE) {
       diffuse_color = diffuse_color + hit.lobes[i].weight;

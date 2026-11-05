@@ -6,9 +6,11 @@
 // PainterlyPathTrace::render_data_passes and PainterlySession::start's data_passes.
 //
 // - On the analytic reference scene of SPEC §9 (smallpaint camera), render_data_passes equals
-//   painterly_primary_data_passes per pixel, rounded once to float32, for any thread count, and the
-//   combined sums and k_consumed of a render are bit-identical with and without the data passes.
-// - On a plane z = 0 facing a perspective camera at z = 5, every pixel has depth 5, normal (0,0,1),
+//   painterly_primary_data_passes per pixel, rounded once to float32, for any thread count, and
+//   the combined sums and k_consumed of a render are bit-identical with and without the data
+//   passes.
+// - On a plane z = 0 facing a perspective camera at z = 5, every pixel has depth 5, normal
+// (0,0,1),
 //   position on the plane, the material's diffuse weight and emission term, and its index.
 // - A scene the camera misses everywhere leaves the miss values.
 // Every comparison is exact (memcmp compares representations); no tolerance appears.
@@ -99,8 +101,22 @@ void build_reference_scene(PainterlyScene &scene)
 void set_plane_camera(PainterlyScene &scene, const double camera_z)
 {
   const double s = 2.0 * HALF_EXTENT / PLANE_SIZE;
-  const double raster_to_camera[16] = {
-      s, 0.0, 0.0, -HALF_EXTENT, 0.0, -s, 0.0, HALF_EXTENT, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0};
+  const double raster_to_camera[16] = {s,
+                                       0.0,
+                                       0.0,
+                                       -HALF_EXTENT,
+                                       0.0,
+                                       -s,
+                                       0.0,
+                                       HALF_EXTENT,
+                                       0.0,
+                                       0.0,
+                                       0.0,
+                                       -1.0,
+                                       0.0,
+                                       0.0,
+                                       0.0,
+                                       1.0};
   const double camera_to_world[12] = {
       1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, camera_z};
   scene.set_camera_perspective(PLANE_SIZE,
@@ -255,9 +271,8 @@ TEST_CASE("data passes: a plane facing a perspective camera")
       CHECK(buffers.normal[3 * p + 2] == 1.0f);
       CHECK(buffers.material_index[p] == material);
       check_rgb(buffers.diffuse_color, p, weight);
-      check_rgb(buffers.emission,
-                p,
-                make_double3(0.0 + 1.0 * gain, 0.0 + 2.0 * gain, 0.0 + 3.0 * gain));
+      check_rgb(
+          buffers.emission, p, make_double3(0.0 + 1.0 * gain, 0.0 + 2.0 * gain, 0.0 + 3.0 * gain));
       /* The pixel centre's ray through camera-space (x, y, -1) reaches z = 0 at 5 * (x, y). */
       const double x = ((col + 0.5) * 2.0 / PLANE_SIZE - 1.0) * HALF_EXTENT * CAMERA_Z;
       const double y = (1.0 - (row + 0.5) * 2.0 / PLANE_SIZE) * HALF_EXTENT * CAMERA_Z;

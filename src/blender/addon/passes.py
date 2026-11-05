@@ -70,8 +70,13 @@ def supported(data_pass: DataPass) -> bool:
 
 
 def enabled_data_passes(view_layer) -> list[DataPass]:
-    """The data passes ``view_layer`` enables and the engine can write, in Cycles' order."""
-    return [p for p in DATA_PASSES if getattr(view_layer, p.view_layer_property) and supported(p)]
+    """The data passes ``view_layer`` enables and the engine can write, in Cycles' order.
+
+    A view layer without one of the properties (a test's stand-in) enables none of its passes.
+    """
+    return [
+        p for p in DATA_PASSES if getattr(view_layer, p.view_layer_property, False) and supported(p)
+    ]
 
 
 def list_render_passes(view_layer):

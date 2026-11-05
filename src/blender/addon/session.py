@@ -270,8 +270,6 @@ def render(engine, depsgraph) -> None:
         # The data passes are computed before the first sample pass and published with it, so
         # they are complete whenever a pass is.
         for data_pass in data_passes:
-            _set_pass(
-                result, data_pass.name, data_pass_pixels(data_pass, session, settings, stats)
-            )
+            _set_pass(result, data_pass.name, data_pass_pixels(data_pass, session, settings, stats))
         _write_result(engine, result, settings, session.combined(), final)
     engine.end_result(result)

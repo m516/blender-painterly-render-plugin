@@ -123,6 +123,7 @@ works with that. Depth, Position, Normal, Diffuse Color, Emission and Material I
 ```python
 DataPass = Literal["depth", "position", "normal", "diffuse_color", "emission", "material_index"]
 
+
 class Session:
     def start(self, passes: int, batch: int = 1, data_passes: list[DataPass] = []) -> None:
         """Begin rendering asynchronously. `data_passes` names the first-hit data passes to compute
@@ -130,6 +131,7 @@ class Session:
 
         Output is bit-identical for any threads/batch (SPEC §3); data passes never change combined().
         """
+
     def data_pass(self, name: DataPass) -> npt.NDArray[np.float32] | npt.NDArray[np.int32]:
         """The data pass `name` of the unjittered primary hit, row 0 = top (SPEC §0): (H, W) float32
         for "depth" (0 on a miss), (H, W, 3) float32 for "position", "normal", "diffuse_color" and
@@ -138,10 +140,12 @@ class Session:
         requested in start()."""
 ```
 
-The patch that implements it in `src/blender/python.cpp`, plus the `.pyi` hunk, is
-`docs/tasks/V1X/PASSES-binding.patch`; it was applied locally to verify the end-to-end test and then reverted, so the
-branch holds no binding change. Until it lands, the add-on registers Object Index only, and the Blender tests that need
-`Session.data_pass` skip with the reason "needs the V1X-PASSES binding amendment".
+Opus makes the amendment (coordinator, 2026-11-05); this branch holds no binding change. The add-on is written
+against it: `passes.native_has_data_passes()` checks for `Session.data_pass`, and until it exists the add-on registers
+and writes Object Index only, starts the session exactly as before, and the Blender tests that need the amendment skip
+with the reason "needs the V1X-PASSES binding amendment". The python.cpp side is small: `start` maps the names to
+`PainterlyDataPass` flags for `PainterlySession::start(passes, batch, flags)`, and `data_pass` copies the matching
+`buffers_copy()` vector with the existing `numpy_copy` helper (python.cpp:1142), shaped as above.
 
 SPEC wording, if Opus wants it in SPEC §0 next to the object_id buffer: "The data passes (Depth, Position, Normal,
 Diffuse Color, Emission, Material Index) are taken, like the object_id buffer, from the unjittered primary hit; they

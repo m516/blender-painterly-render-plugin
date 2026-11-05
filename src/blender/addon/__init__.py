@@ -15,7 +15,7 @@ from __future__ import annotations
 if "bpy" in locals():
     import importlib
 
-    for _name in ("engine", "version_update", "properties", "ui", "operators", "presets"):
+    for _name in ("engine", "version_update", "properties", "ui", "operators", "presets", "passes"):
         if _name in locals():
             importlib.reload(locals()[_name])
 
