@@ -11,8 +11,9 @@ batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color 
 Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
 Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
 Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
-Background) and batch 13's three (V1X-N13: Noise, White Noise and Voronoi). A node outside them has
-no row and :func:`export_graph` reports it.
+Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi) and batch 14's five (N14:
+Gradient, Checker, Brick, Magic and Wave). A node outside them has no row and :func:`export_graph`
+reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -425,6 +426,74 @@ def _voronoi_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
+# The Cycles NodeEnum names of Wave's `profile` whose RNA identifiers are not the lowercase of the
+# name (WaveTextureNode.inc:28-31): `SIN` is `sine`, `SAW` and `TRI` lowercase onto theirs. This
+# table is private to this row, as Image Texture's is (N10 rulings, ruling 5(b)).
+_WAVE_PROFILE_NAMES: Final[Mapping[str, str]] = {"SIN": "sine", "SAW": "saw", "TRI": "tri"}
+
+
+def _gradient_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `gradient_type` (a NodeEnum name, GradientTextureNode.inc:7-15).
+
+    Args:
+        node: a ``ShaderNodeTexGradient``; its ``gradient_type`` is Cycles'
+            ``storage.gradient_type`` (shader.cpp:1010-1013).
+
+    Returns:
+        ``{"gradient_type": str}``, one of the seven names of the definition.
+    """
+    return {"gradient_type": enum_name(node.gradient_type)}
+
+
+def _brick_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' Brick members `offset`, `offset_frequency`, `squash` and `squash_frequency`
+    (BrickTextureNode.inc:7-10; shader.cpp:1055-1061).
+
+    Args:
+        node: a ``ShaderNodeTexBrick``. Blender's `offset_frequency` and `squash_frequency` are
+            Cycles' `offset_freq` and `squash_freq` storage.
+
+    Returns:
+        ``{"offset": float, "offset_frequency": int, "squash": float, "squash_frequency": int}``.
+    """
+    return {
+        "offset": float(node.offset),
+        "offset_frequency": int(node.offset_frequency),
+        "squash": float(node.squash),
+        "squash_frequency": int(node.squash_frequency),
+    }
+
+
+def _magic_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `depth`: Blender's `turbulence_depth` (MagicTextureNode.inc:7; shader.cpp:1029-1035).
+
+    Args:
+        node: a ``ShaderNodeTexMagic``.
+
+    Returns:
+        ``{"depth": int}``, the number of turbulence iterations.
+    """
+    return {"depth": int(node.turbulence_depth)}
+
+
+def _wave_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `wave_type`, `bands_direction`, `rings_direction` and `profile` (WaveTextureNode.inc:
+    7-32; shader.cpp:1037-1046), each by NodeEnum name.
+
+    Args:
+        node: a ``ShaderNodeTexWave``.
+
+    Returns:
+        ``{"wave_type": str, "bands_direction": str, "rings_direction": str, "profile": str}``.
+    """
+    return {
+        "wave_type": enum_name(node.wave_type),
+        "bands_direction": enum_name(node.bands_direction),
+        "rings_direction": enum_name(node.rings_direction),
+        "profile": _WAVE_PROFILE_NAMES[node.wave_profile],
+    }
+
+
 # The 31 linkable inputs of PrincipledBsdfNode.inc:21-60, in file order: the file's 32 SOCKET_IN_
 # lines less the internal SurfaceMixWeight (:62).
 PRINCIPLED_INPUTS: Final[tuple[str, ...]] = (
@@ -644,6 +713,55 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
         ),
         ("Distance", "Color", "Position", "W", "Radius"),
         _voronoi_texture_parameters,
+    ),
+    # GradientTextureNode.inc:3-20. One linkable input, `Vector`; `gradient_type` is the parameter.
+    # Blender's `Factor` output is the socket `Fac` (N14 probe), so the row names `Fac`.
+    "ShaderNodeTexGradient": NodeRow(
+        "gradient_texture", ("Vector",), ("Color", "Fac"), _gradient_parameters
+    ),
+    # CheckerTextureNode.inc:3-16. Every member is a socket, so the row has no parameter.
+    "ShaderNodeTexChecker": NodeRow(
+        "checker_texture", ("Vector", "Color1", "Color2", "Scale"), ("Color", "Fac")
+    ),
+    # BrickTextureNode.inc:3-28. `offset`, `offset_frequency`, `squash` and `squash_frequency` are
+    # parameters (:7-10); the other nine are linkable inputs. Blender's `Mortar Smooth` is Cycles'
+    # `Mortar Smooth` (:19), so no rename is needed.
+    "ShaderNodeTexBrick": NodeRow(
+        "brick_texture",
+        (
+            "Vector",
+            "Color1",
+            "Color2",
+            "Mortar",
+            "Scale",
+            "Mortar Size",
+            "Mortar Smooth",
+            "Bias",
+            "Brick Width",
+            "Row Height",
+        ),
+        ("Color", "Fac"),
+        _brick_parameters,
+    ),
+    # MagicTextureNode.inc:3-17. `depth` is the parameter (:7); three linkable inputs.
+    "ShaderNodeTexMagic": NodeRow(
+        "magic_texture", ("Vector", "Scale", "Distortion"), ("Color", "Fac"), _magic_parameters
+    ),
+    # WaveTextureNode.inc:3-45. `wave_type`, `bands_direction`, `rings_direction` and `profile` are
+    # parameters (:7-32); the seven linkable inputs are :34-40.
+    "ShaderNodeTexWave": NodeRow(
+        "wave_texture",
+        (
+            "Vector",
+            "Scale",
+            "Distortion",
+            "Detail",
+            "Detail Scale",
+            "Detail Roughness",
+            "Phase Offset",
+        ),
+        ("Color", "Fac"),
+        _wave_parameters,
     ),
 }
 
