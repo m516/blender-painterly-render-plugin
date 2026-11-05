@@ -160,7 +160,48 @@ def sync_camera(scene_core, depsgraph, settings, width: int, height: int) -> Non
             "and orthographic cameras only (SPEC §7)"
         )
 
-    # SPEC §1: the core computes the spiral frame from the integrator sockets and the camera; the
-    # object's rotation is the one input it cannot see.
+    _sync_spiral_object(scene_core, settings)
+
+
+def _sync_spiral_object(scene_core, settings) -> None:
+    """Hand the core the spiral object's rotation when ``spiral_frame`` is ``"object"``.
+
+    SPEC §1: the core computes the spiral frame from the integrator sockets and the camera; the
+    object's rotation is the one input it cannot see.
+
+    Raises:
+        ValueError: if ``spiral_frame`` is ``"object"`` with no spiral object set.
+    """
     if settings.spiral_frame == SPIRAL_FRAME_OBJECT:
         scene_core.set_spiral_object(spiral_object_rotation(settings))
+
+
+def sync_view_camera(scene_core, settings, width: int, height: int, region_data) -> None:
+    """Set the core scene's camera from a 3D viewport region (V1X-VIEWPORT).
+
+    The camera is the one Blender draws the region with (:func:`camera_math.view_camera`), so it
+    needs no scene camera; in camera view the region's window matrix holds the camera's frame.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` being built.
+        settings: ``scene.painterly``, the add-on's render settings.
+        width: the region width in pixels.
+        height: the region height in pixels.
+        region_data: the region's ``RegionView3D`` (``window_matrix``, ``view_matrix``), or any
+            object with those two (4, 4) matrices.
+
+    Raises:
+        ValueError: for a projection that is neither perspective nor orthographic, or
+            ``spiral_frame`` ``"object"`` with no spiral object set.
+    """
+    kind, raster, camera_to_world, fit = camera_math.view_camera(
+        np.array(region_data.window_matrix, dtype=np.float64),
+        np.array(region_data.view_matrix, dtype=np.float64),
+        width,
+        height,
+    )
+    if kind == camera_math.KIND_PERSPECTIVE:
+        scene_core.set_camera_perspective(width, height, raster, camera_to_world, fit=fit)
+    else:
+        scene_core.set_camera_orthographic(width, height, raster, camera_to_world, fit=fit)
+    _sync_spiral_object(scene_core, settings)

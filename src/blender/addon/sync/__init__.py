@@ -43,11 +43,30 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
         ValueError: if the scene has no camera, ``spiral_frame`` is ``"object"`` with no spiral
             object set, or two instances share an object key.
     """
+    scene_core = _painterly.Scene()
+    sync_camera(scene_core, depsgraph, settings, width, height)
+    sync_content(scene_core, depsgraph, settings, stats)
+    return scene_core
+
+
+def sync_content(scene_core, depsgraph, settings, stats: SyncStats | None = None) -> None:
+    """Add everything but the camera to ``scene_core``: geometry, materials, lights and world.
+
+    :func:`build_scene` calls it after the scene camera; the viewport (V1X-VIEWPORT) calls it on
+    its persistent scene after ``clear()`` and sets the view's camera itself.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` being built.
+        depsgraph: Blender's evaluated dependency graph.
+        settings: ``scene.painterly``, the add-on's render settings.
+        stats: as for :func:`build_scene`.
+
+    Raises:
+        ValueError: if two instances share an object key.
+    """
     if stats is None:
         stats = SyncStats()
 
-    scene_core = _painterly.Scene()
-    sync_camera(scene_core, depsgraph, settings, width, height)
     materials = MaterialTable(scene_core, stats=stats)
     sync_geometry(scene_core, depsgraph, materials.material_index_of, stats)
     sync_lights(scene_core, depsgraph, settings, stats)
@@ -59,7 +78,6 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
         stats=stats,
         images=materials.images,
     )
-    return scene_core
 
 
 def provisional_material_index_of(scene_core):

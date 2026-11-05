@@ -309,3 +309,97 @@ def test_the_camera_fit_rejects_a_name_blender_does_not_have() -> None:
         assert "SQUARE" in str(error)
     else:
         raise AssertionError("camera_fit accepted a sensor fit Blender does not have")
+
+
+# V1X-VIEWPORT: the viewport camera of a region. An orthographic viewport's depth range is
+# Blender's [-clip_end/2, clip_end/2] around the view point (camera.cpp:977-980 in Cycles copies
+# it); ORTHO_CLIP_END is a value of View3D.clip_end, the window half-side is 1.
+ORTHO_CLIP_END = 100.0
+ORTHO_HALF_SIDE = 1.0
+# A view matrix with an exact inverse: a translation by integers (world → camera).
+VIEW_TRANSLATION = (-1.0, 2.0, -3.0)
+
+
+def orthographic_projection(half_side: float, near: float, far: float) -> np.ndarray:
+    """The symmetric orthographic matrix, built analytically (OpenGL's glOrtho).
+
+    Args:
+        half_side: the half-width and half-height of the window in camera units.
+        near: the near plane's signed depth (negative: behind the view point).
+        far: the far plane's depth.
+
+    Returns:
+        The (4, 4) float64 projection matrix, camera space → clip space, last row (0, 0, 0, 1).
+    """
+    return np.array(
+        [
+            [1.0 / half_side, 0.0, 0.0, 0.0],
+            [0.0, 1.0 / half_side, 0.0, 0.0],
+            [0.0, 0.0, -2.0 / (far - near), -(far + near) / (far - near)],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+
+
+def translation_view() -> np.ndarray:
+    """The world → camera matrix of :data:`VIEW_TRANSLATION`."""
+    view = np.identity(4)
+    view[:3, 3] = VIEW_TRANSLATION
+    return view
+
+
+def test_a_perspective_view_is_the_window_matrix_and_the_inverse_view() -> None:
+    projection = square_projection()
+    view = translation_view()
+    kind, raster, camera_to_world, fit = camera_math.view_camera(
+        projection, view, NON_SQUARE_WIDTH, NON_SQUARE_HEIGHT
+    )
+    assert kind == "perspective"
+    # Exact: the same function on the same input.
+    np.testing.assert_array_equal(
+        raster, camera_math.raster_to_camera(projection, NON_SQUARE_WIDTH, NON_SQUARE_HEIGHT)
+    )
+    # The inverse of an integer translation is the negated translation, exactly.
+    expected = np.identity(4)
+    expected[:3, 3] = [-value for value in VIEW_TRANSLATION]
+    np.testing.assert_array_equal(camera_to_world, expected)
+    assert camera_to_world.flags["C_CONTIGUOUS"]
+    # The region is wider than tall: AUTO fits the width.
+    assert fit == "horizontal"
+
+
+def test_an_orthographic_view_starts_its_rays_on_the_near_plane() -> None:
+    near = -ORTHO_CLIP_END / 2.0
+    projection = orthographic_projection(ORTHO_HALF_SIDE, near, ORTHO_CLIP_END / 2.0)
+    kind, _, camera_to_world, fit = camera_math.view_camera(
+        projection, np.identity(4), SQUARE_SIDE, NON_SQUARE_HEIGHT
+    )
+    assert kind == "orthographic"
+    assert fit == "horizontal"
+    # The rotation is untouched and the origin moved to camera z = -near = clip_end / 2 (behind
+    # the view point along +Z_cam). The near plane comes out of a float64 4x4 inverse, so the
+    # derived bound of this module applies, scaled by the value's size.
+    np.testing.assert_array_equal(camera_to_world[:3, :3], np.identity(3))
+    np.testing.assert_array_equal(camera_to_world[:2, 3], [0.0, 0.0])
+    np.testing.assert_allclose(
+        camera_to_world[2, 3], -near, rtol=ROUNDOFF_BOUND, atol=ROUNDOFF_BOUND * -near
+    )
+
+
+def test_a_tall_region_fits_its_height() -> None:
+    _, _, _, fit = camera_math.view_camera(
+        square_projection(), np.identity(4), NON_SQUARE_HEIGHT, NON_SQUARE_WIDTH
+    )
+    assert fit == "vertical"
+
+
+def test_a_projection_of_neither_kind_is_refused() -> None:
+    projection = square_projection()
+    projection[3] = [0.0, 0.0, -1.0, 1.0]
+    try:
+        camera_math.view_camera(projection, np.identity(4), SQUARE_SIDE, SQUARE_SIDE)
+    except ValueError as error:
+        assert "neither perspective" in str(error)
+    else:
+        raise AssertionError("a mixed last row must raise ValueError")

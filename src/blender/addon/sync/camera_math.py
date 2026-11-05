@@ -124,3 +124,83 @@ def camera_fit(
     if width * pixel_aspect_x >= height * pixel_aspect_y:
         return FIT_HORIZONTAL
     return FIT_VERTICAL
+
+
+# The two camera kinds of the viewport (``_painterly.pyi``: ``set_camera_perspective`` and
+# ``set_camera_orthographic``).
+KIND_PERSPECTIVE = "perspective"
+KIND_ORTHOGRAPHIC = "orthographic"
+
+# The last row of a projection matrix, by kind. These are the definitions of the two projections:
+# a perspective projection writes clip w = -z (the pinhole divide), an orthographic one w = 1.
+PERSPECTIVE_LAST_ROW = (0.0, 0.0, -1.0, 0.0)
+ORTHOGRAPHIC_LAST_ROW = (0.0, 0.0, 0.0, 1.0)
+
+# The NDC point at the centre of the near plane (OpenGL clip conventions: NDC z = -1 is near).
+NDC_NEAR_CENTRE = np.array([0.0, 0.0, -1.0, 1.0], dtype=np.float64)
+
+
+def projection_kind(projection: np.ndarray) -> str:
+    """Whether a projection matrix is perspective or orthographic, read from its last row.
+
+    Args:
+        projection: a (4, 4) camera space → clip space matrix, e.g. ``RegionView3D.window_matrix``.
+
+    Returns:
+        :data:`KIND_PERSPECTIVE` or :data:`KIND_ORTHOGRAPHIC`.
+
+    Raises:
+        ValueError: if the last row is neither definition's.
+    """
+    last_row = tuple(float(value) for value in np.asarray(projection, dtype=np.float64)[3])
+    if last_row == PERSPECTIVE_LAST_ROW:
+        return KIND_PERSPECTIVE
+    if last_row == ORTHOGRAPHIC_LAST_ROW:
+        return KIND_ORTHOGRAPHIC
+    raise ValueError(
+        f"projection_kind: the last row {last_row} is neither perspective "
+        f"{PERSPECTIVE_LAST_ROW} nor orthographic {ORTHOGRAPHIC_LAST_ROW}"
+    )
+
+
+def view_camera(
+    window_matrix: np.ndarray, view_matrix: np.ndarray, width: int, height: int
+) -> tuple[str, np.ndarray, np.ndarray, str]:
+    """The core camera of a 3D viewport region (V1X-VIEWPORT).
+
+    The viewport is drawn with ``window_matrix`` (camera → clip) and ``view_matrix`` (world →
+    camera), so the core gets the same two: ``raster_to_camera`` of the window matrix over the
+    region's pixels, and the inverse view matrix as the camera → world transform. In camera view
+    the window matrix already holds the camera frame, its zoom and its offset.
+
+    An orthographic view clips at a near plane that may lie behind the view point (Blender's
+    orthographic viewport clips at ``±clip_end/2``; Cycles copies it, ``camera.cpp:977-980``),
+    while the core's orthographic ray starts at camera z = 0 (``kernel/camera/camera.h:125-129``).
+    So the camera → world origin is moved along the view axis onto the near plane. A move along the
+    viewing direction does not change an orthographic image, only where its rays start.
+
+    Args:
+        window_matrix: ``RegionView3D.window_matrix``, (4, 4).
+        view_matrix: ``RegionView3D.view_matrix``, (4, 4), world → camera.
+        width: the region width in pixels, at least 1.
+        height: the region height in pixels, at least 1.
+
+    Returns:
+        ``(kind, raster_to_camera, camera_to_world, fit)``: the kind (:func:`projection_kind`), the
+        C-contiguous (4, 4) float64 matrices ``set_camera_*`` takes, and the fit. The region is the
+        image and has square pixels, so the fit is :func:`camera_fit`'s ``AUTO`` rule on it.
+
+    Raises:
+        ValueError: for a projection that is neither kind, or an empty region.
+    """
+    projection = np.asarray(window_matrix, dtype=np.float64)
+    kind = projection_kind(projection)
+    raster = raster_to_camera(projection, width, height)
+    camera_to_world = np.linalg.inv(np.asarray(view_matrix, dtype=np.float64))
+    if kind == KIND_ORTHOGRAPHIC:
+        near = np.linalg.inv(projection) @ NDC_NEAR_CENTRE
+        to_near_plane = np.identity(4)
+        to_near_plane[2, 3] = near[2] / near[3]
+        camera_to_world = camera_to_world @ to_near_plane
+    fit = camera_fit(SENSOR_FIT_AUTO, width, height, 1.0, 1.0)
+    return kind, raster, np.ascontiguousarray(camera_to_world), fit

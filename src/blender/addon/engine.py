@@ -51,7 +51,7 @@ def check_native_version() -> None:
 # from a module that was already imported.
 check_native_version()
 
-from . import session  # noqa: E402 - the version check above must run before this import
+from . import session, viewport  # noqa: E402 - the version check above must run before this import
 
 
 def init() -> None:
@@ -74,6 +74,10 @@ def free(engine) -> None:
     """
     if getattr(engine, "session", None) is not None:
         engine.session = None
+    if getattr(engine, "viewport", None) is not None:
+        engine.viewport.free()
+        engine.viewport = None
+    engine.display = None
 
 
 def register_passes(engine, scene, view_layer) -> None:
@@ -91,3 +95,43 @@ def register_passes(engine, scene, view_layer) -> None:
 def render(engine, depsgraph) -> None:
     """Render one frame; the loop itself is :func:`session.render`."""
     session.render(engine, depsgraph)
+
+
+def view_update(engine, context, depsgraph) -> None:
+    """Apply the depsgraph's updates to the viewport's persistent scene (V1X-VIEWPORT).
+
+    Creates the :class:`viewport.ViewportSession` on the first call, as Cycles creates its session
+    in its first ``view_update`` (Cycles' ``addon/__init__.py:86-103``).
+    """
+    if getattr(engine, "viewport", None) is None:
+        engine.viewport = viewport.ViewportSession()
+    engine.viewport.update(depsgraph)
+
+
+def view_draw(engine, context, depsgraph) -> None:
+    """Check the view, (re)start the render if needed, and draw the newest passes.
+
+    Blender sends no update for navigation or a resize, so the view is checked here on every draw,
+    as Cycles does (``session.cpp:913-953``). While the render runs, ``tag_redraw`` asks Blender
+    for the next draw (``session.cpp:1074-1090``).
+    """
+    state = getattr(engine, "viewport", None)
+    if state is None:
+        return
+    region = context.region
+    state.set_view(region.width, region.height, context.region_data)
+    state.start_if_needed()
+
+    # The GPU module works only in a drawing context, so it is imported here (display.py).
+    from . import display
+
+    if getattr(engine, "display", None) is None:
+        engine.display = display.ViewportDisplay()
+    if state.poll():
+        engine.display.upload(state.pixels)
+    if state.pixels is None:
+        engine.display.texture = None
+    engine.display.draw(engine, depsgraph.scene)
+    engine.update_stats("", state.status())
+    if state.is_rendering():
+        engine.tag_redraw()
