@@ -80,8 +80,55 @@ standing ruling (headers in `[unit.shader_nodes]` and `OSLCompiler` stubs only),
 - **Mutations**: per node, a getter or enum mutant (Vector Rotate only; the other three have no parameter) and a
   socket-name mutant.
 
+## Results (2026-11-05)
+
+Deviations from the steps above: Vector Rotate has two golden scenes (`AXIS_ANGLE` and `EULER_XYZ`); and
+`THIRD_PARTY_NOTICES.md`'s OSL row names `blackbody.h` and `wavelength.h` (both say "Adapted code from Open Shading
+Language", BSD-3-Clause), because `tests/core/test_third_party_notices.py` requires it.
+
+Golden scenes (64 px, B9's rule, BAND = 2^-30 = 9.31e-10 in output space, one band unit = BAND):
+
+| scene | max abs(P - C) | band units | Cycles max radiance | P / C per channel (R, G, B) | result |
+|---|---|---|---|---|---|
+| `vector_rotate_axis` | 7.97e-10 | 0.86 | 0.8460 | 1 within 6.1e-7 | pass, committed |
+| `vector_rotate_euler` | 6.91e-10 | 0.74 | 0.8416 | 1 within 6.1e-7 | pass, committed |
+| `blackbody` | 3.09e-7 | 331 | 0.4971 | 0.99984, 1.000024, 1.00023, constant over the image | **gap** |
+| `wavelength` | 3.51e-7 | 376 | 0.4989 | 0.99984 to 1.00036, 1.00002 to 1.00006, 1.00022 to 1.00024 | **gap** |
+| `rgb_to_bw` | 7.50e-8 | 81 | 0.7175 | 0.99980 to 1.00010, the same in all three channels | **gap** |
+
+### Golden gaps
+
+The three misses are not the nodes' evaluation (the doctests show the cases compute exactly what the vendored
+functions give with the film rows they are handed). They are the film rows themselves. Blackbody's P / C is one
+constant per channel over the whole image, which is a 3x3 colour matrix that is not the identity on Blender's side:
+Blender's Cycles derives `rec709_to_*`, `xyz_to_*` and `rgb_to_y` from its OCIO config (`scene/shader.cpp:995-1023`,
+`init_xyz_transforms`), while Painterly's shim builds them without OCIO (`src/cycles/shim/scene/shader.cpp`, the
+hard-coded sRGB XYZ matrix and identity Rec.709 rows). Wavelength reads `xyz_to_*` and RGB to BW reads `rgb_to_y`, the
+same rows. Every earlier golden scene avoids these rows, which is why none missed. The effect on a Blackbody colour is
+-1.6e-4 red, +2.4e-5 green, +2.3e-4 blue (relative): invisible, but not band-exact. Cycles' own lever spread on these
+three scenes was not measured.
+
+**Proposed for Opus** (outside this card's paths): make the shim's colour rows Blender's, either by reading
+Blender 5.2.2's OCIO-derived matrices once (a probe in Blender, recorded with provenance) or by passing them from the
+Blender sync per scene. The three scenes are registered in `golden_scenes.py` so the fix can be measured with
+`render_golden.py`; their golden tests are not committed (ruling 4 of `NODES-batches-13-15.md`).
+
+### Mutations (in a scratch copy, `tests/blender/test_sync_shader_batch_17.py`)
+
+| mutant | first failing test |
+|---|---|
+| getter: `"invert": False` | `test_the_invert_parameter` |
+| enum: `VECTOR_ROTATE_TYPE_ALIASES = {}` | `test_the_rotate_type_parameter[AXIS_ANGLE-axis]` |
+| socket: Blackbody `Temperature` -> `Temp` | `test_the_row_is_the_vendored_node_definition[ShaderNodeBlackbody-...]` |
+| socket: Wavelength `Wavelength` -> `Lambda` | `test_the_row_is_the_vendored_node_definition[ShaderNodeWavelength-...]` |
+| socket: RGB to BW `Val` -> `Value` | `test_the_row_is_the_vendored_node_definition[ShaderNodeRGBToBW-...]` |
+| socket: Vector Rotate `Center` -> `Centre` | `test_the_row_is_the_vendored_node_definition[ShaderNodeVectorRotate-...]` |
+
+Blackbody, Wavelength and RGB to BW have no parameter, so they have no getter or enum mutant. Each socket mutant also
+fails its scene's export test.
+
 ## Commit
 
 `V1X-N17: node batch 17: Blackbody, Wavelength, RGB to BW and Vector Rotate`.
-allowedPaths: batch 16's list with `17` for `16`, plus `src/cycles/shim/scene/shader.h`, `src/cycles/shim/scene/shader.cpp`
-and this file.
+allowedPaths: batch 16's list with `17` for `16`, plus `src/cycles/shim/scene/shader.h`, `src/cycles/shim/scene/shader.cpp`,
+`THIRD_PARTY_NOTICES.md` and this file.

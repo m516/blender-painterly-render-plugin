@@ -43,6 +43,10 @@ includes = [
   "kernel/svm/white_noise.h",
   # T6.8: the image and environment texture evaluators (kernel/svm/svm.h:55).
   "kernel/svm/image.h",
+  # V1X-N17: the Blackbody, Vector Rotate and Wavelength evaluators, in the order of kernel/svm/svm.h:38-78.
+  "kernel/svm/blackbody.h",
+  "kernel/svm/vector_rotate.h",
+  "kernel/svm/wavelength.h",
 ]
 cases = [
   "NODE_END",
@@ -117,6 +121,10 @@ cases = [
   "NODE_TEX_IMAGE_BOX_DERIVATIVE",
   "NODE_TEX_ENVIRONMENT",
   "NODE_TEX_ENVIRONMENT_DERIVATIVE",
+  # V1X-N17: Vector Rotate, Wavelength and Blackbody (kernel/svm/svm.h:542-556).
+  "NODE_VECTOR_ROTATE",
+  "NODE_WAVELENGTH",
+  "NODE_BLACKBODY",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).

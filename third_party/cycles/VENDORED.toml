@@ -1438,6 +1438,30 @@ upstream_sha256 = "ba9a1a78f46bda84138e9d1dec5f440f2216fa3832b5dba603834dc7925f9
 sha256 = "ba9a1a78f46bda84138e9d1dec5f440f2216fa3832b5dba603834dc7925f9048"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/blackbody.h"
+dest = "kernel/svm/blackbody.h"
+upstream_sha256 = "bd07225a79ddc28d955225a5e83073c8badcde494a141377b772a5ca6b3ffcec"
+sha256 = "bd07225a79ddc28d955225a5e83073c8badcde494a141377b772a5ca6b3ffcec"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/wavelength.h"
+dest = "kernel/svm/wavelength.h"
+upstream_sha256 = "aa4f2155e1cffe6384034156e4befbea2afdf2ac74783db1bcce953108d32f7c"
+sha256 = "aa4f2155e1cffe6384034156e4befbea2afdf2ac74783db1bcce953108d32f7c"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/vector_rotate.h"
+dest = "kernel/svm/vector_rotate.h"
+upstream_sha256 = "8fc2ac5d2dd80653af17ae1ee6cc71d1005071e022782dc264566d69a146d55a"
+sha256 = "8fc2ac5d2dd80653af17ae1ee6cc71d1005071e022782dc264566d69a146d55a"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -5256,3 +5280,200 @@ kind = "member"
 anchor = "MixVectorNonUniformNode::is_linear_operation"
 upstream_lines = [5810, 5813]
 sha256 = "5b6155b16af30d799b67bb05a1a477a2a5c651743310e2db25ad6b5fb6a1f60b"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_VECTOR_ROTATE"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_VECTOR_ROTATE"
+upstream_lines = [542, 544]
+sha256 = "3a3e617f5f915f9c8463894f1d85ccc191ba450f10947ade61108a346091edb0"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_WAVELENGTH"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_WAVELENGTH"
+upstream_lines = [551, 553]
+sha256 = "31712776a9028f4498f7c75c63b12e526f7880de675d4a0707b3268d5a859b96"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_BLACKBODY"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_BLACKBODY"
+upstream_lines = [554, 556]
+sha256 = "a4d46e446161e04e29769481cc02dfe93888a9a55c51ebdbfdcb20fbbf9c03cd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/RGBToBWNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "RGBToBWNode"
+upstream_lines = [1886, 1894]
+sha256 = "c05da00a74b47e0f29d3d31e441f94ba8aa9a85812c41fb0a3cad95d31748b4e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/WavelengthNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "WavelengthNode"
+upstream_lines = [6492, 6500]
+sha256 = "42ff2b796dd604dc8a979733d5abc0a679718a2e74e7b747182afdcc4e7a4a84"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/BlackbodyNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "BlackbodyNode"
+upstream_lines = [6521, 6529]
+sha256 = "5c1fbca317a8e750518d7125acb093ecf254f4e0ddb3b75d0f30627ed6f57e00"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/VectorRotateNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "VectorRotateNode"
+upstream_lines = [7109, 7131]
+sha256 = "92770dce3d52d7fdabc3c3804ba801167f78bd222f2252448885145749c09438"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBToBWNode.RGBToBWNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBToBWNode::RGBToBWNode"
+upstream_lines = [1896, 1896]
+sha256 = "fdfa98caf57406de783c8c1be25b67f52ff522abc55ddbe83a1694b6010e8a5f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBToBWNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBToBWNode::constant_fold"
+upstream_lines = [1898, 1904]
+sha256 = "a31a8a014f700066fea4e0a461e3fdfb537bd1619e0cd909b69dc2f12097b225"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/WavelengthNode.WavelengthNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "WavelengthNode::WavelengthNode"
+upstream_lines = [6502, 6502]
+sha256 = "25f995a9f92f0b21125bdceb68f141ded24f90cc0bf6c0106a673a58ac0b2c18"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BlackbodyNode.BlackbodyNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BlackbodyNode::BlackbodyNode"
+upstream_lines = [6531, 6531]
+sha256 = "5c2b7dbeae671c558af48da73e15bcd52f77fa4a45a04e566cd93bd5df105ccc"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BlackbodyNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BlackbodyNode::constant_fold"
+upstream_lines = [6533, 6540]
+sha256 = "28d792037378d18fedbcff86627182a1f14ee6d5fcee083ad31efafb235322ae"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorRotateNode.VectorRotateNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorRotateNode::VectorRotateNode"
+upstream_lines = [7133, 7133]
+sha256 = "8bac15c551e66ac0fac601b4aa490c37458c8d34299b220162407cf7e52a54a0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBToBWNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBToBWNode::compile"
+params = "SVMCompiler"
+upstream_lines = [1906, 1915]
+sha256 = "90efa20c0869e7357c914b129644d841600b813dbdc2b709fd3ad2ff21b770f3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/WavelengthNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "WavelengthNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6504, 6512]
+sha256 = "75c5e2462a2fd085edf600d4636413c9a02e6702ab2136d377bdcce8384143ff"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BlackbodyNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BlackbodyNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6542, 6550]
+sha256 = "0ae96c7d60bce27dda7d121a42a3515a0c43d2f2e383a507ad06d50db6446f05"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorRotateNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorRotateNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7135, 7149]
+sha256 = "f61f322ac691f47110ce528a8e13dc5baef2486bfc39b128f07ce40d25b3ca71"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RGBToBWNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RGBToBWNode::compile"
+params = "OSLCompiler"
+upstream_lines = [1917, 1920]
+sha256 = "7a1d3cf3878649ef2c79bd8c8e09959bfe1fe3391885d0ecda2f7ce0b6f694f1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/WavelengthNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "WavelengthNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6514, 6517]
+sha256 = "7a8c3e22b9c6448457d735afa6e519cb56268dd5b47616c09a47c982dff0d55b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/BlackbodyNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "BlackbodyNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6552, 6555]
+sha256 = "9c99562352f2bb5cd2cb2313d0cb0805c7177bc7151f5acf2535ad3afcf7981c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorRotateNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorRotateNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7151, 7156]
+sha256 = "bbaac43e8955750b671027960f2ae7c443349bc4b0c98c72b55c86b4d40a9df9"

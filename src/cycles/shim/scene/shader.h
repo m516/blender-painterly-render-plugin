@@ -182,6 +182,8 @@ class ShaderManager {
   virtual uint64_t get_attribute_id(AttributeStandard std);
 
   float linear_rgb_to_gray(const float3 c);
+  /* V1X-N17: scene/shader.h:220, for BlackbodyNode::constant_fold (shader_nodes.cpp:6537). */
+  float3 rec709_to_scene_linear(const float3 c);
 
   /* Card T6.7: the lookup-table lines of ShaderManager::device_update_common
    * (scene/shader.cpp:714-729) as a member of its own. They name the static arrays of

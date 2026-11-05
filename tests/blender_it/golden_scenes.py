@@ -270,6 +270,13 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 12 (N12): golden_batch_12_scenes.py, loaded by path when its scene is called.
     "mix_shader": _batch_builder("golden_batch_12_scenes.py", "mix_shader_scene"),
     "add_shader": _batch_builder("golden_batch_12_scenes.py", "add_shader_scene"),
+    # Batch 17 (V1X-N17): golden_batch_17_scenes.py, loaded by path when its scene is called.
+    # blackbody, wavelength and rgb_to_bw are measured only (NODES-batch-17.md, "Golden gaps").
+    "blackbody": _batch_builder("golden_batch_17_scenes.py", "blackbody_scene"),
+    "wavelength": _batch_builder("golden_batch_17_scenes.py", "wavelength_scene"),
+    "rgb_to_bw": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_scene"),
+    "vector_rotate_axis": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_axis_scene"),
+    "vector_rotate_euler": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_euler_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
