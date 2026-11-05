@@ -5256,3 +5256,59 @@ kind = "member"
 anchor = "MixVectorNonUniformNode::is_linear_operation"
 upstream_lines = [5810, 5813]
 sha256 = "5b6155b16af30d799b67bb05a1a477a2a5c651743310e2db25ad6b5fb6a1f60b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/UVMapNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "UVMapNode"
+upstream_lines = [4290, 4300]
+sha256 = "42e6d033ccb287684832313e0f788c4a852cab96f8d371e6eaca2ec440c67eca"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/UVMapNode.UVMapNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "UVMapNode::UVMapNode"
+upstream_lines = [4302, 4302]
+sha256 = "eae9873d874d3afc2a1c32d522d194c56d8ace364c250d2193ce19e87382e0b2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/UVMapNode.shader_node_type"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "UVMapNode::shader_node_type"
+upstream_lines = [4322, 4325]
+sha256 = "a408ffa8a9319808179c4b331d35a023b1fb0be0565359666797a2478deefa68"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/UVMapNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "UVMapNode::attributes"
+upstream_lines = [4304, 4320]
+sha256 = "f2211557ee461a3f305bcbdcb9917eab446f165d307c468447fc4fea00a51b62"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/UVMapNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "UVMapNode::compile"
+params = "SVMCompiler"
+upstream_lines = [4327, 4370]
+sha256 = "16e6acf9ada8c838e799adbacfeedee070b7ae2070e8e0ea1ab4b1bef5e321e5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/UVMapNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "UVMapNode::compile"
+params = "OSLCompiler"
+upstream_lines = [4372, 4388]
+sha256 = "454da42d084db6c6b9e26dc0b39253d233d1c78fa566eec40bd93bd787f498b6"

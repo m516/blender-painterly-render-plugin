@@ -270,6 +270,11 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 12 (N12): golden_batch_12_scenes.py, loaded by path when its scene is called.
     "mix_shader": _batch_builder("golden_batch_12_scenes.py", "mix_shader_scene"),
     "add_shader": _batch_builder("golden_batch_12_scenes.py", "add_shader_scene"),
+    # Batch 20 (V1X-N20): golden_batch_20_scenes.py, loaded by path when its scene is called.
+    "uv_map": _batch_builder("golden_batch_20_scenes.py", "uv_map_scene"),
+    "attribute_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_uv_scene"),
+    "attribute_generated": _batch_builder("golden_batch_20_scenes.py", "attribute_generated_scene"),
+    "attribute_fac": _batch_builder("golden_batch_20_scenes.py", "attribute_fac_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is

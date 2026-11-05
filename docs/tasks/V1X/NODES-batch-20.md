@@ -48,10 +48,16 @@ a CONTRACT file, so per the brief this part is **not implemented**. The proposed
 ```python
 AttributeDomain = Literal["vertex", "face", "corner"]
 AttributeStd = Literal["", "uv", "vertex_color"]
+
+
 def add_mesh(
     self,
-    vertices, triangles, tri_material,
-    corner_normals=None, corner_uvs=None, generated=None,
+    vertices,
+    triangles,
+    tri_material,
+    corner_normals=None,
+    corner_uvs=None,
+    generated=None,
     # Named attributes (blender/mesh.cpp:90-318). Each entry: (name, domain, std, data).
     # data is float32 of shape (V, k) for "vertex", (T, k) for "face", (T, 3, k) for "corner",
     # k in {1, 2, 3, 4}; or uint8 (T, 3, 4) for a byte colour on "corner" (ATTR_ELEMENT_CORNER_BYTE).
