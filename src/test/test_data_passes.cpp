@@ -302,10 +302,16 @@ TEST_CASE("data passes: the session computes the requested data passes")
   const PainterlyRenderBuffers expected = render(ds, 2, DATA_PASS_DEPTH | DATA_PASS_NORMAL, 2);
 
   PainterlySession session(scene, 2);
-  CHECK_THROWS_AS(session.start(2, 1, DATA_PASS_ALL + 1u), std::invalid_argument);
   session.start(2, 1, DATA_PASS_DEPTH | DATA_PASS_NORMAL);
   REQUIRE(session.wait(-1.0));
   const PainterlyRenderBuffers got = session.buffers_copy();
+
+  /* An unknown flag is rejected before start() changes anything: the finished render's state and
+   * buffers are still reported. */
+  CHECK_THROWS_AS(session.start(2, 1, DATA_PASS_ALL + 1u), std::invalid_argument);
+  CHECK(session.progress().state == PainterlySessionState::STATE_DONE);
+  CHECK(same_bits(session.buffers_copy().combined, got.combined));
+  CHECK(same_bits(session.buffers_copy().depth, got.depth));
   CHECK(got.data_passes == (DATA_PASS_DEPTH | DATA_PASS_NORMAL));
   CHECK(same_bits(got.depth, expected.depth));
   CHECK(same_bits(got.normal, expected.normal));
