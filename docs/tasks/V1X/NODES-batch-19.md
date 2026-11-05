@@ -13,7 +13,7 @@ vendoring rules (same file, "Batch 16"). Paths under `upstream/` are Blender v5.
 | `ShaderNodeNormalMap` | `NormalMapNode` (`normal_map`) | `NODE_NORMAL_MAP` |
 | `ShaderNodeTangent` | `TangentNode` (`tangent`) | `NODE_TANGENT` (or `NODE_TANGENT_DERIVATIVE` inside a bump height graph) |
 | `ShaderNodeDisplacement` | `DisplacementNode` (`displacement`) | `NODE_DISPLACEMENT` |
-| Material Output `Displacement` linked, `Material.displacement_method == 'BUMP'` | `ShaderGraph::bump_from_displacement` (`upstream/scene/shader_graph.cpp:1005-1096`) adds a `BumpNode` and a `SetNormalNode` | `NODE_SET_BUMP`, `NODE_CLOSURE_SET_NORMAL` |
+| Material Output `Displacement` linked, `Material.displacement_method == 'BUMP'` | `ShaderGraph::bump_from_displacement` (`upstream/scene/shader_graph.cpp:1005-1096`) adds a `BumpNode` and a `SetNormalNode` | `NODE_SET_BUMP`, `NODE_CLOSURE_SET_NORMAL`; and `NODE_SET_DISPLACEMENT` in the separate displacement program (`OutputNode::compile`), which painterly never evaluates |
 
 Vector Displacement (`ShaderNodeVectorDisplacement`) is not in this batch: its tangent space needs the same UV
 tangent attribute as Normal Map's (see "Mesh attributes").
@@ -114,9 +114,14 @@ such a material render its surface.
      `member` fragments (constructor, `attributes`, `compile` SVM and OSL, `constant_fold` where it exists).
      `BumpNode` and `SetNormalNode` are already vendored (`third_party/cycles/VENDORED.toml:1835`, `:1907`).
    - `add-fragment kernel/svm/svm.h svm_case` for `NODE_SET_BUMP`, `NODE_CLOSURE_SET_NORMAL`, `NODE_DISPLACEMENT`,
-     `NODE_NORMAL_MAP`, `NODE_TANGENT`, `NODE_TANGENT_DERIVATIVE`.
-   - `src/cycles/svm_nodes.toml`: the include `kernel/svm/displace.h`, the six cases, and `NODE_SET_BUMP` and
-     `NODE_CLOSURE_SET_NORMAL` removed from `unsupported`.
+     `NODE_NORMAL_MAP`, `NODE_TANGENT`, `NODE_TANGENT_DERIVATIVE` and (found by the first blender-it run)
+     `NODE_SET_DISPLACEMENT`.
+   - `src/cycles/svm_nodes.toml`: the include `kernel/svm/displace.h`, the seven cases, and `NODE_SET_BUMP`,
+     `NODE_CLOSURE_SET_NORMAL` and `NODE_SET_DISPLACEMENT` removed from `unsupported`.
+   - Standing ruling (N5, N6): one `OSLCompiler` stub, `parameter(const char *, ustring)` (upstream
+     `scene/osl.h:182`), in `src/cycles/shim/scene/osl.h`, for `TangentNode::compile(OSLCompiler &)`.
+   - `src/test/test_cycles_svm_unsupported.cpp` used `NODE_SET_BUMP` and `NODE_CLOSURE_SET_NORMAL` as its refusal
+     examples. Their graphs now update; the test says so, and adds a displacement-as-bump graph.
 2. Rows in `node_table.py` for the four idnames, enum mappings by lowercase (bpy 5.2.2's identifiers all lowercase
    onto Cycles' NodeEnum names: probe in the commit), and the getters of `upstream/blender/shader.cpp:873-877`,
    `:1134-1142`, `:1149-1156`, `:1169-1173`.
@@ -126,6 +131,15 @@ such a material render its surface.
 4. Tests: guard sets, export tests (`tests/blender/test_sync_shader_batch_19.py`), golden scenes
    (`tests/blender_it/golden_batch_19_scenes.py`, `test_golden_batch_19.py`) for Tangent radial, Normal Map in the
    four non-tangent spaces, the Displacement node, and the displacement-as-bump surface.
+
+## Outcome (2026-11-05)
+
+- Golden tests that meet the band: `displacement_object` and `displacement_bump`.
+- Golden gaps (not committed as tests; table in `tests/blender_it/golden_batch_19_scenes.py`): Tangent radial and
+  the six Normal Map scenes miss by 5.4-7.6 band units, Displacement in World space by 1.25, and Bump (the identity)
+  by 7.3e8. The cause of the small misses is not diagnosed; it goes to experiment 016.
+- Mutations (scratch copies; each killed by the first failing export test): a getter, an enum mapping and a socket
+  name per node, and two warning conditions.
 
 ## Proposed SPEC amendments (not done here; for Opus and Micah)
 

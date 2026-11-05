@@ -270,6 +270,10 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 12 (N12): golden_batch_12_scenes.py, loaded by path when its scene is called.
     "mix_shader": _batch_builder("golden_batch_12_scenes.py", "mix_shader_scene"),
     "add_shader": _batch_builder("golden_batch_12_scenes.py", "add_shader_scene"),
+    # Batch 19 (V1X-N19): golden_batch_19_scenes.py. Only the scenes that meet the band are
+    # registered; the misses are in that module's docstring (the golden gaps).
+    "displacement_object": _batch_builder("golden_batch_19_scenes.py", "displacement_object_scene"),
+    "displacement_bump": _batch_builder("golden_batch_19_scenes.py", "displacement_bump_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is

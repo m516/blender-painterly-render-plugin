@@ -10,8 +10,9 @@ transcribed from the vendored node definition named beside it. The table holds B
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
 Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
 Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row) and batch 12's three (N12: Mix Shader, Add Shader and
-Background). A node outside them has no row and :func:`export_graph` reports it.
+Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
+Background) and batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement). A node
+outside them has no row and :func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -407,6 +408,74 @@ def _distribution_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"distribution": enum_name(node.distribution)}
 
 
+def _bump_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `invert` (BumpNode.inc:5): Blender's ``invert``, which is ``custom1``
+    (``shader.cpp:873-877``). ``use_object_space`` keeps its default, false: Blender's sync never
+    sets it; only the displacement-as-bump graph does (``ShaderGraph::bump_from_displacement``).
+
+    Args:
+        node: a ``ShaderNodeBump``.
+
+    Returns:
+        ``{"invert": bool}``.
+    """
+    return {"invert": bool(node.invert)}
+
+
+def _normal_map_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `space`, `convention`, `base` and `attribute` (NormalMapNode.inc:5-23).
+
+    The three enums' bpy 5.2.2 identifiers (``TANGENT``, ``OBJECT``, ``WORLD``,
+    ``BLENDER_OBJECT``, ``BLENDER_WORLD``; ``OPENGL``, ``DIRECTX``; ``ORIGINAL``, ``DISPLACED``)
+    lowercase onto the NodeEnum names; ``attribute`` is the node's ``uv_map``
+    (``shader.cpp:1134-1142``).
+
+    Args:
+        node: a ``ShaderNodeNormalMap``.
+
+    Returns:
+        ``{"space": str, "convention": str, "base": str, "attribute": str}``.
+    """
+    return {
+        "space": enum_name(node.space),
+        "convention": enum_name(node.convention),
+        "base": enum_name(node.base),
+        "attribute": str(node.uv_map),
+    }
+
+
+def _tangent_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `direction_type`, `axis` and `attribute` (TangentNode.inc:5-16).
+
+    bpy 5.2.2's identifiers ``RADIAL``, ``UV_MAP`` and ``X``, ``Y``, ``Z`` lowercase onto the
+    NodeEnum names; ``attribute`` is the node's ``uv_map`` (``shader.cpp:1149-1156``).
+
+    Args:
+        node: a ``ShaderNodeTangent``.
+
+    Returns:
+        ``{"direction_type": str, "axis": str, "attribute": str}``.
+    """
+    return {
+        "direction_type": enum_name(node.direction_type),
+        "axis": enum_name(node.axis),
+        "attribute": str(node.uv_map),
+    }
+
+
+def _displacement_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `space` (DisplacementNode.inc:5-9): bpy's ``OBJECT``/``WORLD`` lowercased
+    (``shader.cpp:1169-1173``, where it is ``custom1``).
+
+    Args:
+        node: a ``ShaderNodeDisplacement``.
+
+    Returns:
+        ``{"space": str}``.
+    """
+    return {"space": enum_name(node.space)}
+
+
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
@@ -515,6 +584,28 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
     "ShaderNodeBackground": NodeRow("background_shader", ("Color", "Strength"), ("Background",)),
+    # BumpNode.inc:3-23 (V1X-N19). The row names the five inputs Blender's node has, in Cycles'
+    # order; SampleCenter, SampleX and SampleY (:12-14) are filled by
+    # ShaderGraph::refine_bump_nodes from Height's copies and no Blender socket reaches them.
+    "ShaderNodeBump": NodeRow(
+        "bump",
+        ("Height", "Normal", "Strength", "Distance", "Filter Width"),
+        ("Normal",),
+        _bump_parameters,
+    ),
+    # NormalMapNode.inc:3-31.
+    "ShaderNodeNormalMap": NodeRow(
+        "normal_map", ("Strength", "Color"), ("Normal",), _normal_map_parameters
+    ),
+    # TangentNode.inc:3-21. No input.
+    "ShaderNodeTangent": NodeRow("tangent", (), ("Tangent",), _tangent_parameters),
+    # DisplacementNode.inc:3-19.
+    "ShaderNodeDisplacement": NodeRow(
+        "displacement",
+        ("Height", "Midlevel", "Scale", "Normal"),
+        ("Displacement",),
+        _displacement_parameters,
+    ),
 }
 
 

@@ -253,3 +253,77 @@ def export_world(
     nodes, links = export_graph(tree)
     nodes = _export_images(scene_core, nodes, {} if images is None else images)
     scene_core.set_background_shader(scene_core.add_shader(nodes, links))
+
+
+# The fallbacks of node batch 19 (docs/tasks/V1X/NODES-batch-19.md, "Feasibility, node by node").
+# Each names the material and, where one node is at fault, the node; each is a fact about what the
+# render shows, not a tunable.
+BUMP_MESSAGE = (
+    "Painterly: {material}: the Bump node {node!r} outputs its Normal input unchanged: painterly"
+    " has no ray differentials, so the bump is lost"
+)
+NORMAL_MAP_TANGENT_MESSAGE = (
+    "Painterly: {material}: the Normal Map {node!r} in tangent space outputs the unperturbed"
+    " normal: the mesh sync carries no UV tangents"
+)
+TANGENT_UV_MAP_MESSAGE = (
+    "Painterly: {material}: the Tangent node {node!r} in UV Map mode outputs zero: the mesh sync"
+    " carries no UV tangents"
+)
+DISPLACEMENT_MESSAGE = (
+    "Painterly: {material}: the Displacement output is evaluated as a bump, which painterly drops:"
+    " a painterly lobe has no normal of its own (SPEC §6)"
+)
+DISPLACEMENT_METHOD_MESSAGE = (
+    "Painterly: {material}: the displacement method {method} is rendered as bump only: painterly"
+    " has no true displacement"
+)
+# The Material Output socket a displacement graph links to, and the material setting under which
+# Cycles evaluates that graph only as a bump (blender/shader.cpp:87-99, scene/shader.h).
+DISPLACEMENT_SOCKET: Final = "Displacement"
+BUMP_ONLY_METHOD: Final = "BUMP"
+
+
+def batch_19_messages(
+    tree: FlattenedTree, material_name: str, displacement_method: str = BUMP_ONLY_METHOD
+) -> list[str]:
+    """The warnings of a material whose graph uses a batch-19 fallback, in node order.
+
+    One message per Bump node, per Normal Map in tangent space and per Tangent in UV Map mode
+    (their outputs differ from Cycles', docs/tasks/V1X/NODES-batch-19.md), then, when the Material
+    Output's Displacement is linked, one message for the dropped bump and one more when
+    ``displacement_method`` is not ``BUMP``.
+
+    Args:
+        tree: the flattened tree of a material.
+        material_name: the material's name, as the messages give it.
+        displacement_method: the material's ``displacement_method`` RNA identifier.
+
+    Returns:
+        The messages; empty when the graph uses none of these fallbacks.
+    """
+    messages: list[str] = []
+    for flat_node in tree.nodes:
+        node = flat_node.node
+        if flat_node.idname == "ShaderNodeBump":
+            messages.append(BUMP_MESSAGE.format(material=material_name, node=flat_node.name))
+        elif flat_node.idname == "ShaderNodeNormalMap" and node.space == "TANGENT":
+            messages.append(
+                NORMAL_MAP_TANGENT_MESSAGE.format(material=material_name, node=flat_node.name)
+            )
+        elif flat_node.idname == "ShaderNodeTangent" and node.direction_type == "UV_MAP":
+            messages.append(
+                TANGENT_UV_MAP_MESSAGE.format(material=material_name, node=flat_node.name)
+            )
+    displaced = any(
+        link.to_node == OUTPUT_NODE and link.to_socket == DISPLACEMENT_SOCKET for link in tree.links
+    )
+    if displaced:
+        messages.append(DISPLACEMENT_MESSAGE.format(material=material_name))
+        if displacement_method != BUMP_ONLY_METHOD:
+            messages.append(
+                DISPLACEMENT_METHOD_MESSAGE.format(
+                    material=material_name, method=displacement_method
+                )
+            )
+    return messages
