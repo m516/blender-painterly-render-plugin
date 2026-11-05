@@ -7,7 +7,8 @@ Two halves in one file, as experiment 016's ``render_matrix.py``:
 - **Host** (``python render.py [stage ...]``): runs Blender once per stage and repetition, one
   process at a time. Stages: ``prepare`` (build and save every scene), ``cycles`` (variants ``C``
   and ``C_centre``, SSE4.2 kernel, two repetitions each), ``painterly`` (two repetitions, units
-  "blender", plus ``geometry.json``: the camera matrices, the mesh and the Generated values the add-on
+  "blender", plus ``facts.json``: the camera matrices, the mesh and the Generated values the
+add-on
   hands the core, for ``emulate.py``).
 - **Blender** (``blender -b --factory-startup --python render.py -- <mode> ...``).
 
@@ -56,17 +57,22 @@ def _load(name: str, path: Path) -> ModuleType:
 
 
 def _position_scene(baked: bool):
-    """B9's plane with Geometry Position -> Vector Math ABSOLUTE -> Emission (exact |P|)."""
+    """B9's plane with Texture Coordinate Object -> Vector Math ABSOLUTE -> Emission.
+
+    Object is the hit point P mapped into object space (``svm_node_tex_coord``'s NODE_TEXCO_OBJECT),
+    a function of P alone through the same vendored code in both engines; the absolute value is
+    exact. (Geometry Position is not in Painterly's node table.)
+    """
     golden = _load("golden_scenes", GOLDEN_DIR / "golden_scenes.py")
     scene = golden.build(baked=baked)
     tree = scene.objects["GoldenPlane"].data.materials[0].node_tree
     for node in list(tree.nodes):
         tree.nodes.remove(node)
     out = tree.nodes.new("ShaderNodeOutputMaterial")
-    geometry = tree.nodes.new("ShaderNodeNewGeometry")
+    geometry = tree.nodes.new("ShaderNodeTexCoord")
     absolute = tree.nodes.new("ShaderNodeVectorMath")
     absolute.operation = "ABSOLUTE"
-    tree.links.new(geometry.outputs["Position"], absolute.inputs[0])
+    tree.links.new(geometry.outputs["Object"], absolute.inputs[0])
     emit = tree.nodes.new("ShaderNodeEmission")
     tree.links.new(absolute.outputs["Vector"], emit.inputs["Color"])
     tree.links.new(emit.outputs["Emission"], out.inputs["Surface"])
@@ -190,8 +196,16 @@ def blender_main(argv: list[str]) -> int:
 
 def run_blender(args: list[str], log: Path, env: dict[str, str] | None = None) -> None:
     cmd = [
-        str(BLENDER), "-b", "--factory-startup", *LOG_ARGS, "--python-exit-code", "1",
-        "--python", str(Path(__file__).resolve()), "--", *args,
+        str(BLENDER),
+        "-b",
+        "--factory-startup",
+        *LOG_ARGS,
+        "--python-exit-code",
+        "1",
+        "--python",
+        str(Path(__file__).resolve()),
+        "--",
+        *args,
     ]
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("w", encoding="utf-8") as handle:
@@ -209,7 +223,12 @@ def host_main(stages: list[str]) -> int:
             for variant, centre in CYCLES_VARIANTS.items():
                 for rep in range(1, REPETITIONS + 1):
                     run_blender(
-                        ["cycles", str(scenes_dir), str(OUT / f"{variant}-r{rep}"), "1" if centre else "0"],
+                        [
+                            "cycles",
+                            str(scenes_dir),
+                            str(OUT / f"{variant}-r{rep}"),
+                            "1" if centre else "0",
+                        ],
                         OUT / "logs" / f"{variant}-r{rep}.log",
                     )
         elif stage == "painterly":
