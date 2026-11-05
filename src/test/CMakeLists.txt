@@ -128,6 +128,10 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_11.cpp)
 # cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_12.cpp)
 
+# V1X-N14: the SVM cases of the five texture nodes of batch 14 (cycles_svm, which the case table is generated in).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_14.cpp)
+target_link_libraries(painterly_tests PRIVATE cycles_svm)
+
 # T6.8: image texture SVM nodes (cycles_svm) and the in-memory ImageManager (cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
