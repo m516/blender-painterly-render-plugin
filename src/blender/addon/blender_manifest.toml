@@ -7,7 +7,7 @@
 schema_version = "1.0.0"
 
 id = "painterly"
-version = "0.1.0"
+version = "1.0.0"
 name = "Painterly"
 
 tagline = "Painterly path tracing from smallpaint's beautiful Halton bug"

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(painterly VERSION 0.1.0 LANGUAGES C CXX)
+project(painterly VERSION 1.0.0 LANGUAGES C CXX)
 
 # Painterly's build settings live in one place, cmake/painterly_embree_config.cmake: the C++ standard,
 # position-independent code, the visibility presets, the MSVC runtime and the floating-point flags. The same file is
