@@ -107,6 +107,7 @@ target_sources(painterly_tests PRIVATE test_cycles_globals.cpp)
 target_sources(painterly_tests PRIVATE test_cycles_svm_stack_nodes.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_svm)
 
+
 # T6.4: vendored shader graph, constant folding and the core shader nodes.
 target_sources(painterly_tests PRIVATE test_cycles_shader_graph.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_scene)
@@ -131,6 +132,10 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_12.cpp)
 # V1X-N14: the SVM cases of the five texture nodes of batch 14 (cycles_svm, which the case table is generated in).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_14.cpp)
 target_link_libraries(painterly_tests PRIVATE cycles_svm)
+
+# V1X-N17: the Blackbody, Wavelength and Vector Rotate SVM cases and the Blackbody and RGB to BW constant folds
+# (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_17.cpp)
 
 # T6.8: image texture SVM nodes (cycles_svm) and the in-memory ImageManager (cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)

@@ -6,7 +6,8 @@
 
 /* Modified by the Painterly project: the ShaderManager constructor computes only rgb_to_y and
  * the thin-film table. get_attribute_id() (both overloads) and linear_rgb_to_gray() are
- * byte-for-byte copies of scene/shader.cpp:483-502 and 894-897, and compute_thin_film_table()
+ * byte-for-byte copies of scene/shader.cpp:483-502 and 894-897 (and, since V1X-N17,
+ * rec709_to_scene_linear(), :899-902), and compute_thin_film_table()
  * and ensure_bsdf_table_impl() of scene/shader.cpp:932-993 and 1025-1036. Shader::set_graph() is
  * scene/shader.cpp:283-312 without the displacement hash (lines 290-293 and 296-305);
  * device_update_lookup_tables() and device_free_lookup_tables() hold scene/shader.cpp:714-729
@@ -110,6 +111,12 @@ uint64_t ShaderManager::get_attribute_id(AttributeStandard std)
 float ShaderManager::linear_rgb_to_gray(const float3 c)
 {
   return dot(c, rgb_to_y);
+}
+
+/* V1X-N17: scene/shader.cpp:899-902, verbatim, for BlackbodyNode::constant_fold. */
+float3 ShaderManager::rec709_to_scene_linear(const float3 c)
+{
+  return to_local(c, rec709_to_r, rec709_to_g, rec709_to_b);
 }
 
 /* ShaderManager::compute_thin_film_table: scene/shader.cpp:932-993, verbatim. */

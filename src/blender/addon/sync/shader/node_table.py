@@ -13,9 +13,10 @@ Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refractio
 Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
 Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14:
 Gradient, Checker, Brick, Magic and Wave), batch 15's two (N15: Geometry and Environment
-Texture) and batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation,
-Separate and Combine Color, Separate and Combine XYZ). A node outside them has no row and
-:func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide
+Texture), batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation,
+Separate and Combine Color, Separate and Combine XYZ) and batch 17's four (V1X-N17: RGB to BW,
+Vector Rotate, Wavelength and Blackbody). A node outside them has no row and :func:`export_graph`
+reports it. A Geometry output that Painterly's ShaderData does not provide
 has a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and
 Map Range are not rows: their Cycles class depends on the node's ``data_type`` (and Mix's
 ``factor_mode``, shader.cpp:467-493, :518-532), while ``export._node_spec`` takes the type from
@@ -578,6 +579,31 @@ def _color_mode_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"color_type": enum_name(node.mode)}
 
 
+# V1X-N17: the one Vector Rotate ``rotation_type`` identifier whose lowercase is not its NodeEnum
+# name. bpy 5.2.2's identifiers are AXIS_ANGLE, X_AXIS, Y_AXIS, Z_AXIS and EULER_XYZ; Cycles' names
+# are axis, x_axis, y_axis, z_axis and euler_xyz (VectorRotateNode.inc:5-10). The integer values
+# agree, since Cycles casts Blender's custom1 to NodeVectorRotateType (shader.cpp:549-554).
+VECTOR_ROTATE_TYPE_ALIASES: Final[Mapping[str, str]] = {"AXIS_ANGLE": "axis"}
+
+
+def _vector_rotate_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `rotate_type` and `invert` (VectorRotateNode.inc:5-13), from shader.cpp:549-554.
+
+    Args:
+        node: a ``ShaderNodeVectorRotate``; ``rotation_type`` is Cycles' ``Type`` enum
+            (``custom1``) and ``invert`` its ``Invert`` boolean (``custom2``).
+
+    Returns:
+        ``{"rotate_type": str, "invert": bool}``; ``rotate_type`` is one of ``axis``, ``x_axis``,
+        ``y_axis``, ``z_axis`` and ``euler_xyz``.
+    """
+    identifier = node.rotation_type
+    return {
+        "rotate_type": VECTOR_ROTATE_TYPE_ALIASES.get(identifier, enum_name(identifier)),
+        "invert": bool(node.invert),
+    }
+
+
 # The 31 linkable inputs of PrincipledBsdfNode.inc:21-60, in file order: the file's 32 SOCKET_IN_
 # lines less the internal SurfaceMixWeight (:62).
 PRINCIPLED_INPUTS: Final[tuple[str, ...]] = (
@@ -936,6 +962,22 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeSeparateXYZ": NodeRow("separate_xyz", ("Vector",), ("X", "Y", "Z")),
     # CombineXYZNode.inc:3-12. Three float inputs and one vector output; no parameter.
     "ShaderNodeCombineXYZ": NodeRow("combine_xyz", ("X", "Y", "Z"), ("Vector",)),
+    # V1X-N17 (batch 17). RGBToBWNode.inc:3-8: one colour input and the float output `Val`; no
+    # parameter (shader.cpp:515-517).
+    "ShaderNodeRGBToBW": NodeRow("rgb_to_bw", ("Color",), ("Val",)),
+    # VectorRotateNode.inc:3-22. Five linkable inputs in file order; `Type` and `Invert` are the
+    # parameters (SOCKET_ENUM and SOCKET_BOOLEAN, not SOCKET_IN_).
+    "ShaderNodeVectorRotate": NodeRow(
+        "vector_rotate",
+        ("Vector", "Rotation", "Center", "Axis", "Angle"),
+        ("Vector",),
+        _vector_rotate_parameters,
+    ),
+    # WavelengthNode.inc:3-8: `Wavelength` in nanometres, output `Color` (shader.cpp:840-842).
+    "ShaderNodeWavelength": NodeRow("wavelength", ("Wavelength",), ("Color",)),
+    # BlackbodyNode.inc:3-8: `Temperature` in kelvin, output `Color` (shader.cpp:843-845). Cycles'
+    # default Temperature is 1200 K and Blender's 6500 K; the export carries Blender's value.
+    "ShaderNodeBlackbody": NodeRow("blackbody", ("Temperature",), ("Color",)),
 }
 
 
