@@ -148,11 +148,12 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Twenty-nine idnames and twenty-eight Cycles rows: B8's four, batch 1's four (N1), batch 5's
-    two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image Texture), batch 11's six
-    (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix Shader, Add Shader and
-    Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi) and batch 14's five
-    (N14: Gradient, Checker, Brick, Magic and Wave).
+    """Thirty-one idnames and thirty Cycles rows: B8's four, batch 1's four (N1), batch 5's two
+    (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image Texture), batch 11's six (N11:
+    the six BSDFs; Emission is B8's), batch 12's three (N12: Mix Shader, Add Shader and
+    Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14:
+    Gradient, Checker, Brick, Magic and Wave) and batch 15's two (N15: Geometry and Environment
+    Texture).
 
     The two output nodes share one row (B8 step 12); every other row is one idname.
     """
@@ -186,6 +187,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeTexBrick",
         "ShaderNodeTexMagic",
         "ShaderNodeTexWave",
+        "ShaderNodeNewGeometry",
+        "ShaderNodeTexEnvironment",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -216,6 +219,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "brick_texture",
         "magic_texture",
         "wave_texture",
+        "geometry",
+        "environment_texture",
     }
 
 
