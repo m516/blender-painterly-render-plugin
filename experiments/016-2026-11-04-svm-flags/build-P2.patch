@@ -1,0 +1,23 @@
+diff --git a/cmake/painterly_embree_config.cmake b/cmake/painterly_embree_config.cmake
+index 1cf210c..cc619ee 100644
+--- a/cmake/painterly_embree_config.cmake
++++ b/cmake/painterly_embree_config.cmake
+@@ -37,7 +37,17 @@ endif()
+ if(MSVC)
+   add_compile_options(/fp:precise)
+ else()
+-  add_compile_options(-ffp-contract=off -fno-fast-math)
++  # EXP-016 P1 (measurement build only): Blender v5.2.2's CYCLES_MATH_FLAGS for GCC
++  # (intern/cycles/CMakeLists.txt:163-192) in place of -ffp-contract=off -fno-fast-math.
++  add_compile_options(-fno-trapping-math -fno-math-errno -fno-signed-zeros -ffp-contract=on
++                      -freciprocal-math -fno-signaling-nans -fno-rounding-math -mfpmath=sse)
++  # EXP-016 P2: plus CYCLES_AVX2_FLAGS (intern/cycles/CMakeLists.txt:99) for every source, and
++  # kernel/device/cpu/kernel_avx2.cpp:16-22's defines. Defined empty, as that file defines them, so
++  # util/optimization.h's own empty #defines are identical redefinitions.
++  add_compile_options(-msse -msse2 -msse3 -mssse3 -msse4.1 -msse4.2
++                      -mavx -mavx2 -mfma -mlzcnt -mbmi -mbmi2 -mf16c)
++  add_compile_definitions(__KERNEL_SSE__= __KERNEL_SSE2__= __KERNEL_SSE3__= __KERNEL_SSSE3__=
++                          __KERNEL_SSE42__= __KERNEL_AVX__= __KERNEL_AVX2__=)
+ endif()
+ 
+ # --- Embree's own cache options ----------------------------------------------------------------------

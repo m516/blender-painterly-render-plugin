@@ -1,0 +1,16 @@
+diff --git a/cmake/painterly_embree_config.cmake b/cmake/painterly_embree_config.cmake
+index 1cf210c..88a32f2 100644
+--- a/cmake/painterly_embree_config.cmake
++++ b/cmake/painterly_embree_config.cmake
+@@ -37,7 +37,10 @@ endif()
+ if(MSVC)
+   add_compile_options(/fp:precise)
+ else()
+-  add_compile_options(-ffp-contract=off -fno-fast-math)
++  # EXP-016 P1 (measurement build only): Blender v5.2.2's CYCLES_MATH_FLAGS for GCC
++  # (intern/cycles/CMakeLists.txt:163-192) in place of -ffp-contract=off -fno-fast-math.
++  add_compile_options(-fno-trapping-math -fno-math-errno -fno-signed-zeros -ffp-contract=on
++                      -freciprocal-math -fno-signaling-nans -fno-rounding-math -mfpmath=sse)
+ endif()
+ 
+ # --- Embree's own cache options ----------------------------------------------------------------------
