@@ -241,6 +241,10 @@ The path follows `trace()` (`painterly.cpp:189-239`).
 **Termination and hits.**
 - In `bounce = smallpaint`: `if depth ≥ max_depth: return 0` *before* intersecting. `max_depth` is a knob, reference value
   20. In `bounce = cycles` the budget works as the next bullet says.
+- **Ray portal** (V1X-NODES batch 33, decided 2026-11-17 by Opus). A Ray Portal BSDF closure is a transparent vertex that
+  restarts the ray at the closure's Position along its Direction and multiplies the throughput by its Color (Cycles'
+  `integrate_surface_ray_portal`, `shade_surface.h:158`). In `bounce = cycles` it counts against `transparent_max_depth` as
+  below; in `bounce = smallpaint`, which has no transparent budget, it counts against `max_depth`.
 - In `bounce = cycles`, a vertex whose lobe is `transparent` (including a volume-only material, D6, and a ray portal)
   does not count against `max_depth`. It counts against `transparent_max_depth` (knob, default 8: Cycles'
   `transparent_max_bounces`, `intern/cycles/blender/addon/properties.py:784-789`). `depth` in §2, §4 and §6 means the
@@ -328,8 +332,8 @@ refracts and reflection when it reflects; transparent, the previous flags plus t
 Diffuse Depth, Glossy Depth, Transmission Depth, Transparent Depth and Ray Length are Cycles' counters for that path
 (Ray Depth and the type depths count non-transparent bounces and transparent bounces separately, whatever `bounce`
 says; Ray Length is the length of the segment that made the hit, measured from the camera's near plane for a camera
-ray, §7). Is Shadow Ray is always 0, because Painterly traces no shadow rays. Is Volume Scatter Ray and Ray Portal Depth
-are always 0.
+ray, §7). Is Shadow Ray is always 0, because Painterly traces no shadow rays. Is Volume Scatter Ray is always 0; Ray
+Portal Depth counts the ray-portal restarts of the path (below).
 
 **Back faces (both modes).** The SVM sees Cycles' convention: on a hit with `dot(Ng, wi) < 0`, `N` and `Ng` are negated and
 `SD_BACKFACING` is set (`kernel/geom/shader_data.h:116-121`). A triangle's `Ng` is its geometric normal. An analytic
