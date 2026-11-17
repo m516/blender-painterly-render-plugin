@@ -154,8 +154,9 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen, Toon and
-    Translucent BSDFs). Before them, sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
+    """Seventy-four idnames and seventy-three Cycles rows (V1X-NODES batch 31 adds Raycast). Before
+    it, seventy-three and seventy-two; V1X-SHEENTOON added the Sheen, Toon and Translucent BSDFs.
+    Before them, sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
     adds Light Path): B8's four,
     batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image
     Texture), batch 11's six (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix
@@ -250,6 +251,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodePointInfo",
         "ShaderNodeVolumeInfo",
         "ShaderNodeVectorCurve",
+        "ShaderNodeRaycast",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -324,6 +326,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "point_info",
         "volume_info",
         "vector_curves",
+        "raycast",
     }
 
 

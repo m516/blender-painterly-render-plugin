@@ -422,6 +422,39 @@ def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
     return messages
 
 
+# The Raycast node's sample attribute items (V1X-NODES batch 31, NODES-batch-31-raycast.md step 1).
+# Cycles adds one output per item (blender/shader.cpp:320-354) and reads the attribute at the hit
+# (kernel/svm/raycast.h:92-103). Painterly exports the five fixed outputs only: an item's output has
+# no name in the row, so its links are dropped and their consumers keep their Cycles defaults.
+RAYCAST_IDNAME: Final = "ShaderNodeRaycast"
+RAYCAST_ATTRIBUTE_MESSAGE = (
+    "Painterly: the node {node!r}: Raycast attribute outputs are not synced; their links are"
+    " dropped"
+)
+
+
+def raycast_attribute_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the Raycast nodes of ``tree`` that sample attributes, one per node.
+
+    A node is checked only when the output reaches it, as :func:`unsynced_attribute_messages` does.
+
+    Args:
+        tree: the flattened tree of a material.
+
+    Returns:
+        One message per reached Raycast node with at least one sample attribute item, in node
+        order.
+    """
+    reached = reached_nodes(tree)
+    return [
+        RAYCAST_ATTRIBUTE_MESSAGE.format(node=flat_node.name)
+        for index, flat_node in enumerate(tree.nodes)
+        if index in reached
+        and flat_node.idname == RAYCAST_IDNAME
+        and len(flat_node.node.sample_attribute_items) > 0
+    ]
+
+
 def export_material(
     scene_core: Scene,
     tree: FlattenedTree,

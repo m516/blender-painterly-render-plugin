@@ -20,9 +20,10 @@ Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19
 Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and
 batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light
 Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
-(V1X-VECCURVES, N21's deviation 1). The three shaped-closure BSDFs (V1X-SHEENTOON:
-Sheen, Toon and Translucent) are rows too; their types are in the cycles-sampled set (SPEC §4). A
-node outside them has no row and :func:`export_graph` reports
+(V1X-VECCURVES, N21's deviation 1), and batch 31's Raycast (V1X-NODES batch 31; its sample
+attribute outputs are not synced and warn, export.py). The three shaped-closure BSDFs
+(V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types are in the cycles-sampled
+set (SPEC §4). A node outside them has no row and :func:`export_graph` reports
 it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
@@ -917,6 +918,18 @@ def _radial_tiling_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"use_normalize": bool(node.normalize)}
 
 
+def _raycast_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `only_local` (RaycastNode.inc), Blender's ``custom1`` (shader.cpp:1188).
+
+    Args:
+        node: a ``ShaderNodeRaycast``; bpy 5.2.2 names ``custom1`` ``only_local``.
+
+    Returns:
+        ``{"only_local": bool}``.
+    """
+    return {"only_local": bool(node.only_local)}
+
+
 # The Cycles NodeEnum names of the Gabor Texture's `type` (GaborTextureNode.inc:7-10). RNA's `2D`
 # and `3D` are Cycles' names too, but `enum_name` would lowercase them, so both are listed here.
 # Private to this row.
@@ -1652,6 +1665,17 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # AttributeNode, which finds nothing on a mesh surface.
     "ShaderNodeVolumeInfo": NodeRow(
         "volume_info", (), ("Color", "Density", "Flame", "Temperature")
+    ),
+    # RaycastNode.inc (scene/shader_nodes.cpp:8206-8223; V1X-NODES batch 31). Position
+    # (LINK_POSITION) and Direction (LINK_NORMAL) read the shading point and its normal when
+    # unlinked; `only_local` is a parameter. The outputs are the five fixed ones: a sample
+    # attribute item's output has no name here, so its links are dropped (with the warning
+    # export.RAYCAST_ATTRIBUTE_MESSAGE).
+    "ShaderNodeRaycast": NodeRow(
+        "raycast",
+        ("Position", "Direction", "Length"),
+        ("Is Hit", "Self Hit", "Hit Distance", "Hit Position", "Hit Normal"),
+        _raycast_parameters,
     ),
 }
 
