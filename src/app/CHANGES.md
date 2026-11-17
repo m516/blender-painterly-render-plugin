@@ -136,3 +136,14 @@ glass and mirror branches are unchanged except where listed.
       stay valid for that binary.
     - Default output is unchanged. `sum.npy`, `k_consumed.npy`, `object_id.npy` and `image.ppm` for
       `--size 64 --passes 2 --seed 7` are byte-identical to the build before T3.25.
+24. **omp-dynamic:T and --dyn-cost (experiment 025).** The original's pass loop is `#pragma omp parallel for
+    schedule(dynamic) firstprivate(hal,hal2)` over the rows of each pass (`smallpaint_painterly.cpp:283-284`). The new
+    chain `omp-dynamic:T` (`ChainKind::omp_dynamic`, `run_chain()`) emulates it with T virtual threads. Each pass,
+    every thread starts at K = 0 with clock 0. Rows 0..T-1 go to threads 0..T-1 at time 0. Each later row goes to the
+    thread whose current row finishes first (ties: lowest id) and starts at that time. The row's cost is set by
+    `--dyn-cost`: `vertices` (default) counts the ray segments the row's paths trace, the camera ray included, through
+    the thread-local `g_traced_segments` counter that `trace()` increments past the depth limit; `k` is the row's
+    `hal.index` delta. The schedule is simulated in row order inside one unit, so the output is deterministic for a
+    seed and does not depend on `--threads`. The chain is a model of the original's schedule, not a measurement of it.
+    `meta.json` records `dyn_cost` only for this chain. The other chains are unchanged: `sum.npy`, `k_consumed.npy` and
+    `image.ppm` for `image` and `omp-restart:8` at 64 passes, seed 0, are byte-identical to the build before this item.

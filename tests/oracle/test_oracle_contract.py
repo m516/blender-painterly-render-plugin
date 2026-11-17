@@ -193,6 +193,31 @@ def test_omp_restart_one_equals_image_for_one_pass(oracle, tmp_path) -> None:
     assert not np.array_equal(image_two.sum, restart_two.sum)
 
 
+@pytest.mark.parametrize("dyn_cost", ["vertices", "k"])
+def test_omp_dynamic_one_equals_restart_one(oracle, tmp_path, dyn_cost: str) -> None:
+    # With one virtual thread the dynamic schedule hands every row to thread 0 in order, and K
+    # continues across the rows of a pass, which is the omp-restart:1 chain for any number of passes.
+    restart = oracle.run_oracle(tmp_path / "restart", size=SIZE, passes=2, chain="omp-restart:1")
+    dynamic = oracle.run_oracle(
+        tmp_path / "dynamic", size=SIZE, passes=2, chain="omp-dynamic:1", dyn_cost=dyn_cost
+    )
+    assert np.array_equal(restart.sum, dynamic.sum)
+    assert np.array_equal(restart.k_consumed, dynamic.k_consumed)
+
+
+@pytest.mark.parametrize("dyn_cost", ["vertices", "k"])
+def test_omp_dynamic_is_thread_invariant(oracle, tmp_path, dyn_cost: str) -> None:
+    # The virtual schedule is simulated in row order inside one unit, so --threads cannot change it.
+    one = oracle.run_oracle(
+        tmp_path / "one", size=SIZE, passes=2, chain="omp-dynamic:3", dyn_cost=dyn_cost, threads=1
+    )
+    four = oracle.run_oracle(
+        tmp_path / "four", size=SIZE, passes=2, chain="omp-dynamic:3", dyn_cost=dyn_cost, threads=4
+    )
+    assert np.array_equal(one.sum, four.sum)
+    assert np.array_equal(one.k_consumed, four.k_consumed)
+
+
 def test_alpha_default_is_zero_and_hook_is_live(oracle, tmp_path) -> None:
     default = oracle.run_oracle(tmp_path / "default", size=SIZE, passes=2)
     alpha_zero = oracle.run_oracle(tmp_path / "alpha-zero", size=SIZE, passes=2, alpha=0)
