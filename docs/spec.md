@@ -65,6 +65,8 @@ Purposes:
 - `PURPOSE_LANE_K0 = 4`: (a,b,c) = (row, lane_in_row, pass), depth 0.
 - `PURPOSE_BOUNCE_SHIFT = 5`: only when `bounce = cycles` (§4). (a,b,c) = (dimension, 0, pass), with dimension 0 for u1,
   1 for u2 and 2 for u3; depth = bounce depth. Every pixel of a pass shares it.
+- `PURPOSE_GUI_TIMING = 6`: only for `chain = smallpaint_gui` (§3). (a,b,c) = (row, 0, pass), depth 0. The oracle's
+  `--dyn-noise` uses the same purpose.
 
 ## §3 Chains
 
@@ -87,6 +89,24 @@ The knob `chain` selects how K is carried between samples:
     later experiment. It is not part of this SPEC.
   - Each row is split into lanes `[j0, j0+L)` with `j0 = L·lane_in_row` in *global* image coordinates; the last lane may be shorter.
   - One chain per (lane, pass), walking columns left to right. `K0 = rng_u32(seed, PURPOSE_LANE_K0, 0, row, lane_in_row, pass) mod 2^22`.
+- **`smallpaint_gui`** (decided 2026-11-17 by Opus after experiments 024-027; the chain of the "Smallpaint Reference" preset).
+  It reproduces the schedule of the 2017 GUI build that rendered the reference image: `#pragma omp parallel for
+  schedule(dynamic) firstprivate(hal,hal2)` over rows inside the pass loop (`painterly.cpp:276-283`). Per pass:
+  - there are T = `gui_threads` virtual threads (knob, default 8: experiment 024 found the reference's frozen top-left
+    column for 8), each with its own K starting at 0 (the firstprivate copy) and a clock starting at 0;
+  - rows 0 … T−1 go to threads 0 … T−1 at time 0; every later row goes to the thread whose current row finishes first
+    (ties: the lowest thread id) and starts at that time;
+  - a row's cost is its consumed draws (`k_consumed` of its pixels) times `(1 + E·u)`, with
+    `u = rng_unit(seed, PURPOSE_GUI_TIMING, 0, row, 0, pass)` and E = `gui_timing_noise` (knob, default 4: experiment 027's
+    optimum over three seeds). The cost stands in for the real thread timing, which a deterministic renderer cannot know;
+  - each thread's K continues across its rows within the pass.
+  - The schedule is a function of the seed, so the output is deterministic and independent of the real thread count.
+    A pass is traced in dispatch order (sequentially in the first implementation).
+  - Against the reference image it leaves per-region floors (`rms² = a/P + b`) of b ≈ 1.2 in the interior and ≈ 10.3 in
+    the top 40 rows on three seeds (experiment 027), against 1.47 and 48.0 for `image`, whose continuous K never
+    restarts.
+  - The oracle's `--chain omp-dynamic:T --dyn-cost k --dyn-noise E` is this chain (`--dyn-cost vertices` and
+    `--dyn-noise uniform` are oracle-only variants for experiments).
 - **`omp-restart:T`** (oracle only, for experiments). This deterministically emulates the Windows OpenMP build:
   - T virtual threads; row i belongs to thread `i mod T`.
   - Each thread walks its rows in increasing order with its own K.
@@ -519,7 +539,7 @@ equals the reference behaviour unless noted:
 | Lights | `emission_scale` (1.0: Blender light power in W is used as smallpaint emission, so a 120 W point light of radius 0.5 is the reference light; Blender's default 1000 W clips in `display_referred`, §6), `ghost_lights` (true) |
 | Film | `output_mode`, `exposure`, `jitter` (1/1400 of the fitted image side, §7) |
 
-**Presets.** "Smallpaint Reference" sets `chain image`, `passes 50`, `seed 0`, `units smallpaint`, `output_mode
+**Presets.** "Smallpaint Reference" sets `chain smallpaint_gui` (`gui_threads 8`, `gui_timing_noise 4`), `passes 50`, `seed 0`, `units smallpaint`, `output_mode
 scene_linear`, `diffuse_gain 0.1`, `spiral_frame camera`, a 400×400 image at 100 %, `dither_intensity 0`, the Raw view
 and the display pins, and leaves `reference_scene` off: it is for a §9 scene built from Blender objects (§9, authoring through
 Blender). "Smallpaint Reference Scene (built-in)" is the former preset, with `reference_scene` on.
@@ -560,7 +580,7 @@ Blender's interface, and the look is Painterly's, not Cycles').
   `spiral_frame camera` then gives `F = M_s→cam`, the oracle's `F = I` in camera-aligned axes (§1).
 - **Acceptance.**
   - T1 (exact): with the preset, the Combined buffer (`scene_linear`), the K counter and the object ids are bit-identical to
-    `smallpaint_oracle --scene gui --halton exact --chain image --seed 0` at the same size and passes (§2: bit parity uses
+    `smallpaint_oracle --scene gui --halton exact --chain omp-dynamic:8 --dyn-cost k --dyn-noise 4 --seed 0` at the same size and passes (§2: bit parity uses
     the exact generator).
   - T2 (convergence, Micah: "both render engines should converge to a nearly byte-identical render after enough cycles"):
     rendered long enough, the 8-bit image converges to the reference image; its difference to `smallpaint_painterly.ppm`
