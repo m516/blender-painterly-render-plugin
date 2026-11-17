@@ -65,6 +65,8 @@ includes = [
   "kernel/svm/light_path.h",
   "kernel/svm/normal.h",
   "kernel/svm/radial_tiling.h",
+  # V1X-NODES batch 28: the Sky Texture evaluator (kernel/svm/svm.h:70).
+  "kernel/svm/sky.h",
 ]
 cases = [
   "NODE_END",
@@ -177,6 +179,8 @@ cases = [
   "NODE_RADIAL_TILING",
   # V1X-LIGHTPATH: Light Path (kernel/svm/svm.h:391-399), the Geometry Backfacing output included.
   "NODE_LIGHT_PATH",
+  # V1X-NODES batch 28: the Sky Texture (kernel/svm/svm.h:451-456; SkyTextureNode::compile).
+  "NODE_TEX_SKY",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).

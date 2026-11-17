@@ -6927,3 +6927,105 @@ anchor = "TranslucentBsdfNode::compile"
 params = "OSLCompiler"
 upstream_lines = [2921, 2924]
 sha256 = "86f1db9a71319336620a85614f563a7ebe47105d5ab145ee5bb10c3bb3cc6333"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_TEX_SKY"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_TEX_SKY"
+upstream_lines = [451, 456]
+sha256 = "878d60f71e670131e1a478f044cf5a37d78ed4e3fb009b0495959f3a5a29b868"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/span/SunSky"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "span"
+id = "SunSky"
+begin = "struct SunSky {"
+end = "};"
+upstream_lines = [683, 690]
+sha256 = "b07d7e833a7c0e2e0caa00587888f40064ef073efe7550d9f03b6d2e9273209a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_spherical_coordinates"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_spherical_coordinates"
+upstream_lines = [678, 681]
+sha256 = "13dde6e752b9c98e5b3be7e6d060a58d162740297123f69d21ddd9a7e7d0e7cd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_perez_function"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_perez_function"
+upstream_lines = [693, 697]
+sha256 = "bbc946d28bada321e756a809333a43d737579adc444204a3f4230dd705a94db8"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_preetham"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_preetham"
+upstream_lines = [699, 761]
+sha256 = "ba80df288f6edbf789f8cb6980ef767ba4d212320c2f2ee8c3b43f1d67c4f6ae"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_hosek"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_hosek"
+upstream_lines = [764, 802]
+sha256 = "3875ab6515a42d43c7fc01189a063c4b87b5835faf06c89063b000a03218ca90"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_nishita"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_nishita"
+upstream_lines = [805, 850]
+sha256 = "9d69f80b2ab7b621822ed93218d7b7de061644144ea13a251cb2823f99fc7ee2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/SkyTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "SkyTextureNode"
+upstream_lines = [908, 938]
+sha256 = "3fa37340a1454d08733096146fb2411d22befbae136a342ccbda25d0e2f10d64"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.SkyTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::SkyTextureNode"
+upstream_lines = [940, 940]
+sha256 = "6e8465e1f3c9e2e2ef06594df7486c1c7481120a9f31de0f1baad73304bbed73"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.simplify_settings"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::simplify_settings"
+upstream_lines = [942, 975]
+sha256 = "43c8d25ad219fa950edb57488dc2a8cce8e0efddcc86c83688d85676a1a47567"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::compile"
+params = "SVMCompiler"
+upstream_lines = [977, 1058]
+sha256 = "8c01a65c5add297ddb49ee1e1508978bd289d75085d77601d2839533b5e0bafe"
