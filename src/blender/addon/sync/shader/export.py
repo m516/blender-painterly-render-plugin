@@ -436,3 +436,118 @@ def batch_19_messages(
                 )
             )
     return messages
+
+
+# The v2 closures of SPEC §6 "Blender extras" (M2, ruling D10): hair, subsurface and true volumes
+# are not rendered in v1.x. Each rule warns once per material, naming the first node of its kind in
+# node order. The fallbacks are the ones of SPEC §6 and collect.h: a hair closure maps as
+# painterly_svm_lobe_kind maps it, a BSSRDF becomes its diffuse limit, and a volume closure on a
+# surface is ignored (kernel/svm/closure.h:1311-1312). The idnames are Blender's bl_idname values.
+HAIR_IDNAMES: Final = frozenset({"ShaderNodeBsdfHair", "ShaderNodeBsdfHairPrincipled"})
+SUBSURFACE_IDNAME: Final = "ShaderNodeSubsurfaceScattering"
+PRINCIPLED_IDNAME: Final = "ShaderNodeBsdfPrincipled"
+SUBSURFACE_WEIGHT_INPUT: Final = "Subsurface Weight"
+VOLUME_IDNAMES: Final = frozenset(
+    {"ShaderNodeVolumeScatter", "ShaderNodeVolumeAbsorption", "ShaderNodeVolumePrincipled"}
+)
+# The Material Output's Surface and Volume inputs, by their identifiers (the names of the sockets).
+SURFACE_SOCKET: Final = "Surface"
+VOLUME_SOCKET: Final = "Volume"
+
+HAIR_DEFERRED_MESSAGE = (
+    "Painterly: {material}: hair is not rendered; the hair node {node!r} uses the fallback lobe "
+    "(v2, SPEC §6)"
+)
+SUBSURFACE_DEFERRED_MESSAGE = (
+    "Painterly: {material}: subsurface is not rendered; the node {node!r} renders as its diffuse "
+    "limit (v2, SPEC §6)"
+)
+VOLUME_DEFERRED_MESSAGE = (
+    "Painterly: {material}: the volume is not rendered; the node {node!r} is ignored on the "
+    "surface (v2, SPEC §6)"
+)
+
+
+def _surface_reach(tree: FlattenedTree) -> list[int]:
+    """The indices of the flat nodes that the Material Output's Surface input depends on, sorted."""
+    reached: set[int] = set()
+    pending = [
+        link.from_node
+        for link in tree.links
+        if link.to_node == OUTPUT_NODE and link.to_socket == SURFACE_SOCKET
+    ]
+    while pending:
+        index = pending.pop()
+        if index in reached:
+            continue
+        reached.add(index)
+        pending.extend(link.from_node for link in tree.links if link.to_node == index)
+    return sorted(reached)
+
+
+def deferred_closure_messages(tree: FlattenedTree, material_name: str) -> list[str]:
+    """The warnings for the v2 closures of ``tree`` (hair, subsurface, volume), once per rule.
+
+    The rules, in this order: a hair BSDF in the surface graph (:data:`HAIR_IDNAMES`); a Subsurface
+    Scattering node in the surface graph, or a Principled BSDF there whose Subsurface Weight is
+    linked or non-zero; and a Volume Scatter, Volume Absorption or Principled Volume node linked to
+    the Material Output's Volume input while its Surface input is linked (a volume-only material is
+    V1X-VOLUMEPASS's, D6). Each rule adds at most one message, which names the first node of its
+    kind.
+
+    Args:
+        tree: the flattened tree of a material.
+        material_name: the material's name, as the messages give it.
+
+    Returns:
+        The messages, empty when the graph uses none of these closures.
+    """
+    messages: list[str] = []
+    surface = _surface_reach(tree)
+    hair = next((index for index in surface if tree.nodes[index].idname in HAIR_IDNAMES), None)
+    if hair is not None:
+        messages.append(
+            HAIR_DEFERRED_MESSAGE.format(material=material_name, node=tree.nodes[hair].name)
+        )
+
+    subsurface = next(
+        (
+            index
+            for index in surface
+            if _is_subsurface(tree.nodes[index].idname, tree.nodes[index].node)
+        ),
+        None,
+    )
+    if subsurface is not None:
+        messages.append(
+            SUBSURFACE_DEFERRED_MESSAGE.format(
+                material=material_name, node=tree.nodes[subsurface].name
+            )
+        )
+
+    surface_linked = any(
+        link.to_node == OUTPUT_NODE and link.to_socket == SURFACE_SOCKET for link in tree.links
+    )
+    volumes = [
+        link.from_node
+        for link in tree.links
+        if link.to_node == OUTPUT_NODE
+        and link.to_socket == VOLUME_SOCKET
+        and tree.nodes[link.from_node].idname in VOLUME_IDNAMES
+    ]
+    if surface_linked and volumes:
+        first = min(volumes)
+        messages.append(
+            VOLUME_DEFERRED_MESSAGE.format(material=material_name, node=tree.nodes[first].name)
+        )
+    return messages
+
+
+def _is_subsurface(idname: str, node: bpy.types.Node) -> bool:
+    """Whether a flat node is a subsurface closure: the node itself, or a Principled with weight."""
+    if idname == SUBSURFACE_IDNAME:
+        return True
+    if idname != PRINCIPLED_IDNAME:
+        return False
+    socket = node.inputs[SUBSURFACE_WEIGHT_INPUT]
+    return socket.is_linked or float(socket.default_value) != 0.0
