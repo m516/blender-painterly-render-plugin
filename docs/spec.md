@@ -9,7 +9,7 @@ Line numbers like `painterly.cpp:262` refer to `third_party/smallpaint/smallpain
 
 | Term | Meaning |
 |---|---|
-| **pass** | One sample per pixel over the whole image. smallpaint's GUI port loops passes outermost (`painterly.cpp:282`). "pass" alone always means this sample pass; Blender's output layers are **render passes** (the combined render pass, the object_id buffer). |
+| **pass** | One sample per pixel over the whole image. smallpaint's GUI port loops passes outermost (`painterly.cpp:282`). "pass" alone always means this sample pass; Blender's output layers are **render passes** (the combined render pass, the object_id buffer, the data passes). The data passes (Depth, Position, Normal, Diffuse Color, Emission, Material Index) are taken, like the object_id buffer, from the unjittered primary hit; they never change the combined sums. |
 | **row / col** | Displayed image coordinates. `row` 0 is the top. smallpaint's loop index `i` is the row and `j` is the column: `pix[j][i]` is displayed at `(col=j,row=i)` (`painterly.cpp:295`, `mainrenderdistributor.cpp:71`). |
 | **K** | The painterly sequence counter (§2). |
 | **chain** | The set of pixel samples that share one running K (§3). |
@@ -61,10 +61,10 @@ Both are evaluated in **double**: in float32, `u32 · 2^-32` rounds to 1.0 for t
 Purposes:
 - `PURPOSE_JITTER_X = 0`, `PURPOSE_JITTER_Y = 1`: (a,b,c) = (row, col, pass), depth 0.
 - `PURPOSE_U2 = 2`: only when `u2_mode = independent`. (a,b,c) = (row, col, pass), depth = bounce depth.
-- `PURPOSE_CLOSURE = 3`: closure selection. (a,b,c) = (row, col, pass), depth = bounce depth.
+- `PURPOSE_CLOSURE = 3`: closure selection. (a,b,c) = (row, col, pass), depth = the vertex index: the bounce depth, and in `bounce = cycles` the sum `depth + transparent_depth` (§6, "Termination and hits").
 - `PURPOSE_LANE_K0 = 4`: (a,b,c) = (row, lane_in_row, pass), depth 0.
-- `PURPOSE_BOUNCE_SHIFT = 5`: only when `bounce = cycles` (§4). (a,b,c) = (dimension, 0, pass), with dimension 0 for u1
-  and 1 for u2; depth = bounce depth. Every pixel of a pass shares it.
+- `PURPOSE_BOUNCE_SHIFT = 5`: only when `bounce = cycles` (§4). (a,b,c) = (dimension, 0, pass), with dimension 0 for u1,
+  1 for u2 and 2 for u3; depth = bounce depth. Every pixel of a pass shares it.
 
 ## §3 Chains
 
@@ -156,7 +156,38 @@ d   = N + F·s;    cost = 1  (cost = 0 and d = N when d = 0)
   and not the expectation.
 - Experiment 015 (Opus review): on an open Cornell box this mode is not distinguished from Cycles on any of 8
   per-surface keys (ratios 0.995-1.007), with row lag-1 residual correlation +0.035 (smallpaint mode −0.216).
-- Mirror, glass, transparent and lobe selection are unchanged in both modes.
+- Lobe selection follows §6 and is the same in both modes except for R5's sample weight. Mirror, glass and transparent
+  lobes are as in §6 in `bounce = smallpaint`. In `bounce = cycles`, a lobe collected from a node material's SVM
+  closure that is in the cycles-sampled set below is sampled as the next two paragraphs say, and every other lobe
+  (constant materials, closures outside the set) is as in §6.
+
+**The cycles-mode draw for every lobe.** Any lobe sampled in `bounce = cycles` (§4, §6) takes its uniforms from the
+same draw: `u_i = frac(vdc(k_f) + a_i)` for i = 0, 1, 2, with `k_f` and `a_i` as above. A lobe that needs two numbers
+uses u1, u2. A lobe that needs a third (microfacet glass's reflect/refract choice) uses u3 = `frac(vdc(k_f) + a_2)`.
+One shift shared by two dimensions, or `u1 = u2`, is not allowed in this mode (experiment R1: biased for every family
+tested).
+
+**Cycles-sampled lobes** (`bounce = cycles` only). A lobe collected from a node material's SVM closure keeps the index
+of its `ShaderClosure`. When that lobe is chosen and the closure type is in the cycles-sampled set below, the vertex
+calls the vendored Cycles sampler of that closure type (never `bsdf_sample`, which also reads per-object data) on the
+hit's `ShaderData`, with the uniforms of the cycles-mode draw. The new direction is the sampler's `wo`. The vertex
+colour is `(sc->weight / p_k) · eval / pdf` per channel, where `p_k` is the lobe's selection probability (§6) and
+`eval`, `pdf` are what the sampler returns, as Cycles' `bsdf_sample` weights an indirect bounce
+(`kernel/integrator/shade_surface.h:596-597`). A sample with `pdf = 0` or `eval = 0` ends the path with the hit's
+emission. Fresnel, tint, roughness, anisotropy and multiscatter energy compensation are therefore Cycles', and the F0
+tint of the collector is not applied. The lobe kinds (`LOBE_*`) do not change, and K advances exactly as it does for
+that lobe's kind in `bounce = smallpaint` (a `LOBE_DIFFUSE` lobe advances it by one draw, the others do not), so
+`k_consumed` does not depend on `bounce`. The cycles-sampled set is every BSDF closure the vendored SVM can write except plain
+Lambert: the microfacet family (GGX, Beckmann, multiscatter GGX, reflection, refraction, glass),
+Ashikhmin-Shirley, Burley, the diffuse ramp, and the closures of the next paragraph (Opus, 2026-11-16).
+
+**Shaped closures** (`bounce = cycles` only). Sheen, velvet (Ashikhmin velvet), diffuse toon, glossy toon, translucent,
+rough translucent and Oren-Nayar are in the cycles-sampled set: Cycles' own sampler of each, with the cycles-mode draw
+and no spiral-frame steering (`F` does not orient them), the weight `(sc->weight / p_k) · eval / pdf` of the previous
+paragraph, and Cycles' integrands reproduced as they are (including toon's missing cosine and velvet's `1/cos_NI`, and
+sheen's skip of a near-zero albedo, `kernel/closure/bsdf_sheen.h:44`). The painterly structure in this mode comes from
+the per-pass shifts shared by all pixels, as for Lambert. Plain Lambert (`CLOSURE_BSDF_DIFFUSE_ID`) stays on this
+section's `normalize(N + F·s)` draw.
 
 ## §5 Ghost spheres
 
@@ -197,6 +228,12 @@ The path follows `trace()` (`painterly.cpp:189-239`).
 
 **Termination and hits.**
 - `if depth ≥ max_depth: return 0` *before* intersecting. `max_depth` is a knob, reference value 20.
+- In `bounce = cycles`, a vertex whose lobe is `transparent` (including a volume-only material, D6, and a ray portal)
+  does not count against `max_depth`. It counts against `transparent_max_depth` (knob, default 8: Cycles'
+  `transparent_max_bounces`, `intern/cycles/blender/addon/properties.py:784-789`). The path ends with 0 when either
+  budget is exhausted before intersecting. `depth` in §2, §4 and §6 means the non-transparent bounce count, except that
+  the `PURPOSE_CLOSURE` hash takes the vertex index `depth + transparent_depth`. In `bounce = smallpaint` every vertex
+  counts against `max_depth`, as before, and `transparent_max_depth` is unused.
 - A miss returns the world/background radiance. The reference scene is closed and never misses.
 - On a hit the path first adds emission, `L = 0 + (E·emission_gain)` per channel, with reference `emission_gain = 2`
   (`painterly.cpp:200`). Then it continues by the material type:
@@ -225,12 +262,42 @@ with the oracle, record the per-depth terms and evaluate them backward with the 
 - `transparent`: straight continuation, tinted.
 
 A material is a list of lobes plus an emission colour.
-- Per hit, one lobe is chosen with probability `p_k = lum(w_k) / Σ_j lum(w_j)` using `rng_unit(seed, PURPOSE_CLOSURE, depth, row, col, pass)`.
-  - `lum` uses the Rec.709 luma weights.
-  - When all luminances are 0, the choice is uniform.
+- Per hit, one lobe is chosen with probability `p_k = s(w_k) / Σ_j s(w_j)` using `rng_unit(seed, PURPOSE_CLOSURE, vertex index, row, col, pass)`.
+  - In `bounce = smallpaint`, `s` is the Rec.709 luma `lum` (v1.0 behaviour).
+  - In `bounce = cycles`, `s(w) = (max(w_r, 0) + max(w_g, 0) + max(w_b, 0)) / 3`, Cycles' closure sample weight
+    (`kernel/closure/alloc.h:55-62`). It does not depend on the working colour space.
+  - When all `s` are 0, the choice is uniform.
 - The chosen lobe's weight is divided by `p_k`. With one lobe, `p = 1` and nothing changes.
 - Selection never touches K.
 - M6 evaluates Blender node graphs per hit into the same lobe list.
+
+**Layering (both modes).** The lobe weights are the closure weights that Cycles' SVM writes, including Cycles' layering
+of the Principled BSDF's lower layers under its coat, sheen and specular albedo (`kernel/svm/closure.h:466-470`,
+`kernel/closure/bsdf_util.h:440-444`). Painterly does not undo or repeat that layering. The constant mapping of
+unsupported node graphs (`material.py`) keeps its own additive three-lobe split.
+
+**Lobe normal (both modes).** Each lobe carries its closure's shading normal `N_c`: the `N` that the SVM wrote for that
+closure, which is the hit's shading normal unless a node (Bump, Normal Map, a BSDF's Normal input) changed it. A
+constant lobe carries the hit's shading normal. The diffuse, mirror and transparent bounces use the lobe's normal
+(flipped to face the incoming ray when `two_sided`, as the next paragraph and "Triangles" say), and the glass lobe uses
+its authored, unflipped normal. In `bounce = smallpaint` on the reference scene, whose closures have no normal node,
+`N_c` equals the hit's normal and every value is unchanged.
+
+**Path state (both modes).** A node graph sees the path state of the ray that made the hit. A camera ray at depth 0 has
+the camera-ray flag only. After a bounce the ray-type flags are those of the lobe that was sampled, as Cycles' labels
+give them (`kernel/integrator/path_state.h`): diffuse; mirror, glossy and singular; glass, transmission when the ray
+refracts and reflection when it reflects; transparent, the previous flags plus transparent. Light Path's Ray Depth,
+Diffuse Depth, Glossy Depth, Transmission Depth, Transparent Depth and Ray Length are Cycles' counters for that path
+(Ray Depth and the type depths count non-transparent bounces and transparent bounces separately, whatever `bounce`
+says; Ray Length is the length of the segment that made the hit, measured from the camera's near plane for a camera
+ray, §7). Is Shadow Ray is always 0, because Painterly traces no shadow rays. Is Volume Scatter Ray and Ray Portal Depth
+are always 0.
+
+**Back faces (both modes).** The SVM sees Cycles' convention: on a triangle hit with `dot(Ng, wi) < 0`, `N` and `Ng`
+are negated and `SD_BACKFACING` is set (`kernel/geom/shader_data.h:116-121`). The lobes keep their convention: the
+bounce re-orients the lobe normal as "Triangles" says, and a glass lobe takes the authored IOR and normal (the
+collector undoes the SVM's back-face IOR inversion, `kernel/svm/closure.h:760`, `:816`). Analytic primitives keep
+smallpaint's normals and never set `SD_BACKFACING`.
 
 **Triangles.** Triangle shading normals use interpolated corner normals, or the geometric normal. When the knob `two_sided` is true
 (the default; Blender surfaces are double-sided), the diffuse, mirror and transparent lobes use that normal flipped to face the
@@ -280,6 +347,22 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
   - Sun strength (W/m², around 1) and point power (W, around 1000) are three orders of magnitude apart, yet they share
     `emission_scale`. The sun and area-light unit mappings are provisional. A pre-registered M5 experiment decides them.
 - The world is evaluated on a miss (constant in M3–M5; a node graph from M6). Misses and suns are scaled by `emission_gain` like every emitter.
+- A material whose Cycles output has its Volume input linked and its Surface input unlinked is a volume boundary, as in
+  Cycles (`SD_HAS_ONLY_VOLUME`, `intern/cycles/scene/shader.cpp:656-658`): it becomes one `transparent` lobe of weight
+  (1, 1, 1), and the sync warns once that the volume itself is not rendered. A material with neither input linked stays
+  black. In `bounce = cycles` such a vertex counts as a transparent bounce (above).
+- A Holdout shader has no lobe. Its surface ends the path with its emission only (black), as Cycles renders it with
+  Film → Transparent off. Nodes that Cycles does not sync (EEVEE's Specular BSDF, Shader to RGB) are treated as Cycles
+  treats them: the node is absent and its links are dropped (`intern/cycles/blender/shader.cpp:1449-1452`), with one
+  warning per node.
+- Ray differentials are Cycles' compact ones: the camera ray's `dD` and `dP` from the camera's pixel spacing
+  (`intern/cycles/kernel/camera/camera.h:115-118`), transferred to each hit (`differential_transfer_compact`) and widened
+  at each bounce as Cycles widens it (`bsdf_widen_dD`). `ShaderData::dP` is set from them, so the Bump node and the
+  derivative outputs of the SVM behave as in Cycles. They do not depend on `jitter` or on K. Until this is implemented,
+  a material containing a Bump node warns once that bump has no effect.
+- Hair, subsurface scattering and true volumes are not rendered in v1.x (they are v2). Hair closures keep their lobe
+  fallback, a BSSRDF becomes its diffuse limit, and volume closures are ignored (D6 gives a volume-only material its
+  boundary); the sync warns once per material that uses one.
 
 ## §7 Camera, jitter, film
 
@@ -297,6 +380,15 @@ jx = rng_signed(seed, PURPOSE_JITTER_X, 0, row, col, pass) · jitter;  jy likewi
 - Note the GUI quirk: `w` (width) scales the *row* term. The reference image is square, so this is harmless.
 
 **Perspective camera** (Blender): built from `calc_matrix_camera` and `matrix_world`.
+- **Clip.** A perspective or orthographic camera takes `(clip_start, clip_end)` in scene units (Blender's `Camera.clip_start`
+  and `clip_end`). The camera ray starts on the near plane, as in Cycles: perspective
+  `ray.o += clip_start · z_inv · ray.d` with `z_inv = 1 / |normalize(P_cam).z|`
+  (`intern/cycles/kernel/camera/camera.h:166-169`), orthographic with the origin at camera depth `clip_start`
+  (`camera.h:204-207`; `scene/camera.cpp:257`). The ray ends at depth `clip_end`: `t_max = (clip_end − clip_start) · z_inv`
+  (`camera.h:170`, orthographic `:234`, with `z_inv = 1`; `scene/camera.cpp:496`). The clip applies to camera rays only. Hit distances and `ray_length` are
+  measured from the near plane, so Light Falloff's Linear and Quadratic outputs and Light Path's Ray Length are
+  Cycles' (the golden gap measured in node batch 21). Depth and Position passes are positions, unaffected. The
+  smallpaint camera has no clip.
 - Jitter is the knob `jitter`, a **fraction of the camera's fitted image side** (experiment 006).
   - The displacement in pixels is uniform in `[−jitter·F, +jitter·F]` on each axis.
   - F is the image side in pixels along the fitted dimension: Blender `sensor_fit` AUTO uses the larger side,
@@ -321,6 +413,11 @@ jx = rng_signed(seed, PURPOSE_JITTER_X, 0, row, col, pass) · jitter;  jy likewi
 **Film.**
 - The film accumulates `sum += L` per pixel in pass order.
 - `chain` and `lane` determine the order *within* a pass, but each pixel's sum is always taken in increasing pass order.
+- (Deferred to the render-passes work.) With the scene's Film → Transparent on, the film keeps a transparency per pixel.
+  A camera-ray miss adds 1. A holdout hit on a camera ray, or on a ray that has crossed only transparent lobes, adds its
+  holdout weight times throughput and ends the path, as `integrate_surface_holdout` does
+  (`kernel/integrator/shade_surface.h:98-118`). Alpha = 1 − transparency / passes. Until then the film's alpha is 1 and
+  a holdout renders black (§6).
 
 **Display mapping (smallpaint).**
 - `byte = min((int)sum / s, 255)` per channel: C++ truncation, then integer division by the number of completed passes
@@ -344,7 +441,7 @@ equals the reference behaviour unless noted:
 |---|---|
 | Sampling | `chain` (Blender default `row`: same fidelity as `image`, 0.590 vs 0.589 pattern correlation, and parallel over rows; experiment 003. The reference uses `image`), `lane_length` (16; only for `chain=lane`, an artistic stroke-length control: correlation 0.13 at L=1 to 0.57 at L=128), `seed`, `seed_per_frame` (false), `passes` |
 | Brush | `bounce` (`smallpaint` default, or `cycles`: §4), `spiral_frame`, `spiral_rotation`, `u2_mode`, `k0_phase_lock_bits` (0; when q > 0, K0 ← K0 with its low q bits cleared) |
-| Path | `alpha` (0), `max_depth` (20), `diffuse_gain` (1.0 for Blender albedos; the reference uses 0.1 with smallpaint `cl`), `emission_gain` (2), `continue_after_emitter` (true), `ray_epsilon` (1e-4), `two_sided` (true) |
+| Path | `alpha` (0), `max_depth` (20), `transparent_max_depth` (8; `bounce = cycles` only, §6), `diffuse_gain` (1.0 for Blender albedos; the reference uses 0.1 with smallpaint `cl`), `emission_gain` (2), `continue_after_emitter` (true), `ray_epsilon` (1e-4), `two_sided` (true) |
 | Lights | `emission_scale` (1.0: Blender light power in W is used as smallpaint emission, so a 120 W point light of radius 0.5 is the reference light; Blender's default 1000 W clips in `display_referred`, §6), `ghost_lights` (true) |
 | Film | `output_mode`, `exposure`, `jitter` (1/1400 of the fitted image side, §7) |
 
