@@ -181,6 +181,9 @@ target_sources(painterly_tests PRIVATE test_ray_differentials.cpp)
 # V1X-LOBENORMAL: each lobe carries its closure normal, and the bounce uses it (SPEC §6, "Lobe normal").
 target_sources(painterly_tests PRIVATE test_lobe_normal.cpp)
 
+# V1X-DISPBUMP: a linked Material Output Displacement is Cycles' bump_from_displacement (SPEC §6, "Displacement as bump").
+target_sources(painterly_tests PRIVATE test_displacement_bump.cpp)
+
 # M6b B5: the world shader on a miss (painterly/kernel/svm/background_shader.h): a Background or Gradient world evaluated by
 # the SVM, and the constant radiance without one (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_world.cpp)

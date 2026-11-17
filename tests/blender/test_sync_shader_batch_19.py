@@ -18,10 +18,11 @@ from pathlib import Path
 import bpy
 import pytest
 from painterly.sync.shader.export import (
-    DISPLACEMENT_MESSAGE,
+    BOTH_METHOD_MESSAGE,
     DISPLACEMENT_METHOD_MESSAGE,
     NORMAL_MAP_TANGENT_MESSAGE,
     TANGENT_UV_MAP_MESSAGE,
+    VECTOR_DISPLACEMENT_TANGENT_MESSAGE,
     batch_19_messages,
     export_graph,
 )
@@ -44,6 +45,7 @@ ROWS = (
     ("ShaderNodeNormalMap", "NormalMapNode", "normal_map"),
     ("ShaderNodeTangent", "TangentNode", "tangent"),
     ("ShaderNodeDisplacement", "DisplacementNode", "displacement"),
+    ("ShaderNodeVectorDisplacement", "VectorDisplacementNode", "vector_displacement"),
 )
 
 
@@ -108,6 +110,11 @@ def test_the_four_rows_are_the_vendored_node_definitions() -> None:
         "ShaderNodeDisplacement": (
             "displacement",
             ["Height", "Midlevel", "Scale", "Normal"],
+            ["Displacement"],
+        ),
+        "ShaderNodeVectorDisplacement": (
+            "vector_displacement",
+            ["Vector", "Midlevel", "Scale"],
             ["Displacement"],
         ),
     }
@@ -217,6 +224,21 @@ def test_the_tangent_getter_maps_every_direction_and_axis(
     assert names["axis"] == ["x", "y", "z"]
 
 
+@pytest.mark.parametrize(
+    ("space", "expected"), [("TANGENT", "tangent"), ("OBJECT", "object"), ("WORLD", "world")]
+)
+def test_the_vector_displacement_getter_maps_every_space(space: str, expected: str) -> None:
+    """Every Vector Displacement space reaches its NodeEnum name; bpy 5.2.2 has no UV-map property,
+    so the attribute is the active map (``""``)."""
+    node = _new_node("ShaderNodeVectorDisplacement")
+    node.space = space
+    assert NODE_TABLE["ShaderNodeVectorDisplacement"].parameters(node) == {
+        "space": expected,
+        "attribute": "",
+    }
+    assert _enum_names("VectorDisplacementNode")["space"] == ["tangent", "object", "world"]
+
+
 @pytest.mark.parametrize(("space", "expected"), [("OBJECT", "object"), ("WORLD", "world")])
 def test_the_displacement_getter_maps_every_space(space: str, expected: str) -> None:
     """Both Displacement spaces reach their NodeEnum names."""
@@ -277,18 +299,60 @@ def test_each_node_fallback_has_its_message() -> None:
         ]
 
 
+def _displacement_material(
+    tmp_path: Path, builder, *, surface: bool, method: str = "BUMP"
+) -> tuple[bpy.types.Material, object]:
+    """displacement_bump_scene's material with its Surface link removed when ``surface`` is False,
+    and its displacement method set to ``method``; returns the material and its flat tree."""
+    material = _reloaded_material(tmp_path, builder)
+    material.displacement_method = method
+    if not surface:
+        tree = material.node_tree
+        output = next(node for node in tree.nodes if node.bl_idname == "ShaderNodeOutputMaterial")
+        for link in list(tree.links):
+            if link.to_node == output and link.to_socket.identifier == "Surface":
+                tree.links.remove(link)
+    return material, flatten_tree(material.node_tree)
+
+
 @pytest.mark.parametrize("method", ["BUMP", "DISPLACEMENT", "BOTH"])
-def test_a_linked_displacement_warns_and_names_a_true_displacement_method(
+def test_a_linked_displacement_warns_only_for_the_true_displacement_methods(
     tmp_path: Path, method: str
 ) -> None:
-    """displacement_bump_scene warns that the bump is dropped, and, for any method but BUMP, that
-    painterly has no true displacement."""
-    material = _reloaded_material(tmp_path, _load_batch_module().displacement_bump_scene)
-    flat = flatten_tree(material.node_tree)
-    expected = [DISPLACEMENT_MESSAGE.format(material=material.name)]
-    if method != "BUMP":
-        expected.append(DISPLACEMENT_METHOD_MESSAGE.format(material=material.name, method=method))
+    """V1X-DISPBUMP: Displacement with Surface linked is Cycles' bump under BUMP (no message);
+    DISPLACEMENT and BOTH each warn once, naming the v2 deferral."""
+    material, flat = _displacement_material(
+        tmp_path, _load_batch_module().displacement_bump_scene, surface=True, method=method
+    )
+    expected = {
+        "BUMP": [],
+        "DISPLACEMENT": [DISPLACEMENT_METHOD_MESSAGE.format(material=material.name)],
+        "BOTH": [BOTH_METHOD_MESSAGE.format(material=material.name)],
+    }[method]
     assert batch_19_messages(flat, material.name, method) == expected
+
+
+@pytest.mark.parametrize("method", ["BUMP", "DISPLACEMENT", "BOTH"])
+def test_a_displacement_without_surface_warns_nothing(tmp_path: Path, method: str) -> None:
+    """Cycles ignores a Displacement link with no Surface link (shader.cpp:546-554): no message,
+    whatever the method."""
+    material, flat = _displacement_material(
+        tmp_path, _load_batch_module().displacement_bump_scene, surface=False, method=method
+    )
+    assert batch_19_messages(flat, material.name, method) == []
+
+
+@pytest.mark.parametrize("method", ["BUMP", "DISPLACEMENT", "BOTH"])
+def test_the_displacement_export_keeps_the_output_link_for_every_method(
+    tmp_path: Path, method: str
+) -> None:
+    """The exported graph is the same under each method: the Displacement link into the Output's
+    Displacement socket (to -1) is kept, as BUMP keeps it (V1X-DISPBUMP step 2)."""
+    material, flat = _displacement_material(
+        tmp_path, _load_batch_module().displacement_bump_scene, surface=True, method=method
+    )
+    _, links = export_graph(flat)
+    assert (1, "Displacement", -1, "Displacement") in links
 
 
 # _emit_vector's three nodes after the scene's own node, as golden_batch_19_scenes builds them:
@@ -414,3 +478,56 @@ def test_the_bump_scene_exports_these_lists(tmp_path: Path) -> None:
         + EMIT_VECTOR_NODES,
         [(0, "Normal", 2, "Vector1")] + EMIT_VECTOR_LINKS + [(1, "Generated", 0, "Height")],
     )
+
+
+def _vector_displacement_material(space: str) -> tuple[bpy.types.Material, object]:
+    """Output Surface <- Emission and Output Displacement <- Vector Displacement (Vector, Midlevel
+    and Scale unlinked, at their defaults) in ``space``; returns the material and its flat tree."""
+    material = bpy.data.materials.new("vector_displacement")
+    material.use_nodes = True
+    tree = material.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    output = tree.nodes.new("ShaderNodeOutputMaterial")
+    emit = tree.nodes.new("ShaderNodeEmission")
+    vector = tree.nodes.new("ShaderNodeVectorDisplacement")
+    vector.name = "vdisp"
+    vector.space = space
+    tree.links.new(emit.outputs["Emission"], output.inputs["Surface"])
+    tree.links.new(vector.outputs["Displacement"], output.inputs["Displacement"])
+    return material, flatten_tree(tree)
+
+
+@pytest.mark.parametrize(
+    ("space", "expected"), [("TANGENT", "tangent"), ("OBJECT", "object"), ("WORLD", "world")]
+)
+def test_the_vector_displacement_exports_its_row_in_every_space(space: str, expected: str) -> None:
+    """Each space exports as its NodeEnum name with attribute ``""``. The unlinked Vector, Midlevel
+    and Scale export as bpy 5.2.2's defaults (probe in the commit: 0.8, 0.0 and float32(0.01)); the
+    Emission is first, as the flattened tree orders its nodes."""
+    _, flat = _vector_displacement_material(space)
+    nodes, links = export_graph(flat)
+    assert nodes == [
+        ("emission", {}, {"Color": (1.0, 1.0, 1.0), "Strength": 1.0}),
+        (
+            "vector_displacement",
+            {"space": expected, "attribute": ""},
+            {
+                "Vector": (0.800000011920929, 0.800000011920929, 0.800000011920929),
+                "Midlevel": 0.0,
+                "Scale": 0.009999999776482582,
+            },
+        ),
+    ]
+    assert links == [(0, "Emission", -1, "Surface"), (1, "Displacement", -1, "Displacement")]
+
+
+def test_a_tangent_vector_displacement_warns_once_naming_the_node() -> None:
+    """Tangent space uses Cycles' fallback normalize(dPdu) and warns once; the others do not."""
+    material, flat = _vector_displacement_material("TANGENT")
+    assert batch_19_messages(flat, material.name, "BUMP") == [
+        VECTOR_DISPLACEMENT_TANGENT_MESSAGE.format(material=material.name, node="vdisp")
+    ]
+    for space in ("OBJECT", "WORLD"):
+        material, flat = _vector_displacement_material(space)
+        assert batch_19_messages(flat, material.name, "BUMP") == []

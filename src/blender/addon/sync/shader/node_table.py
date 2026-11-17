@@ -1080,6 +1080,23 @@ def _displacement_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"space": enum_name(node.space)}
 
 
+def _vector_displacement_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `space` and `attribute` (the NODE_DEFINE of VectorDisplacementNode,
+    scene/shader_nodes.cpp:8074-8092).
+
+    bpy 5.2.2's ``TANGENT``, ``OBJECT`` and ``WORLD`` lowercase onto the NodeEnum names. The node
+    has no UV-map property in bpy 5.2.2 (probe in the commit), so ``attribute`` is always ``""``:
+    the active UV map, which the mesh sync does not carry as tangents (warned, V1X-DISPBUMP).
+
+    Args:
+        node: a ``ShaderNodeVectorDisplacement``.
+
+    Returns:
+        ``{"space": str, "attribute": str}``.
+    """
+    return {"space": enum_name(node.space), "attribute": ""}
+
+
 # One row per Blender node type, transcribed from the vendored definition named in its comment
 # (third_party/cycles/fragments/scene/shader_nodes_cpp/node_define/). A batch card adds its rows.
 NODE_TABLE: Final[Mapping[str, NodeRow]] = {
@@ -1406,6 +1423,14 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
         ("Height", "Midlevel", "Scale", "Normal"),
         ("Displacement",),
         _displacement_parameters,
+    ),
+    # VectorDisplacementNode (node_define/VectorDisplacementNode.inc): Vector, Midlevel and Scale
+    # in, Displacement out.
+    "ShaderNodeVectorDisplacement": NodeRow(
+        "vector_displacement",
+        ("Vector", "Midlevel", "Scale"),
+        ("Displacement",),
+        _vector_displacement_parameters,
     ),
     # Mix{Float,Vector,VectorNonUniform,Color}Node.inc: every class has `Factor`, `A`, `B` and
     # `Result`, which Blender's `Factor_*`, `A_*`, `B_*` and `Result_*` reach through the MIX_*

@@ -150,6 +150,8 @@ cases = [
   "NODE_SET_BUMP",
   "NODE_CLOSURE_SET_NORMAL",
   "NODE_DISPLACEMENT",
+  # V1X-DISPBUMP: VectorDisplacementNode::compile (scene/shader_nodes.cpp:8124-8151), kernel/svm/displace.h:148-185.
+  "NODE_VECTOR_DISPLACEMENT",
   "NODE_NORMAL_MAP",
   "NODE_TANGENT",
   "NODE_TANGENT_DERIVATIVE",
@@ -174,7 +176,7 @@ cases = [
 unsupported = [
   { node = "NODE_LIGHT_PATH", reason = "GeometryNode::compile, for the Backfacing output" },
   { node = "NODE_VECTOR_TRANSFORM", reason = "VectorTransformNode::compile" },
-  { node = "NODE_ENTER_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },
-  { node = "NODE_LEAVE_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },
+  { node = "NODE_ENTER_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both, until true displacement (v2)" },
+  { node = "NODE_LEAVE_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both, until true displacement (v2)" },
   { node = "NODE_AOV_START", reason = "SVMCompiler::compile_type, when the graph has AOV Output nodes; no such node type is registered" },
 ]

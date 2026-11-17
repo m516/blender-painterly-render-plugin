@@ -63,9 +63,11 @@ painterly_hit_material(PainterlyGlobals kg,
    * and the SVM writes a closure before it reads it (painterly_svm_shader_data_clear, CORE-5). */
   painterly_svm_shader_data_clear(sd);
   painterly_svm_shader_setup(kg, ray, isect, material.cycles_shader, sd);
+  /* The hit's shading normal, before a bump program (V1X-DISPBUMP) replaces sd->N. */
+  const float3 hit_N = sd->N;
   svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
       kg->cycles, nullptr, sd, nullptr, PathRayVisibility(0), uint32_t(0));
-  painterly_svm_collect(sd, svm);
+  painterly_svm_collect(sd, svm, hit_N);
   return PainterlyHitMaterial{svm->lobes, svm->num_lobes, svm->emission, svm->roughness_squared};
 }
 
