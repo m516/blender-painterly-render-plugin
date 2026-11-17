@@ -561,9 +561,15 @@ int attribute_standard_from_python(const std::string &name)
   if (name == "uv_tangent_sign") {
     return ATTR_STD_UV_TANGENT_SIGN;
   }
+  if (name == "pointiness") {
+    return ATTR_STD_POINTINESS;
+  }
+  if (name == "random_per_island") {
+    return ATTR_STD_RANDOM_PER_ISLAND;
+  }
   throw nb::value_error(
-      "Scene.add_mesh: an attribute std is \"\", \"uv\", \"vertex_color\", \"uv_tangent\" or "
-      "\"uv_tangent_sign\"");
+      "Scene.add_mesh: an attribute std is \"\", \"uv\", \"vertex_color\", \"uv_tangent\", "
+      "\"uv_tangent_sign\", \"pointiness\" or \"random_per_island\"");
 }
 
 // One attribute entry (name, domain, std, data) of add_mesh (MESHATTR, _painterly.pyi). The data

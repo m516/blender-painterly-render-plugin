@@ -7,10 +7,9 @@ True Normal is provided: NODE_GEOM_Ng reads sd->Ng, which is the geometric norma
 src/test/test_svm_shader_data.cpp.
 
 Pointiness and Random Per Island are computed host-side by ports of Cycles' attr_create_pointiness
-and attr_create_random_per_island (blender/mesh.cpp:413-531 and :573-600). The core has no std
-attribute for them yet (the AttributeStd names of _painterly.pyi are a contract), so the ports are
-tested here and their outputs stay in UNPROVIDED_OUTPUTS (see the card, NODES-batch-26-geometry-
-outputs.md).
+and attr_create_random_per_island (blender/mesh.cpp:413-531 and :573-600), and reach the core as the
+std attributes "pointiness" and "random_per_island" (binding revision 3, _painterly.pyi). They are
+requested only when a Geometry node's output is linked, and their outputs leave UNPROVIDED_OUTPUTS.
 """
 
 from __future__ import annotations
@@ -20,10 +19,15 @@ import math
 import bpy
 import numpy as np
 from painterly.sync.geometry import (
+    POINTINESS_NAME,
+    RANDOM_PER_ISLAND_NAME,
+    AttributeRequests,
+    _attribute_entries,
     cycles_hash_uint,
     cycles_hash_uint_to_float,
     pointiness_values,
     random_per_island_values,
+    requested_attributes,
 )
 from painterly.sync.shader import node_table
 from painterly.sync.shader.export import export_graph, unprovided_output_messages
@@ -78,8 +82,109 @@ def test_true_normal_is_provided_and_no_longer_unprovided() -> None:
     row = node_table.NODE_TABLE["ShaderNodeNewGeometry"]
     assert "True Normal" in row.outputs
     assert ("ShaderNodeNewGeometry", "True Normal") not in node_table.UNPROVIDED_OUTPUTS
-    assert ("ShaderNodeNewGeometry", "Pointiness") in node_table.UNPROVIDED_OUTPUTS
-    assert ("ShaderNodeNewGeometry", "Random Per Island") in node_table.UNPROVIDED_OUTPUTS
+    assert ("ShaderNodeNewGeometry", "Pointiness") not in node_table.UNPROVIDED_OUTPUTS
+    assert ("ShaderNodeNewGeometry", "Random Per Island") not in node_table.UNPROVIDED_OUTPUTS
+    assert node_table.UNPROVIDED_OUTPUTS == {}
+
+
+def _material_with_geometry(name: str, linked: tuple[str, ...]) -> bpy.types.Material:
+    """A material whose Geometry node feeds an Emission per output in ``linked``."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    tree = material.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    geometry = tree.nodes.new("ShaderNodeNewGeometry")
+    for socket in linked:
+        emit = tree.nodes.new("ShaderNodeEmission")
+        tree.links.new(geometry.outputs[socket], emit.inputs["Strength"])
+    return material
+
+
+def test_the_attributes_are_requested_only_when_linked() -> None:
+    """Pointiness and Random Per Island request their std attributes only when linked."""
+    unlinked = _material_with_geometry("nb26-unlinked", ())
+    pointiness = _material_with_geometry("nb26-pointiness", ("Pointiness",))
+    island = _material_with_geometry("nb26-island", ("Random Per Island",))
+    try:
+        none = requested_attributes([unlinked])
+        assert (none.pointiness, none.random_per_island) == (False, False)
+        only_pointiness = requested_attributes([pointiness])
+        assert (only_pointiness.pointiness, only_pointiness.random_per_island) == (True, False)
+        only_island = requested_attributes([island])
+        assert (only_island.pointiness, only_island.random_per_island) == (False, True)
+    finally:
+        for material in (unlinked, pointiness, island):
+            bpy.data.materials.remove(material)
+
+
+def test_a_group_contained_geometry_node_requests_its_attributes() -> None:
+    """A Geometry node inside a node group is flattened into the shader, so it requests too."""
+    group = bpy.data.node_groups.new("nb26-group", "ShaderNodeTree")
+    group.interface.new_socket("Out", in_out="OUTPUT", socket_type="NodeSocketFloat")
+    geometry = group.nodes.new("ShaderNodeNewGeometry")
+    group_output = group.nodes.new("NodeGroupOutput")
+    group.links.new(geometry.outputs["Pointiness"], group_output.inputs[0])
+    material = bpy.data.materials.new("nb26-group-material")
+    material.use_nodes = True
+    tree = material.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    holder = tree.nodes.new("ShaderNodeGroup")
+    holder.node_tree = group
+    try:
+        requests = requested_attributes([material])
+        assert (requests.pointiness, requests.random_per_island) == (True, False)
+    finally:
+        bpy.data.materials.remove(material)
+        bpy.data.node_groups.remove(group)
+
+
+def test_the_attribute_entries_are_the_ported_values_of_the_mesh() -> None:
+    """The std entries of a cube read the mesh's coordinates, normals and edges, and are the ports'.
+
+    The expected values are the ports called on the same mesh arrays, so this checks the plumbing
+    (dtype, element, shape, name and std), not the algorithm (the functions tests do that).
+    """
+    mesh = bpy.data.meshes.new("nb26-cube")
+    faces = []
+    for bit in (0, 1, 2):
+        others = [b for b in (0, 1, 2) if b != bit]
+        for value in (0, 1):
+            cycle = [(0, 0), (0, 1), (1, 1), (1, 0)]
+            faces.append(
+                tuple((value << bit) | (u << others[0]) | (w << others[1]) for u, w in cycle)
+            )
+    mesh.from_pydata(CUBE_CORNERS.tolist(), [], faces)
+    mesh.update()
+    mesh.calc_loop_triangles()
+    try:
+        triangles = mesh.loop_triangles
+        loops = np.array([tri.loops for tri in triangles], dtype=np.uint32).reshape(-1)
+        entries = _attribute_entries(
+            mesh,
+            AttributeRequests(pointiness=True, random_per_island=True),
+            loops,
+            triangles,
+        )
+        by_name = {entry[0]: entry for entry in entries}
+        assert set(by_name) == {POINTINESS_NAME, RANDOM_PER_ISLAND_NAME}
+        _, domain, std, values = by_name[POINTINESS_NAME]
+        assert (domain, std) == ("vertex", "pointiness")
+        co = np.array([v.co for v in mesh.vertices], dtype=np.float32)
+        normals = np.array([n.vector for n in mesh.vertex_normals], dtype=np.float32)
+        edges = np.array([e.vertices for e in mesh.edges], dtype=np.int64)
+        assert values.dtype == np.float32
+        assert values.shape == (8, 1)
+        assert np.array_equal(values[:, 0], pointiness_values(co, normals, edges))
+        _, domain, std, island = by_name[RANDOM_PER_ISLAND_NAME]
+        assert (domain, std) == ("face", "random_per_island")
+        tri_vertices = np.array([tri.vertices for tri in triangles], dtype=np.int64)
+        assert island.dtype == np.float32
+        assert island.shape == (len(triangles), 1)
+        assert np.array_equal(island[:, 0], random_per_island_values(tri_vertices, 8, edges))
+    finally:
+        bpy.data.meshes.remove(mesh)
 
 
 def test_the_hash_uint_is_cycles_hash() -> None:

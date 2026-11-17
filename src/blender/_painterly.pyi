@@ -59,7 +59,19 @@ AttributeDomain = Literal["vertex", "face", "corner"]
 # "uv_tangent" and "uv_tangent_sign": the tangent of the active render UV map, corner, k = 3 and
 # k = 1 (ATTR_STD_UV_TANGENT, ATTR_STD_UV_TANGENT_SIGN, and their undisplaced twins, which are
 # equal because Painterly has no true displacement).
-AttributeStd = Literal["", "uv", "vertex_color", "uv_tangent", "uv_tangent_sign"]
+# "pointiness" (ATTR_STD_POINTINESS, vertex, k = 1, float32: the Geometry node's Pointiness) and
+# "random_per_island" (ATTR_STD_RANDOM_PER_ISLAND, face, k = 1, float32: the Geometry node's Random
+# Per Island). Cycles' blender/mesh.cpp computes both host-side (attr_create_pointiness and
+# attr_create_random_per_island).
+AttributeStd = Literal[
+    "",
+    "uv",
+    "vertex_color",
+    "uv_tangent",
+    "uv_tangent_sign",
+    "pointiness",
+    "random_per_island",
+]
 # (name, domain, std, data). data is float32, or uint8 (T, 3, 4) for a byte colour on "corner"
 # (ATTR_ELEMENT_CORNER_BYTE: the kernel converts sRGB to linear, as Cycles' does).
 MeshAttribute = tuple[

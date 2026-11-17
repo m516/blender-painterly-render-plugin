@@ -42,6 +42,8 @@ POINT_FLOATS = 3
 
 # How many corners one core triangle has (``_painterly.pyi``: ``triangles`` is (T, 3)).
 TRIANGLE_CORNERS = 3
+# The two vertices of an edge (MeshEdge.vertices).
+EDGE_VERTS = 2
 
 # How many floats one texture coordinate takes (``_painterly.pyi``: ``corner_uvs`` is (T, 3, 2)).
 UV_FLOATS = 2
@@ -560,6 +562,10 @@ def _corner_uvs(mesh, loop_indices: np.ndarray) -> np.ndarray | None:
 # Mesh::need_attribute, blender/mesh.cpp:90-318). ``ShaderNodeVertexColor`` reads a colour layer by
 # name; the other three read a UV map, and the two tangent nodes also need its tangents.
 ATTRIBUTE_NODE = "ShaderNodeAttribute"
+GEOMETRY_NODE = "ShaderNodeNewGeometry"
+GROUP_NODE = "ShaderNodeGroup"
+POINTINESS_OUTPUT = "Pointiness"
+RANDOM_PER_ISLAND_OUTPUT = "Random Per Island"
 UV_MAP_NODE = "ShaderNodeUVMap"
 VERTEX_COLOR_NODE = "ShaderNodeVertexColor"
 NORMAL_MAP_NODE = "ShaderNodeNormalMap"
@@ -583,6 +589,13 @@ ATTRIBUTE_VALUES = {
 STD_UV_TANGENT = "uv_tangent"
 STD_UV_TANGENT_SIGN = "uv_tangent_sign"
 STD_VERTEX_COLOR = "vertex_color"
+STD_POINTINESS = "pointiness"
+STD_RANDOM_PER_ISLAND = "random_per_island"
+# The names of the two computed attributes in the core. A name is unique per mesh; a leading \x01
+# keeps it apart from any attribute the artist names (as ATTRIBUTE_TYPE_PREFIXES does). The std id
+# is what the Geometry node reads.
+POINTINESS_NAME = "\x01pointiness"
+RANDOM_PER_ISLAND_NAME = "\x01random_per_island"
 
 # A byte colour's 8-bit range: a byte ``b`` is read as ``b / 255`` (the sRGB value Blender reports).
 BYTE_MAX = 255
@@ -603,12 +616,18 @@ class AttributeRequests:
             Tangent node reads (``""`` is the render map).
         generic: the names of the geometry Attribute nodes (``attribute_type`` GEOMETRY).
         colour_layers: the colour layer names of the Vertex Color nodes (``""`` is the default).
+        pointiness: a Geometry node's Pointiness output is linked (the std ``pointiness`` vertex
+            attribute, :func:`pointiness_values`).
+        random_per_island: a Geometry node's Random Per Island output is linked (the std
+            ``random_per_island`` face attribute, :func:`random_per_island_values`).
     """
 
     uv_maps: set[str] = field(default_factory=set)
     tangent_maps: set[str] = field(default_factory=set)
     generic: set[str] = field(default_factory=set)
     colour_layers: set[str] = field(default_factory=set)
+    pointiness: bool = False
+    random_per_island: bool = False
 
 
 def requested_attributes(materials) -> AttributeRequests:
@@ -642,7 +661,35 @@ def requested_attributes(materials) -> AttributeRequests:
             ):
                 requests.uv_maps.add(str(node.uv_map))
                 requests.tangent_maps.add(str(node.uv_map))
+        _request_geometry_outputs(tree, requests)
     return requests
+
+
+def _request_geometry_outputs(tree, requests: AttributeRequests) -> None:
+    """Set ``pointiness`` and ``random_per_island`` when a Geometry node's output is linked.
+
+    Unlike the other requests, these look inside node groups too: the export flattens a group
+    (``flatten.py``), so a Geometry node inside one feeds the shader like a top-level one. Each
+    group tree is visited once (a group used twice, or a cycle, is not read twice).
+
+    Args:
+        tree: a node tree of a material.
+        requests: the requests of the mesh, updated in place.
+    """
+    pending = [tree]
+    visited: set[int] = set()
+    while pending:
+        current = pending.pop()
+        pointer = current.as_pointer()
+        if pointer in visited:
+            continue
+        visited.add(pointer)
+        for node in current.nodes:
+            if node.bl_idname == GEOMETRY_NODE:
+                requests.pointiness |= bool(node.outputs[POINTINESS_OUTPUT].is_linked)
+                requests.random_per_island |= bool(node.outputs[RANDOM_PER_ISLAND_OUTPUT].is_linked)
+            elif node.bl_idname == GROUP_NODE and getattr(node, "node_tree", None) is not None:
+                pending.append(node.node_tree)
 
 
 def _byte_values(srgb: np.ndarray) -> np.ndarray:
@@ -834,7 +881,63 @@ def _attribute_entries(mesh, requests: AttributeRequests, loop_indices, triangle
         entry = _generic_entry(attribute, loop_indices, triangles, name, "")
         if entry is not None:
             add(entry)
+
+    if requests.pointiness:
+        add(_pointiness_entry(mesh))
+    if requests.random_per_island:
+        add(_random_per_island_entry(mesh, triangles))
     return entries
+
+
+def _pointiness_entry(mesh) -> tuple:
+    """The std ``pointiness`` vertex attribute of ``mesh`` (:func:`pointiness_values`).
+
+    Args:
+        mesh: the evaluated ``Mesh``.
+
+    Returns:
+        ``(POINTINESS_NAME, "vertex", STD_POINTINESS, data)`` with data of shape (V, 1), float32.
+    """
+    count = len(mesh.vertices)
+    positions = np.empty(count * POINT_FLOATS, dtype=np.float32)
+    _foreach_get(mesh.vertices, "co", positions)
+    normals = np.empty(len(mesh.vertex_normals) * POINT_FLOATS, dtype=np.float32)
+    _foreach_get(mesh.vertex_normals, "vector", normals)
+    edges = np.empty(len(mesh.edges) * EDGE_VERTS, dtype=np.int32)
+    _foreach_get(mesh.edges, "vertices", edges)
+    values = pointiness_values(
+        positions.reshape(count, POINT_FLOATS),
+        normals.reshape(count, POINT_FLOATS),
+        edges.reshape(-1, EDGE_VERTS),
+    )
+    return (POINTINESS_NAME, "vertex", STD_POINTINESS, values.reshape(count, SIGN_FLOATS))
+
+
+def _random_per_island_entry(mesh, triangles) -> tuple:
+    """The std ``random_per_island`` face attribute of ``mesh`` (:func:`random_per_island_values`).
+
+    Args:
+        mesh: the evaluated ``Mesh``.
+        triangles: ``mesh.loop_triangles``, whose ``vertices`` give each triangle's corners.
+
+    Returns:
+        ``(RANDOM_PER_ISLAND_NAME, "face", STD_RANDOM_PER_ISLAND, data)`` with data of shape (T, 1),
+        float32.
+    """
+    count = len(triangles)
+    corners = np.empty(count * TRIANGLE_CORNERS, dtype=np.int32)
+    _foreach_get(triangles, "vertices", corners)
+    edges = np.empty(len(mesh.edges) * EDGE_VERTS, dtype=np.int32)
+    _foreach_get(mesh.edges, "vertices", edges)
+    values = random_per_island_values(
+        corners.reshape(count, TRIANGLE_CORNERS), len(mesh.vertices), edges.reshape(-1, EDGE_VERTS)
+    )
+    return (
+        RANDOM_PER_ISLAND_NAME,
+        "face",
+        STD_RANDOM_PER_ISLAND,
+        values.reshape(count, SIGN_FLOATS),
+    )
 
 
 def _smooth_triangles(mesh, triangles) -> np.ndarray:

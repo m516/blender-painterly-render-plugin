@@ -65,7 +65,8 @@ GEOMETRY_OUTPUTS = (
 # (Position),
 # N (Normal), dPdu-free Tangent from the Generated attribute (primitive_tangent), wi (Incoming),
 # the barycentrics (Parametric), Backfacing (NODE_LIGHT_PATH, SD_BACKFACING, V1X-BACKFACE) and
-# True Normal (V1X-NODES 26: sd->Ng, the geometric normal). The other two are UNPROVIDED_OUTPUTS.
+# True Normal (V1X-NODES 26: sd->Ng, the geometric normal), and Pointiness and Random Per Island
+# (V1X-NODES 26, binding revision 3: the std attributes, computed when the output is linked).
 PROVIDED_OUTPUTS = (
     "Position",
     "Normal",
@@ -74,8 +75,11 @@ PROVIDED_OUTPUTS = (
     "Incoming",
     "Parametric",
     "Backfacing",
+    "Pointiness",
+    "Random Per Island",
 )
-UNPROVIDED = ("Pointiness", "Random Per Island")
+# Empty since V1X-NODES 26: every Geometry output is provided (no test drops a link any more).
+UNPROVIDED: tuple[str, ...] = ()
 # Probed on bpy 5.2.2: a fresh ShaderNodeTexEnvironment has the outputs ['Color'] (no Alpha), the
 # inputs ['Vector'], the enum items below, and the defaults EQUIRECTANGULAR and Linear.
 ENVIRONMENT_PROJECTIONS = {"EQUIRECTANGULAR": "equirectangular", "MIRROR_BALL": "mirror_ball"}
@@ -181,16 +185,13 @@ def test_the_geometry_row_is_the_vendored_node_definition() -> None:
 
 
 def test_the_geometry_outputs_are_provided_or_named_as_unprovided() -> None:
-    """The three unprovided outputs are the Geometry keys of UNPROVIDED_OUTPUTS, and no other
-    output is.
+    """No Geometry output is an UNPROVIDED_OUTPUTS key, and every Geometry output is provided.
 
     Other nodes' keys (V1X-N18's Object Info and Camera Data) are not this card's to check.
     """
     geometry_keys = {key for key in UNPROVIDED_OUTPUTS if key[0] == "ShaderNodeNewGeometry"}
-    assert geometry_keys == {("ShaderNodeNewGeometry", name) for name in UNPROVIDED}
+    assert geometry_keys == set()
     assert set(GEOMETRY_OUTPUTS) - set(UNPROVIDED) == set(PROVIDED_OUTPUTS)
-    for name in UNPROVIDED:
-        assert UNPROVIDED_OUTPUTS[("ShaderNodeNewGeometry", name)]
 
 
 @pytest.mark.parametrize("output", PROVIDED_OUTPUTS)
@@ -212,28 +213,10 @@ def test_a_provided_geometry_output_exports_its_link(output: str) -> None:
         bpy.data.materials.remove(material)
 
 
-@pytest.mark.parametrize("output", UNPROVIDED)
-def test_an_unprovided_geometry_output_drops_its_link(output: str) -> None:
-    """An unprovided output's link is dropped; the Geometry node is still exported, with no link."""
-    material = _material(f"n15-unprovided {output}")
-    try:
-        tree = material.node_tree
-        geometry = tree.nodes.new("ShaderNodeNewGeometry")
-        _emission_to_output(tree, geometry.outputs[output])
-        nodes, links = export_graph(flatten_tree(tree))
-        assert nodes == [("geometry", {}, {}), ("emission", {}, {"Strength": 1.0})]
-        assert links == [(1, "Emission", -1, "Surface")]
-    finally:
-        bpy.data.materials.remove(material)
+def test_linked_pointiness_and_random_per_island_warn_nothing() -> None:
+    """Links from Pointiness and Random Per Island are provided (V1X-NODES 26): no warning.
 
-
-def test_the_unprovided_warning_is_once_per_output_per_material() -> None:
-    """Two links from Pointiness and one from Random Per Island give two warnings, once each.
-
-    Pointiness feeds two inputs (one output, two links): one warning. Random Per Island feeds one
-    Color input: one warning. The warnings name the node, the output and the reason (the reason
-    quoted in UNPROVIDED_OUTPUTS). The message is the export's, with the material's name appended
-    by the sync.
+    Pointiness feeds two inputs and Random Per Island one Color input, and no message is made.
     """
     material = _material("n15-warn")
     try:
@@ -246,25 +229,14 @@ def test_the_unprovided_warning_is_once_per_output_per_material() -> None:
         messages = unprovided_output_messages(flatten_tree(tree))
     finally:
         bpy.data.materials.remove(material)
-    assert len(messages) == 2
-    pointiness, random_per_island = messages
-    head = (
-        "Painterly: the output {!r} of the node 'Geometry' (ShaderNodeNewGeometry) is not provided"
-    )
-    assert pointiness.startswith(head.format("Pointiness") + ", so its link is dropped: ")
-    assert random_per_island.startswith(
-        head.format("Random Per Island") + ", so its link is dropped: "
-    )
-    assert "ATTR_STD_POINTINESS" in pointiness
-    assert "ATTR_STD_RANDOM_PER_ISLAND" in random_per_island
+    assert messages == []
 
 
 def test_the_material_sync_records_the_unprovided_warning_once(classes) -> None:
     """MaterialTable records one warning per unprovided output per material, and no repeat sync.
 
-    The first material has Pointiness linked to two inputs (one warning) and the second has its
-    own Pointiness (one more, naming the second material). A second ``material_index_of`` of the
-    first material adds nothing, because the table caches its index.
+    Pointiness is provided (V1X-NODES 26), so neither material records a warning. A second
+    ``material_index_of`` of the first material adds nothing, because the table caches its index.
     """
     scene = RecordingScene()
     stats = SyncStats()
@@ -285,9 +257,7 @@ def test_the_material_sync_records_the_unprovided_warning_once(classes) -> None:
     finally:
         bpy.data.materials.remove(first)
         bpy.data.materials.remove(second)
-    assert len(stats.warnings) == 2
-    assert stats.warnings[0].endswith("; material 'n15-sync one'")
-    assert stats.warnings[1].endswith("; material 'n15-sync two'")
+    assert stats.warnings == []
     assert [call[0] for call in scene.calls] == [
         "add_shader",
         "add_node_material",
