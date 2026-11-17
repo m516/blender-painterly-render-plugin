@@ -441,6 +441,10 @@ jx = rng_signed(seed, PURPOSE_JITTER_X, 0, row, col, pass) · jitter;  jy likewi
   smallpaint camera has no clip.
 - Jitter is the knob `jitter`, a **fraction of the camera's fitted image side** (experiment 006).
   - The displacement in pixels is uniform in `[−jitter·F, +jitter·F]` on each axis.
+  - The default nearly point-samples each pixel's centre, while Cycles averages over the pixel with its filter (Gaussian,
+    width 1.5 px by default). So on features a few pixels wide (a small emitter seen through a specular lobe, an edge)
+    `bounce = cycles` matches Cycles only as an area integral: a statistical comparison of such features renders
+    Painterly with `jitter = 0.5/F` (the whole pixel) and Cycles with a box filter of width 1 px (experiment 021).
   - F is the image side in pixels along the fitted dimension: Blender `sensor_fit` AUTO uses the larger side,
     HORIZONTAL the width, VERTICAL the height.
 - Default **1/1400**. That is smallpaint's 1/700 image-plane units, whose image plane spans 2 units across the image, so
