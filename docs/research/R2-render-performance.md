@@ -106,3 +106,28 @@ What this says, before any change:
 Each optimisation is its own commit, measured against the commit before it with the same benchmark, and is committed only
 if the film hash and the K counts are unchanged on every scene (bit-identical), and the suite passes. Sections below are
 added as each lands.
+
+### 1. CORE-5: clear only the fields before `closure[]` (`painterly_svm_shader_data_clear`)
+
+`painterly_hit_material` (hit_material.h) and `painterly_svm_background_setup` (background_shader.h) no longer write
+`*sd = ShaderData{}`, which zeroes 6480 bytes. They call `painterly_svm_shader_data_clear` (shader_data.h), which zeroes
+the 336 bytes before `closure[]` and leaves the closure array alone. The SVM writes each closure before it reads it
+(closure_alloc, kernel/closure/alloc.h:22-26; the loop over existing closures stops at `num_closure`), and upstream's CPU
+ShaderData is never cleared either (kernel/geom/shader_data.h:47-134). `test_svm_path.cpp` ("a poisoned closure array
+changes no lobe") evaluates every reference graph on a ShaderData poisoned with 0xff and 0x5a bytes and checks the lobes
+against a fresh ShaderData. `test_svm_world.cpp` checks the world shader on a 0xff-poisoned ShaderData.
+
+Measured against the base commit (2f04823's parent, 2904f6b's kernel) with one binary per tree, interleaved, 15 rounds,
+one render each per round (`--mode render --reps 1`). The load average fell from about 30 to 7 during the runs:
+
+| scene | base median (min) | CORE-5 median (min) | median change | film + K hash, base and CORE-5 |
+|---|---|---|---|---|
+| smallpaint | 0.2077 s (0.1740) | 0.2248 s (0.1637) | none expected (no node hits); the difference is noise | 6f1b4286a5a2501e, equal in all 30 runs |
+| nodes | 1.0655 s (0.9048) | 0.9807 s (0.6837) | -8% median, -24% min | 20badef65ed83d32, equal in all 30 runs |
+| cornell | 0.1263 s (0.1054) | 0.0831 s (0.0729) | -34% median, -31% min | e5afad9cba98d593, equal in all 30 runs |
+
+The spread of each series is 90 to 160 percent of its median, so these are the direction and rough size, not a precise
+figure. The per-hit profile (zeroing about 160 ns per node hit, reduced to about 11 to 16 ns) predicts a larger gain in
+`nodes` than the wall-clock median shows; the difference is within this noise.
+
+Verification of this commit: see the commit message.

@@ -14,6 +14,7 @@
 
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/svm/collect.h"
+#include "painterly/kernel/svm/shader_data.h"
 #include "painterly/kernel/types.h"
 
 #include "util/math_float3.h" /* The unary minus of -ray_D (upstream :399-401). */
@@ -21,16 +22,17 @@
 CCL_NAMESPACE_BEGIN
 
 /* See ## Interface. Every field is the one upstream geom/shader_data.h:387-428 writes; the fields
- * it leaves alone (num_closure, lcg_state, the closure array) are zero, as surface_shader_eval()
- * leaves them (upstream integrator/surface_shader.h:1273-1275) and as collect.h:11-23 requires.
- * The caller's `sd` may hold an earlier bounce's closures, so it is zeroed first: 6480 bytes, once
- * per miss. */
+ * it leaves alone (num_closure, lcg_state) are zero, as surface_shader_eval() leaves them
+ * (upstream integrator/surface_shader.h:1273-1275) and as collect.h:11-23 requires. The caller's
+ * `sd` may hold an earlier bounce's fields, so every field before the closure array is zeroed
+ * first (painterly_svm_shader_data_clear, CORE-5); the SVM writes a closure before it reads it, so
+ * the closure array is left as it is. */
 ccl_device_inline void painterly_svm_background_setup(PainterlyGlobals kg,
                                                       const double3 dir,
                                                       const int cycles_shader,
                                                       ccl_private ShaderData *sd)
 {
-  *sd = ShaderData{};
+  painterly_svm_shader_data_clear(sd);
 
   /* The direction as a float3. `dir` is the unit direction `painterly_background_radiance`
    * computed with normalize() (util/math_double3.h:67-70); the float3 is the precision upstream's

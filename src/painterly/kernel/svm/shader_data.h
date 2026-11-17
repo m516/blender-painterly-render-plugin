@@ -8,6 +8,9 @@
  * the fields that the vendored node and closure code reads, and nothing else. The Cycles arrays
  * that the setup and the nodes read come through kg->cycles (painterly/kernel/globals.h). */
 
+#include <cstddef>
+#include <cstring>
+
 #include "kernel/globals.h"
 #include "kernel/types.h"
 #include "kernel/util/differential.h"
@@ -18,6 +21,29 @@
 #include "painterly/util/math_double3.h"
 
 CCL_NAMESPACE_BEGIN
+
+/* CORE-5 (docs/audits/TQ.7.md; measured in docs/research/R2-render-performance.md): zeroes every
+ * byte of `sd` before the closure array, which is what `*sd = ShaderData{}` does to those bytes,
+ * and leaves the closure array alone. That array is 6144 of ShaderData's 6480 bytes
+ * (MAX_CLOSURE 64, kernel/types.h:830, :1095), and zeroing it was most of a node-material hit's
+ * cost on the Cornell box.
+ *
+ * The SVM reads only what it allocated: closure_alloc() writes the type and weight of slot
+ * num_closure before returning it (kernel/closure/alloc.h:22-26), each closure setup writes its
+ * own fields, closure_alloc_extra() hands out slots past num_closure + num_closure_left that its
+ * caller fills (:36-53), and the one loop over existing closures stops at num_closure
+ * (kernel/closure/bsdf_transparent.h:30-38). Upstream relies on the same rule: its CPU
+ * ShaderData is a stack variable that shader_setup_from_ray() never clears
+ * (kernel/geom/shader_data.h:47-134). painterly_svm_collect() reads closures below num_closure
+ * and the Fresnel payloads they point to. num_closure and num_closure_left are in the zeroed
+ * part, so a previous hit's closures are never counted. test_svm_path.cpp ("a poisoned closure
+ * array changes no lobe") checks this on a poisoned ShaderData. */
+ccl_device_inline void painterly_svm_shader_data_clear(ccl_private ShaderData *sd)
+{
+  const size_t header_bytes = size_t(reinterpret_cast<const char *>(sd->closure) -
+                                     reinterpret_cast<const char *>(sd));
+  std::memset(static_cast<void *>(sd), 0, header_bytes);
+}
 
 /* The ShaderData of one painterly hit, as surface_shader_eval() expects it before svm_eval_nodes()
  * (kernel/svm/collect.h:11-23): the shader and its flags, no closure yet, Cycles' closure budget,
