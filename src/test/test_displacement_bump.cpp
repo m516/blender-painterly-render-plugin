@@ -332,8 +332,20 @@ Evaluation evaluate_at_quad(PainterlyScene &scene, const int tested)
   REQUIRE(first_primary_hit(kg, tested, ray, isect));
   ShaderData sd;
   PainterlySvmMaterial svm{};
-  painterly_svm_trace() = PainterlySvmTrace{};
   painterly_hit_material(&kg, ray, isect, kg.materials[tested], &sd, &svm);
+  /* The fetches. The trace of this unit records svm_eval_nodes() calls made in this unit only
+   * (cycles_svm_test_support.h); painterly_hit_material evaluates through svm_eval.cpp since
+   * V1X-SVMTU/LIGHTPATH, so it is not traced. The same setup, evaluation and collector as
+   * painterly_hit_material with no path (test_svm_path.cpp, independent_lobes) run here. */
+  ShaderData traced_sd{};
+  painterly_svm_shader_setup(&kg, ray, isect, kg.materials[tested].cycles_shader, &traced_sd);
+  const float3 setup_N = traced_sd.N;
+  painterly_svm_trace() = PainterlySvmTrace{};
+  svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
+      kg.cycles, nullptr, &traced_sd, nullptr, PathRayVisibility(0), uint32_t(0));
+  PainterlySvmMaterial traced_svm{};
+  painterly_svm_collect(&traced_sd, &traced_svm, setup_N);
+  REQUIRE(traced_svm.num_lobes == svm.num_lobes);
   return Evaluation{svm.lobes[0], painterly_svm_trace().svm_nodes};
 }
 
@@ -375,11 +387,15 @@ std::unique_ptr<ShaderGraph> positional_graph()
  * The hit is a back face (the quad's normal n = (0, -1, 0) faces away from the camera above it),
  * so the tangents of the hit are negated (kernel/geom/shader_data.h): the Generated derivatives
  * du.dx and du.dy flip, and the bump's height gradient is -(1/s) ex. The bumped normal is then
- * N' = N - scale * grad = n + (1/s) ex, normalised: normalize((1/s, n.y, 0)). The test checks this
- * value, not the front-face one, and states the sign in its comment. */
-double3 expected_bumped_normal(const double3 n)
+ * N' = N - scale * grad = n + (1/s) ex, normalised: normalize((1/s, n.y, 0)) for the setup normal
+ * N = n. Batch 6 (V1X-BACKFACE, SPEC §6 "Back faces"): the SVM starts from N = -n on this back
+ * face (SD_BACKFACING negates N and Ng before the program, shader_data.h), and the bump is taken
+ * in that frame. The y component of the bumped normal is therefore the y of the setup normal, so
+ * the expectation takes the setup normal: normalize((1/s, N.y, 0)) with N = -n. The x component
+ * is unchanged. The test checks this value, not the front-face one. */
+double3 expected_bumped_normal(const double3 setup_N)
 {
-  return normalize(make_double3(1.0 / QUAD_SIZE_X, n.y, 0.0));
+  return normalize(make_double3(1.0 / QUAD_SIZE_X, setup_N.y, 0.0));
 }
 
 }  // namespace
@@ -391,21 +407,25 @@ TEST_CASE("displacement as bump: the lobe normal is the bump of the Generated he
   const int tested = add_node(scene, displaced_graph(NormalInput::Unlinked));
   build_quad(scene, tested);
   const Evaluation e = evaluate_at_quad(scene, tested);
-  CHECK(near_vector(e.lobe.normal, expected_bumped_normal(n)));
+  CHECK(near_vector(e.lobe.normal, expected_bumped_normal(n * -1.0)));
   /* The power of the comparison: the bumped normal is not the hit normal. */
   CHECK(!near_vector(e.lobe.normal, n));
 }
 
 TEST_CASE("displacement as bump: a linked Normal keeps its own value")
 {
+  /* A linked Normal that differs from the setup normal (-n = (0, 1, 0) on this back face) is
+   * carried as authored (SPEC §6, "Lobe normal"). Linking (0, 1, 0) itself would give a zero lobe,
+   * the back-face rule of batch 5 (683ab17), so the test links a normal that is not the setup's.
+   */
   PainterlyScene scene;
   const int tested = add_node(
-      scene, displaced_graph(NormalInput::Constant, make_float3(0.0f, 1.0f, 0.0f)));
+      scene, displaced_graph(NormalInput::Constant, make_float3(0.0f, 0.0f, 1.0f)));
   build_quad(scene, tested);
   const Evaluation e = evaluate_at_quad(scene, tested);
   CHECK(e.lobe.normal.x == 0.0);
-  CHECK(e.lobe.normal.y == 1.0);
-  CHECK(e.lobe.normal.z == 0.0);
+  CHECK(e.lobe.normal.y == 0.0);
+  CHECK(e.lobe.normal.z == 1.0);
 }
 
 TEST_CASE("displacement as bump: the Geometry node's Normal reads the bumped normal")
@@ -415,7 +435,7 @@ TEST_CASE("displacement as bump: the Geometry node's Normal reads the bumped nor
   const int tested = add_node(scene, displaced_graph(NormalInput::Geometry));
   build_quad(scene, tested);
   const Evaluation e = evaluate_at_quad(scene, tested);
-  CHECK(near_vector(e.lobe.normal, expected_bumped_normal(n)));
+  CHECK(near_vector(e.lobe.normal, expected_bumped_normal(n * -1.0)));
 }
 
 TEST_CASE("displacement as bump: the program sets the normal only when Surface is linked")
@@ -463,9 +483,9 @@ TEST_CASE("displacement as bump: the program sets the normal only when Surface i
 /* The sphere's bumped normal (card step 5, fifth bullet). The bump of kernel/svm/displace.h
  * (svm_node_set_bump) with the hand value of the header, for a height h = k . P with k = (0, 0,
  * 1): X = dP.dx, Y = dP.dy from differential_from_compact(Ng, the compact dP) (the bump's own
- *   reconstruction, displace.h:34), with Ng = sd->Ng, which Painterly sets to the unflipped
- *   shading normal for a triangle hit (shader_data.h:157-158; the frame is the one of N, which
- *   the measured lobe confirmed to 2e-5, where the geometric normal gave 3.6e-2);
+ *   reconstruction, displace.h:34), with Ng = sd->Ng, the geometric normal of the hit, negated
+ *   on a back face with N (shader_data.h:157-175). Before batch 6 (V1X-BACKFACE) Ng was the
+ *   unflipped shading normal; the frame is now the geometric one, as Cycles' is;
  *   the offsets are h_x - h_c = fw k.X and h_y - h_c = fw k.Y, so, with Rx = Y x N, Ry = N x X,
  *   det = X . (Y x N) and surfgrad = fw ((k.X) Rx + (k.Y) Ry) = fw det G, where
  *   G = ((k.X) (Y x N) + (k.Y) (N x X)) / det. Then N' = normalize(fw |det| N - sign(det)
@@ -493,16 +513,15 @@ TEST_CASE(
     return make_double3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
   };
 
-  const double3 N = painterly_triangle_shading_normal(&kg, isect, ray, true);
-  /* sd->Ng of a triangle hit is the unflipped shading normal (shader_data.h:157-158), so the
-   * bump's tangent frame comes from N, not from the geometric normal isect.Ng.
-   * This pins the pre-backface shading normal of this branch. The batch-6 integrator (after the
-   * V1X backface task merges) sets sd->Ng to the geometric normal normalize(isect.Ng), as Cycles
-   * does, so it must update this assertion (the frame and the expected value) to the geometric
-   * normal at that merge. Do not change the value here. */
-  double3 Ng = painterly_triangle_shading_normal(&kg, isect, ray, false);
+  /* The SVM's frame (shader_data.h:157-175, SPEC §6 "Back faces"): sd->Ng is the geometric normal
+   * normalize(isect.Ng), and sd->N the unflipped shading normal; both are negated together on a
+   * back face, which Cycles tests as dot(Ng, wi) < 0, i.e. dot(Ng, d) > 0 (kernel/geom/
+   * shader_data.h:116-121). The bump of svm_node_set_bump reads both. */
+  double3 Ng = normalize(isect.Ng);
+  double3 N = painterly_triangle_shading_normal(&kg, isect, ray, false);
   if (dot3(Ng, ray.d) > 0.0) {
     Ng = Ng * -1.0;
+    N = N * -1.0;
   }
   const differential3 dP = differential_from_compact(make_float3(Ng),
                                                      painterly_hit_dP(ray, isect));

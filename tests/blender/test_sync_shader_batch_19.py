@@ -19,10 +19,7 @@ import bpy
 import pytest
 from painterly.sync.shader.export import (
     BOTH_METHOD_MESSAGE,
-    BUMP_MESSAGE,
     DISPLACEMENT_METHOD_MESSAGE,
-    NORMAL_MAP_TANGENT_MESSAGE,
-    TANGENT_UV_MAP_MESSAGE,
     VECTOR_DISPLACEMENT_TANGENT_MESSAGE,
     batch_19_messages,
     export_graph,
@@ -290,18 +287,16 @@ def test_a_bump_node_has_no_message() -> None:
     assert batch_19_messages(flat, material.name) == []
 
 
-def test_each_node_fallback_has_its_message() -> None:
-    """Bump warns, naming the node; Normal Map in tangent space and Tangent in UV Map mode too."""
+def test_normal_map_tangent_and_uv_map_tangent_warn_nothing() -> None:
+    """V1X-NORMALMAP: tangent-space Normal Map and UV Map Tangent read the mesh's UV tangents, so
+    neither warns (the warnings and their tests were removed with that card)."""
     cases = (
-        ("ShaderNodeBump", {}, BUMP_MESSAGE),
-        ("ShaderNodeNormalMap", {"space": "TANGENT"}, NORMAL_MAP_TANGENT_MESSAGE),
-        ("ShaderNodeTangent", {"direction_type": "UV_MAP"}, TANGENT_UV_MAP_MESSAGE),
+        ("ShaderNodeNormalMap", {"space": "TANGENT"}),
+        ("ShaderNodeTangent", {"direction_type": "UV_MAP"}),
     )
-    for idname, settings, message in cases:
+    for idname, settings in cases:
         material, flat = _flat_material(idname, **settings)
-        assert batch_19_messages(flat, material.name) == [
-            message.format(material=material.name, node="fallback")
-        ]
+        assert batch_19_messages(flat, material.name) == []
 
 
 def _displacement_material(

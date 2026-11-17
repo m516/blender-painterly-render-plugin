@@ -469,21 +469,9 @@ def export_world(
 # The fallbacks of node batch 19 (docs/tasks/V1X/NODES-batch-19.md, "Feasibility, node by node").
 # Each names the material and, where one node is at fault, the node; each is a fact about what the
 # render shows, not a tunable.
-BUMP_MESSAGE = (
-    "Painterly: {material}: the Bump node {node!r} outputs its Normal input unchanged: painterly"
-    " has no ray differentials, so the bump is lost"
-)
 DISPLACEMENT_MESSAGE = (
     "Painterly: {material}: the Displacement output is evaluated as a bump, which painterly drops:"
     " a painterly lobe has no normal of its own (SPEC §6)"
-)
-NORMAL_MAP_TANGENT_MESSAGE = (
-    "Painterly: {material}: the Normal Map {node!r} in tangent space outputs the unperturbed"
-    " normal: the mesh sync carries no UV tangents"
-)
-TANGENT_UV_MAP_MESSAGE = (
-    "Painterly: {material}: the Tangent node {node!r} in UV Map mode outputs zero: the mesh sync"
-    " carries no UV tangents"
 )
 # The displacement warnings (V1X-DISPBUMP, SPEC §6). A linked Displacement with a linked Surface is
 # Cycles' bump_from_displacement (scene/shader.cpp:546-554): under BUMP it is the whole of Cycles'
@@ -516,11 +504,11 @@ def batch_19_messages(
 ) -> list[str]:
     """The warnings of a material whose graph uses a batch-19 or displacement fallback, in order.
 
-    One message per Bump node (its output differs from Cycles', docs/tasks/V1X/NODES-batch-19.md),
-    then, when the Material Output's Displacement is linked, one message for the dropped bump and
-    one more when ``displacement_method`` is not ``BUMP``. Normal Map in tangent space and Tangent
-    in UV Map mode warn no more: they read the mesh's UV tangents (V1X-NORMALMAP). One message per
-    Vector Displacement in tangent space (V1X-DISPBUMP).
+    A Bump node warns nothing: its height is evaluated through the compact ray differentials
+    (V1X-BUMP, SPEC §6). When the Material Output's Displacement and Surface are both linked, one
+    message when ``displacement_method`` is DISPLACEMENT or BOTH (V1X-DISPBUMP); BUMP warns nothing.
+    Normal Map in tangent space and Tangent in UV Map mode warn no more: they read the mesh's UV
+    tangents (V1X-NORMALMAP). One message per Vector Displacement in tangent space (V1X-DISPBUMP).
 
     Args:
         tree: the flattened tree of a material.
@@ -535,8 +523,6 @@ def batch_19_messages(
     for index, flat_node in enumerate(tree.nodes):
         if index not in reached:
             continue
-        if flat_node.idname == "ShaderNodeBump":
-            messages.append(BUMP_MESSAGE.format(material=material_name, node=flat_node.name))
         if flat_node.idname == "ShaderNodeVectorDisplacement" and flat_node.node.space == "TANGENT":
             messages.append(
                 VECTOR_DISPLACEMENT_TANGENT_MESSAGE.format(
