@@ -14,8 +14,15 @@ over the keys: the mean over the lit square and the mean over the unlit square. 
 by ``ERODE_PX`` pixels from the square's edges. The test makes three decisions, and each can fail:
 
 - ``bounce = cycles`` Painterly with the bump agrees with Cycles' bumped render on both keys;
-- the flat control differs from the bumped render in Painterly (power check, Painterly side);
+- the flat control differs from the bumped render in Painterly (power check, Painterly side),
+  decided by a one-sided paired sign-flip test over the same seeds 1 to 8 (flat minus bumped,
+  Holm over the keys);
 - the flat control differs from the bumped render in Cycles (power check, Cycles side).
+
+Painterly is deterministic per (seed, pass), so the flat and bumped renders of one seed share their
+random numbers. An independent-ensemble comparison has per-render noise (sd about 0.0017 on the lit
+mean), about 10 times the bump effect (about 0.00015), so it cannot see the bump; the paired
+difference has sd about 0.00006. Cycles' noise is small enough for the independent test.
 
 Each ensemble is ``ENSEMBLE_SIZE`` renders (seeds 1 to 8). Painterly renders at ``cfg.PASSES_MAIN``
 passes and Cycles at ``cfg.CYCLES_SAMPLES`` samples with clamp ``cfg.CYCLES_CLAMP`` (0). The
@@ -366,6 +373,50 @@ def _seeds(count: int) -> str:
     return ",".join(str(seed) for seed in range(1, count + 1))
 
 
+def _paired_power(
+    flat: list[dict[str, float]], bumped: list[dict[str, float]]
+) -> tuple[dict[str, float], dict[str, bool]]:
+    """One-sided paired sign-flip test of 'flat is brighter than bumped', per key, Holm at ALPHA.
+
+    Painterly is deterministic per (seed, pass), so the flat and bumped renders of one seed share
+    their random numbers and the per-seed difference cancels the sampling noise that hides the
+    bump in an independent-ensemble comparison. The direction is fixed in advance: a bump
+    perturbs the normal of a diffuse surface lit from one side, and Cycles' flat-minus-bumped
+    lit-square mean is positive. The exact sign-flip p-value over n = 8 pairs has minimum 1/256.
+    """
+    assert len(flat) == len(bumped), "paired test needs equal ensembles"
+    pvalues = {}
+    for key in KEYS:
+        diffs = np.array(
+            [f[key] - b[key] for f, b in zip(flat, bumped, strict=True)], dtype=np.float64
+        )
+        pvalues[key] = ensemble.sign_flip_pvalue(diffs, "greater")
+    return pvalues, ensemble.holm(pvalues, ALPHA)
+
+
+def test_paired_power_detects_a_consistent_small_difference() -> None:
+    """Eight seeds with a large shared spread and a small, consistently positive lit effect."""
+    flat: list[dict[str, float]] = []
+    bumped: list[dict[str, float]] = []
+    for i in range(ENSEMBLE_SIZE):
+        base = 1.0 + 0.01 * i
+        flat.append({"lit": base + 1e-4 * (1 + 0.1 * i), "unlit": base})
+        bumped.append({"lit": base, "unlit": base})
+    pvalues, rejected = _paired_power(flat, bumped)
+    assert pvalues["lit"] == pytest.approx(1 / 256)
+    assert rejected["lit"] is True
+    assert rejected["unlit"] is False
+
+
+def test_paired_power_ignores_a_zero_effect() -> None:
+    """Identical flat and bumped ensembles reject nothing."""
+    ensemble_values = [
+        {"lit": 0.5 + 0.01 * i, "unlit": 0.2 + 0.01 * i} for i in range(ENSEMBLE_SIZE)
+    ]
+    _, rejected = _paired_power(ensemble_values, [dict(v) for v in ensemble_values])
+    assert not any(rejected.values())
+
+
 @pytest.mark.slow
 def test_bump_matches_cycles_and_the_flat_control_differs(tmp_path: Path) -> None:
     """Bump agrees with Cycles on both keys; the flat control differs in each engine."""
@@ -457,9 +508,7 @@ def test_bump_matches_cycles_and_the_flat_control_differs(tmp_path: Path) -> Non
     bumped_agreement = ensemble.compare_ensembles(
         keys["painterly-bumped"], keys["cycles-bumped"], key_names, alpha=ALPHA
     )
-    power_painterly = ensemble.compare_ensembles(
-        keys["painterly-flat"], keys["painterly-bumped"], key_names, alpha=ALPHA
-    )
+    paired_p, paired_rejected = _paired_power(keys["painterly-flat"], keys["painterly-bumped"])
     power_cycles = ensemble.compare_ensembles(
         keys["cycles-flat"], keys["cycles-bumped"], key_names, alpha=ALPHA
     )
@@ -471,8 +520,8 @@ def test_bump_matches_cycles_and_the_flat_control_differs(tmp_path: Path) -> Non
             "rejected": bumped_agreement.rejected,
         },
         "flat_vs_bumped_painterly": {
-            "pvalues": power_painterly.pvalues,
-            "rejected": power_painterly.rejected,
+            "paired_sign_flip_pvalues": paired_p,
+            "rejected": paired_rejected,
         },
         "flat_vs_bumped_cycles": {
             "pvalues": power_cycles.pvalues,
@@ -483,8 +532,9 @@ def test_bump_matches_cycles_and_the_flat_control_differs(tmp_path: Path) -> Non
 
     rejected = [key for key, hit in bumped_agreement.rejected.items() if hit]
     assert not rejected, f"Painterly's bumped render differs from Cycles on {rejected}: {report}"
-    assert any(power_painterly.rejected.values()), (
-        f"the flat control does not differ from the bumped render in Painterly: {report}"
+    assert any(paired_rejected.values()), (
+        "the flat control does not differ from the bumped render in Painterly "
+        f"(paired, same seeds): {report}"
     )
     assert any(power_cycles.rejected.values()), (
         f"the flat control does not differ from the bumped render in Cycles: {report}"
