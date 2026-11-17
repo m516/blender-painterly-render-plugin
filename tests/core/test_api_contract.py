@@ -1423,3 +1423,48 @@ def test_wait_releases_the_gil() -> None:
             assert session.wait() is True
     finally:
         counter.close()
+
+
+def test_pointiness_and_random_per_island_take_their_domain_and_one_float() -> None:
+    """The std names "pointiness" (vertex, k = 1) and "random_per_island" (face, k = 1) of the
+    binding revision 3 (_painterly.pyi, AttributeStd) accept their own domain and float32 values,
+    and refuse another domain, another component count and a byte array with ValueError.
+
+    Mutation (V1X-NODES 26): the domain column of validate_standard's table (mesh.cpp), or the
+    spelling map in python.cpp, each makes one of these calls succeed or raise differently.
+    """
+    scene = _painterly.Scene()
+    scene.add_material([("diffuse", (0.5, 0.5, 0.5), 0.0)])
+    quad = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float32
+    )
+    triangles = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint32)
+    materials = np.zeros(2, dtype=np.int32)
+    pointiness = np.zeros((4, 1), dtype=np.float32)
+    island = np.zeros((2, 1), dtype=np.float32)
+    scene.add_mesh(
+        quad, triangles, materials, attributes=[("\x01p", "vertex", "pointiness", pointiness)]
+    )
+    scene.add_mesh(
+        quad,
+        triangles,
+        materials,
+        attributes=[("\x01r", "face", "random_per_island", island)],
+    )
+    refused = [
+        ("\x01p", "face", "pointiness", np.zeros((2, 1), dtype=np.float32)),
+        ("\x01p", "vertex", "pointiness", np.zeros((4, 2), dtype=np.float32)),
+        ("\x01p", "vertex", "pointiness", np.zeros((4, 1), dtype=np.float64)),
+        ("\x01r", "vertex", "random_per_island", np.zeros((4, 1), dtype=np.float32)),
+        ("\x01r", "face", "random_per_island", np.zeros((2, 3), dtype=np.float32)),
+    ]
+    for name, domain, std, values in refused:
+        with pytest.raises((ValueError, TypeError)):
+            scene.add_mesh(quad, triangles, materials, attributes=[(name, domain, std, values)])
+    with pytest.raises(ValueError, match="pointiness"):
+        scene.add_mesh(
+            quad,
+            triangles,
+            materials,
+            attributes=[("\x01p", "vertex", "pointiness_typo", pointiness)],
+        )

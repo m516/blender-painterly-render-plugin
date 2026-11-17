@@ -1176,16 +1176,10 @@ def _metallic_parameters(node: bpy.types.Node) -> dict[str, object]:
 # (:func:`~sync.shader.export.unprovided_output_messages`). Geometry's Tangent and Parametric are
 # provided for triangles only: an analytic hit has no primitive, so its Tangent is zero and its
 # Parametric is (1, 0, 0) (shader_data.h, the analytic branch sets u = v = 0 and no dPdu).
-UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
-    ("ShaderNodeNewGeometry", "Pointiness"): (
-        "ATTR_STD_POINTINESS is not in the object's attribute map: sync pushes only "
-        "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
-    ),
-    ("ShaderNodeNewGeometry", "Random Per Island"): (
-        "ATTR_STD_RANDOM_PER_ISLAND is not in the object's attribute map: sync pushes only "
-        "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
-    ),
-}
+# Empty since V1X-NODES 26: Pointiness and Random Per Island are the std attributes "pointiness" and
+# "random_per_island" (binding revision 3), computed host-side by sync/geometry.py when a Geometry
+# node's output is linked, and True Normal is Ng (shader_data.h:171).
+UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {}
 
 # The prefix Cycles gives an Attribute node's name for each ``attribute_type``
 # (``blender_attribute_name_add_type``, blender/shader.cpp:127-143): a GEOMETRY name is kept, the
@@ -1602,8 +1596,9 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # GeometryNode.inc:3-15. No linkable input; the nine outputs are the Cycles names. Which of them
     # Painterly provides is UNPROVIDED_OUTPUTS' business (N15 step 1's probe): Position, Normal,
     # Tangent, Incoming, Parametric and Backfacing (NODE_LIGHT_PATH, which reads SD_BACKFACING,
-    # shader_data.h:116-122) and True Normal (NODE_GEOM_Ng, the geometric sd->Ng of a triangle,
-    # shader_data.h:171) are provided; Pointiness and Random Per Island are not.
+    # shader_data.h:116-122), True Normal (NODE_GEOM_Ng, the geometric sd->Ng of a triangle,
+    # shader_data.h:171), and Pointiness and Random Per Island (the std attributes of the
+    # V1X-NODES 26 binding, sync/geometry.py) are all provided.
     "ShaderNodeNewGeometry": NodeRow(
         "geometry",
         (),

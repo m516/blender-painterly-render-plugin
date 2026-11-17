@@ -279,18 +279,17 @@ def _tree_with(idname: str, outputs: list[str]) -> bpy.types.NodeTree:
     return tree
 
 
-def test_an_unprovided_output_drops_its_link_and_warns_once() -> None:
-    """Each unprovided output: no link leaves it, and one message names the node, output, reason.
+def test_a_provided_geometry_output_keeps_its_links_and_warns_nothing() -> None:
+    """Pointiness is provided since V1X-NODES 26 (the std attribute): its links survive, no message.
 
-    Two links from one output give one message (once per material); a provided output gives none.
+    UNPROVIDED_OUTPUTS is empty, so no output of any row is dropped or warned about.
     """
-    # Pointiness is one of node_table.UNPROVIDED_OUTPUTS' keys (the N18 keys are none).
     idname, socket = "ShaderNodeNewGeometry", "Pointiness"
-    reason = UNPROVIDED_OUTPUTS[(idname, socket)]
+    assert (idname, socket) not in UNPROVIDED_OUTPUTS
     flat = flatten_tree(_tree_with(idname, [socket, socket]))
     _, links = export_graph(flat)
-    assert [link for link in links if link[0] == 0] == []
-    assert unprovided_output_messages(flat) == [_message(socket, idname, reason)]
+    assert len([link for link in links if link[0] == 0]) == 2
+    assert unprovided_output_messages(flat) == []
     flat = flatten_tree(_tree_with("ShaderNodeObjectInfo", ["Location"]))
     assert unprovided_output_messages(flat) == []
 
@@ -320,8 +319,8 @@ class _ShaderScene:
         return shader
 
 
-def test_the_material_table_records_the_message_once_per_material() -> None:
-    """Two lookups of one material with an unprovided output: one shader, one warning."""
+def test_the_material_table_records_no_message_for_a_provided_output() -> None:
+    """Two lookups of one material with a provided output: one shader, and no warning."""
     tree = _tree_with("ShaderNodeNewGeometry", ["Pointiness"])
     material = next(m for m in bpy.data.materials if m.node_tree == tree)
     scene = _ShaderScene()
@@ -329,11 +328,7 @@ def test_the_material_table_records_the_message_once_per_material() -> None:
     table = MaterialTable(scene, stats=stats)
     assert table.material_index_of(material) == table.material_index_of(material) == 0
     assert len(scene.shaders) == 1
-    # The sync appends the material's name to each message (material.py, V1X-N20's messages too).
-    reason = UNPROVIDED_OUTPUTS[("ShaderNodeNewGeometry", "Pointiness")]
-    assert stats.warnings == [
-        f"{_message('Pointiness', 'ShaderNodeNewGeometry', reason)}; material {material.name!r}"
-    ]
+    assert stats.warnings == []
 
 
 OBJECT_INFO_OUTPUTS = ("Location", "Color", "Alpha", "Object Index", "Material Index", "Random")

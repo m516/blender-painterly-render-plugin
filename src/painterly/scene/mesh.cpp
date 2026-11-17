@@ -57,25 +57,34 @@ static void validate_standard(const PainterlyMeshAttribute &attribute)
 {
   struct Rule {
     int standard;
+    PainterlyAttributeDomain domain;
     int components;
     bool byte_allowed;
     const char *name;
   };
   /* kernel/types.h: ATTR_STD_UV (corner float2), ATTR_STD_VERTEX_COLOR (corner float4 or byte),
-   * ATTR_STD_UV_TANGENT (corner float3), ATTR_STD_UV_TANGENT_SIGN (corner float). */
+   * ATTR_STD_UV_TANGENT (corner float3), ATTR_STD_UV_TANGENT_SIGN (corner float),
+   * ATTR_STD_POINTINESS (vertex float, Cycles' attr_create_pointiness, mesh.cpp:413-531),
+   * ATTR_STD_RANDOM_PER_ISLAND (face float, attr_create_random_per_island, mesh.cpp:573-600). */
   static const Rule rules[] = {
-      {ATTR_STD_UV, 2, false, "uv"},
-      {ATTR_STD_VERTEX_COLOR, 4, true, "vertex_color"},
-      {ATTR_STD_UV_TANGENT, 3, false, "uv_tangent"},
-      {ATTR_STD_UV_TANGENT_SIGN, 1, false, "uv_tangent_sign"},
+      {ATTR_STD_UV, PainterlyAttributeDomain::Corner, 2, false, "uv"},
+      {ATTR_STD_VERTEX_COLOR, PainterlyAttributeDomain::Corner, 4, true, "vertex_color"},
+      {ATTR_STD_UV_TANGENT, PainterlyAttributeDomain::Corner, 3, false, "uv_tangent"},
+      {ATTR_STD_UV_TANGENT_SIGN, PainterlyAttributeDomain::Corner, 1, false, "uv_tangent_sign"},
+      {ATTR_STD_POINTINESS, PainterlyAttributeDomain::Vertex, 1, false, "pointiness"},
+      {ATTR_STD_RANDOM_PER_ISLAND, PainterlyAttributeDomain::Face, 1, false, "random_per_island"},
   };
   for (const Rule &rule : rules) {
     if (rule.standard != attribute.standard) {
       continue;
     }
-    if (attribute.domain != PainterlyAttributeDomain::Corner) {
+    if (attribute.domain != rule.domain) {
       throw std::invalid_argument(std::string("PainterlyMesh: attribute \"") + rule.name +
-                                  "\" must be on the corner domain");
+                                  "\" must be on the " +
+                                  (rule.domain == PainterlyAttributeDomain::Corner ? "corner" :
+                                   rule.domain == PainterlyAttributeDomain::Face   ? "face" :
+                                                                                     "vertex") +
+                                  " domain");
     }
     if (attribute.components != rule.components) {
       throw std::invalid_argument(std::string("PainterlyMesh: attribute \"") + rule.name +

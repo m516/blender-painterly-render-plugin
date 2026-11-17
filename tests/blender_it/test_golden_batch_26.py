@@ -6,7 +6,7 @@ B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` u
 ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``.
 
 A registered scene that misses the band has no test here; it is recorded with its numbers in
-docs/tasks/V1X/NODES-batch-26-geometry-outputs.md, "Golden gaps" (batches 13-15, ruling 4).
+the "Golden gaps" table of the commit message (batches 13-15, ruling 4).
 """
 
 from __future__ import annotations
@@ -172,11 +172,11 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
     )
 
 
-# The scenes that meet the band. None yet: true_normal_sphere misses it (max |P - C| =
-# 1.3969838619232178e-09 against BAND = 2^-30 = 9.313225746154785e-10 on the committed run, the
-# "Golden gaps" table of the V1X-NODES 26 commit message). A registered scene that misses the band
-# has no test here, so PASSING_SCENES is empty.
-PASSING_SCENES: tuple[str, ...] = ()
+# The scenes that meet the band (committed run, V1X-NODES 26): pointiness_bumpy (max |P - C| =
+# 4.656612873077393e-10 = 2^-31) and random_per_island (0.0). true_normal_sphere misses it
+# (max |P - C| = 1.3969838619232178e-09 = 1.5 * BAND); a registered scene that misses the band has
+# no test here, and its numbers are in the "Golden gaps" table of the batch 26 commit message.
+PASSING_SCENES: tuple[str, ...] = ("pointiness_bumpy", "random_per_island")
 
 
 @pytest.mark.slow
