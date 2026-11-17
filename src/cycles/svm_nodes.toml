@@ -43,6 +43,8 @@ includes = [
   "kernel/svm/white_noise.h",
   # T6.8: the image and environment texture evaluators (kernel/svm/svm.h:55).
   "kernel/svm/image.h",
+  # V1X-N27: the Sky Texture evaluator (kernel/svm/svm.h:452, NODE_TEX_SKY; Preetham and Hosek only).
+  "kernel/svm/sky.h",
   # V1X-N17: the Blackbody, Vector Rotate and Wavelength evaluators, in the order of kernel/svm/svm.h:38-78.
   "kernel/svm/blackbody.h",
   "kernel/svm/vector_rotate.h",
@@ -144,6 +146,8 @@ cases = [
   "NODE_TEX_IMAGE_BOX_DERIVATIVE",
   "NODE_TEX_ENVIRONMENT",
   "NODE_TEX_ENVIRONMENT_DERIVATIVE",
+  # V1X-N27: Sky Texture, Preetham and Hosek-Wilkie (kernel/svm/svm.h:452). Nishita is card V1X-N28.
+  "NODE_TEX_SKY",
   # V1X-N17: Vector Rotate, Wavelength and Blackbody (kernel/svm/svm.h:542-556).
   "NODE_VECTOR_ROTATE",
   "NODE_WAVELENGTH",

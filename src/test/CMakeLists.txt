@@ -150,6 +150,9 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_20.cpp)
 # V1X-N21: the Normal, Light Falloff, Radial Tiling, Gabor, Curves Info and Point Info SVM cases
 # (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_21.cpp)
+# V1X-N27: the Sky Texture SVM case, Preetham and Hosek-Wilkie, through the compiler and svm_eval_nodes
+# (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_27.cpp)
 target_sources(painterly_tests PRIVATE test_light_path.cpp)
 # V1X-LIGHTPATHS: Filter Glossy (the closure blur and min_ray_pdf) and the Caustics values (cycles_svm, painterly_scene).
 target_sources(painterly_tests PRIVATE test_light_paths.cpp)

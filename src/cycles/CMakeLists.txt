@@ -19,6 +19,8 @@ endif()
 add_library(cycles_util STATIC
   ${PAINTERLY_CYCLES_VENDOR}/util/aligned_malloc.cpp
   ${PAINTERLY_CYCLES_VENDOR}/util/guarded_allocator.cpp
+  # V1X-N27: Hosek-Wilkie model, Blender intern/sky, vendored flat into sky/ (shader_nodes.cpp:23).
+  ${PAINTERLY_CYCLES_VENDOR}/sky/sky_hosek.cpp
   ${PAINTERLY_CYCLES_VENDOR}/util/transform_avx2.cpp
   shim/util/path.cpp
   shim/util/string.cpp
@@ -33,7 +35,8 @@ add_library(cycles_util STATIC
 # third_party/cycles, third_party/cycles/sse2neon. src/ and third_party/cycles/ share no top-level directory
 # (tests/core/test_shims.py), so every include still resolves to the same file.
 target_include_directories(cycles_util PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/shim")
-target_include_directories(cycles_util SYSTEM PUBLIC "${PAINTERLY_CYCLES_VENDOR}" "${PAINTERLY_CYCLES_VENDOR}/sse2neon")
+# V1X-N27: sky/ holds the Hosek-Wilkie model flat, so shader_nodes.cpp:23 #include "sky_hosek.h" resolves.
+target_include_directories(cycles_util SYSTEM PUBLIC "${PAINTERLY_CYCLES_VENDOR}" "${PAINTERLY_CYCLES_VENDOR}/sse2neon" "${PAINTERLY_CYCLES_VENDOR}/sky")
 target_include_directories(cycles_util PUBLIC "${PROJECT_SOURCE_DIR}/src")
 
 # Upstream's Cycles namespace is replaced for every painterly library that links cycles_util.

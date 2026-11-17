@@ -38,11 +38,19 @@ includes = [
   "kernel/svm/mix.h",
   "kernel/svm/brightness.h",
   "kernel/svm/sepcomb_color.h",
+  # V1X-N27: scene/shader_nodes.cpp:23, for sky_texture_precompute_hosek (SKY_arhosek_xyz_skymodelstate_alloc_init).
+  "sky_hosek.h",
   "<cassert>",
+  "<cstring>",
   "<limits>",
   "<mutex>",
+  # V1X-N27: std::invalid_argument, thrown by the tail (SkyTextureNode::compile, Nishita types).
+  "<stdexcept>",
 ]
 node_registry = true
+# V1X-N27: the SkyTextureNode compile members that vendored fragments cannot hold (the Nishita branch needs
+# SkyLoader and ImageLoader, card V1X-N28). The path is relative to src/; the file has no includes of its own.
+tail_includes = ["cycles/shim/scene/sky_texture_compile.inc"]
 
 [unit.svm]
 upstream_path = "scene/svm.cpp"

@@ -170,7 +170,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
     Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), V1X-HOLDOUT's one
     (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), and the Vector
-    Curves row (V1X-VECCURVES, batch 21's deviation 1).
+    Curves row (V1X-VECCURVES, batch 21's deviation 1), and V1X-N27's one (Sky Texture, Preetham and
+    Hosek-Wilkie; the Nishita types warn, see node_table.SKY_BATCH_28_TYPES).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -250,6 +251,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodePointInfo",
         "ShaderNodeVolumeInfo",
         "ShaderNodeVectorCurve",
+        "ShaderNodeTexSky",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -324,6 +326,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "point_info",
         "volume_info",
         "vector_curves",
+        "sky_texture",
     }
 
 
