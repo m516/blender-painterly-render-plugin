@@ -16,6 +16,8 @@ from pathlib import Path
 import bpy
 import pytest
 from painterly.sync.shader.node_table import (
+    CYCLES_DROPPED_NODES,
+    EEVEE_ONLY_NODES,
     ENUM_ALIASES,
     NODE_TABLE,
     PainterlyUnknownNode,
@@ -63,6 +65,13 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         # V1X-HOLDOUT: no linkable input (both mix weights are SVM_INTERNAL); the output is the
         # closure.
         "ShaderNodeHoldout": ("holdout", [], ["Holdout"]),
+        # V1X-NODES batch 33: Color, and Position and Direction (LINK_POSITION and a value); the
+        # output is the closure.
+        "ShaderNodeBsdfRayPortal": (
+            "ray_portal_bsdf",
+            ["Color", "Position", "Direction"],
+            ["BSDF"],
+        ),
     }
     definitions = {
         "ShaderNodeOutputMaterial": "OutputNode",
@@ -70,6 +79,7 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         "ShaderNodeEmission": "EmissionNode",
         "ShaderNodeTexCoord": "TextureCoordinateNode",
         "ShaderNodeHoldout": "HoldoutNode",
+        "ShaderNodeBsdfRayPortal": "RayPortalBsdfNode",
     }
     for idname, (cycles, inputs, outputs) in expected.items():
         kind, _, filtered, found_outputs = _definition(definitions[idname])
@@ -154,23 +164,29 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen, Toon and
-    Translucent BSDFs). Before them, sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
-    adds Light Path): B8's four,
-    batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image
-    Texture), batch 11's six (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix
-    Shader, Add Shader and Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi),
-    batch 14's five (N14: Gradient, Checker, Brick, Magic and Wave), batch 15's two (N15: Geometry
-    and Environment Texture), batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast,
-    Hue/Saturation, Separate and Combine Color, Separate and Combine XYZ), batch 17's four (V1X-N17:
-    RGB to BW, Vector Rotate, Wavelength, Blackbody) and batch 20's two (V1X-N20: Attribute and UV
-    Map), V1X-ATTRS's Vertex Color, and batch 18's four (V1X-N18: Fresnel, Layer Weight, Object Info
-    and Camera Data), batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement), and
-    batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
-    Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
-    Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), V1X-HOLDOUT's one
-    (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), and the Vector
-    Curves row (V1X-VECCURVES, batch 21's deviation 1).
+    """Seventy-nine idnames and seventy-eight Cycles rows (V1X-NODES batch 33 adds the Ray Portal
+    BSDF); before it, seventy-eight idnames and seventy-seven rows (V1X-N27 adds Sky Texture, which
+    batch 28 completes; V1X-N23 adds the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
+
+    Before the N27 row: seventy-seven idnames and seventy-six Cycles rows. Before the N23 and N25
+    rows: seventy-four idnames and seventy-three Cycles rows (V1X-VECTRANSFORM adds Vector
+    Transform); seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen,
+    Toon and Translucent BSDFs); sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
+    adds Light Path); B8's four, batch 1's four (N1), batch 5's two (N5), batch 6's one (N6,
+    Mapping), batch 10's one (N10, Image Texture), batch 11's six (N11: the six BSDFs; Emission is
+    B8's), batch 12's three (N12: Mix Shader, Add Shader and Background), batch 13's three
+    (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14: Gradient, Checker, Brick,
+    Magic and Wave), batch 15's two (N15: Geometry and Environment Texture), batch 16's nine (N16:
+    Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Color, Separate
+    and Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength, Blackbody),
+    batch 20's two (V1X-N20: Attribute and UV Map), V1X-ATTRS's Vertex Color, batch 18's four
+    (V1X-N18: Fresnel, Layer Weight, Object Info and Camera Data), batch 19's four (V1X-N19: Bump,
+    Normal Map, Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy
+    Mix RGB), batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial
+    Tiling, Light Falloff, Gabor Texture, Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's
+    one (Light Path), V1X-HOLDOUT's one (Holdout; the EEVEE-only nodes have no row, see
+    node_table.EEVEE_ONLY_NODES), and the Vector Curves row (V1X-VECCURVES, batch 21's deviation
+    1).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -182,6 +198,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeEmission",
         "ShaderNodeTexCoord",
         "ShaderNodeHoldout",
+        "ShaderNodeBsdfRayPortal",
         "ShaderNodeValue",
         "ShaderNodeRGB",
         "ShaderNodeMath",
@@ -199,6 +216,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeBsdfSheen",
         "ShaderNodeBsdfToon",
         "ShaderNodeBsdfTranslucent",
+        "ShaderNodeBsdfMetallic",
         "ShaderNodeMixShader",
         "ShaderNodeAddShader",
         "ShaderNodeBackground",
@@ -212,6 +230,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeTexWave",
         "ShaderNodeNewGeometry",
         "ShaderNodeTexEnvironment",
+        "ShaderNodeTexSky",
         "ShaderNodeClamp",
         "ShaderNodeInvert",
         "ShaderNodeGamma",
@@ -250,11 +269,15 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodePointInfo",
         "ShaderNodeVolumeInfo",
         "ShaderNodeVectorCurve",
+        "ShaderNodeVectorTransform",
+        "ShaderNodeWireframe",
+        "ShaderNodeParticleInfo",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
         "emission",
         "holdout",
+        "ray_portal_bsdf",
         "texture_coordinate",
         "value",
         "color",
@@ -273,6 +296,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "sheen_bsdf",
         "toon_bsdf",
         "translucent_bsdf",
+        "metallic_bsdf",
         "mix_closure",
         "add_closure",
         "background_shader",
@@ -286,6 +310,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "wave_texture",
         "geometry",
         "environment_texture",
+        "sky_texture",
         "clamp",
         "invert",
         "gamma",
@@ -324,6 +349,9 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "point_info",
         "volume_info",
         "vector_curves",
+        "vector_transform",
+        "wireframe",
+        "particle_info",
     }
 
 
@@ -343,3 +371,15 @@ def test_an_unknown_idname_raises_with_its_name() -> None:
     assert str(by_socket.value) == message
     assert (by_socket.value.node_name, by_socket.value.idname) == (idname, idname)
     assert socket_name("ShaderNodeEmission", "Weight", "in") is None
+
+
+def test_the_dropped_tables_are_disjoint_from_the_rows_and_name_bpy_shader_nodes() -> None:
+    """NODES-batch-22: CYCLES_DROPPED_NODES, EEVEE_ONLY_NODES and NODE_TABLE are pairwise disjoint,
+    and every key of the two dropped tables is a bpy 5.2.2 ShaderNode class."""
+    assert not set(CYCLES_DROPPED_NODES) & set(NODE_TABLE)
+    assert not set(EEVEE_ONLY_NODES) & set(NODE_TABLE)
+    assert not set(CYCLES_DROPPED_NODES) & set(EEVEE_ONLY_NODES)
+    for idname in (*CYCLES_DROPPED_NODES, *EEVEE_ONLY_NODES):
+        node_class = getattr(bpy.types, idname, None)
+        assert node_class is not None, idname
+        assert issubclass(node_class, bpy.types.ShaderNode), idname

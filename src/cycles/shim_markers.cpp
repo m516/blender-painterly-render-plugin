@@ -58,3 +58,10 @@ static_assert(PAINTERLY_SHIM_SCENE_SCENE_H == 1,
               "scene/scene.h did not resolve to src/cycles/shim/scene/scene.h");
 static_assert(PAINTERLY_SHIM_SCENE_SHADER_H == 1,
               "scene/shader.h did not resolve to src/cycles/shim/scene/shader.h");
+#include "scene/image_loader.h"
+#include "util/image_metadata.h"
+
+static_assert(PAINTERLY_SHIM_SCENE_IMAGE_LOADER_H == 1,
+              "scene/image_loader.h did not resolve to src/cycles/shim/scene/image_loader.h");
+static_assert(PAINTERLY_SHIM_UTIL_IMAGE_METADATA_H == 1,
+              "util/image_metadata.h did not resolve to src/cycles/shim/util/image_metadata.h");

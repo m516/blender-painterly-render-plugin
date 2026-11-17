@@ -56,6 +56,11 @@ class PainterlyDeviceScene {
    * They are Cycles' layout, and device_update builds them from the meshes and objects. */
   std::vector<KernelObject> cycles_objects;
   std::vector<uint> cycles_object_flag;
+  /* Cycles' particles array (V1X-N25, the Particle Info node): one zeroed entry, the dummy
+   * particle that scene/particles.cpp:49-57 adds at the beginning of every scene. A Painterly
+   * object is never a particle, so its particle_index is 0 and every Particle Info output reads
+   * this entry. */
+  std::vector<KernelParticle> cycles_particles;
   std::vector<packed_uint3> cycles_tri_vindex;
   std::vector<packed_float3> cycles_tri_verts;
   std::vector<AttributeMap> cycles_attributes_map;

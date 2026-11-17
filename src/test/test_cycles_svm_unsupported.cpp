@@ -6,11 +6,12 @@
  * their sizes.
  *
  * The refusal has four causes that the vendored compiler can reach: a node type without a case
- * (NODE_VECTOR_TRANSFORM; V1X-N19 gave NODE_CLOSURE_SET_NORMAL and NODE_SET_BUMP their cases, and
- * V1X-LIGHTPATH gave NODE_LIGHT_PATH one, so the Geometry Backfacing graph below now updates), a
- * shader whose live values overflow the SVM stack (SVMCompiler::stack_find_offset logs an error
- * and compile_type clears the program), and a usage mark that a previous update left behind. Each
- * case builds its graph and updates a scene through the public device_update.
+ * (NODE_ENTER_BUMP_EVAL, with DISPLACE_BOTH; V1X-N19 gave NODE_CLOSURE_SET_NORMAL and
+ * NODE_SET_BUMP their cases, V1X-LIGHTPATH gave NODE_LIGHT_PATH one and V1X-VECTRANSFORM gave
+ * NODE_VECTOR_TRANSFORM one, so the Geometry Backfacing and Vector Transform graphs below now
+ * update), a shader whose live values overflow the SVM stack (SVMCompiler::stack_find_offset logs
+ * an error and compile_type clears the program), and a usage mark that a previous update left
+ * behind. Each case builds its graph and updates a scene through the public device_update.
  *
  * Every name of these cases starts with "cycles svm unsupported:" or "cycles svm binder:", so the
  * verify lines of M6a-T6.1 to M6a-T6.8 do not count them. */
@@ -116,7 +117,7 @@ unique_ptr<ShaderGraph> backfacing_graph()
 }
 
 /* Geometry.Position -> VectorTransform.Vector -> Emission.Color: NODE_VECTOR_TRANSFORM
- * (VectorTransformNode::compile). */
+ * (VectorTransformNode::compile). V1X-VECTRANSFORM gave it a case, so the graph is accepted. */
 unique_ptr<ShaderGraph> vector_transform_graph()
 {
   unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
@@ -239,33 +240,39 @@ std::optional<std::string> update_error(Scene &scene)
   return std::nullopt;
 }
 
-/* A graph that uses the node type `node` (its enum name, NODE_X) is refused: the update throws,
- * the message names the shader and the node, and the device scene is empty. */
-void expect_refused(unique_ptr<ShaderGraph> &&graph, const char *shader_name, const char *node)
-{
-  unique_ptr<Scene> scene = make_scene();
-  add_shader(*scene, shader_name, std::move(graph));
-  const std::optional<std::string> error = update_error(*scene);
-  REQUIRE(error.has_value());
-  CHECK(error->find(shader_name) != std::string::npos);
-  CHECK(error->find(node) != std::string::npos);
-  CHECK(scene->dscene.svm_nodes.size() == 0);
-  CHECK(scene->dscene.shaders.size() == 0);
-}
-
 }  // namespace
 
 TEST_CASE(
     "cycles svm unsupported: a node type without a case is an error that names the shader and the "
     "type")
 {
-  /* Each graph is refused in its own scene, by the node type its compile emits (see the graph's
-   * comment). */
-  expect_refused(vector_transform_graph(), "vector_transform", "NODE_VECTOR_TRANSFORM");
-  /* V1X-LIGHTPATH: NODE_LIGHT_PATH has a case, so the Backfacing graph is accepted. */
+  /* V1X-VECTRANSFORM: NODE_VECTOR_TRANSFORM has a case, so its graph is accepted. */
   unique_ptr<Scene> scene = make_scene();
-  add_shader(*scene, "backfacing", backfacing_graph());
+  add_shader(*scene, "vector_transform", vector_transform_graph());
   CHECK(!update_error(*scene).has_value());
+  /* V1X-LIGHTPATH: NODE_LIGHT_PATH has a case, so the Backfacing graph is accepted. */
+  unique_ptr<Scene> backfacing_scene = make_scene();
+  add_shader(*backfacing_scene, "backfacing", backfacing_graph());
+  CHECK(!update_error(*backfacing_scene).has_value());
+}
+
+TEST_CASE(
+    "cycles svm unsupported: a both-displacement shader is refused with NODE_ENTER_BUMP_EVAL")
+{
+  /* The refusal example since V1X-VECTRANSFORM. NODE_AOV_START cannot be the example: an AOV
+   * Output node has no node type (no OutputAOVNode fragment is vendored), so no graph emits it.
+   * With DISPLACE_BOTH, SVMCompiler::compile_type emits NODE_ENTER_BUMP_EVAL for the bump program
+   * (SVMCompiler.compile_type.inc:61-66), and painterly has no case for it until true
+   * displacement (v2; svm_nodes.toml's unsupported list). */
+  unique_ptr<Scene> scene = make_scene();
+  Shader *shader = add_shader(*scene, "both", displacement_graph());
+  shader->displacement_method = DISPLACE_BOTH;
+  const std::optional<std::string> error = update_error(*scene);
+  REQUIRE(error.has_value());
+  CHECK(error->find("both") != std::string::npos);
+  CHECK(error->find("NODE_ENTER_BUMP_EVAL") != std::string::npos);
+  CHECK(scene->dscene.svm_nodes.size() == 0);
+  CHECK(scene->dscene.shaders.size() == 0);
 }
 
 TEST_CASE(
@@ -345,7 +352,9 @@ TEST_CASE("cycles svm unsupported: the case table and the node names follow the 
   CHECK(painterly_svm_has_case[NODE_TEX_IMAGE_BOX_DERIVATIVE]);
   CHECK(painterly_svm_has_case[NODE_LIGHT_PATH]);
   CHECK(painterly_svm_has_case[NODE_SET_BUMP]);
-  CHECK(!painterly_svm_has_case[NODE_VECTOR_TRANSFORM]);
+  CHECK(painterly_svm_has_case[NODE_VECTOR_TRANSFORM]);
+  CHECK(!painterly_svm_has_case[NODE_ENTER_BUMP_EVAL]);
+  CHECK(!painterly_svm_has_case[NODE_AOV_START]);
   CHECK(!painterly_svm_has_case[NODE_PAD1]);
 
   CHECK(std::string(painterly_svm_node_name(NODE_LIGHT_PATH)) == "NODE_LIGHT_PATH");

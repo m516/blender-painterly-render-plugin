@@ -14,6 +14,12 @@ repo = "https://github.com/DLTcollab/sse2neon.git"
 commit = "227cc413fb2d50b2a10073087be96b59d5364aea"
 root = ""
 
+[upstream.sky]
+repo = "https://github.com/blender/blender.git"
+tag = "v5.2.2"
+commit = "d13f752e3b9c4f8c261cda552b1021f8bcc0382c"
+root = "intern/sky"
+
 [[file]]
 upstream = "cycles"
 upstream_path = "util/aligned_malloc.cpp"
@@ -1532,6 +1538,102 @@ upstream_path = "kernel/svm/vertex_color.h"
 dest = "kernel/svm/vertex_color.h"
 upstream_sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c9d6"
 sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c9d6"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/vector_transform.h"
+dest = "kernel/svm/vector_transform.h"
+upstream_sha256 = "4075ac6aa6a4681efd2ba49acf70973182e52d5f41b54bf6a6d438f66e161bd9"
+sha256 = "4075ac6aa6a4681efd2ba49acf70973182e52d5f41b54bf6a6d438f66e161bd9"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/wireframe.h"
+dest = "kernel/svm/wireframe.h"
+upstream_sha256 = "9bca5e11d29b0ac00de4257b82477ff8859590e908724b881943b5a628e44b53"
+sha256 = "9bca5e11d29b0ac00de4257b82477ff8859590e908724b881943b5a628e44b53"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "include/sky_hosek.h"
+dest = "sky/sky_hosek.h"
+upstream_sha256 = "b57e54884c37416375a217c5d13914a96a3c278d6045f0655bd694ecb26682bc"
+sha256 = "b57e54884c37416375a217c5d13914a96a3c278d6045f0655bd694ecb26682bc"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "include/sky_nishita.h"
+dest = "sky/sky_nishita.h"
+upstream_sha256 = "133bff6ccdd4475b560d73d711f13d3b7aedf17f1ffd013621137b940b1f596c"
+sha256 = "133bff6ccdd4475b560d73d711f13d3b7aedf17f1ffd013621137b940b1f596c"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_hosek.cpp"
+dest = "sky/sky_hosek.cpp"
+upstream_sha256 = "64d65d54d4baa8b006f4325a1690f9182d4e5ef9bfdea2bc144479da7a67aaf4"
+sha256 = "64d65d54d4baa8b006f4325a1690f9182d4e5ef9bfdea2bc144479da7a67aaf4"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_hosek_data.h"
+dest = "sky/sky_hosek_data.h"
+upstream_sha256 = "179e5e7aa2011438a0cab7882f157a8a8d65326ffdd82f2aaa207ed55a8400c5"
+sha256 = "179e5e7aa2011438a0cab7882f157a8a8d65326ffdd82f2aaa207ed55a8400c5"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_math.h"
+dest = "sky/sky_math.h"
+upstream_sha256 = "4121388184661698e6ffaaa86a8fd6b5849da903ef3cc2228660253bbda516b6"
+sha256 = "4121388184661698e6ffaaa86a8fd6b5849da903ef3cc2228660253bbda516b6"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_multiple_scattering.cpp"
+dest = "sky/sky_multiple_scattering.cpp"
+upstream_sha256 = "90c80910e159fea7c3f9ba7ca166202a612690c9d03785060a254b51b5748047"
+sha256 = "90c80910e159fea7c3f9ba7ca166202a612690c9d03785060a254b51b5748047"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_single_scattering.cpp"
+dest = "sky/sky_single_scattering.cpp"
+upstream_sha256 = "782911bfef0620ac3ba47b6e4dd35af130bdff1edd83f6b47dc5544b6665a86b"
+sha256 = "782911bfef0620ac3ba47b6e4dd35af130bdff1edd83f6b47dc5544b6665a86b"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/sky.h"
+dest = "kernel/svm/sky.h"
+upstream_sha256 = "0b65d0c381eb377d1bf8decf669b63d5fe069ce180ae345cc905752f71019cd3"
+sha256 = "0b65d0c381eb377d1bf8decf669b63d5fe069ce180ae345cc905752f71019cd3"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "scene/image_sky.h"
+dest = "scene/image_sky.h"
+upstream_sha256 = "eea45d39d3bcb987d0ca03bd5198967df54d8b7ef268fde915ce39443f165a99"
+sha256 = "eea45d39d3bcb987d0ca03bd5198967df54d8b7ef268fde915ce39443f165a99"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "scene/image_sky.cpp"
+dest = "scene/image_sky.cpp"
+upstream_sha256 = "2bf1c1653df50aff6bc51b00cd73356d5089e02e0fbf88b87db6f041de3e76cd"
+sha256 = "2bf1c1653df50aff6bc51b00cd73356d5089e02e0fbf88b87db6f041de3e76cd"
 patched = false
 
 [[fragment]]
@@ -6841,3 +6943,320 @@ anchor = "TranslucentBsdfNode::compile"
 params = "OSLCompiler"
 upstream_lines = [2921, 2924]
 sha256 = "86f1db9a71319336620a85614f563a7ebe47105d5ab145ee5bb10c3bb3cc6333"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_VECTOR_TRANSFORM"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_VECTOR_TRANSFORM"
+upstream_lines = [545, 547]
+sha256 = "f8975e51d7f14227ae4357f8c54e2f3a5a3df989604a7755d4c7e444b6690720"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_WIREFRAME"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_WIREFRAME"
+upstream_lines = [548, 550]
+sha256 = "400076f699c7ad522d3bed5bf06673c09ea3a0deff0ae9ebf92b352b92a4162d"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_PARTICLE_INFO"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_PARTICLE_INFO"
+upstream_lines = [403, 405]
+sha256 = "d8c0251c6407910c5682b6613876a8ed5250aaf6b91cbe95a5b90ddc753f888b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/WireframeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "WireframeNode"
+upstream_lines = [6440, 6449]
+sha256 = "a7c37de85130dbef18f8c9fe604b2d673db8bc1f1652395f12de36879d3c0a61"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/ParticleInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "ParticleInfoNode"
+upstream_lines = [4730, 4747]
+sha256 = "34fcf650bb7304e3d774b7f46cf0e927408f7bfcfaa4d88cb020ba11f0eee615"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/WireframeNode.WireframeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "WireframeNode::WireframeNode"
+upstream_lines = [6451, 6451]
+sha256 = "de2ad7bc48b672aa933ef8d85c580471caf33ce5ca66e8e5dd1a94edfb531ec4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ParticleInfoNode.ParticleInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ParticleInfoNode::ParticleInfoNode"
+upstream_lines = [4749, 4749]
+sha256 = "1477c8c4d3e305f65d105c749c729629b6a33f52c69de64a0435e85993206ece"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ParticleInfoNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ParticleInfoNode::attributes"
+upstream_lines = [4751, 4784]
+sha256 = "637469490e679bbffc3539bc4436fbc30ac70bd331012d7b5289720463265199"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/WireframeNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "WireframeNode::compile"
+params = "SVMCompiler"
+upstream_lines = [6453, 6471]
+sha256 = "cbbfaa2d0c5a2a27670eedd56eb19540d4f5dc4b5e846a01983f5b3b27c4c4b7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/WireframeNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "WireframeNode::compile"
+params = "OSLCompiler"
+upstream_lines = [6473, 6488]
+sha256 = "3b6fca93fa21d5d3559a4f8ae075860fa84ad3437a55209bdf655723d2a844be"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ParticleInfoNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ParticleInfoNode::compile"
+params = "SVMCompiler"
+upstream_lines = [4786, 4881]
+sha256 = "6382c21a64c9a62205ca8b53014267a251d945ea07d2979401b54b7dc30d1f8c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ParticleInfoNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ParticleInfoNode::compile"
+params = "OSLCompiler"
+upstream_lines = [4883, 4886]
+sha256 = "1d19949b2bfcf46335e7a706ca1cdce1729f045a5d6635102d79cd3769813026"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MetallicBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MetallicBsdfNode"
+upstream_lines = [2223, 2260]
+sha256 = "388289d4945c5286ed59a2eca9d29f98cc9788113e93aa871e15596e7a5fd9e5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.MetallicBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::MetallicBsdfNode"
+upstream_lines = [2262, 2265]
+sha256 = "565fdcd879608028eaa99cbd41f16f6d4904af4c4ebc9fee4c80553dd1762ec0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.is_isotropic"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::is_isotropic"
+upstream_lines = [2267, 2272]
+sha256 = "cbf8615c5791e7e5c5e47ffbbc9b6197ad757c835b24172b1324adb88e83c035"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::attributes"
+upstream_lines = [2274, 2283]
+sha256 = "aafd7d64c6b0b683b1d034fc2da1ac2002a15b6818cf147db3f0ef494e0b7076"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.simplify_settings"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::simplify_settings"
+upstream_lines = [2285, 2291]
+sha256 = "2692eeb27012166c1e2af46ef35a538f30f8eb256938a884b3e3557819ac4956"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::compile"
+params = "SVMCompiler"
+upstream_lines = [2293, 2316]
+sha256 = "0ff82770b141fdc59b97f805e59962c13ffbb72451a723ce498d852ad99d1c10"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::compile"
+params = "OSLCompiler"
+upstream_lines = [2318, 2323]
+sha256 = "04c4c525aae46ce29d9256acd86c19a683c3aa152d400c4f41644ad46127a08d"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_TEX_SKY"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_TEX_SKY"
+upstream_lines = [451, 456]
+sha256 = "878d60f71e670131e1a478f044cf5a37d78ed4e3fb009b0495959f3a5a29b868"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/span/SunSky"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "span"
+id = "SunSky"
+begin = "struct SunSky {"
+end = "};"
+upstream_lines = [683, 690]
+sha256 = "b07d7e833a7c0e2e0caa00587888f40064ef073efe7550d9f03b6d2e9273209a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_spherical_coordinates"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_spherical_coordinates"
+upstream_lines = [678, 681]
+sha256 = "13dde6e752b9c98e5b3be7e6d060a58d162740297123f69d21ddd9a7e7d0e7cd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_perez_function"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_perez_function"
+upstream_lines = [693, 697]
+sha256 = "bbc946d28bada321e756a809333a43d737579adc444204a3f4230dd705a94db8"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_preetham"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_preetham"
+upstream_lines = [699, 761]
+sha256 = "ba80df288f6edbf789f8cb6980ef767ba4d212320c2f2ee8c3b43f1d67c4f6ae"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_hosek"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_hosek"
+upstream_lines = [764, 802]
+sha256 = "3875ab6515a42d43c7fc01189a063c4b87b5835faf06c89063b000a03218ca90"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_nishita"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_nishita"
+upstream_lines = [805, 850]
+sha256 = "9d69f80b2ab7b621822ed93218d7b7de061644144ea13a251cb2823f99fc7ee2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/SkyTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "SkyTextureNode"
+upstream_lines = [908, 938]
+sha256 = "3fa37340a1454d08733096146fb2411d22befbae136a342ccbda25d0e2f10d64"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.SkyTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::SkyTextureNode"
+upstream_lines = [940, 940]
+sha256 = "6e8465e1f3c9e2e2ef06594df7486c1c7481120a9f31de0f1baad73304bbed73"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.simplify_settings"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::simplify_settings"
+upstream_lines = [942, 975]
+sha256 = "43c8d25ad219fa950edb57488dc2a8cce8e0efddcc86c83688d85676a1a47567"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::compile"
+params = "SVMCompiler"
+upstream_lines = [977, 1058]
+sha256 = "8c01a65c5add297ddb49ee1e1508978bd289d75085d77601d2839533b5e0bafe"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/RayPortalBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "RayPortalBsdfNode"
+upstream_lines = [2957, 2970]
+sha256 = "154a6ee2f59813fd3a235af02b51ddbe79261193ddd433fa79c79653409ef0d0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RayPortalBsdfNode.RayPortalBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RayPortalBsdfNode::RayPortalBsdfNode"
+upstream_lines = [2972, 2975]
+sha256 = "e718653258770c696ba3bf6b9bb02544964cf3abef8b5b63793a9b79ea3337b5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RayPortalBsdfNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RayPortalBsdfNode::compile"
+params = "SVMCompiler"
+upstream_lines = [2977, 2984]
+sha256 = "dca2aa79f9db9c7f36873b300d9315a7606a7158c6834eb7d20ce62a0e269181"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RayPortalBsdfNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RayPortalBsdfNode::compile"
+params = "OSLCompiler"
+upstream_lines = [2986, 2989]
+sha256 = "3ef388865e61493f3ba2c55ff3160fb078dae567d6e0855e024d35660152126d"

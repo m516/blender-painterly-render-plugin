@@ -69,6 +69,21 @@ Conventions:
 | volumepass | D6: a volume-only material is a transparent boundary | steward: SPEC §6 | blocked | `CLOSURES-volume-passthrough.md` |
 | holdout | D7: Holdout renders black; EEVEE-only nodes dropped as Cycles drops them | steward: SPEC §6 | blocked | `CLOSURES-holdout.md` |
 | v2warn | D10, M2: hair, subsurface and volume closures warn once per material | steward: SPEC §6 | blocked | `CLOSURES-deferred-warnings.md` |
+| nodes22 | Nodes Cycles drops (Script, Squeeze, Line Style Output, UV Along Stroke, Light Output) dropped as Cycles drops them; AOV Output dropped with a warning | none | ready | `NODES-batch-22-dropped.md` |
+| nodes23 | Metallic BSDF row (F82 and physical conductor; the kernel half exists) | none | ready | `NODES-batch-23-metallic.md` |
+| nodes24 | Vector Transform (needs Opus's ruling on the refusal example) | steward: refusal example (the card's step 0) | blocked | `NODES-batch-24-vector-transform.md` |
+| nodes25 | Wireframe and Particle Info | none | ready | `NODES-batch-25-wireframe-particle.md` |
+| nodes26 | Geometry's True Normal, Pointiness and Random Per Island leave `UNPROVIDED_OUTPUTS` | smoothflag, meshattr | blocked | `NODES-batch-26-geometry-outputs.md` |
+| nodes27 | Sky Texture: Preetham and Hosek-Wilkie | none | ready | `NODES-batch-27-sky-analytic.md` |
+| nodes28 | Sky Texture: Nishita single and multiple scattering | nodes27 | blocked | `NODES-batch-28-sky-nishita.md` |
+| nodes29 | IES Texture | steward: binding-ies | blocked | `NODES-batch-29-ies.md` |
+| steward-binding-ies | Opus applies the IES binding proposal (`Scene.add_ies`) | nodes29 card | blocked | `docs/proposals/binding-revision-ies.md` (written by the nodes29 worker) |
+| nodes30 | Ambient Occlusion and Bevel (a feasibility probe first) | none | ready | `NODES-batch-30-ao-bevel.md` |
+| nodes31 | Raycast | nodes30 | blocked | `NODES-batch-31-raycast.md` |
+| nodes32 | Scene Time | steward: binding-scene-time | blocked | `NODES-batch-32-scene-time.md` |
+| steward-binding-scene-time | Opus applies the scene-time binding proposal (`Scene.set_time`) | nodes32 card | blocked | `docs/proposals/binding-revision-scene-time.md` (written by the nodes32 worker) |
+| nodes33 | Ray Portal BSDF (needs Opus's ruling and a SPEC step) | steward: SPEC portal, lightpath, glossy | blocked | `NODES-batch-33-ray-portal.md` |
+| steward-spec-portal | Opus rules on Ray Portal's transport and applies the SPEC §6 text | nodes33 card | blocked | `NODES-batch-33-ray-portal.md`, step 0 |
 | land-each | Gate and merge each finished task into `burst/v1x-integ`, then fast-forward `v1x` | each task | as they finish | coordinator |
 | gitea | Painterly repository and a scoped token on localhost:3000 | Micah | blocked (human) | none |
 | push-v1.0 | Test, then push the branch and `v1.0.0-dryrun.1` | Micah | blocked (human) | none |
@@ -86,6 +101,9 @@ snapshot).
 - `viewport.py`: camclip, then viewportedits.
 - `node_table.py` and `export.py`: objinfo, attrs, normalmap, bump, holdout, v2warn, lightpath each touch different
   entries; expect trivial conflicts only.
+- `node_table.py`, `export.py`, `svm_nodes.toml`, `VENDORED.toml`: the nodes22 to nodes32 cards each add rows, cases and vendor
+  entries; expect only adjacent-line conflicts, and the later card rebases over the earlier. nodes24 and nodes22 both touch the
+  `unsupported` list's refusal example (`NODE_AOV_START`): land nodes22 first.
 - `lobe.h`: select, then glossy (glossy needs select's weights in `p_k`).
 - `types.h` and `globals.h` (CONTRACT): lobenormal (one field of `KernelPainterlyLobe`), camclip (two camera fields),
   bump (two ray fields), transpdepth (one integrator field). Each card names the one field it may add; the others are

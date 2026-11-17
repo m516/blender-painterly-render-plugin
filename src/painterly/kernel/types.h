@@ -59,6 +59,11 @@ enum PainterlyLobeKind : int {
   LOBE_MIRROR = 2,  /* Perfect reflection; weight tints the child radiance. */
   LOBE_GLASS = 3, /* Snell-only refraction, TIR ends the path; weight tints the child radiance. */
   LOBE_TRANSPARENT = 4, /* Straight continuation (d unchanged); weight tints the child radiance. */
+  /* Ray Portal BSDF (Cycles' integrate_surface_ray_portal): the ray restarts at the closure's
+   * position P along its direction D, and the vertex counts as a transparent one (SPEC §6). The
+   * weight tints the child radiance. Node materials only: the lobe reads its closure (collect.h).
+   */
+  LOBE_RAY_PORTAL = 5,
 };
 
 /* SPEC §5. */

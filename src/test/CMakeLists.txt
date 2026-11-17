@@ -150,6 +150,14 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_20.cpp)
 # V1X-N21: the Normal, Light Falloff, Radial Tiling, Gabor, Curves Info and Point Info SVM cases
 # (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_21.cpp)
+# V1X-VECTRANSFORM: the NODE_VECTOR_TRANSFORM SVM case, all 27 type and space combinations (cycles_svm).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_24.cpp)
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_25.cpp)
+# V1X-N23: the Metallic BSDF (cycles_svm): its encoded closure, the F82 and physical conductor lobes.
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_23.cpp)
+# V1X-N27: the Sky Texture SVM case, Preetham and Hosek-Wilkie, through the compiler and svm_eval_nodes
+# (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_27.cpp)
 target_sources(painterly_tests PRIVATE test_light_path.cpp)
 # V1X-LIGHTPATHS: Filter Glossy (the closure blur and min_ray_pdf) and the Caustics values (cycles_svm, painterly_scene).
 target_sources(painterly_tests PRIVATE test_light_paths.cpp)
@@ -216,10 +224,15 @@ target_sources(painterly_tests PRIVATE test_displacement_bump.cpp)
 # M6b B5: the world shader on a miss (painterly/kernel/svm/background_shader.h): a Background or Gradient world evaluated by
 # the SVM, and the constant radiance without one (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_world.cpp)
+# V1X-NODES batch 28: the Sky Texture's Nishita types: the SkyLoader through the shim ImageManager, NODE_TEX_SKY against
+# sky_radiance_nishita and the OSL compile that throws (cycles_svm, cycles_scene, cycles_sky), and a Sky world through
+# PainterlyScene's device update (painterly_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_28.cpp test_svm_world_sky.cpp)
 
 # V1X-HOLDOUT (D7): a Holdout surface has no lobe and ends its path with its emission (painterly/kernel/svm,
 # painterly/kernel/integrator/path.h), against the reference geometry (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_holdout.cpp)
+target_sources(painterly_tests PRIVATE test_ray_portal.cpp)
 
 # Research note R2 (docs/research/R2-render-performance.md): the render benchmark. Not a test (no doctest, no add_test)
 # and not built by `make build` (EXCLUDE_FROM_ALL): `make bench` builds and runs it. It keeps NDEBUG, as the module does,

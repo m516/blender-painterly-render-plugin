@@ -201,25 +201,26 @@ def test_a_second_output_node_is_not_exported(tmp_path) -> None:
     assert _export(_reload(tmp_path, material).materials[0].node_tree) == EMISSION_PLANE
 
 
-def test_the_sky_texture_node_has_no_row(tmp_path) -> None:
-    """E7: a Background has a row from batch 12, so the export names the Sky Texture linked into it.
+def test_the_ies_texture_node_has_no_row(tmp_path) -> None:
+    """E7: a Background has a row from batch 12, so the export names the IES Texture linked into it.
 
-    The world is B8's E7 world with a Sky Texture linked into the Background's Color. Sky Texture is
-    in no batch (N12 step 8), so the export raises naming it.
+    The world is B8's E7 world with an IES Texture linked into the Background's Color. IES Texture
+    is in no batch (card 29 writes a proposal only), so the export raises naming it. Sky Texture
+    has a row since V1X-NODES batch 28, so it no longer serves this test.
     """
     world = _world("evening")
     tree = world.node_tree
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
-    sky = _node(tree, "ShaderNodeTexSky", "sky")
-    tree.links.new(sky.outputs["Color"], background.inputs["Color"])
+    ies = _node(tree, "ShaderNodeTexIES", "ies")
+    tree.links.new(ies.outputs["Fac"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     loaded = _reload(tmp_path, world).worlds[0].node_tree
     with pytest.raises(PainterlyUnknownNode) as error:
         _export(loaded)
-    assert str(error.value) == "sky: the node type ShaderNodeTexSky is not in the node table"
-    assert error.value.node_name == "sky"
-    assert error.value.idname == "ShaderNodeTexSky"
+    assert str(error.value) == "ies: the node type ShaderNodeTexIES is not in the node table"
+    assert error.value.node_name == "ies"
+    assert error.value.idname == "ShaderNodeTexIES"
 
 
 def test_an_empty_tree_exports_no_nodes(tmp_path) -> None:

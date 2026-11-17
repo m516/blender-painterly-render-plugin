@@ -65,6 +65,20 @@ SYSTEM_HEADER_RE = re.compile(r"<[a-z_]+>")
 UPSTREAM = "cycles"
 # The keys of a [unit.<name>] table, and the ones it must have.
 UNIT_KEYS = frozenset({"upstream_path", "includes", "node_registry"})
+# The optional keys of a [unit.<name>] table. tail_includes lists include paths, relative to src/
+# (the include root of cycles_util), that the unit includes after its last fragment and after the
+# node registry, inside CCL_NAMESPACE, so that the included code may call the unit's static
+# functions.
+OPTIONAL_UNIT_KEYS = frozenset({"tail_includes"})
+# A tail include: a path relative to src/, of a header, a .cpp or an .inc file (a shim body that is
+# not a translation unit, e.g. "cycles/shim/scene/sky_texture_compile.inc"), with no leading slash
+# and no "..".
+TAIL_PATH_RE = re.compile(r"[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*\.(h|cpp|inc)")
+# The comment above the tail includes. The unit text ends with the tail includes, if any.
+TAIL_COMMENT = (
+    "/* Painterly code appended to the unit (tail_includes): "
+    "it may call this file's static functions. */\n"
+)
 # The kind of fragment whose anchor the registry references.
 REGISTRY_KIND = "node_define"
 
@@ -84,8 +98,11 @@ def _load_toml(path: Path, what: str) -> dict:
         raise GenError(f"the {what} {path} is not valid TOML: {err}") from err
 
 
-def _unit(manifest: dict, unit: str, path: Path) -> tuple[str, list[str], bool]:
-    """The upstream_path, includes and node_registry of [unit.<name>], checked against the rules."""
+def _unit(manifest: dict, unit: str, path: Path) -> tuple[str, list[str], bool, list[str]]:
+    """The upstream_path, includes, node_registry and tail_includes of [unit.<name>], checked.
+
+    tail_includes is optional and defaults to an empty list.
+    """
     if UNIT_NAME_RE.fullmatch(unit) is None:
         raise GenError(f"the unit name {unit!r} is not lowercase letters and underscores")
     units = manifest.get("unit")
@@ -105,11 +122,12 @@ def _unit(manifest: dict, unit: str, path: Path) -> tuple[str, list[str], bool]:
     table = units[unit]
     if not isinstance(table, dict):
         raise GenError(f"[unit.{unit}] is not a table")
-    extra = sorted(set(table) - UNIT_KEYS)
+    extra = sorted(set(table) - UNIT_KEYS - OPTIONAL_UNIT_KEYS)
     missing = sorted(UNIT_KEYS - set(table))
     if extra or missing:
         raise GenError(
-            f"[unit.{unit}] takes {sorted(UNIT_KEYS)}; missing {missing}, unexpected {extra}"
+            f"[unit.{unit}] takes {sorted(UNIT_KEYS)} and optionally "
+            f"{sorted(OPTIONAL_UNIT_KEYS)}; missing {missing}, unexpected {extra}"
         )
 
     upstream_path = table["upstream_path"]
@@ -128,7 +146,20 @@ def _unit(manifest: dict, unit: str, path: Path) -> tuple[str, list[str], bool]:
     node_registry = table["node_registry"]
     if not isinstance(node_registry, bool):
         raise GenError(f"[unit.{unit}]: node_registry must be a boolean")
-    return upstream_path, includes, node_registry
+
+    tail_includes = table.get("tail_includes", [])
+    if not isinstance(tail_includes, list) or not all(
+        isinstance(item, str) for item in tail_includes
+    ):
+        raise GenError(f"[unit.{unit}]: tail_includes must be an array of strings")
+    for item in tail_includes:
+        if TAIL_PATH_RE.fullmatch(item) is None:
+            raise GenError(
+                f"[unit.{unit}]: {item!r} is not a path under src/ of a header, .cpp or .inc"
+            )
+    if len(set(tail_includes)) != len(tail_includes):
+        raise GenError(f"[unit.{unit}]: tail_includes lists a file twice")
+    return upstream_path, includes, node_registry, tail_includes
 
 
 def _fragments(vendored: dict, upstream_path: str) -> list[dict]:
@@ -178,7 +209,7 @@ def generate(manifest: Path, vendored: Path, unit: str, reads: list[Path] | None
     and the .inc file of each fragment, in that order. They are appended only on success.
     """
     units = _load_toml(manifest, "manifest")
-    upstream_path, includes, node_registry = _unit(units, unit, manifest)
+    upstream_path, includes, node_registry, tail_includes = _unit(units, unit, manifest)
     tables = _fragments(_load_toml(vendored, "vendored manifest"), upstream_path)
     if not tables:
         raise GenError(f"the unit {unit!r} has no fragment of {upstream_path}")
@@ -208,6 +239,10 @@ def generate(manifest: Path, vendored: Path, unit: str, reads: list[Path] | None
             if table["kind"] == REGISTRY_KIND
         )
         parts.append(REGISTRY.replace("  };\n", anchor_lines + "  };\n"))
+        parts.append("\n")
+    if tail_includes:
+        parts.append(TAIL_COMMENT)
+        parts.extend(f'#include "{item}"\n' for item in tail_includes)
         parts.append("\n")
     parts.append("CCL_NAMESPACE_END\n")
     return "".join(parts)

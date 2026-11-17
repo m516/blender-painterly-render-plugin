@@ -125,6 +125,8 @@ void PainterlyDeviceScene::bind_globals()
   cycles_.objects.width = int(cycles_objects.size());
   cycles_.object_flag.data = array_or_null(cycles_object_flag);
   cycles_.object_flag.width = int(cycles_object_flag.size());
+  cycles_.particles.data = array_or_null(cycles_particles);
+  cycles_.particles.width = int(cycles_particles.size());
   cycles_.tri_vindex.data = array_or_null(cycles_tri_vindex);
   cycles_.tri_vindex.width = int(cycles_tri_vindex.size());
   cycles_.tri_verts.data = array_or_null(cycles_tri_verts);
@@ -193,6 +195,8 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<AttributeMap> new_cycles_attributes_map;
   std::vector<KernelObject> new_cycles_objects;
   std::vector<uint> new_cycles_object_flag;
+  /* The dummy particle (scene/particles.cpp:49-57): the one entry the Particle Info node reads. */
+  std::vector<KernelParticle> new_cycles_particles{KernelParticle{}};
   KernelCamera new_cycles_cam{};
   /* Per mesh: its first attribute-map entry and its first vertex in new_cycles_tri_verts. */
   std::vector<uint32_t> new_mesh_map_offsets;
@@ -201,19 +205,6 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
    * it. */
   std::unique_ptr<PainterlyEmbreeScene, decltype(&painterly_embree_scene_free)> new_bvh(
       nullptr, painterly_embree_scene_free);
-
-  /* The image arrays of the host scene's manager (T6.8:836-838), copied here (CORE-1): the
-   * manager's vectors may move on the next add_image, and its storage is freed by clear(), so the
-   * device scene keeps its own copies and shares the pixel storage. */
-  const ImageManager &images = *cycles_->image_manager;
-  const auto &manager_textures = images.get_image_textures();
-  const auto &manager_info = images.get_image_info();
-  const auto &manager_pixels = images.get_image_storage();
-  std::vector<KernelImageTexture> new_image_textures(manager_textures.begin(),
-                                                     manager_textures.end());
-  std::vector<KernelImageInfo> new_image_info(manager_info.begin(), manager_info.end());
-  std::vector<std::shared_ptr<const ImageManager::Storage>> new_image_pixels(
-      manager_pixels.begin(), manager_pixels.end());
 
   /* --- Materials: flatten the lobes (SPEC §6). --- */
   for (const PainterlyMaterial &material : materials) {
@@ -699,6 +690,21 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   Progress progress;
   shader_manager.device_update(&cycles_->dscene, cycles_.get(), progress);
 
+  /* The image arrays of the host scene's manager (T6.8:836-838), copied here (CORE-1): the
+   * manager's vectors may move on the next add_image, and its storage is freed by clear(), so the
+   * device scene keeps its own copies and shares the pixel storage. They are copied after the
+   * shader manager's update because a node's compile() may add an image: SkyTextureNode::compile
+   * adds its sky texture (scene/shader_nodes.cpp:1003-1018; V1X-NODES batch 28). */
+  const ImageManager &images = *cycles_->image_manager;
+  const auto &manager_textures = images.get_image_textures();
+  const auto &manager_info = images.get_image_info();
+  const auto &manager_pixels = images.get_image_storage();
+  std::vector<KernelImageTexture> new_image_textures(manager_textures.begin(),
+                                                     manager_textures.end());
+  std::vector<KernelImageInfo> new_image_info(manager_info.begin(), manager_info.end());
+  std::vector<std::shared_ptr<const ImageManager::Storage>> new_image_pixels(
+      manager_pixels.begin(), manager_pixels.end());
+
   /* --- Commit. Nothing below throws: a vector move assignment is noexcept, set_bvh only swaps
    * pointers and bind_globals only stores pointers and sizes. --- */
   ds.materials = std::move(new_materials);
@@ -712,6 +718,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.suns = std::move(new_suns);
   ds.cycles_objects = std::move(new_cycles_objects);
   ds.cycles_object_flag = std::move(new_cycles_object_flag);
+  ds.cycles_particles = std::move(new_cycles_particles);
   ds.cycles_tri_vindex = std::move(new_cycles_tri_vindex);
   ds.cycles_tri_verts = std::move(new_cycles_tri_verts);
   ds.cycles_attributes_map = std::move(new_cycles_attributes_map);

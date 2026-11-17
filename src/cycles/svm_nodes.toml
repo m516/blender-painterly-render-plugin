@@ -43,6 +43,8 @@ includes = [
   "kernel/svm/white_noise.h",
   # T6.8: the image and environment texture evaluators (kernel/svm/svm.h:55).
   "kernel/svm/image.h",
+  # V1X-N27: the Sky Texture evaluator (kernel/svm/svm.h:452, NODE_TEX_SKY; all four sky types, batch 28 adds the Nishita tables).
+  "kernel/svm/sky.h",
   # V1X-N17: the Blackbody, Vector Rotate and Wavelength evaluators, in the order of kernel/svm/svm.h:38-78.
   "kernel/svm/blackbody.h",
   "kernel/svm/vector_rotate.h",
@@ -65,6 +67,11 @@ includes = [
   "kernel/svm/light_path.h",
   "kernel/svm/normal.h",
   "kernel/svm/radial_tiling.h",
+  # V1X-VECTRANSFORM: Vector Transform's evaluator (kernel/svm/svm.h:73-74, after vector_rotate.h).
+  "kernel/svm/vector_transform.h",
+  # V1X-N25: the Wireframe evaluator (kernel/svm/svm.h:80, the last of its includes). Particle Info reads
+  # kernel/svm/geometry.h, already above.
+  "kernel/svm/wireframe.h",
 ]
 cases = [
   "NODE_END",
@@ -144,6 +151,8 @@ cases = [
   "NODE_TEX_IMAGE_BOX_DERIVATIVE",
   "NODE_TEX_ENVIRONMENT",
   "NODE_TEX_ENVIRONMENT_DERIVATIVE",
+  # V1X-N27: Sky Texture, Preetham and Hosek-Wilkie (kernel/svm/svm.h:452); the Nishita types are V1X-NODES batch 28.
+  "NODE_TEX_SKY",
   # V1X-N17: Vector Rotate, Wavelength and Blackbody (kernel/svm/svm.h:542-556).
   "NODE_VECTOR_ROTATE",
   "NODE_WAVELENGTH",
@@ -177,6 +186,12 @@ cases = [
   "NODE_RADIAL_TILING",
   # V1X-LIGHTPATH: Light Path (kernel/svm/svm.h:391-399), the Geometry Backfacing output included.
   "NODE_LIGHT_PATH",
+  # V1X-VECTRANSFORM: Vector Transform (kernel/svm/svm.h:545-547); VectorTransformNode::compile emits it.
+  "NODE_VECTOR_TRANSFORM",
+  # V1X-N25: Wireframe (kernel/svm/svm.h:547-550) and Particle Info (:402-405). Particle Info reads the
+  # particles array, which holds one zeroed entry (the dummy particle, scene/particles.cpp:49-57).
+  "NODE_WIREFRAME",
+  "NODE_PARTICLE_INFO",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).
@@ -184,7 +199,6 @@ cases = [
 # Each reason says who emits the type. tools/gen_svm_switch.py checks this list and emits nothing for it;
 # tests/core/test_svm_nodes_manifest.py checks it against the emit sites in third_party/cycles.
 unsupported = [
-  { node = "NODE_VECTOR_TRANSFORM", reason = "VectorTransformNode::compile" },
   { node = "NODE_ENTER_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both, until true displacement (v2)" },
   { node = "NODE_LEAVE_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both, until true displacement (v2)" },
   { node = "NODE_AOV_START", reason = "SVMCompiler::compile_type, when the graph has AOV Output nodes; no such node type is registered" },

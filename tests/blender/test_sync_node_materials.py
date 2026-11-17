@@ -328,8 +328,8 @@ def test_a_world_with_a_supported_graph_sets_the_background_shader() -> None:
 def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypatch) -> None:
     """E16: a world with an unsupported node takes T5.3's constant world, one warning naming it.
 
-    The unsupported node is a Sky Texture linked into a Background (N12 step 8: the Background has a
-    row now, the Sky Texture has none).
+    The unsupported node is an IES Texture linked into a Background (N12 step 8: the Background has
+    a row now, the IES Texture has none; Sky Texture has had a row since V1X-NODES batch 28).
     """
     _fresh(bpy.data.worlds, "evening")
     world = bpy.data.worlds.new("evening")
@@ -337,8 +337,8 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     tree.nodes.clear()
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
-    sky = _node(tree, "ShaderNodeTexSky", "sky")
-    tree.links.new(sky.outputs["Color"], background.inputs["Color"])
+    ies = _node(tree, "ShaderNodeTexIES", "ies")
+    tree.links.new(ies.outputs["Fac"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     scene = RecordingScene()
     stats = SyncStats()
@@ -349,7 +349,7 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     sync_world(constant, SimpleNamespace(world=world))
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "Painterly: the node 'sky' (ShaderNodeTexSky) is not supported yet; the world 'evening' "
+        "Painterly: the node 'ies' (ShaderNodeTexIES) is not supported yet; the world 'evening' "
         "uses constant values instead of its node graph: replace the node with a supported one "
         "(see docs/install.md)"
     ]

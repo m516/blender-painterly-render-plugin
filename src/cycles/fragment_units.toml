@@ -38,7 +38,15 @@ includes = [
   "kernel/svm/mix.h",
   "kernel/svm/brightness.h",
   "kernel/svm/sepcomb_color.h",
+  # V1X-NODES batch 28: scene/shader_nodes.cpp:14, 23-24: the SkyLoader that SkyTextureNode::compile adds, and the sky
+  # models that sky_texture_precompute_hosek and sky_texture_precompute_nishita call (third_party/cycles/sky/, the `sky`
+  # upstream of VENDORED.toml; cycles_sky puts that directory on the include path).
+  "scene/image_sky.h",
+  # V1X-N27: scene/shader_nodes.cpp:23, for sky_texture_precompute_hosek (SKY_arhosek_xyz_skymodelstate_alloc_init).
+  "sky_hosek.h",
+  "sky_nishita.h",
   "<cassert>",
+  "<cstring>",
   "<limits>",
   "<mutex>",
 ]

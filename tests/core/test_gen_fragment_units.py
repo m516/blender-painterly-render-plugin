@@ -650,3 +650,70 @@ def test_cmake_writes_a_depfile_for_every_fragment_unit() -> None:
         assert f"DEPFILE ${{PAINTERLY_FRAGMENT_UNITS_DIR}}/{unit}.cpp.d" in text
     assert "--depfile ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp.d" in text
     assert "DEPFILE ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp.d" in text
+
+
+TAIL_BLOCK = (
+    "/* Painterly code appended to the unit (tail_includes): "
+    "it may call this file's static functions. */\n"
+    '#include "cycles/toy_tail.cpp"\n'
+    "\n"
+)
+
+
+def test_tail_includes_follow_the_registry(tmp_path: Path) -> None:
+    """tail_includes puts the comment and the includes after the registry, before the namespace."""
+    _, vendored, _ = _setup(tmp_path)
+    units = _manifest_variant(
+        tmp_path, UNITS + 'tail_includes = ["cycles/toy_tail.cpp"]\n', "tail.toml"
+    )
+    text = gen.generate(units, vendored, "toy")
+    assert text == EXPECTED.replace("CCL_NAMESPACE_END\n", TAIL_BLOCK + "CCL_NAMESPACE_END\n")
+    last_fragment = text.index("/* scene/toy_nodes.cpp:33-37 */")
+    registry = text.index(
+        "const std::vector<const NodeType *> &painterly_cycles_shader_node_types()"
+    )
+    tail = text.index('#include "cycles/toy_tail.cpp"')
+    assert last_fragment < registry < tail < text.index("CCL_NAMESPACE_END\n")
+
+
+def test_unit_without_tail_includes_is_unchanged(tmp_path: Path) -> None:
+    """A unit without tail_includes, and one with an empty list, both generate EXPECTED exactly."""
+    units, vendored, _ = _setup(tmp_path)
+    assert gen.generate(units, vendored, "toy") == EXPECTED
+    empty = _manifest_variant(tmp_path, UNITS + "tail_includes = []\n", "empty-tail.toml")
+    assert gen.generate(empty, vendored, "toy") == EXPECTED
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        '"cycles/toy_tail.cpp"',
+        "[1]",
+        '["cycles/toy_tail.cpp", 2]',
+        '["/abs/toy.cpp"]',
+        '["cycles/../toy.cpp"]',
+        '["cycles/toy_tail.txt"]',
+        '["cycles/toy_tail.cpp", "cycles/toy_tail.cpp"]',
+    ],
+)
+def test_bad_tail_includes_are_rejected(tmp_path: Path, value: str) -> None:
+    """A non-list, a non-string or a non-path entry, or a repeated file, fails with GenError."""
+    units, vendored, _ = _setup(tmp_path)
+    bad = _manifest_variant(tmp_path, UNITS + f"tail_includes = {value}\n", "bad-tail.toml")
+    with pytest.raises(gen.GenError, match="tail_includes|is not a path"):
+        gen.generate(bad, vendored, "toy")
+    result = _run(
+        [
+            "--manifest",
+            str(bad),
+            "--vendored",
+            str(vendored),
+            "--unit",
+            "toy",
+            "--output",
+            str(tmp_path / "bad-tail.cpp"),
+        ],
+        tmp_path,
+    )
+    assert result.returncode == 1
+    assert result.stderr.startswith("gen_fragment_units: ")

@@ -20,10 +20,12 @@ Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19
 Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and
 batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light
 Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
-(V1X-VECCURVES, N21's deviation 1). The three shaped-closure BSDFs (V1X-SHEENTOON:
-Sheen, Toon and Translucent) are rows too; their types are in the cycles-sampled set (SPEC §4). A
-node outside them has no row and :func:`export_graph` reports
-it. A Geometry output that Painterly's ShaderData does not provide has
+(V1X-VECCURVES, N21's deviation 1), V1X-N27's and V1X-NODES batch 28's Sky Texture (all four of
+its types, with the single and multiple scattering tests of batch 28), batch 23's Metallic BSDF
+(V1X-N23), and batch 25's two (V1X-N25: Wireframe and Particle Info). The three shaped-closure
+BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types are in the cycles-
+sampled set (SPEC §4). A node outside them has no row and :func:`export_graph` reports it. A
+Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
 (shader.cpp:467-493, :518-532), so ``cycles_class`` picks it and :mod:`export` uses it in place of
@@ -46,11 +48,13 @@ this module; :mod:`export` uses it.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Final, Literal, NamedTuple
 
 import bpy
+import numpy as np
 
 from ..image import alpha_type_of, classify_colorspace, frame_file_of, is_image_animated
 
@@ -67,6 +71,40 @@ EEVEE_ONLY_NODES: Final[Mapping[str, str]] = {
         "(the consumer's default is used)"
     ),
 }
+
+# The nodes Cycles 5.2.2 does not sync for a material (NODES-batch-22, V1X-NODES-22): no branch of
+# ``add_node`` creates them, so ``node == nullptr`` in ``add_nodes_inlined`` (shader.cpp:1449-1452).
+# Like EEVEE_ONLY_NODES, each is absent from the export, its links are dropped, a consumer keeps its
+# socket default, and each warns once (export.py). Script's branch (shader.cpp:878-893) builds an
+# OSL node only under WITH_OSL and use_osl(); the SVM has no OSL. AOV Output has a branch
+# (shader.cpp:1180-1185), but Painterly writes no AOV pass, so the surface is unaffected.
+CYCLES_DROPPED_NODES: Final[Mapping[str, str]] = {
+    "ShaderNodeScript": (
+        "not in Cycles' SVM: Cycles builds a Script node only with OSL, which Painterly does not "
+        "have; its links are dropped (the consumer's default is used)"
+    ),
+    "ShaderNodeSqueeze": (
+        "not in Cycles' SVM: Cycles has no node for it; its links are dropped "
+        "(the consumer's default is used)"
+    ),
+    "ShaderNodeOutputLineStyle": (
+        "not in Cycles' SVM: a Freestyle node that Cycles does not sync; its links are dropped"
+    ),
+    "ShaderNodeUVAlongStroke": (
+        "not in Cycles' SVM: a Freestyle node that Cycles does not sync; its links are dropped "
+        "(the consumer's default is used)"
+    ),
+    "ShaderNodeOutputLight": (
+        "not in Cycles' SVM: only a light's tree reads a Light Output, so a material's tree drops "
+        "it; its links are dropped (the consumer's default is used)"
+    ),
+    "ShaderNodeOutputAOV": (
+        "an AOV Output: its AOV pass is not written; the surface is unaffected"
+    ),
+}
+
+# Every node a material's export drops without a row: the EEVEE-only and the Cycles-dropped nodes.
+DROPPED_NODES: Final[Mapping[str, str]] = {**EEVEE_ONLY_NODES, **CYCLES_DROPPED_NODES}
 
 # The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
 # map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
@@ -517,6 +555,57 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     return parameters
 
 
+def _normalized_float32(vector) -> tuple[float, float, float]:
+    """Cycles' normalize() of a float3, in float32 (util/math_float3.h, the SSE4.2 branch).
+
+    blender/shader.cpp:1098-1099 normalizes the Sky Texture's sun_direction before it sets it. The
+    SSE4.2 branch divides by sqrt(_mm_dp_ps(a, a, 0x7F)), which sums (x * x + y * y) + z * z in
+    float32 (DPPS); numpy's float32 scalars round each step the same way.
+
+    Args:
+        vector: the three components (unitless).
+
+    Returns:
+        The unit vector as three Python floats, each a float32 value.
+    """
+    x, y, z = (np.float32(component) for component in vector)
+    length = np.sqrt((x * x + y * y) + z * z, dtype=np.float32)
+    return (float(x / length), float(y / length), float(z / length))
+
+
+def _sky_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' SkyTextureNode members (SkyTextureNode.inc) as blender/shader.cpp:1094-1110 sets them
+    (V1X-NODES batch 28).
+
+    Every member is read for every sky_type, as Cycles' sync does: sky_type (the lowercase of the
+    RNA identifier is the NodeEnum name), the normalized sun_direction, turbidity and ground_albedo
+    (Preetham and Hosek-Wilkie read them), and the Nishita members sun_disc, sun_size (radians),
+    sun_intensity, sun_elevation and sun_rotation (radians), altitude (metres), air_density,
+    aerosol_density and ozone_density. texture_mapping is not read, as for the other textures (N10).
+
+    Args:
+        node: a ShaderNodeTexSky.
+
+    Returns:
+        The thirteen members by Cycles member name.
+    """
+    return {
+        "sky_type": enum_name(node.sky_type),
+        "sun_direction": _normalized_float32(node.sun_direction),
+        "turbidity": float(node.turbidity),
+        "ground_albedo": float(node.ground_albedo),
+        "sun_disc": bool(node.sun_disc),
+        "sun_size": float(node.sun_size),
+        "sun_intensity": float(node.sun_intensity),
+        "sun_elevation": float(node.sun_elevation),
+        "sun_rotation": float(node.sun_rotation),
+        "altitude": float(node.altitude),
+        "air_density": float(node.air_density),
+        "aerosol_density": float(node.aerosol_density),
+        "ozone_density": float(node.ozone_density),
+    }
+
+
 def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `mapping_type`: Blender's `vector_type` RNA as a `NodeEnum` name (MappingNode.inc).
 
@@ -680,6 +769,37 @@ def _wave_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
+def _sky_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `sky_type`, `sun_direction`, `turbidity` and `ground_albedo` of the Sky Texture
+    (SkyTextureNode, the legacy parameters; blender/shader.cpp:1094-1113).
+
+    ``sky_type`` is Blender's RNA enum as a NodeEnum name (:func:`enum_name`: ``PREETHAM`` ->
+    ``preetham``, ``HOSEK_WILKIE`` -> ``hosek_wilkie``). ``sun_direction`` is the node's stored
+    vector, normalized as Cycles does (shader.cpp:1096-1099); Blender's ``sun_rotation`` and
+    ``sun_elevation`` do not change it in a background session (V1X-N27 probe), so it is read as
+    stored. A zero vector is returned unchanged (Cycles would divide by zero). The texture mapping
+    is not read, as in the batch 13 texture rows (the identity mapping).
+
+    Args:
+        node: a ``ShaderNodeTexSky`` of any of the four types (the Nishita types need V1X-NODES
+            batch 28's single and multiple scattering tables).
+
+    Returns:
+        ``{"sky_type": str, "sun_direction": (float, float, float), "turbidity": float,
+        "ground_albedo": float}``.
+    """
+    direction = tuple(float(value) for value in node.sun_direction)
+    length = math.sqrt(sum(value * value for value in direction))
+    if length != 0.0:
+        direction = tuple(value / length for value in direction)
+    return {
+        "sky_type": enum_name(node.sky_type),
+        "sun_direction": direction,
+        "turbidity": float(node.turbidity),
+        "ground_albedo": float(node.ground_albedo),
+    }
+
+
 def _clamp_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `clamp_type` (a NodeEnum name): MINMAX or RANGE (ClampNode.inc:6-8).
 
@@ -729,6 +849,25 @@ def _vector_rotate_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {
         "rotate_type": VECTOR_ROTATE_TYPE_ALIASES.get(identifier, enum_name(identifier)),
         "invert": bool(node.invert),
+    }
+
+
+def _vector_transform_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `transform_type`, `convert_from` and `convert_to` (VectorTransformNode.inc:5-14).
+
+    Args:
+        node: a ``ShaderNodeVectorTransform``. Its ``vector_type`` (POINT, VECTOR or NORMAL),
+            ``convert_from`` and ``convert_to`` (WORLD, OBJECT or CAMERA) are the identifiers
+            that shader.cpp:555-562 hands to Cycles' enums; enum_name lowercases each one.
+
+    Returns:
+        ``{"transform_type": str, "convert_from": str, "convert_to": str}``, each a NodeEnum name
+        (``point``/``vector``/``normal``; ``world``/``object``/``camera``).
+    """
+    return {
+        "transform_type": enum_name(node.vector_type),
+        "convert_from": enum_name(node.convert_from),
+        "convert_to": enum_name(node.convert_to),
     }
 
 
@@ -917,6 +1056,19 @@ def _radial_tiling_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"use_normalize": bool(node.normalize)}
 
 
+def _wireframe_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `use_pixel_size` (WireframeNode, scene/shader_nodes.cpp:6443), Blender's
+    `use_pixel_size` (blender/shader.cpp:835-839 reads `custom1`, the same bit).
+
+    Args:
+        node: a ``ShaderNodeWireframe``.
+
+    Returns:
+        ``{"use_pixel_size": bool}``.
+    """
+    return {"use_pixel_size": bool(node.use_pixel_size)}
+
+
 # The Cycles NodeEnum names of the Gabor Texture's `type` (GaborTextureNode.inc:7-10). RNA's `2D`
 # and `3D` are Cycles' names too, but `enum_name` would lowercase them, so both are listed here.
 # Private to this row.
@@ -1015,6 +1167,26 @@ def _component_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"component": enum_name(node.component)}
 
 
+def _metallic_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `distribution` and `fresnel_type` (MetallicBsdfNode, shader_nodes.cpp:2223-2330).
+
+    Both are NodeEnum names by lowercase: ``BECKMANN``, ``GGX`` and ``MULTI_GGX`` onto the three
+    distributions, ``PHYSICAL_CONDUCTOR`` and ``F82`` onto the two Fresnel types (bpy 5.2.2
+    probe, batch 23 step 1). Blender's ``custom1`` and ``custom2`` are these properties
+    (shader.cpp:620-646).
+
+    Args:
+        node: a ``ShaderNodeBsdfMetallic``.
+
+    Returns:
+        ``{"distribution": str, "fresnel_type": str}``.
+    """
+    return {
+        "distribution": enum_name(node.distribution),
+        "fresnel_type": enum_name(node.fresnel_type),
+    }
+
+
 # The Blender outputs of a row that Painterly's ShaderData (painterly/kernel/svm/shader_data.h) does
 # not provide, keyed by (idname, output name), with the reason quoted from the source. The row still
 # names them, since it transcribes the vendored definition. A link from one is dropped by
@@ -1023,10 +1195,6 @@ def _component_parameters(node: bpy.types.Node) -> dict[str, object]:
 # provided for triangles only: an analytic hit has no primitive, so its Tangent is zero and its
 # Parametric is (1, 0, 0) (shader_data.h, the analytic branch sets u = v = 0 and no dPdu).
 UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
-    ("ShaderNodeNewGeometry", "True Normal"): (
-        "ShaderData.Ng is set to the shading normal N (shader_data.h, painterly_svm_shader_setup), "
-        "not the geometric normal that NODE_GEOM_Ng reads for a smooth-shaded triangle"
-    ),
     ("ShaderNodeNewGeometry", "Pointiness"): (
         "ATTR_STD_POINTINESS is not in the object's attribute map: sync pushes only "
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
@@ -1284,6 +1452,30 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # TransparentBsdfNode.inc:3-8.
     "ShaderNodeBsdfTransparent": NodeRow("transparent_bsdf", ("Color",), ("BSDF",)),
+    # MetallicBsdfNode (V1X-N23, shader_nodes.cpp:2223-2330). The eleven linkable inputs in the
+    # definition's order (SurfaceMixWeight is SVM_INTERNAL). `distribution` and `fresnel_type` are
+    # parameters (:2232-2240). Blender shows only the sockets of the active Fresnel type: IOR and
+    # Extinction under PHYSICAL_CONDUCTOR, Base Color and Edge Tint under F82; export.py skips the
+    # unavailable ones, so Cycles keeps its own defaults for them, as the Cycles class reads only
+    # the active pair (closure.h:560-580).
+    "ShaderNodeBsdfMetallic": NodeRow(
+        "metallic_bsdf",
+        (
+            "Base Color",
+            "Normal",
+            "Edge Tint",
+            "IOR",
+            "Extinction",
+            "Tangent",
+            "Roughness",
+            "Anisotropy",
+            "Rotation",
+            "Thin Film Thickness",
+            "Thin Film IOR",
+        ),
+        ("BSDF",),
+        _metallic_parameters,
+    ),
     # SheenBsdfNode.inc (V1X-SHEENTOON, shader_nodes.cpp:2552-2590). `Color`, `Normal`, `Roughness`;
     # SurfaceMixWeight is SVM_INTERNAL. `distribution` is a parameter: Blender's ASHIKHMIN (velvet)
     # and MICROFIBER (sheen) lowercase onto the NodeEnum names `ashikhmin` and `microfiber`.
@@ -1317,6 +1509,14 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # unavailable (bpy 5.2.2 probe, V1X-HOLDOUT), and Cycles' SurfaceMixWeight is SVM_INTERNAL, so
     # the row names none. The output is the closure ``Holdout``.
     "ShaderNodeHoldout": NodeRow("holdout", (), ("Holdout",)),
+    # RayPortalBsdfNode (scene/shader_nodes.cpp:2957-2970, vendored by V1X-NODES batch 33). Color is
+    # the closure weight; Position (LINK_POSITION) is the restart point, which Cycles takes as the
+    # hit point when unlinked (SVM stack_load_float3_default); Direction is the restart direction,
+    # and zero means -wi. SurfaceMixWeight is SVM_INTERNAL and Blender's Weight is unavailable (bpy
+    # 5.2.2 probe), so the row names neither. The output is the closure ``BSDF``.
+    "ShaderNodeBsdfRayPortal": NodeRow(
+        "ray_portal_bsdf", ("Color", "Position", "Direction"), ("BSDF",)
+    ),
     # BackgroundNode.inc:3-9. `SurfaceMixWeight` is SVM_INTERNAL (:7) and Blender's own `Weight`
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
@@ -1420,7 +1620,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # GeometryNode.inc:3-15. No linkable input; the nine outputs are the Cycles names. Which of them
     # Painterly provides is UNPROVIDED_OUTPUTS' business (N15 step 1's probe): Position, Normal,
     # Tangent, Incoming, Parametric and Backfacing (NODE_LIGHT_PATH, which reads SD_BACKFACING,
-    # shader_data.h:116-122) are provided; True Normal, Pointiness and Random Per Island are not.
+    # shader_data.h:116-122) and True Normal (NODE_GEOM_Ng, the geometric sd->Ng of a triangle,
+    # shader_data.h:171) are provided; Pointiness and Random Per Island are not.
     "ShaderNodeNewGeometry": NodeRow(
         "geometry",
         (),
@@ -1442,6 +1643,12 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeTexEnvironment": NodeRow(
         "environment_texture", ("Vector",), ("Color", "Alpha"), _environment_texture_parameters
     ),
+    # SkyTextureNode.inc:22-23: one linkable input, `Vector` (LINK_TEXTURE_GENERATED), and one
+    # output, `Color`. The parameters are `sky_type` (:10) and the legacy `sun_direction`,
+    # `turbidity` and `ground_albedo` (:26-28); the Nishita members (:12-21) are read for the
+    # Nishita types (V1X-NODES batch 28), and the texture mapping is not read, as in the batch 13
+    # rows (see _sky_texture_parameters).
+    "ShaderNodeTexSky": NodeRow("sky_texture", ("Vector",), ("Color",), _sky_texture_parameters),
     # ClampNode.inc:3-14. `Value`, `Min` and `Max` are floats, the output `Result`; `clamp_type` is
     # a parameter (:6-8), read from Blender's `clamp_type` (shader.cpp:533-536).
     "ShaderNodeClamp": NodeRow("clamp", ("Value", "Min", "Max"), ("Result",), _clamp_parameters),
@@ -1535,8 +1742,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # in
     # Cycles' order. All fifteen are exact under the path state a node graph sees (SPEC §6, R2;
     # V1X-LIGHTPATH):
-    # Is Shadow Ray and Is Volume Scatter Ray are 0, and Portal Depth is 0 (Painterly has no
-    # portals).
+    # Is Shadow Ray and Is Volume Scatter Ray are 0. Portal Depth counts the Ray Portal restarts of
+    # the path (V1X-NODES batch 33; path_state.h).
     "ShaderNodeLightPath": NodeRow(
         "light_path",
         (),
@@ -1652,6 +1859,33 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # AttributeNode, which finds nothing on a mesh surface.
     "ShaderNodeVolumeInfo": NodeRow(
         "volume_info", (), ("Color", "Density", "Flame", "Temperature")
+    ),
+    # VectorTransformNode.inc:3-20 (V1X-VECTRANSFORM, batch 24). One linkable input `Vector` and one
+    # output `Vector`; `Type`, `Convert From` and `Convert To` are the parameters (SOCKET_ENUM,
+    # not SOCKET_IN_). The enum identifiers of bpy 5.2.2 lowercase onto the NodeEnum names.
+    "ShaderNodeVectorTransform": NodeRow(
+        "vector_transform", ("Vector",), ("Vector",), _vector_transform_parameters
+    ),
+    # WireframeNode.NODE_DEFINE (scene/shader_nodes.cpp:6440-6449): `Size` in, `Fac` out, and
+    # `use_pixel_size` (the Pixel Size mode). Pixel Size reads the hit's compact dP, which
+    # ShaderData sets from the ray differentials (shader_data.h, painterly_hit_dP).
+    "ShaderNodeWireframe": NodeRow("wireframe", ("Size",), ("Fac",), _wireframe_parameters),
+    # ParticleInfoNode.NODE_DEFINE (scene/shader_nodes.cpp:4730-4747): no input, and the eight
+    # outputs in Cycles' order (Rotation is `#if 0` upstream and has no socket). Each reads the
+    # particles array's entry of the object's particle_index, which is 0 on a mesh: constant.
+    "ShaderNodeParticleInfo": NodeRow(
+        "particle_info",
+        (),
+        (
+            "Index",
+            "Random",
+            "Age",
+            "Lifetime",
+            "Location",
+            "Size",
+            "Velocity",
+            "Angular Velocity",
+        ),
     ),
 }
 

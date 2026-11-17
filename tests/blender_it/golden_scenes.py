@@ -402,6 +402,12 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "attribute_point_float": _batch_builder(
         "golden_batch_20_scenes.py", "attribute_point_float_scene"
     ),
+    # Batch 22 (V1X-NODES-22): golden_batch_22_scenes.py, loaded by path when its scene is called.
+    "script_dropped": _batch_builder("golden_batch_22_scenes.py", "script_dropped_scene"),
+    "squeeze_dropped": _batch_builder("golden_batch_22_scenes.py", "squeeze_dropped_scene"),
+    "aov_output_unaffected": _batch_builder(
+        "golden_batch_22_scenes.py", "aov_output_unaffected_scene"
+    ),
     # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
     "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
     "smooth_sphere_fresnel": _batch_builder(
@@ -556,6 +562,30 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "gabor_2d": _batch_builder("golden_batch_21_scenes.py", "gabor_2d_scene"),
     "gabor_3d": _batch_builder("golden_batch_21_scenes.py", "gabor_3d_scene"),
     "vector_curves": _batch_builder("golden_batch_21_scenes.py", "vector_curves_scene"),
+    # Batch 24 (V1X-VECTRANSFORM): golden_batch_24_scenes.py, loaded by path when called.
+    "point_world_to_object": _batch_builder(
+        "golden_batch_24_scenes.py", "point_world_to_object_scene"
+    ),
+    "vector_camera_to_world": _batch_builder(
+        "golden_batch_24_scenes.py", "vector_camera_to_world_scene"
+    ),
+    "normal_object_to_camera": _batch_builder(
+        "golden_batch_24_scenes.py", "normal_object_to_camera_scene"
+    ),
+    # Batch 25 (V1X-N25): golden_batch_25_scenes.py, loaded by path when its scene is called.
+    "wireframe_size": _batch_builder("golden_batch_25_scenes.py", "wireframe_size_scene"),
+    # Batch 26 (V1X-NODES 26): golden_batch_26_scenes.py, loaded by path when its scene is called.
+    "true_normal_sphere": _batch_builder("golden_batch_26_scenes.py", "true_normal_sphere_scene"),
+    # Batch 23 (V1X-N23): golden_batch_23_scenes.py, the Metallic BSDF under a constant world.
+    "metallic_f82_ggx": _batch_builder("golden_batch_23_scenes.py", "f82_ggx_scene"),
+    "metallic_f82_beckmann": _batch_builder("golden_batch_23_scenes.py", "f82_beckmann_scene"),
+    "metallic_f82_multi_ggx": _batch_builder("golden_batch_23_scenes.py", "f82_multi_ggx_scene"),
+    "metallic_physical_gold": _batch_builder("golden_batch_23_scenes.py", "physical_gold_scene"),
+    # Batch 27 (V1X-N27): golden_batch_27_scenes.py, loaded by path when its scene is called.
+    "sky_preetham_world": _batch_builder("golden_batch_27_scenes.py", "sky_preetham_world_scene"),
+    "sky_hosek_world": _batch_builder("golden_batch_27_scenes.py", "sky_hosek_world_scene"),
+    "sky_preetham_plane": _batch_builder("golden_batch_27_scenes.py", "sky_preetham_plane_scene"),
+    "sky_hosek_plane": _batch_builder("golden_batch_27_scenes.py", "sky_hosek_plane_scene"),
     # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
@@ -603,6 +633,23 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
         "golden_light_path_scenes.py", "light_path_ray_length_scene"
     ),
     "light_path_glossy": _batch_builder("golden_light_path_scenes.py", "light_path_glossy_scene"),
+    # Batch 28 (V1X-NODES batch 28): golden_batch_28_scenes.py, loaded by path when called.
+    "sky_single_scattering_plane": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_single_scattering_plane_scene"
+    ),
+    "sky_multiple_scattering_plane": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_multiple_scattering_plane_scene"
+    ),
+    "sky_single_scattering_world": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_single_scattering_world_scene"
+    ),
+    "sky_multiple_scattering_world": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_multiple_scattering_world_scene"
+    ),
+    # Batch 33 (V1X-NODES, Ray Portal BSDF): golden_batch_33_scenes.py, loaded by path when its
+    # scene is called. The knobs of each scene are in SCENE_KNOB_OVERRIDES of render_golden.py.
+    "ray_portal": _batch_builder("golden_batch_33_scenes.py", "ray_portal_scene"),
+    "ray_portal_cycles": _batch_builder("golden_batch_33_scenes.py", "ray_portal_cycles_scene"),
 }
 # V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
 # module imports bpy only in its builder, so its table loads here without a cycle.
