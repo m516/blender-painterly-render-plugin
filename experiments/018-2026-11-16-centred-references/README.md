@@ -1,7 +1,7 @@
 # Experiment 018: do centred Cycles references bring the Generated-driven scenes within the band? (EXP-018)
 
-Status: pre-registered (2026-11-16). Background, Hypothesis and Method are committed before any render of this
-experiment; Results and Conclusion are pending. Paths without a prefix are this repository's; `cycles/` is Blender v5.2.2's
+Status: results recorded (2026-11-16). Background, Hypothesis and Method were committed before any render of this
+experiment (cc750da) and are unchanged. Paths without a prefix are this repository's; `cycles/` is Blender v5.2.2's
 `intern/cycles` (`.cache/vendor/blender-v5.2.2/intern/cycles`).
 
 ## Background
@@ -128,8 +128,93 @@ twice and must be bit-identical.
 
 ## Results
 
-Pending.
+Run on 2026-11-16 with the scripts of commit f474ef0 (pre-registration cc750da), Blender 5.2.2, the extension built by
+`make.sh extension` in this worktree (zip sha256 in `out/zip_sha256.txt`). **Deviation:** the pre-registration says 16 scenes;
+its list has 15 names, and all 15 were rendered. Band units are `max |difference| / 2^-30` over RGBA after
+`golden_rule.scene_linear` (the golden test's own rule); "values" counts pixel x channel out of 4096 per RGB channel.
+Numbers are in `results.json`.
+
+**Post-render edits.** After the renders, the three scripts were reformatted and their long lines wrapped for `ruff` (the tree's lint covers `experiments/`), the scene count in `render.py`'s docstring corrected to 15, and one `print` line of `analyse.py` reworded. No logic changed; `analyse.py` was re-run and `results.json` is byte-identical.
+
+**Checks.** Every Cycles render logged `Using default CPU kernels.` (`render_cycles_sse42` raises otherwise). Repetition 2
+equals repetition 1 bit for bit for every C, C_centre and P render, and for both lever-set modes (H8). The default-mode lever
+set reproduces experiment 012: the same changed counts for L1-L10 (1537, 0, 0, 0, 5190, 4993, 2540, 3455, 3567, 4865) and
+N1-N5 (5759, 4592, 5845, 6276, 8343), and the same band `2^-30`, 8881 values with a spread.
+
+**Scenes** (band units; P is the Painterly render with the golden knobs, C the default-sample Cycles render, C_centre the
+centred one):
+
+| scene | P vs C | P vs C_centre | C vs C_centre |
+|---|---|---|---|
+| gen (B9) | 0.875 (4096/4096/681 values) | 0.25 (1226/1773/530) | 0.75 (3976/4096/151) |
+| gen_baked | 0.75 | 0.125 (0/10/0) | 0.75 (3991/4096/151) |
+| noise | 3.125 | 1.625 (1380/0/0) | 2.5 |
+| noise_baked | 2.5 | 0.1875 (7/0/0) | 2.5 |
+| voronoi (committed control) | 0 | 0 | 0 (0/0/0) |
+| voronoi_distance_scaled | 1.312 | 0.5625 (1498 each) | 1.312 |
+| voronoi_distance_scaled_baked | 1.312 | 0.1875 (10 each) | 1.312 |
+| magic | 26.06 | 11.56 (1528/1416/1486) | 22.25 |
+| magic_baked | 19.69 | 0 | 19.69 |
+| wave_bands | 4.125 | 3 (1372 each) | 4.125 |
+| wave_bands_baked | 4.125 | 1.062 (614 each) | 4.125 |
+| wave_rings | 2.125 | 1.625 (1294 each) | 2.125 |
+| wave_rings_baked | 2.125 | 1.125 (638 each) | 2.125 |
+| hsv | 2.25 | 1.875 (1408/1725/1131) | 2.812 |
+| hsl | 2.625 | 1.5 (1400/1069/1160) | 2.25 |
+
+The default-sample P vs C column reproduces experiment 016 (Magic 26.06, Wave 4.125 and 2.125, Voronoi distance-scaled 1.312)
+and B9 (gen 0.875). It differs from the V1X-N16 gap note for HSV (2.25 here, 2.125 there); that is not explained here.
+
+**Lever band on centred references** (`measure_centred_levers.py`). Centred mode: band `2^-30` (9.313225746154785e-10), 8779
+values with a spread (default 8881). Levers against the centred reference: L1 (baked) 0.25 band, L2-L4 (seeds) 0, L5/L6 0.5,
+L7 0.75, L8 0.25, L9 0.5, L10 0.25 (the maximum of these sets the band). Non-levers: N1-N4 (camera by filter_width/2)
+329.25 band each, changed 4456-5462 values; **N5 (filter BOX) changes 0 values**. Stand-ins C1-C4: 2.07e6 to 4.18e6 band units.
+
+**Hypotheses** (H1-H8 as pre-registered):
+- **H1 (the reference moves): refuted for voronoi.** 14 of 15 scenes change under centring; voronoi (quantized Generated)
+  changes on 0 values.
+- **H2 (texcoord_generated within the band): supported.** gen 0.25 (predicted 0.251), gen_baked 0.125 (predicted 0.125).
+- **H3 (the instance is the remaining unbaked difference): partly refuted.** noise_baked 0.1875 (within), noise 1.625 (outside);
+  magic_baked 0 (within), magic 11.56 (outside): as predicted. Voronoi distance-scaled unbaked is 0.5625, within the band; the
+  prediction was outside, so refuted for that scene.
+- **H4 (Wave stays outside): supported.** All four Wave scenes are at least 1.004 band units (3, 1.062, 1.625, 1.125).
+  The magnitudes differ from 017's (3.012, 1.004, 1.506, 1.004) on the same scene names; the cause is not identified (017's
+  Painterly render was on 46ea3d6 with blender units).
+- **H5 (committed Voronoi golden holds): supported.** 0 under both references.
+- **H6 (band unchanged): supported.** Centred band is exactly `2^-30`.
+- **H7 (batch 16 HSV and HSL stay outside): supported.** 1.875 and 1.5 band units.
+- **H8 (determinism): supported.**
+
+**Decision rule D1** (pre-registered). (a) band equals `2^-30`: true. (c) gen within the band on centred references: true
+(0.25). (d) determinism: true. (b) every non-lever and stand-in outside the band: **false**, because N5 changes 0 values
+(0 band units). Under the rule as written, golden references do not switch. D2: all scenes would use the single band
+`2^-30`; the scenes above it are listed in the Conclusion as gaps.
 
 ## Conclusion
 
-Pending.
+**Decision (D1, as pre-registered): do not switch the golden references to centred sampling.** Condition (b) fails on
+N5, the BOX filter, which changes zero centred values. This is by construction: `override_pixel_jitter_sample` replaces the
+filter-table raster offset (`intern/cycles/kernel/camera/camera.h:466-467`), so the filter type no longer reaches the
+sample at this width. N5 was a non-lever only because the default sample depends on the filter. Read strictly, the rule
+says no. Excluding N5 would make (b) hold, but that is a different rule. Opus can decide whether to state one, and it must
+be stated before any new render. The numbers here do not decide that.
+
+**What the centred references do (measured, not decided):**
+- The band is unchanged: `2^-30` on centred references, from the same ten levers. B9's `texcoord_generated` moves from
+  0.875 to 0.25 band units, so it passes with margin.
+- Within the band (≤ 1): gen, gen_baked, voronoi, voronoi_distance_scaled (and baked), magic_baked, noise_baked.
+- Outside: noise (1.625), magic (11.56), the four Wave scenes (1.06 to 3), HSV (1.875) and HSL (1.5). Noise and Magic's
+  unbaked residual is the instance difference (017, H3). Wave's residual on identical Generated is the reciprocal-form
+  question (017 addendum item 2), which centring does not touch. HSV and HSL are not explained by 017's mechanisms.
+- So centring is necessary for the B9 golden and for Magic baked and Noise baked, but it does not close the Generated-driven
+  gaps by itself.
+
+**Proposed card section (not adopted; for Opus).**
+> *V1X-GEOM-PARITY step 1, centred references (to decide).* `tests/blender_it/render_golden.py` sets
+> `scene.cycles.use_pixel_jitter = True` and `scene["override_pixel_jitter_sample"] = (-0.5, -0.5)` before the Cycles
+> render, as `experiments/018-…/render.py` does. Band unchanged (`golden_rule.BAND` = 2^-30, re-measured on centred
+> references: `measure_centred_levers.py --mode centred`). Golden gaps recorded with numbers, never re-banded: noise, magic,
+> wave_bands, wave_rings (baked and unbaked), hsv, hsl. The switch needs a ruling on the N5 condition first.
+
+**Open items for Opus:** the N5 rule question above; whether the Wave reciprocal form (017) is correct for the reference
+build; the HSV default-band discrepancy (2.25 here, 2.125 in the N16 note); and 017-vs-018 Wave magnitudes.

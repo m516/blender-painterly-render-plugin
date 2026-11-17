@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """EXP-018 analysis (host, numpy only): reads out/, writes results.json.
 
-Run from the repository root with the project environment: ``python experiments/018-2026-11-16-centred-references/analyse.py``.
-Compares the renders with the golden rule's own functions (``golden_rule.py``), decides D1-D2 and the H1-H8 verdicts
+Run from the repository root with the project environment: ``python
+experiments/018-2026-11-16-centred-references/analyse.py``.
+Compares the renders with the golden rule's own functions (``golden_rule.py``), decides D1-D2 and
+the H1-H8 verdicts
 as stated in README.md's Hypothesis and Method, and prints a table.
 """
 
@@ -44,7 +46,10 @@ def gap(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def determinism(name_a: str, name_b: str, scenes: list[str]) -> bool:
-    return all(filecmp.cmp(OUT / name_a / f"{s}.npy", OUT / name_b / f"{s}.npy", shallow=False) for s in scenes)
+    return all(
+        filecmp.cmp(OUT / name_a / f"{s}.npy", OUT / name_b / f"{s}.npy", shallow=False)
+        for s in scenes
+    )
 
 
 def load(sub: str, scene: str) -> np.ndarray:
@@ -81,7 +86,9 @@ def main() -> None:
         levers[mode] = {"deterministic": same, **json.loads(r1.read_text())}
     results["levers"] = levers
     lc = levers["centred"]
-    not_lever_gaps = {k: v["max_abs_difference"] / lc["rule"]["band"] for k, v in lc["not_levers"].items()}
+    not_lever_gaps = {
+        k: v["max_abs_difference"] / lc["rule"]["band"] for k, v in lc["not_levers"].items()
+    }
     stand_in_gaps = {k: v["band_units"] for k, v in lc["stand_ins"].items()}
     d1 = {
         "a_band_equals_2_pow_minus_30": lc["rule"]["band"] == BAND,
@@ -97,20 +104,30 @@ def main() -> None:
     within = {s: table[s]["P_vs_C_centre"]["band_units"] <= 1 for s in scenes}
     H = {
         "H1": all(sum(table[s]["C_vs_C_centre"]["values"]) > 0 for s in scenes),
-        "H2": table["gen"]["P_vs_C_centre"]["band_units"] <= 1 and table["gen_baked"]["P_vs_C_centre"]["band_units"] <= 1,
-        "H3": within["noise_baked"] and not within["noise"] and within["magic_baked"] and not within["magic"]
-        and within["voronoi_distance_scaled_baked"] and not within["voronoi_distance_scaled"],
-        "H4": all(table[s]["P_vs_C_centre"]["band_units"] >= 1.004 for s in
-                  ("wave_bands", "wave_bands_baked", "wave_rings", "wave_rings_baked")),
+        "H2": table["gen"]["P_vs_C_centre"]["band_units"] <= 1
+        and table["gen_baked"]["P_vs_C_centre"]["band_units"] <= 1,
+        "H3": within["noise_baked"]
+        and not within["noise"]
+        and within["magic_baked"]
+        and not within["magic"]
+        and within["voronoi_distance_scaled_baked"]
+        and not within["voronoi_distance_scaled"],
+        "H4": all(
+            table[s]["P_vs_C_centre"]["band_units"] >= 1.004
+            for s in ("wave_bands", "wave_bands_baked", "wave_rings", "wave_rings_baked")
+        ),
         "H5": table["voronoi"]["P_vs_C_centre"]["band_units"] <= 1,
         "H6": lc["rule"]["band_equals_golden_band"],
-        "H7": table["hsv"]["P_vs_C_centre"]["band_units"] > 1 and table["hsl"]["P_vs_C_centre"]["band_units"] > 1,
-        "H8": all(det.values()) and levers["default"]["deterministic"] and levers["centred"]["deterministic"],
+        "H7": table["hsv"]["P_vs_C_centre"]["band_units"] > 1
+        and table["hsl"]["P_vs_C_centre"]["band_units"] > 1,
+        "H8": all(det.values())
+        and levers["default"]["deterministic"]
+        and levers["centred"]["deterministic"],
     }
     results["H"] = H
     (HERE / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
-    print("scene | P vs C (values, band) | P vs C_centre (values, band) | C vs C_centre (values, band)")
+    print("scene | P vs C | P vs C_centre | C vs C_centre (values, band units)")
     for s in scenes:
         r = table[s]
         print(

@@ -1,22 +1,25 @@
 # SPDX-FileCopyrightText: 2026 The Painterly Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""EXP-018: Cycles references on the default and the centred sample, and Painterly, for 16 golden scenes.
+"""EXP-018: Cycles references on the default and the centred sample, and Painterly, for 15 scenes.
 
 Two halves in one file, as experiment 017's ``render.py``:
 
-- **Host** (``python render.py [stage ...]``): runs Blender once per stage and repetition, one process at a time.
-  Stages, in order: ``install`` (the extension zip into a fresh profile under ``out/profile``), ``prepare`` (build
-  and save every scene), ``cycles`` (variants ``C`` and ``C_centre``, SSE4.2 kernel, two repetitions each),
-  ``painterly`` (two repetitions, the golden harness's ``PAINTERLY_KNOBS`` in ``smallpaint`` units).
+- **Host** (``python render.py [stage ...]``): runs Blender once per stage and repetition, one
+  process at a time. Stages, in order: ``install`` (the extension zip into a fresh profile under
+  ``out/profile``), ``prepare`` (build and save every scene), ``cycles`` (variants ``C`` and
+  ``C_centre``, SSE4.2 kernel, two repetitions each), ``painterly`` (two repetitions, the golden
+  harness's ``PAINTERLY_KNOBS`` in ``smallpaint`` units).
 - **Blender** (``blender -b --factory-startup --python render.py -- <mode> ...``).
 
-Differences from experiment 017's script: every scene is rendered with ``render_golden.render_cycles_sse42``, which
-checks Cycles' kernel line for every render (017 checked only the first process); Painterly uses the golden
-harness's knobs and units (``render_golden.painterly_configure``), so ``P`` is the value the golden test compares.
+Differences from experiment 017's script: every scene is rendered with
+``render_golden.render_cycles_sse42``, which checks Cycles' kernel line for every render (017
+checked only the first process); Painterly uses the golden harness's knobs and units
+(``render_golden.painterly_configure``), so ``P`` is the value the golden test compares.
 
-``C_centre`` sets ``scene.cycles.use_pixel_jitter`` and the custom property ``override_pixel_jitter_sample`` to
-``(-0.5, -0.5)``: Cycles then samples at ``(x, y) - pixel_jitter`` (``intern/cycles/kernel/camera/camera.h:466-467``),
-the exact pixel centre.
+``C_centre`` sets ``scene.cycles.use_pixel_jitter`` and the custom property
+``override_pixel_jitter_sample`` to ``(-0.5, -0.5)``: Cycles then samples at
+``(x, y) - pixel_jitter`` (``intern/cycles/kernel/camera/camera.h:466-467``), the exact pixel
+centre.
 """
 
 from __future__ import annotations
@@ -114,7 +117,8 @@ def _worker_cycles(scenes_dir: Path, out_dir: Path, centre: bool) -> None:
             "use_pixel_jitter": bool(scene.cycles.use_pixel_jitter),
             "override": list(scene.get("override_pixel_jitter_sample", [])),
         }
-        # render_cycles_sse42 sets the SSE4.2 kernel, renders, and checks Cycles' kernel line in this render's log.
+        # render_cycles_sse42 sets the SSE4.2 kernel, renders, and checks Cycles' kernel line in
+        # this render's log.
         pixels = render.render_cycles_sse42(out_dir, name, scene, golden.SIZE)
         np.save(out_dir / f"{name}.npy", pixels)
         print(f"render: cycles {name} done", flush=True)
@@ -140,7 +144,8 @@ def _worker_painterly(scenes_dir: Path, out_dir: Path) -> None:
         (out_dir / f"{name}-render-result.exr").unlink(missing_ok=True)
         print(f"render: painterly {name} done", flush=True)
     (out_dir / "facts.json").write_text(
-        json.dumps({"blender": bpy.app.version_string, "knobs": render.PAINTERLY_KNOBS}, indent=1) + "\n",
+        json.dumps({"blender": bpy.app.version_string, "knobs": render.PAINTERLY_KNOBS}, indent=1)
+        + "\n",
         encoding="utf-8",
     )
 
@@ -181,9 +186,13 @@ def run_blender(args: list[str], log: Path, env: dict[str, str] | None = None) -
 
 
 def _zip_path() -> Path:
-    path = Path((REPO_ROOT / "build" / "extension" / "zip_path.txt").read_text(encoding="utf-8").strip())
+    path = Path(
+        (REPO_ROOT / "build" / "extension" / "zip_path.txt").read_text(encoding="utf-8").strip()
+    )
     if not path.is_file():
-        raise SystemExit(f"render.py: the extension zip {path} does not exist; run make.sh extension")
+        raise SystemExit(
+            f"render.py: the extension zip {path} does not exist; run make.sh extension"
+        )
     return path
 
 
@@ -191,7 +200,8 @@ def host_main(stages: list[str]) -> int:
     scenes_dir = OUT / "scenes"
     for stage in stages or ["install", "prepare", "cycles", "painterly"]:
         if stage == "install":
-            # A fresh profile, as tests/blender_it/test_golden.py's install (`extension install-file -r user_default -e`).
+            # A fresh profile, as tests/blender_it/test_golden.py's install (`extension install-file
+            # -r user_default -e`).
             if PROFILE.exists():
                 raise SystemExit(f"render.py: {PROFILE} exists; remove it for a fresh install")
             PROFILE.mkdir(parents=True)
@@ -202,7 +212,16 @@ def host_main(stages: list[str]) -> int:
             log.parent.mkdir(parents=True, exist_ok=True)
             with log.open("w", encoding="utf-8") as handle:
                 proc = subprocess.run(
-                    [str(BLENDER), "--command", "extension", "install-file", "-r", "user_default", "-e", str(zip_path)],
+                    [
+                        str(BLENDER),
+                        "--command",
+                        "extension",
+                        "install-file",
+                        "-r",
+                        "user_default",
+                        "-e",
+                        str(zip_path),
+                    ],
                     stdout=handle,
                     stderr=subprocess.STDOUT,
                     env=env,
@@ -210,7 +229,9 @@ def host_main(stages: list[str]) -> int:
             if proc.returncode != 0:
                 raise RuntimeError(f"extension install-file failed ({proc.returncode}); log {log}")
             (OUT / "zip_sha256.txt").write_text(
-                subprocess.run(["sha256sum", str(zip_path)], capture_output=True, text=True, check=True).stdout,
+                subprocess.run(
+                    ["sha256sum", str(zip_path)], capture_output=True, text=True, check=True
+                ).stdout,
                 encoding="utf-8",
             )
         elif stage == "prepare":
@@ -219,7 +240,12 @@ def host_main(stages: list[str]) -> int:
             for variant, centre in CYCLES_VARIANTS.items():
                 for rep in range(1, REPETITIONS + 1):
                     run_blender(
-                        ["cycles", str(scenes_dir), str(OUT / f"{variant}-r{rep}"), "1" if centre else "0"],
+                        [
+                            "cycles",
+                            str(scenes_dir),
+                            str(OUT / f"{variant}-r{rep}"),
+                            "1" if centre else "0",
+                        ],
                         OUT / "logs" / f"{variant}-r{rep}.log",
                     )
         elif stage == "painterly":
@@ -239,6 +265,7 @@ def host_main(stages: list[str]) -> int:
 
 if __name__ == "__main__":
     if "--" in sys.argv:
-        # Blender's `--python render.py -- <mode> ...`: everything after the "--" is the Blender half's argument list.
+        # Blender's `--python render.py -- <mode> ...`: everything after the "--" is the Blender
+        # half's argument list.
         sys.exit(blender_main(sys.argv[sys.argv.index("--") + 1 :]))
     sys.exit(host_main(sys.argv[1:]))

@@ -37,13 +37,26 @@ COLOUR_CHANNELS = 3
 CENTRE_JITTER = (-0.5, -0.5)
 
 DESCRIPTIONS: dict[str, str] = {
-    "L1": "baked", "L2": "seed 1", "L3": "seed 2", "L4": "seed 3",
-    "L5": "vertex x +1 ulp", "L6": "vertex x -1 ulp", "L7": "camera x +1 ulp", "L8": "camera x -1 ulp",
-    "L9": "camera y +1 ulp", "L10": "camera y -1 ulp",
-    "N1": "camera x +filter_width/2", "N2": "camera x -filter_width/2",
-    "N3": "camera y +filter_width/2", "N4": "camera y -filter_width/2", "N5": "filter type BOX",
-    "F1": "filter type GAUSSIAN", "C1": "constant 0.5 grey", "C2": "TexCoord UV",
-    "C3": "TexCoord Object", "C4": "camera x +1 px",
+    "L1": "baked",
+    "L2": "seed 1",
+    "L3": "seed 2",
+    "L4": "seed 3",
+    "L5": "vertex x +1 ulp",
+    "L6": "vertex x -1 ulp",
+    "L7": "camera x +1 ulp",
+    "L8": "camera x -1 ulp",
+    "L9": "camera y +1 ulp",
+    "L10": "camera y -1 ulp",
+    "N1": "camera x +filter_width/2",
+    "N2": "camera x -filter_width/2",
+    "N3": "camera y +filter_width/2",
+    "N4": "camera y -filter_width/2",
+    "N5": "filter type BOX",
+    "F1": "filter type GAUSSIAN",
+    "C1": "constant 0.5 grey",
+    "C2": "TexCoord UV",
+    "C3": "TexCoord Object",
+    "C4": "camera x +1 px",
 }
 
 
@@ -62,7 +75,10 @@ rule = load_by_path("golden_rule", GOLDEN_DIR / "golden_rule.py")
 
 
 def cycles_render(variant: dict[str, object], label: str, centred: bool) -> np.ndarray:
-    """Render the golden scene with ``variant`` in Cycles (SSE4.2, log-checked); return the raw Render Result."""
+    """Render the golden scene with ``variant`` in Cycles (SSE4.2, log-checked).
+
+    Returns the raw Render Result.
+    """
     scene = golden.build(**variant)
     if centred:
         scene.cycles.use_pixel_jitter = True
@@ -99,7 +115,9 @@ def main(argv: list[str]) -> int:
             for key, variant in group.items()
         }
 
-    def entries(group: dict[str, dict[str, object]], rendered: dict[str, np.ndarray]) -> dict[str, object]:
+    def entries(
+        group: dict[str, dict[str, object]], rendered: dict[str, np.ndarray]
+    ) -> dict[str, object]:
         return {
             key: {"name": DESCRIPTIONS[key], "variant": variant} | compare(rendered[key], ref)
             for key, variant in group.items()
@@ -121,7 +139,9 @@ def main(argv: list[str]) -> int:
         "reference": {
             "max": ref_max,
             "min": float(ref_rgb.min()),
-            "distinct_values_per_channel": [int(np.unique(ref_rgb[..., c]).size) for c in range(COLOUR_CHANNELS)],
+            "distinct_values_per_channel": [
+                int(np.unique(ref_rgb[..., c]).size) for c in range(COLOUR_CHANNELS)
+            ],
         },
         "levers": entries(golden.LEVERS, lever_maps),
         "not_levers": entries(golden.NOT_LEVERS, not_lever_maps),
@@ -137,9 +157,13 @@ def main(argv: list[str]) -> int:
     stand_ins: dict[str, object] = {}
     for key, variant in golden.STAND_INS.items():
         stats = compare(stand_in_maps[key], ref)
-        stand_ins[key] = {"name": DESCRIPTIONS[key], "variant": variant} | stats | {
-            "band_units": stats["max_abs_difference"] / band,  # type: ignore[operator]
-        }
+        stand_ins[key] = (
+            {"name": DESCRIPTIONS[key], "variant": variant}
+            | stats
+            | {
+                "band_units": stats["max_abs_difference"] / band,  # type: ignore[operator]
+            }
+        )
     result["stand_ins"] = stand_ins
 
     text = json.dumps(result, indent=2) + "\n"
