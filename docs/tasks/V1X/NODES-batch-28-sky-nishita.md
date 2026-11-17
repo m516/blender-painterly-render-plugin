@@ -45,3 +45,21 @@ Card 27 (the row, the `NODE_TEX_SKY` case and the evaluator).
   direction input. MULTIPLE_SCATTERING bakes a float image, so its result follows the image sampler (batch 10): a miss is a
   gap with its numbers.
 - Mutations: drop the sun disc term; swap `air_density` and `aerosol_density`; use elevation as rotation.
+
+## Results (2026-11-17, task/nb28)
+
+### Golden scenes
+
+Band: 2^-30 = 9.313225746154785e-10 (golden_rule.BAND). Cycles' radiance is capped at SKY_CLAMP = 0.5, inside
+DOMAIN_MAX. Measured by `pytest tests/blender_it/test_golden_batch_28.py` with `BLENDER` set (the two committed
+scenes ran in 3.4 s; the two gaps in 4.8 s, each in the foreground).
+
+| scene | committed or gap | max\|P-C\| | ratio to 2^-30 | cycles_max |
+|---|---|---|---|---|
+| sky_single_scattering_plane | committed | 0.0 | 0.0 | 0.5 |
+| sky_multiple_scattering_plane | committed | 0.0 | 0.0 | 0.5 |
+| sky_single_scattering_world | gap (misses the band; radiance in domain) | 2.7939677238464355e-09 | 3.0 | 0.5 |
+| sky_multiple_scattering_world | gap (misses the band; radiance in domain) | 3.3760443329811096e-09 | 3.625 | 0.5 |
+
+The world scenes' gap is a few float32 ulps at radiance near 0.03 (Painterly's camera rays are double precision,
+Cycles' are float). The band is not widened.
