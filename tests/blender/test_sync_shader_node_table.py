@@ -164,7 +164,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-nine idnames and seventy-eight Cycles rows (V1X-NODES batch 33 adds the Ray Portal
+    """Eighty idnames and seventy-nine Cycles rows (V1X-NODES batch 31 adds Raycast). Before it,
+    seventy-nine idnames and seventy-eight Cycles rows (V1X-NODES batch 33 adds the Ray Portal
     BSDF); before it, seventy-eight idnames and seventy-seven rows (V1X-N27 adds Sky Texture, which
     batch 28 completes; V1X-N23 adds the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
 
@@ -272,6 +273,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeVectorTransform",
         "ShaderNodeWireframe",
         "ShaderNodeParticleInfo",
+        "ShaderNodeRaycast",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -352,6 +354,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "vector_transform",
         "wireframe",
         "particle_info",
+        "raycast",
     }
 
 

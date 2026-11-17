@@ -352,11 +352,10 @@ inline ShaderData painterly_svm_test_shader_data(const KernelGlobalsCPU &globals
   return sd;
 }
 
-/* The node feature mask of Cycles' surface shading without ray-traced nodes
- * (kernel/integrator/shade_surface.h:906). It lacks KERNEL_FEATURE_NODE_VOLUME, so the
- * *_DERIVATIVE cases run. */
-constexpr uint painterly_svm_test_node_feature_mask = KERNEL_FEATURE_NODE_MASK_SURFACE &
-                                                      ~KERNEL_FEATURE_NODE_RAYTRACE;
+/* The node feature mask of painterly's surface shading (painterly_svm_surface_feature_mask,
+ * collect.h): Cycles' surface mask with ray-traced nodes (V1X-N31). It lacks
+ * KERNEL_FEATURE_NODE_VOLUME, so the *_DERIVATIVE cases run. */
+constexpr uint painterly_svm_test_node_feature_mask = KERNEL_FEATURE_NODE_MASK_SURFACE;
 
 /* Runs svm_eval_nodes() of `shader` on `program` and returns its trace. `globals` supplies every
  * other kernel array and KernelData; this sets only its svm_nodes array. */

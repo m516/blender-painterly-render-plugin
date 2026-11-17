@@ -22,7 +22,8 @@ batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial 
 Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
 (V1X-VECCURVES, N21's deviation 1), V1X-N27's and V1X-NODES batch 28's Sky Texture (all four of
 its types, with the single and multiple scattering tests of batch 28), batch 23's Metallic BSDF
-(V1X-N23), and batch 25's two (V1X-N25: Wireframe and Particle Info). The three shaped-closure
+(V1X-N23), batch 25's two (V1X-N25: Wireframe and Particle Info), and batch 31's Raycast (V1X-NODES
+batch 31; its sample attribute outputs are not synced and warn, export.py). The three shaped-closure
 BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types are in the cycles-
 sampled set (SPEC §4). A node outside them has no row and :func:`export_graph` reports it. A
 Geometry output that Painterly's ShaderData does not provide has
@@ -1069,6 +1070,18 @@ def _wireframe_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"use_pixel_size": bool(node.use_pixel_size)}
 
 
+def _raycast_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `only_local` (RaycastNode.inc), Blender's ``custom1`` (shader.cpp:1188).
+
+    Args:
+        node: a ``ShaderNodeRaycast``; bpy 5.2.2 names ``custom1`` ``only_local``.
+
+    Returns:
+        ``{"only_local": bool}``.
+    """
+    return {"only_local": bool(node.only_local)}
+
+
 # The Cycles NodeEnum names of the Gabor Texture's `type` (GaborTextureNode.inc:7-10). RNA's `2D`
 # and `3D` are Cycles' names too, but `enum_name` would lowercase them, so both are listed here.
 # Private to this row.
@@ -1886,6 +1899,17 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
             "Velocity",
             "Angular Velocity",
         ),
+    ),
+    # RaycastNode.inc (scene/shader_nodes.cpp:8206-8223; V1X-NODES batch 31). Position
+    # (LINK_POSITION) and Direction (LINK_NORMAL) read the shading point and its normal when
+    # unlinked; `only_local` is a parameter. The outputs are the five fixed ones: a sample
+    # attribute item's output has no name here, so its links are dropped (with the warning
+    # export.RAYCAST_ATTRIBUTE_MESSAGE).
+    "ShaderNodeRaycast": NodeRow(
+        "raycast",
+        ("Position", "Direction", "Length"),
+        ("Is Hit", "Self Hit", "Hit Distance", "Hit Position", "Hit Normal"),
+        _raycast_parameters,
     ),
 }
 

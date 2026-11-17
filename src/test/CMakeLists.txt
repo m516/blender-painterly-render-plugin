@@ -158,6 +158,12 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_23.cpp)
 # V1X-N27: the Sky Texture SVM case, Preetham and Hosek-Wilkie, through the compiler and svm_eval_nodes
 # (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_27.cpp)
+# V1X-N31: the Raycast shim (painterly/kernel/bvh/raytrace_shim.h): scene_intersect, scene_intersect_local and
+# shader_setup_from_ray over painterly's BVH (cycles_svm, painterly_scene).
+target_sources(painterly_tests PRIVATE test_cycles_raytrace_shim.cpp)
+# V1X-NODES batch 31: NODE_RAYCAST run by svm_eval_nodes() over a painterly device scene (cycles_svm,
+# painterly_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_31.cpp)
 target_sources(painterly_tests PRIVATE test_light_path.cpp)
 # V1X-LIGHTPATHS: Filter Glossy (the closure blur and min_ray_pdf) and the Caustics values (cycles_svm, painterly_scene).
 target_sources(painterly_tests PRIVATE test_light_paths.cpp)

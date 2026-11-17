@@ -43,12 +43,12 @@
 CCL_NAMESPACE_BEGIN
 
 /* The node feature masks of painterly's shader evaluations. A surface hit uses Cycles' surface
- * mask without ray-traced nodes, which the generated svm_eval_nodes() leaves out (card T6.2);
- * a miss uses the mask of Cycles' background evaluation (kernel/integrator/shade_background.h:86).
+ * mask, ray-traced nodes included: a Raycast node traces the scene through painterly's ray-trace
+ * entry points (V1X-N31, painterly/kernel/bvh/raytrace_shim.h). A miss uses the mask of Cycles'
+ * background evaluation (kernel/integrator/shade_background.h:86).
  * The surface mask allocates BSDF closures, emission and the extra Voronoi features
  * (kernel/svm/closure.h:239-271, kernel/svm/voronoi.h:1151-1177). */
-inline constexpr uint painterly_svm_surface_feature_mask = KERNEL_FEATURE_NODE_MASK_SURFACE &
-                                                           ~KERNEL_FEATURE_NODE_RAYTRACE;
+inline constexpr uint painterly_svm_surface_feature_mask = KERNEL_FEATURE_NODE_MASK_SURFACE;
 inline constexpr uint painterly_svm_background_feature_mask =
     KERNEL_FEATURE_NODE_MASK_SURFACE_BACKGROUND;
 static_assert((painterly_svm_surface_feature_mask &
@@ -56,6 +56,7 @@ static_assert((painterly_svm_surface_feature_mask &
                 KERNEL_FEATURE_NODE_VORONOI_EXTRA)) ==
               (KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION |
                KERNEL_FEATURE_NODE_VORONOI_EXTRA));
+static_assert((painterly_svm_surface_feature_mask & KERNEL_FEATURE_NODE_RAYTRACE) != 0);
 static_assert((painterly_svm_background_feature_mask & KERNEL_FEATURE_NODE_EMISSION) != 0);
 /* R2: Light Path reads the path state, so both masks keep its feature (the state is passed,
  * path_state.h). */

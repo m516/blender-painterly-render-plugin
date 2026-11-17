@@ -26,6 +26,8 @@ endif()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_compile_options(painterly_svm_eval PRIVATE -fno-signaling-nans -fno-rounding-math -mfpmath=sse)
 endif()
-target_link_libraries(painterly_svm_eval PUBLIC cycles_svm cycles_util)
+# V1X-NODES batch 31: the Raycast node's ray-trace entry points (painterly/kernel/bvh/raytrace_shim.h, which the
+# generated switch includes) call painterly_bvh's Embree queries, the kernel's one allowed exception above.
+target_link_libraries(painterly_svm_eval PUBLIC cycles_svm cycles_util painterly_bvh)
 painterly_target_warnings(painterly_svm_eval)
 target_link_libraries(painterly_kernel INTERFACE painterly_svm_eval)

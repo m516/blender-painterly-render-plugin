@@ -22,13 +22,16 @@ Subcommands (paths in the manifest are relative to each upstream's `root`):
   closure HEADER...           print the transitive quoted-#include closure of HEADERs inside the
                               cycles root
   add-fragment [--upstream NAME] UPSTREAM_PATH KIND [ANCHOR ...] [--params TEXT]
-               [--id ID --begin TEXT --end TEXT]
+               [--id ID --begin TEXT --end TEXT] [--unguard MACRO]
                               vendor verbatim extracts ("fragments") of an upstream file as
-                              [[fragment]] entries, writing third_party/cycles/fragments/<name>.inc
+                              [[fragment]] entries, writing third_party/cycles/fragments/<name>.inc;
+                              --unguard MACRO takes an svm_case whose one enclosing conditional is
+                              `#ifdef MACRO` or `#if defined(MACRO)` without that guard, for a
+                              MACRO of UNGUARDABLE_MACROS, and records `unguard` in its entry
   remove-fragment NAME...     delete these fragments' entries, their .inc files and the directories
                               left empty under fragments/
   extract [--upstream NAME] UPSTREAM_PATH KIND [ANCHOR] [--params TEXT]
-          [--begin TEXT --end TEXT]
+          [--begin TEXT --end TEXT] [--unguard MACRO]
                               print one fragment's text on stdout and its line range and sha256 on
                               stderr; writes nothing
   list-anchors [--upstream NAME] UPSTREAM_PATH
@@ -113,6 +116,7 @@ FRAGMENT_KEYS = (
     "kind",
     "anchor",
     "params",
+    "unguard",
     "id",
     "begin",
     "end",
@@ -151,6 +155,23 @@ ENDIF_DIRECTIVE_RE = re.compile(r"#\s*endif\b")
 CASE_STOP_DIRECTIVE_RE = re.compile(r"#\s*(if|ifdef|ifndef|elif|else|endif)\b")
 # The two forms that end an svm_case without falling through into the next one.
 CASE_ENDS = ("break;", "return;")
+# The feature macros that the vendored kernel/features.h defines unconditionally (:131), so an
+# svm_case whose one enclosing conditional tests one of them is compiled in every Painterly build.
+# Only these may be dropped by `add-fragment --unguard` (V1X-NODES batch 31): kernel/svm/svm.h
+# guards NODE_BEVEL, NODE_AMBIENT_OCCLUSION and NODE_RAYCAST with one __SHADER_RAYTRACE__ block
+# (:566-581), so no extent that the conditional check accepts holds NODE_RAYCAST alone.
+# tests/core/test_vendor_fragments.py checks that features.h defines each one outside any
+# conditional.
+UNGUARDABLE_MACROS = frozenset({"__SHADER_RAYTRACE__"})
+# The two forms of the guard that --unguard drops: `#ifdef MACRO` and `#if defined(MACRO)`.
+GUARD_DIRECTIVE_RE = re.compile(
+    r"#\s*(?:ifdef\s+([A-Za-z_][A-Za-z0-9_]*)"
+    r"|if\s+defined\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\))\s*$"
+)
+# The directives that split a conditional into branches.
+BRANCH_DIRECTIVE_RE = re.compile(r"#\s*(elif|else)\b")
+# The kinds of [[fragment]] entry that may carry `unguard`.
+UNGUARD_KINDS = frozenset({"svm_case"})
 # Git must never prompt for credentials: a missing credential is an error, not a hang.
 GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
@@ -330,8 +351,12 @@ def _fragment_keys(kind: str) -> tuple[frozenset[str], frozenset[str]]:
         required = frozenset(base | {"id", "begin", "end"})
         return required, required
     # `params` is present only when the anchor was selected with it: a member or a function.
+    # `unguard` only when an svm_case was added with --unguard (V1X-NODES batch 31).
     required = frozenset(base | {"anchor"})
-    return required, frozenset(required | ({"params"} if kind in PARAM_KINDS else set()))
+    optional = ({"params"} if kind in PARAM_KINDS else set()) | (
+        {"unguard"} if kind in UNGUARD_KINDS else set()
+    )
+    return required, frozenset(required | optional)
 
 
 def _printable_ascii(value: str) -> bool:
@@ -424,6 +449,14 @@ def check_fragment_rules(manifest: Manifest) -> None:
                 else None
             )
             fragment_id = None
+            # `unguard` is optional too: present only when an svm_case was added with --unguard.
+            if "unguard" in table:
+                unguard = _fragment_string(table, "unguard")
+                if unguard not in UNGUARDABLE_MACROS:
+                    raise FragmentError(
+                        f"[[fragment]] {name}: unguard {unguard!r} is not one of"
+                        f" UNGUARDABLE_MACROS {sorted(UNGUARDABLE_MACROS)}"
+                    )
         first, last = _fragment_lines(table)
         digest = _fragment_string(table, "sha256")
         if not _is_hex(digest, SHA256_HEX_LEN):
@@ -1152,8 +1185,47 @@ def _one_header(numbers: list[int], what: str, headers: str) -> int:
     return numbers[0]
 
 
-def _extract_svm_case(source: _Lexed, anchor: str, what: str) -> Fragment:
-    """The extent of `SVM_CASE(anchor)`, which must not fall through into the next case."""
+def _unguarded_case(source: _Lexed, first: int, last: int, macro: str, what: str) -> Fragment:
+    """Lines first..last of an svm_case, without the one conditional around it (--unguard).
+
+    The macro must be one of UNGUARDABLE_MACROS. Exactly one conditional is open at the first line
+    and after the last, the directive that opens it is `#ifdef macro` or `#if defined(macro)`, and
+    the conditional has no #elif or #else before the case ends. Upstream then compiles the case
+    exactly when the macro is defined, which the vendored kernel/features.h always does, so the
+    lines without their guard compile as upstream's.
+    """
+    if macro not in UNGUARDABLE_MACROS:
+        raise FragmentError(
+            f"{what}: --unguard {macro!r} is not one of {sorted(UNGUARDABLE_MACROS)}"
+        )
+    if source.lines[first - 1].opens != 1 or _opens_after(source, last) != 1:
+        raise FragmentError(f"{what}: --unguard needs exactly one open conditional around the case")
+    # The opening directive is the nearest line above the case with no conditional open before it
+    # (line 1 has none, so the walk always ends on a line).
+    opener = first - 1
+    while source.lines[opener - 1].opens >= 1:
+        opener -= 1
+    opening = source.lines[opener - 1]
+    match = GUARD_DIRECTIVE_RE.match(opening.text.strip())
+    if not opening.directive or match is None or macro not in match.groups():
+        raise FragmentError(
+            f"{what}: the conditional around the case is not #ifdef {macro} or #if defined({macro})"
+        )
+    for line in source.lines[opener:last]:
+        if line.directive and line.opens == 1 and BRANCH_DIRECTIVE_RE.match(line.text.strip()):
+            raise FragmentError(f"{what}: the conditional around the case has an #elif or #else")
+    text = "".join(f"{line.text}\n" for line in source.lines[first - 1 : last])
+    return Fragment(text, first, last)
+
+
+def _extract_svm_case(
+    source: _Lexed, anchor: str, what: str, unguard: str | None = None
+) -> Fragment:
+    """The extent of `SVM_CASE(anchor)`, which must not fall through into the next case.
+
+    With unguard, the extent is the case alone, without the one conditional around it
+    (:func:`_unguarded_case`).
+    """
     wanted = f"SVM_CASE({anchor})"
     header = _one_header(
         [
@@ -1195,6 +1267,8 @@ def _extract_svm_case(source: _Lexed, anchor: str, what: str) -> Fragment:
             f"{what} falls through into the next case: line {last} is {end!r}, not one of"
             f" {list(CASE_ENDS)}, and the case is not the NODE_SHADER_JUMP form"
         )
+    if unguard is not None:
+        return _unguarded_case(source, header, last, unguard, what)
     if (
         header > 1
         and source.lines[header - 2].directive
@@ -1334,10 +1408,13 @@ def _extract(
     begin: str | None = None,
     end: str | None = None,
     fragment_id: str | None = None,
+    unguard: str | None = None,
 ) -> Fragment:
     """Dispatch on kind ("Anchor kinds"); every failure raises FragmentError naming the anchor."""
     if kind not in FRAGMENT_KINDS:
         raise FragmentError(f"unknown kind {kind!r}; known kinds: {list(FRAGMENT_KINDS)}")
+    if unguard is not None and kind not in UNGUARD_KINDS:
+        raise FragmentError(f"{kind}: unguard is only for svm_case, not {kind}")
     if kind == "span":
         what = f"span {fragment_id}" if fragment_id else f"span {begin!r}..{end!r}"
         if begin is None or end is None:
@@ -1349,7 +1426,7 @@ def _extract(
     if params is not None and kind not in PARAM_KINDS:
         raise FragmentError(f"{what}: params is only for member and function, not {kind}")
     if kind == "svm_case":
-        return _extract_svm_case(source, anchor, what)
+        return _extract_svm_case(source, anchor, what, unguard)
     if kind == "node_define":
         return _extract_node_define(source, anchor, what)
     if kind == "define":
@@ -1365,12 +1442,16 @@ def extract_fragment(
     params: str | None = None,
     begin: str | None = None,
     end: str | None = None,
+    unguard: str | None = None,
 ) -> Fragment:
     """The one fragment of source that the anchor names ("Anchor kinds").
 
-    source is the decoded file text; a "\\r" in it raises FragmentError.
+    source is the decoded file text; a "\\r" in it raises FragmentError. unguard is the macro of
+    `add-fragment --unguard`, for an svm_case only.
     """
-    return _extract(_lex(source), kind, anchor, params=params, begin=begin, end=end)
+    return _extract(
+        _lex(source), kind, anchor, params=params, begin=begin, end=end, unguard=unguard
+    )
 
 
 def list_anchors(source: str) -> list[Anchor]:
@@ -1507,6 +1588,7 @@ def _fragment_table(
     fragment_id: str | None = None,
     begin: str | None = None,
     end: str | None = None,
+    unguard: str | None = None,
 ) -> dict[str, object]:
     """The [[fragment]] table of one extracted fragment, its keys in FRAGMENT_KEYS order."""
     table: dict[str, object] = {
@@ -1521,6 +1603,8 @@ def _fragment_table(
         table["anchor"] = anchor
         if kind in PARAM_KINDS and params is not None:
             table["params"] = params
+        if kind in UNGUARD_KINDS and unguard is not None:
+            table["unguard"] = unguard
     table["upstream_lines"] = [fragment.first_line, fragment.last_line]
     table["sha256"] = _sha256(fragment.text.encode("utf-8"))
     return table
@@ -1536,6 +1620,7 @@ def _entry_fragment(sources: _Sources, table: Mapping[str, object]) -> Fragment:
         begin=table.get("begin") if isinstance(table.get("begin"), str) else None,
         end=table.get("end") if isinstance(table.get("end"), str) else None,
         fragment_id=table.get("id") if isinstance(table.get("id"), str) else None,
+        unguard=table.get("unguard") if isinstance(table.get("unguard"), str) else None,
     )
 
 
@@ -1551,6 +1636,7 @@ def add_fragments(
     fragment_id: str | None = None,
     begin: str | None = None,
     end: str | None = None,
+    unguard: str | None = None,
 ) -> list[str]:
     """Append one [[fragment]] entry per anchor, write their .inc files; returns their names.
 
@@ -1573,6 +1659,8 @@ def add_fragments(
             raise FragmentError(f"{kind} needs at least one ANCHOR")
     if params is not None and kind not in PARAM_KINDS:
         raise FragmentError(f"params is only for member and function, not {kind}")
+    if unguard is not None and kind not in UNGUARD_KINDS:
+        raise FragmentError(f"--unguard is only for svm_case, not {kind}")
     sources = _Sources(current, checkouts)
     lexed = sources.get(upstream, upstream_path)
     added: list[tuple[str, dict[str, object], Fragment]] = []
@@ -1597,7 +1685,7 @@ def add_fragments(
         )
     else:
         for anchor in anchors:
-            fragment = _extract(lexed, kind, anchor, params=params)
+            fragment = _extract(lexed, kind, anchor, params=params, unguard=unguard)
             name = fragment_name(upstream_path, kind, anchor, params=params)
             added.append(
                 (
@@ -1610,6 +1698,7 @@ def add_fragments(
                         fragment,
                         anchor=anchor,
                         params=params,
+                        unguard=unguard,
                     ),
                     fragment,
                 )
@@ -1943,6 +2032,7 @@ def cmd_add_fragment(
     fragment_id: str | None,
     begin: str | None,
     end: str | None,
+    unguard: str | None = None,
 ) -> int:
     """Append a [[fragment]] entry per anchor, write their .inc files and print their names."""
     try:
@@ -1961,6 +2051,7 @@ def cmd_add_fragment(
         fragment_id=fragment_id,
         begin=begin,
         end=end,
+        unguard=unguard,
     )
     for name in names:
         print(name)
@@ -1983,6 +2074,7 @@ def cmd_extract(
     params: str | None,
     begin: str | None,
     end: str | None,
+    unguard: str | None = None,
 ) -> int:
     """Print one fragment's text on stdout, and its line range and sha256 on stderr."""
     current = load_manifest()
@@ -1992,7 +2084,7 @@ def cmd_extract(
     except VendorError as err:
         raise FragmentError(str(err)) from err
     lexed = _Sources(current, checkouts).get(upstream, upstream_path)
-    fragment = _extract(lexed, kind, anchor, params=params, begin=begin, end=end)
+    fragment = _extract(lexed, kind, anchor, params=params, begin=begin, end=end, unguard=unguard)
     # The bytes on stdout are the bytes whose sha256 goes to stderr, on every platform: writing
     # text to sys.stdout would translate "\n" to os.linesep (CRLF under Windows text mode).
     data = fragment.text.encode("utf-8")
@@ -2148,6 +2240,13 @@ def _add_fragment_arguments(parser: argparse.ArgumentParser, anchor: bool = True
     parser.add_argument("--id", metavar="ID", dest="fragment_id", help="the id of a span")
     parser.add_argument("--begin", metavar="TEXT", help="the first line of a span, whole")
     parser.add_argument("--end", metavar="TEXT", help="the last line of a span, whole")
+    if anchor:
+        parser.add_argument(
+            "--unguard",
+            metavar="MACRO",
+            help="for an svm_case: drop the one #ifdef MACRO or #if defined(MACRO) around it;"
+            f" MACRO is one of {', '.join(sorted(UNGUARDABLE_MACROS))}",
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2176,6 +2275,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.fragment_id,
                 args.begin,
                 args.end,
+                args.unguard,
             )
         if args.command == "remove-fragment":
             return cmd_remove_fragment(args.names)
@@ -2188,6 +2288,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.params,
                 args.begin,
                 args.end,
+                args.unguard,
             )
         if args.command == "list-anchors":
             return cmd_list_anchors(args.upstream, args.upstream_path)

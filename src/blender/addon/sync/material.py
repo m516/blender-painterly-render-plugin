@@ -40,6 +40,7 @@ from .shader.export import (
     deferred_closure_messages,
     eevee_only_messages,
     export_material,
+    raycast_attribute_messages,
     tiled_image_messages,
     unprovided_output_messages,
     unsynced_attribute_messages,
@@ -430,6 +431,7 @@ class MaterialTable:
                 for message in [
                     *unprovided_output_messages(flat),
                     *unsynced_attribute_messages(flat),
+                    *raycast_attribute_messages(flat),
                     *eevee_only_messages(flat),
                 ]
             ]

@@ -1078,6 +1078,15 @@ RULE_VIOLATIONS: tuple[tuple[str, str, dict[str, object], str], ...] = (
         {"name": "scene/toy_nodes_cpp/function/other"},
         "the name its fields give",
     ),
+    # V1X-NODES batch 31: `unguard` is an svm_case key, and its macro is one of UNGUARDABLE_MACROS.
+    ("unguard on a function", "function", {"unguard": "__SHADER_RAYTRACE__"}, "unexpected"),
+    (
+        "an unguard outside UNGUARDABLE_MACROS",
+        "svm_case",
+        {"unguard": "__HAIR__"},
+        "UNGUARDABLE_MACROS",
+    ),
+    ("an unguard that is not a string", "svm_case", {"unguard": 1}, "must be a string"),
 )
 
 
@@ -1224,3 +1233,164 @@ def test_committed_manifest_survives_the_writer() -> None:
     """The committed VENDORED.toml is what every later sync, add and remove writes back."""
     path = REPO_ROOT / "third_party" / "cycles" / "VENDORED.toml"
     assert vs.render_manifest(vs.load_manifest(path)) == path.read_bytes().decode("utf-8")
+
+
+# --- V1X-NODES batch 31: add-fragment --unguard ------------------------------------------------
+#
+# kernel/svm/svm.h:566-581 guards NODE_BEVEL, NODE_AMBIENT_OCCLUSION and NODE_RAYCAST with one
+# `#ifdef __SHADER_RAYTRACE__`, so the conditional check refuses each of them (test_svm_case).
+# With --unguard an svm_case whose one enclosing conditional tests a macro of UNGUARDABLE_MACROS is
+# extracted without that guard. The sources below are the three shapes the rule must tell apart.
+
+# The case after the guard's #else is refused; the one before it is extracted.
+UNGUARD_ELSE = r"""switch (t) {
+#ifdef __SHADER_RAYTRACE__
+  SVM_CASE(NODE_BEVEL)
+  break;
+#else
+  SVM_CASE(NODE_RAYCAST)
+  break;
+#endif
+  default:
+    return;
+}
+"""
+
+# A case inside two conditionals is refused.
+UNGUARD_NESTED = r"""switch (t) {
+#ifdef __KERNEL_CPU__
+#ifdef __SHADER_RAYTRACE__
+  SVM_CASE(NODE_RAYCAST)
+  break;
+#endif
+#endif
+  default:
+    return;
+}
+"""
+
+# `#if defined(MACRO)` is the guard's other accepted form.
+UNGUARD_DEFINED = r"""switch (t) {
+#if defined(__SHADER_RAYTRACE__)
+  SVM_CASE(NODE_BEVEL)
+  break;
+  SVM_CASE(NODE_RAYCAST)
+  break;
+#endif
+  default:
+    return;
+}
+"""
+
+
+def test_an_unguarded_svm_case_drops_only_its_feature_guard() -> None:
+    """With unguard, a case of the shared conditional is its own lines; every other case refuses.
+
+    Without unguard both cases stay refused (test_svm_case). A macro outside UNGUARDABLE_MACROS, a
+    guard on another macro, a case with no guard, a conditional inside the extent and a kind other
+    than svm_case are each refused.
+    """
+    macro = "__SHADER_RAYTRACE__"
+    assert vs.extract_fragment(CASES, "svm_case", "NODE_BEVEL", unguard=macro) == vs.Fragment(
+        _lines(CASES, 44, 46), 44, 46
+    )
+    assert vs.extract_fragment(CASES, "svm_case", "NODE_RAYCAST", unguard=macro) == vs.Fragment(
+        _lines(CASES, 47, 49), 47, 49
+    )
+    for anchor, unguard in (
+        ("NODE_RAYCAST", "__VOLUME__"),
+        ("NODE_HAIR_INFO", "__HAIR__"),
+        ("NODE_HAIR_INFO", macro),
+        ("NODE_CLAMP", macro),
+        ("NODE_ATTR", macro),
+    ):
+        with pytest.raises(vs.FragmentError):
+            vs.extract_fragment(CASES, "svm_case", anchor, unguard=unguard)
+    with pytest.raises(vs.FragmentError, match="only for svm_case"):
+        vs.extract_fragment(NODES, "node_define", "ToyNode", unguard=macro)
+
+
+def test_unguard_needs_one_guard_without_branches() -> None:
+    """The guard must be the only conditional open, with no #elif or #else before the case."""
+    macro = "__SHADER_RAYTRACE__"
+    assert vs.extract_fragment(
+        UNGUARD_ELSE, "svm_case", "NODE_BEVEL", unguard=macro
+    ) == vs.Fragment(_lines(UNGUARD_ELSE, 3, 4), 3, 4)
+    with pytest.raises(vs.FragmentError, match="#elif or #else"):
+        vs.extract_fragment(UNGUARD_ELSE, "svm_case", "NODE_RAYCAST", unguard=macro)
+    with pytest.raises(vs.FragmentError, match="exactly one open conditional"):
+        vs.extract_fragment(UNGUARD_NESTED, "svm_case", "NODE_RAYCAST", unguard=macro)
+    assert vs.extract_fragment(
+        UNGUARD_DEFINED, "svm_case", "NODE_RAYCAST", unguard=macro
+    ) == vs.Fragment(_lines(UNGUARD_DEFINED, 5, 6), 5, 6)
+
+
+def test_every_unguardable_macro_is_defined_unconditionally() -> None:
+    """Each macro --unguard may drop is a `#define` of the vendored kernel/features.h at depth 0,
+    outside any conditional, so a case that it alone guards is compiled in every build."""
+    features = REPO_ROOT / "third_party" / "cycles" / "kernel" / "features.h"
+    lexed = vs._lex(features.read_text(encoding="utf-8"))
+    defined = set()
+    for line in lexed.lines:
+        match = vs.DEFINE_RE.match(line.text.lstrip()) if line.directive else None
+        if match is not None and line.opens == 0 and line.depth == 0:
+            defined.add(match.group(1))
+    assert vs.UNGUARDABLE_MACROS
+    assert vs.UNGUARDABLE_MACROS.issubset(defined)
+
+
+def test_an_svm_case_entry_may_carry_an_unguardable_macro(tmp_path: Path) -> None:
+    """`unguard` with a macro of UNGUARDABLE_MACROS passes the rules on an svm_case entry."""
+    manifest, _ = _fixture_pin(tmp_path)
+    entry = {**BASE_ENTRIES["svm_case"], "unguard": "__SHADER_RAYTRACE__"}
+    vs.check_fragment_rules(_rules_manifest(manifest, [entry]))
+
+
+def test_an_unguarded_case_round_trips(tmp_path: Path) -> None:
+    """add_fragments records `unguard`; check and sync re-extract the same lines with it."""
+    manifest, checkouts = _tree(tmp_path)
+    name = "kernel/svm/toy_h/svm_case/NODE_RAYCAST"
+    with pytest.raises(vs.FragmentError, match="preprocessor conditional"):
+        vs.add_fragments(
+            manifest, checkouts, "cycles", "kernel/svm/toy.h", "svm_case", ["NODE_RAYCAST"]
+        )
+    with pytest.raises(vs.FragmentError, match="only for svm_case"):
+        vs.add_fragments(
+            manifest,
+            checkouts,
+            "cycles",
+            "scene/toy_nodes.cpp",
+            "node_define",
+            ["ToyNode"],
+            unguard="__SHADER_RAYTRACE__",
+        )
+    added = vs.add_fragments(
+        manifest,
+        checkouts,
+        "cycles",
+        "kernel/svm/toy.h",
+        "svm_case",
+        ["NODE_RAYCAST"],
+        unguard="__SHADER_RAYTRACE__",
+    )
+    assert added == [name]
+    text = _lines(CASES, 47, 49).encode("utf-8")
+    assert (manifest.parent / "fragments" / f"{name}.inc").read_bytes() == text
+    with manifest.open("rb") as handle:
+        data = tomllib.load(handle)
+    assert data["fragment"] == [
+        {
+            "name": name,
+            "upstream": "cycles",
+            "upstream_path": "kernel/svm/toy.h",
+            "kind": "svm_case",
+            "anchor": "NODE_RAYCAST",
+            "unguard": "__SHADER_RAYTRACE__",
+            "upstream_lines": [47, 49],
+            "sha256": hashlib.sha256(text).hexdigest(),
+        }
+    ]
+    assert vs.render_manifest(vs.load_manifest(manifest)) == manifest.read_bytes().decode("utf-8")
+    assert vs.check_fragments(manifest, checkouts) == []
+    vs.sync_fragments(manifest, checkouts)
+    assert (manifest.parent / "fragments" / f"{name}.inc").read_bytes() == text
