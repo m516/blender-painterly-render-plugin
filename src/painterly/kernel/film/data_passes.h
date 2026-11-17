@@ -66,7 +66,9 @@ ccl_device PainterlyDataPassSample painterly_primary_data_passes(PainterlyGlobal
   const KernelPainterlyMaterial &mat = kg->materials[material_index];
   ShaderData sd;
   PainterlySvmMaterial svm;
-  const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm);
+  /* The first hit of a camera ray, so its node graph sees the camera's path state (R2). */
+  const PainterlyPathState camera = painterly_path_state_camera();
+  const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm, &camera);
 
   double3 E = hit.emission;
   if (prim != nullptr && prim->spot.enabled) {

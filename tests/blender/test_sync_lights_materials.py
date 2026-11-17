@@ -592,7 +592,7 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
     principled.inputs["Base Color"].default_value = (*SHADER_COLOUR, 1.0)
     rgb_node = tree.nodes.new("ShaderNodeRGB")
     tree.links.new(rgb_node.outputs["Color"], principled.inputs["Base Color"])
-    light_path = tree.nodes.new("ShaderNodeLightPath")
+    light_path = tree.nodes.new("ShaderNodeScript")
     light_path.name = "lightpath"
     messages: list[str] = []
     scene_core = RecordingScene()
@@ -601,7 +601,7 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
 
     # Two messages, in this order: B8's fallback first, then T5.3's linked-input warning.
     assert messages == [
-        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; material "
+        "Painterly: the node 'lightpath' (ShaderNodeScript) is not supported yet; material "
         "'T5.3 linked base' uses constant values instead of its node graph: replace the node with "
         "a supported one (see docs/install.md)",
         "Painterly: the input 'Base Color' of the node 'Principled BSDF' is linked to another "
@@ -973,7 +973,7 @@ def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None
     messages: list[str] = []
     table = material_sync.MaterialTable(RecordingScene(), warn=messages.append)
     table.material_index_of(_shader_material("T5.3 scan sheen", "ShaderNodeBsdfSheen", {}))
-    table.material_index_of(_shader_material("T5.3 scan light path", "ShaderNodeLightPath", {}))
+    table.material_index_of(_shader_material("T5.3 scan light path", "ShaderNodeBsdfHair", {}))
     world = bpy.data.worlds.new("T5.3 scan sheen world")
     tree = world.node_tree
     for node in list(tree.nodes):
@@ -989,8 +989,8 @@ def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None
         if node.bl_idname == "ShaderNodeBackground":
             scene_tree.nodes.remove(node)
     output = scene_tree.get_output_node("CYCLES")
-    light_path = scene_tree.nodes.new("ShaderNodeLightPath")
-    scene_tree.links.new(light_path.outputs["Is Camera Ray"], output.inputs["Surface"])
+    light_path = scene_tree.nodes.new("ShaderNodeBsdfHair")
+    scene_tree.links.new(light_path.outputs["BSDF"], output.inputs["Surface"])
     world_sync.sync_world(RecordingScene(), SimpleNamespace(world=scene_world), stats=world_stats)
     messages.extend(world_stats.warnings)
 

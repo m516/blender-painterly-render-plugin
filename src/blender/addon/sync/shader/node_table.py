@@ -927,8 +927,9 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
         "not the geometric normal that NODE_GEOM_Ng reads for a smooth-shaded triangle"
     ),
     ("ShaderNodeNewGeometry", "Backfacing"): (
-        "Cycles' Backfacing is NODE_LIGHT_PATH (GeometryNode.compile-SVMCompiler.inc), and "
-        "NODE_LIGHT_PATH is unsupported (src/cycles/svm_nodes.toml, the unsupported list)"
+        "Cycles' Backfacing is NODE_LIGHT_PATH (GeometryNode.compile-SVMCompiler.inc), whose path "
+        "type reads SD_BACKFACING, which Painterly never sets (shader_data.h:79-85; V1X-BACKFACE "
+        "has not landed)"
     ),
     ("ShaderNodeNewGeometry", "Pointiness"): (
         "ATTR_STD_POINTINESS is not in the object's attribute map: sync pushes only "
@@ -1385,6 +1386,33 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeObjectInfo": NodeRow("object_info", (), ("Location",)),
     # CameraNode.inc:3-9 has three outputs; the row names only View Distance (UNPROVIDED_OUTPUTS).
     "ShaderNodeCameraData": NodeRow("camera_info", (), ("View Distance",)),
+    # LightPathNode's NODE_DEFINE (scene/shader_nodes.cpp:4392-4412): no input, the fifteen outputs
+    # in
+    # Cycles' order. All fifteen are exact under the path state a node graph sees (SPEC §6, R2;
+    # V1X-LIGHTPATH):
+    # Is Shadow Ray and Is Volume Scatter Ray are 0, and Portal Depth is 0 (Painterly has no
+    # portals).
+    "ShaderNodeLightPath": NodeRow(
+        "light_path",
+        (),
+        (
+            "Is Camera Ray",
+            "Is Shadow Ray",
+            "Is Diffuse Ray",
+            "Is Glossy Ray",
+            "Is Singular Ray",
+            "Is Reflection Ray",
+            "Is Transmission Ray",
+            "Is Volume Scatter Ray",
+            "Ray Length",
+            "Ray Depth",
+            "Diffuse Depth",
+            "Glossy Depth",
+            "Transparent Depth",
+            "Transmission Depth",
+            "Portal Depth",
+        ),
+    ),
     # BumpNode.inc:3-23 (V1X-N19). The row names the five inputs Blender's node has, in Cycles'
     # order; SampleCenter, SampleX and SampleY (:12-14) are filled by
     # ShaderGraph::refine_bump_nodes from Height's copies and no Blender socket reaches them.

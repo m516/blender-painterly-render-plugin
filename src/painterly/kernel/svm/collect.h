@@ -10,9 +10,17 @@
  *
  * Contract of the evaluation it reads (M6b's painterly_trace_pixel keeps it):
  * - svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE> at a surface hit, or
- *   <painterly_svm_background_feature_mask, SHADER_TYPE_SURFACE> on a miss, with
- *   path_visibility 0 and path_flag 0: bsdf_alloc_maybe_emission() then allocates closures
- *   (kernel/closure/alloc.h:96-118) and no PATH_RAY_TERMINATE limits them
+ *   <painterly_svm_background_feature_mask, SHADER_TYPE_SURFACE> on a miss, with the path state of
+ *   the ray: its visibility unmasked and its flag (R2; path_state.h), plus PATH_RAY_EMISSION on a
+ *   miss (kernel/integrator/shade_background.h:86-87). Light Path reads them. Elsewhere in the
+ *   SVM: a Christensen-Burley BSSRDF reads PATH_RAY_DIFFUSE_ANCESTOR
+ *   (kernel/closure/bssrdf.h:314); smooth thin glass is a transparent closure only off camera
+ *   rays (kernel/closure/bsdf_microfacet.h:1296-1303), and both map to LOBE_TRANSPARENT with the
+ *   same weight; Window coordinates on the world read the camera visibility
+ *   (kernel/svm/tex_coord.h:129); the caustics checks read the diffuse visibility but drop
+ *   nothing, because the scene sets caustics_reflective and caustics_refractive
+ *   (painterly/scene/svm/shader_manager.h:443-450). At a hit, bsdf_alloc_maybe_emission()
+ *   allocates closures (kernel/closure/alloc.h:96-118) and no PATH_RAY_TERMINATE limits them
  *   (kernel/closure/bsdf_transparent.h:43-48);
  * - ShaderData prepared as surface_shader_eval() prepares it (num_closure 0, num_closure_left
  *   kernel_data.max_closures, lcg_state 0), and SD_BACKFACING clear: the glass lobe decides
@@ -46,6 +54,10 @@ static_assert((painterly_svm_surface_feature_mask &
               (KERNEL_FEATURE_NODE_BSDF | KERNEL_FEATURE_NODE_EMISSION |
                KERNEL_FEATURE_NODE_VORONOI_EXTRA));
 static_assert((painterly_svm_background_feature_mask & KERNEL_FEATURE_NODE_EMISSION) != 0);
+/* R2: Light Path reads the path state, so both masks keep its feature (the state is passed,
+ * path_state.h). */
+static_assert((painterly_svm_surface_feature_mask & KERNEL_FEATURE_NODE_LIGHT_PATH) != 0);
+static_assert((painterly_svm_background_feature_mask & KERNEL_FEATURE_NODE_LIGHT_PATH) != 0);
 
 /* The material of one hit, as one SVM evaluation gives it: the lobe list and emission colour of
  * SPEC §6, the per-hit counterpart of KernelPainterlyMaterial. */

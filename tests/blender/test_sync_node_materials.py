@@ -135,7 +135,7 @@ def _unknown_node_material(name: str) -> bpy.types.Material:
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
     principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
     tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    _node(tree, "ShaderNodeScript", "lightpath")
     return material
 
 
@@ -234,7 +234,7 @@ def test_an_unsupported_material_falls_back_to_the_constant_mapping_with_one_war
     MaterialTable(constant).material_index_of(material)
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; material "
+        "Painterly: the node 'lightpath' (ShaderNodeScript) is not supported yet; material "
         "'principled material' uses constant values instead of its node graph: replace the node "
         "with a supported one (see docs/install.md)"
     ]
@@ -344,7 +344,7 @@ def test_a_material_fallback_reaches_a_recording_warn_once() -> None:
     table.material_index_of(material)
     table.material_index_of(material)
     assert messages == [
-        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; material "
+        "Painterly: the node 'lightpath' (ShaderNodeScript) is not supported yet; material "
         "'principled material' uses constant values instead of its node graph: replace the node "
         "with a supported one (see docs/install.md)"
     ]
@@ -357,9 +357,9 @@ def test_a_world_fallback_is_warned_once_without_stats() -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    _node(tree, "ShaderNodeScript", "lightpath")
     expected = (
-        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; the world "
+        "Painterly: the node 'lightpath' (ShaderNodeScript) is not supported yet; the world "
         "'evening warned' uses constant values instead of its node graph: replace the node with a "
         "supported one (see docs/install.md)"
     )
@@ -382,13 +382,13 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    _node(tree, "ShaderNodeScript", "lightpath")
     messages: list[str] = []
     monkeypatch.setattr(world_sync, "WarnOnce", lambda: messages.append)
     scene = RecordingScene()
     sync_world(scene, SimpleNamespace(world=world), stats=SyncStats())
     assert messages == [
-        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; the world "
+        "Painterly: the node 'lightpath' (ShaderNodeScript) is not supported yet; the world "
         "'evening recorded' uses constant values instead of its node graph: replace the node with "
         "a supported one (see docs/install.md)"
     ]
@@ -540,7 +540,7 @@ def test_a_world_fallback_keeps_the_background_radiance_on_the_constant_path() -
     background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
     background.inputs["Strength"].default_value = 2.0
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    _node(tree, "ShaderNodeScript", "lightpath")
     scene = RecordingScene()
     stats = SyncStats()
     sync_world(scene, SimpleNamespace(world=world), stats=stats)

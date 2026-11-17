@@ -142,6 +142,7 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_18.cpp)
 # V1X-N21: the Normal, Light Falloff, Radial Tiling, Gabor, Curves Info and Point Info SVM cases
 # (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_21.cpp)
+target_sources(painterly_tests PRIVATE test_light_path.cpp)
 
 # T6.8: image texture SVM nodes (cycles_svm) and the in-memory ImageManager (cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)
