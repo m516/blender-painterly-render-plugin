@@ -327,9 +327,7 @@ inverted (`kernel/svm/closure.h:760`, `:816`). The lobes keep smallpaint's norma
 "Triangles" says, and a glass lobe takes the authored IOR and normal (the collector undoes the SVM's back-face IOR inversion).
 In `bounce = cycles` a closure of the cycles-sampled set is sampled with its closure's `N` exactly as the SVM left it
 (negated on a back face, and an authored Normal input unchanged), with no Painterly re-orientation, as Cycles' sampler reads it
-(`kernel/closure/bsdf.h:173-331`); a sample from the wrong side is rejected as Cycles rejects it. Cycles' Filter Glossy
-(`blur_glossy`, `kernel/integrator/surface_shader.h:189-213`) is not reproduced yet, so a statistical comparison against
-Cycles renders Cycles with `blur_glossy = 0`.
+(`kernel/closure/bsdf.h:173-331`); a sample from the wrong side is rejected as Cycles rejects it.
 
 **Triangles.** Triangle shading normals use interpolated corner normals, or the geometric normal. When the knob `two_sided` is true
 (the default; Blender surfaces are double-sided), the diffuse, mirror and transparent lobes use that normal flipped to face the
@@ -397,6 +395,17 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
   product with the shading normal (the Geometry node's Normal, `scene/shader_graph.cpp:1080-1084`), and the resulting
   Bump normal becomes the shading normal of every closure whose Normal input is unlinked. Painterly has no true displacement before v2: `DISPLACEMENT` and `BOTH` render the
   displacement as this bump, in world space (the fallback), and each warns once, naming the deferral.
+- **Filter Glossy and Caustics** (`bounce = cycles` only). The add-on passes Cycles' `blur_glossy`, `caustics_reflective`
+  and `caustics_refractive` (defaults 1.0, true, true) from `scene.cycles`; `bounce = smallpaint` always uses the defaults.
+  The path keeps Cycles' `min_ray_pdf`: FLT_MAX at the camera ray, then after each non-transparent bounce the minimum of
+  itself and the pdf Cycles assigns the bounce direction under the hit's closure mixture (singular bounces `1e6`,
+  transparent bounces no change; `kernel/integrator/shade_surface.h:609-613`). At each hit, before lobes are collected,
+  when `blur_glossy != 0` and `blur_pdf = min_ray_pdf / blur_glossy < 1`, every microfacet and Ashikhmin-Shirley closure of
+  the hit has its roughness raised to at least `0.5 * sqrt(1 - blur_pdf)`, as `surface_shader_eval` does
+  (`kernel/integrator/surface_shader.h:185-213`, `kernel/closure/bsdf.h:666-697`). The ray differentials' widening scale
+  is `min(1, blur_glossy)` (`scene/integrator.cpp:270`). Caustics: the vendored SVM drops a reflective (or refractive)
+  closure on a ray that left a diffuse reflection when the matching toggle is off (`kernel/svm/closure.h`), with the
+  scene's values. Shadow caustics (MNEE, `use_caustics`) are not reproduced.
 - Hair, subsurface scattering and true volumes are not rendered in v1.x (they are v2). Hair closures keep their lobe
   fallback, a BSSRDF becomes its diffuse limit, and volume closures are ignored (D6 gives a volume-only material its
   boundary); the sync warns once per material that uses one.
@@ -478,7 +487,7 @@ equals the reference behaviour unless noted:
 |---|---|
 | Sampling | `chain` (Blender default `row`: same fidelity as `image`, 0.590 vs 0.589 pattern correlation, and parallel over rows; experiment 003. The reference uses `image`), `lane_length` (16; only for `chain=lane`, an artistic stroke-length control: correlation 0.13 at L=1 to 0.57 at L=128), `seed`, `seed_per_frame` (false), `passes` |
 | Brush | `bounce` (`smallpaint` default, or `cycles`: §4), `spiral_frame`, `spiral_rotation`, `u2_mode`, `k0_phase_lock_bits` (0; when q > 0, K0 ← K0 with its low q bits cleared) |
-| Path | `alpha` (0), `max_depth` (20), `transparent_max_depth` (8; `bounce = cycles` only, §6), `diffuse_gain` (1.0 for Blender albedos; the reference uses 0.1 with smallpaint `cl`), `emission_gain` (2), `continue_after_emitter` (true), `ray_epsilon` (1e-4), `two_sided` (true) |
+| Path | `alpha` (0), `max_depth` (20), `transparent_max_depth` (8; `bounce = cycles` only, §6), `filter_glossy` (1.0; `bounce = cycles` only, §6), `caustics_reflective` and `caustics_refractive` (true; `bounce = cycles` only, §6; the add-on writes all three from `scene.cycles`), `diffuse_gain` (1.0 for Blender albedos; the reference uses 0.1 with smallpaint `cl`), `emission_gain` (2), `continue_after_emitter` (true), `ray_epsilon` (1e-4), `two_sided` (true) |
 | Lights | `emission_scale` (1.0: Blender light power in W is used as smallpaint emission, so a 120 W point light of radius 0.5 is the reference light; Blender's default 1000 W clips in `display_referred`, §6), `ghost_lights` (true) |
 | Film | `output_mode`, `exposure`, `jitter` (1/1400 of the fitted image side, §7) |
 
