@@ -6,9 +6,11 @@ Each test renders one scene of ``golden_batch_19_scenes.py``, registered in
 B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no zip from
 ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``. Bump's
 golden scene ``bump_plane`` (V1X-BUMP) and the Displacement control ``dispbump_flat`` (Scale 0)
-are tested here; ``bump_scene`` (a smooth height), ``bump_sphere`` (a smooth sphere),
-``dispbump_plane`` and ``dispbump_sphere`` miss the band and are not. The Tangent radial, Normal
-Map (non-tangent spaces) and World-space Displacement scenes miss the band and are not tested
+are tested here, as are ``bump_scene`` (a smooth height), ``dispbump_plane``, the plain smooth
+sphere ``sphere_smooth`` and the sphere's Displacement control ``dispbump_sphere_flat`` (re-measured
+on the landed base, 2026-11-17). ``bump_sphere`` and ``dispbump_sphere`` miss the band and are not
+registered (their diagnosis is in ``golden_batch_19_scenes.py``'s docstring). The Tangent radial,
+Normal Map (non-tangent spaces) and World-space Displacement scenes miss the band and are not tested
 here; their numbers are in ``golden_batch_19_scenes.py``'s "Golden gaps".
 """
 
@@ -183,7 +185,11 @@ SCENES = (
     "normal_map_second_uv",
     "normal_map_render_second_uv",
     "bump_plane",
+    "bump_scene",
+    "sphere_smooth",
+    "dispbump_plane",
     "dispbump_flat",
+    "dispbump_sphere_flat",
 )
 
 
