@@ -5,9 +5,10 @@ Each test renders one scene of ``golden_batch_19_scenes.py``, registered in
 ``golden_scenes.GOLDEN_SCENES`` under its name, with B9's ``render_golden.py``, and decides it with
 B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no zip from
 ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``. Bump's
-golden scene ``bump_plane`` (V1X-BUMP) is tested here; ``bump_scene`` (a smooth height) misses the
-band and is not. The Tangent, Normal Map and World-space Displacement scenes miss the band and are
-not tested here; their numbers are in ``golden_batch_19_scenes.py``'s "Golden gaps".
+golden scene ``bump_plane`` (V1X-BUMP) is tested here; ``bump_scene`` (a smooth height) and
+``bump_sphere`` (a smooth sphere) miss the band and are not. The Tangent, Normal Map and
+World-space Displacement scenes miss the band and are not tested here; their numbers are in
+``golden_batch_19_scenes.py``'s "Golden gaps".
 """
 
 from __future__ import annotations
