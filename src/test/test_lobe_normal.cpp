@@ -262,6 +262,22 @@ double3 quad_normal()
   return n;
 }
 
+/* True when the first primary hit on the quad is a back face (SD_BACKFACING): the SVM's default N
+ * is then the negated hit normal (SPEC §6, "Back faces"). The camera of build_room sees the quad
+ * from its back, which the expectations below rely on, so they check it. */
+bool quad_is_back_face(PainterlyScene &scene, const int tested)
+{
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+  PainterlyRay ray;
+  PainterlyIntersection isect;
+  REQUIRE(first_primary_hit(kg, tested, ray, isect));
+  ShaderData sd;
+  painterly_svm_shader_setup(&kg, ray, isect, kg.materials[tested].cycles_shader, &sd);
+  return (sd.flag & SD_BACKFACING) != 0;
+}
+
 /* The lobe list the path resolves at the first primary hit on the quad (painterly_hit_material,
  * the function painterly_trace_pixel calls). Returns the first lobe. */
 KernelPainterlyLobe first_lobe_at_quad(PainterlyScene &scene, const int tested)
@@ -307,24 +323,40 @@ TEST_CASE("painterly lobe normal: a node triangle's diffuse lobe carries its clo
   CHECK(
       same_vector(first_lobe_at_quad(unlinked_scene, unlinked_tested).normal, make_double3(0.0)));
 
-  /* Linked to the negated hit normal: the lobe carries that normal, not the hit normal. */
+  /* Linked to the negated hit normal. The quad is hit from its back, so the SVM starts from the
+   * negated hit normal (shader_data.h: N is negated on SD_BACKFACING, before the program). The
+   * linked -n is that starting normal, so it is the default and the lobe carries zero, the hit's
+   * normal, which the path bounces about (the flip to the ray gives the same as before). This
+   * expectation was n * -1.0 before the back-face convention (V1X-BACKFACE): then the SVM's N
+   * was the unflipped n and -n was not the default. */
   const float3 minus_n = make_float3(float(-n.x), float(-n.y), float(-n.z));
   PainterlyScene linked_scene;
   const int linked_tested = add_node(linked_scene, diffuse_graph(true, minus_n));
   build_room(linked_scene, linked_tested, BOUNCE_SMALLPAINT, true);
-  CHECK(same_vector(first_lobe_at_quad(linked_scene, linked_tested).normal, n * -1.0));
+  REQUIRE(quad_is_back_face(linked_scene, linked_tested));
+  CHECK(same_vector(first_lobe_at_quad(linked_scene, linked_tested).normal, make_double3(0.0)));
+
+  /* A normal that is not the starting normal is carried: a tilted one. */
+  PainterlyScene tilted_scene;
+  const int tilted_tested = add_node(tilted_scene, diffuse_graph(true, TILTED));
+  build_room(tilted_scene, tilted_tested, BOUNCE_SMALLPAINT, true);
+  CHECK(painterly_lobe_has_normal(first_lobe_at_quad(tilted_scene, tilted_tested).normal));
 }
 
-TEST_CASE("painterly lobe normal: a glass lobe carries its closure's normal")
+TEST_CASE("painterly lobe normal: a glass lobe carries its closure's normal, unflipped")
 {
-  /* Linked to the hit normal: the SVM's N is the default, so the lobe carries zero and the glass
-   * bounce uses the unflipped hit normal, as the constant path does. */
+  /* The quad is hit from its back, so the SVM starts from -n. A glass Normal linked to +n is the
+   * authored normal, which is not the starting normal, so the lobe carries +n (unflipped: the
+   * SVM does not negate an authored Normal input). The glass bounce then uses +n, as the
+   * unflipped hit normal does (the test below). Before the back-face convention this expectation
+   * was zero, because the SVM's N was then +n, the starting normal. */
   const double3 n = quad_normal();
   PainterlyScene scene;
   const float3 plus_n = make_float3(float(n.x), float(n.y), float(n.z));
   const int tested = add_node(scene, glass_graph(true, plus_n));
   build_room(scene, tested, BOUNCE_SMALLPAINT, true);
-  CHECK(same_vector(first_lobe_at_quad(scene, tested).normal, make_double3(0.0)));
+  REQUIRE(quad_is_back_face(scene, tested));
+  CHECK(same_vector(first_lobe_at_quad(scene, tested).normal, n));
 }
 
 TEST_CASE(
@@ -420,16 +452,6 @@ TEST_CASE("painterly lobe normal: a node diffuse on the quad renders as its cons
         true);
     CHECK(bit_identical(node, constant));
   }
-}
-
-TEST_CASE(
-    "painterly lobe normal: the node glass normal is the authored normal, negated on a back face")
-{
-  /* The SVM negates N on a back face, and the glass lobe undoes that (SPEC §6). The flag is not
-   * set yet, so only this unit check reaches the back-face branch. Negation is exact. */
-  const double3 t = make_double3(0.25, -0.5, 0.75);
-  CHECK(same_vector(painterly_node_glass_normal(t, false), t));
-  CHECK(same_vector(painterly_node_glass_normal(t, true), t * -1.0));
 }
 
 CCL_NAMESPACE_END

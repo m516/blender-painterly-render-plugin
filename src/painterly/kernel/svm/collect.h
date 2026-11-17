@@ -285,17 +285,22 @@ ccl_device_inline float3 painterly_svm_correct_normal(ccl_private ShaderData *sd
   return painterly_svm_ensure_valid_reflection(sd->Ng, sd->wi, N);
 }
 
-/* SPEC §6, "Lobe normal": does the closure normal `N` of `sd` equal the hit's shading normal, i.e.
- * is it what the SVM writes when no node changed N? The SVM's default input is sd->N, normalised
- * with safe_normalize_fallback (kernel/svm/closure.h), and a specular closure then takes the
+/* SPEC §6, "Lobe normal" and "Back faces": does the closure normal `N` equal the hit's shading
+ * normal, i.e. is it the value the SVM started from, `setup_N`? setup_N is sd->N right after the
+ * shader setup, before the SVM program runs: on a back face that is the negated shading normal
+ * (SD_BACKFACING, shader_data.h), and NODE_CLOSURE_SET_NORMAL may change sd->N during the program,
+ * so sd->N after the program is not the test. The SVM's default input is setup_N, normalised with
+ * safe_normalize_fallback (kernel/svm/closure.h), and a specular closure then takes the
  * valid-reflection correction, which the SVM applies whenever SD_USE_BUMP_MAP_CORRECTION is set
  * (the default, scene/shader.cpp). The painterly constant path has no such correction and bounces
  * about the hit normal, so a closure N that is one of these values carries no node's normal. */
-ccl_device_inline bool painterly_svm_is_default_normal(ccl_private ShaderData *sd, const float3 N)
+ccl_device_inline bool painterly_svm_is_default_normal(ccl_private ShaderData *sd,
+                                                       const float3 setup_N,
+                                                       const float3 N)
 {
-  const float3 plain = safe_normalize_fallback(sd->N, sd->N);
-  return painterly_svm_same_float3(N, sd->N) || painterly_svm_same_float3(N, plain) ||
-         painterly_svm_same_float3(N, painterly_svm_correct_normal(sd, sd->N)) ||
+  const float3 plain = safe_normalize_fallback(setup_N, setup_N);
+  return painterly_svm_same_float3(N, setup_N) || painterly_svm_same_float3(N, plain) ||
+         painterly_svm_same_float3(N, painterly_svm_correct_normal(sd, setup_N)) ||
          painterly_svm_same_float3(N, painterly_svm_correct_normal(sd, plain));
 }
 
@@ -313,7 +318,8 @@ ccl_device_inline bool painterly_svm_is_default_normal(ccl_private ShaderData *s
  *   diffuse sphere with cl = 0 whose path keeps bouncing (SPEC §6, "Emitters are surfaces"), and
  *   a painterly material has at least one lobe (KernelPainterlyMaterial::num_lobes). */
 ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
-                                      ccl_private PainterlySvmMaterial *ccl_restrict material)
+                                      ccl_private PainterlySvmMaterial *ccl_restrict material,
+                                      const float3 setup_N)
 {
   material->num_lobes = 0;
   material->num_dropped = 0;
@@ -355,8 +361,8 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
     lobe->ior = 0.0;
     /* The closure's own N (SPEC §6, "Lobe normal"). A zero normal means the hit's shading normal
      * (the constant path's N): a closure whose N the SVM left at its default carries none. */
-    lobe->normal = painterly_svm_is_default_normal(sd, sc->N) ? make_double3(0.0) :
-                                                                make_double3(sc->N);
+    lobe->normal = painterly_svm_is_default_normal(sd, setup_N, sc->N) ? make_double3(0.0) :
+                                                                         make_double3(sc->N);
     if (kind == LOBE_GLASS) {
       const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
       lobe->weight = painterly_svm_lobe_weight(sc->weight, painterly_svm_transmission_color(bsdf));
@@ -384,6 +390,15 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
     material->lobes[0].normal = make_double3(0.0);
     material->num_lobes = 1;
   }
+}
+
+/* painterly_svm_collect with setup_N = sd->N: for a sd whose N is the setup's (no program has
+ * run since the setup, as the unit tests build it). hit_material.h passes the saved setup
+ * normal. */
+ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
+                                      ccl_private PainterlySvmMaterial *ccl_restrict material)
+{
+  painterly_svm_collect(sd, material, sd->N);
 }
 
 CCL_NAMESPACE_END

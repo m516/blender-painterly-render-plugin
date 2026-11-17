@@ -66,12 +66,16 @@ painterly_hit_material(PainterlyGlobals kg,
    * and the SVM writes a closure before it reads it (painterly_svm_shader_data_clear, CORE-5). */
   painterly_svm_shader_data_clear(sd);
   painterly_svm_shader_setup(kg, ray, isect, material.cycles_shader, sd);
+  /* The normal the SVM starts from (SPEC §6, "Lobe normal"): the hit's shading normal, negated on
+   * a back face. The lobes' default test compares against it, not against sd->N after the program,
+   * which NODE_CLOSURE_SET_NORMAL may have changed. */
+  const float3 setup_N = sd->N;
   /* R2 (SPEC §6, "Path state"): the node graph sees the path state of the ray that made the hit,
    * its visibility unmasked and its flag, as Cycles' surface shader gets them
    * (kernel/integrator/shade_surface.h:774-789). nullptr (no path, as the SVM tests evaluate)
    * gives visibility 0 and flag 0, as before. The wrapper computes both (svm_eval.cpp). */
   painterly_svm_eval_surface(kg->cycles, path, sd);
-  painterly_svm_collect(sd, svm);
+  painterly_svm_collect(sd, svm, setup_N);
   return PainterlyHitMaterial{
       svm->lobes, svm->num_lobes, svm->emission, svm->holdout && svm->no_lobe};
 }

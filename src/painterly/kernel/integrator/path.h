@@ -69,15 +69,6 @@ ccl_device_inline size_t painterly_scratch_vertices(const KernelPainterlyIntegra
   return size_t(p.max_depth) + 1 + size_t(transparent_budget);
 }
 
-/* SPEC §6, "Lobe normal": the glass lobe of a node material on a triangle takes the closure's
- * authored normal. The SVM negates N on a back face (SD_BACKFACING, shader_data.h), so that sign
- * is negated back here. The flag is never set yet (V1X-BACKFACE), so this is inert until then. */
-ccl_device_inline double3 painterly_node_glass_normal(const double3 lobe_normal,
-                                                      const bool backfacing)
-{
-  return backfacing ? lobe_normal * -1.0 : lobe_normal;
-}
-
 /* SPEC §6, "Lobe normal": a lobe that carries a closure normal. Zero is the hit's normal
  * (collect.h). */
 ccl_device_inline bool painterly_lobe_has_normal(const double3 lobe_normal)
@@ -263,12 +254,13 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         break;
       case LOBE_GLASS: {
-        /* The glass lobe always gets the unflipped normal (SPEC §6). A node material's SVM normal
-         * is negated on a back face (SD_BACKFACING), so it is negated back here: the authored N.
-         */
+        /* The glass lobe always gets the unflipped normal, as authored (SPEC §6, "Back faces").
+         * A node closure that carries its own N gives that N as the node wrote it: the SVM does
+         * not negate an authored Normal input on a back face, only the default N it starts from
+         * (shader_data.h), and that default is the lobe's zero, the unflipped hit normal here. */
         double3 N_glass = triangle ? painterly_triangle_shading_normal(kg, isect, ray, false) : N;
         if (node_normal) {
-          N_glass = painterly_node_glass_normal(lobe.normal, (sd.flag & SD_BACKFACING) != 0);
+          N_glass = lobe.normal;
         }
         if (painterly_glass_bounce(N_glass, lobe.ior, &ray)) {
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
