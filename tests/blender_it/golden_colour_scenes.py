@@ -167,7 +167,12 @@ def build_colour_scene(name: str):
         image.pack()
         return image
 
-    batch._image_texture_scene(make_image)
+    # The unit-square UV (BYTE_UV_SCALE): texel (row, column) lands at its own pixel,
+    # as in N10's byte scene.
+    # N10 gained a required uv_scale in M6b-FIX-TQ7c (golden_batch_10_scenes.py:159); the colour
+    # scenes are the byte image over the unit square, i.e. BYTE_UV_SCALE (1.0), the geometry they
+    # were written against.
+    batch._image_texture_scene(make_image, batch.BYTE_UV_SCALE)
     # The operator cancels when the file is already in the requested space (measured: Linear
     # Rec.709 after the factory reset), so it runs only for a change.
     if bpy.data.colorspace.working_space != working_space:
