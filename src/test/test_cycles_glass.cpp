@@ -13,11 +13,16 @@
 #include "cycles/shader_node_registry.h"
 #include "painterly/integrator/buffers.h"
 #include "painterly/integrator/path_trace.h"
+#include "painterly/kernel/bvh/bvh.h"
+#include "painterly/kernel/camera/camera.h"
 #include "painterly/kernel/closure/bounce.h"
 #include "painterly/kernel/closure/cycles_sampled.h"
 #include "painterly/kernel/globals.h"
+#include "painterly/kernel/integrator/path.h"
 #include "painterly/kernel/sample/sampler.h"
 #include "painterly/kernel/svm/collect.h"
+#include "painterly/kernel/svm/hit_material.h"
+#include "painterly/kernel/svm/shader_data.h"
 #include "painterly/kernel/types.h"
 #include "painterly/scene/device_scene.h"
 #include "painterly/scene/scene.h"
@@ -161,25 +166,33 @@ TEST_CASE("glass table, bounce = cycles: the film is finite and non-negative")
   CHECK(buffers.combined.size() == size_t(TABLE_WIDTH) * TABLE_HEIGHT * 3);
 }
 
-/* A white furnace of a glass cube (triangles, outward winding, half-size 1, centred at z = -3), a
- * constant background of radiance 1 and emission_gain 1: every path leaves the cube and reaches
- * the background, so an energy-conserving smooth glass gives 1 on every pixel. Inside the cube the
- * paths meet total internal reflections, which bounce = cycles must continue (SPEC §4, §6). */
-PainterlyRenderBuffers render_cube_furnace(const int bounce, const float roughness, int *passes)
+/* A glass cube (triangles, outward winding, half-size 1, centred at z = -3), added to `scene`
+ * with `material`. */
+void add_furnace_cube(PainterlyScene &scene, const int material)
 {
-  PainterlyScene scene;
   const std::vector<float> vertices = {-1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1,
                                        -1, -1, 1,  1, -1, 1,  1, 1, 1,  -1, 1, 1};
   const std::vector<uint32_t> triangles = {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
                                            3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5};
-  const int glass = scene.add_node_material(scene.add_shader(node_glass(roughness)));
-  const std::vector<int> tri_material(triangles.size() / 3, glass);
+  const std::vector<int> tri_material(triangles.size() / 3, material);
   const int mesh = scene.add_mesh(vertices, triangles, tri_material, {}, {}, {});
   const float translate_z[12] = {
       1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, -3.0f};
   scene.add_object(mesh, translate_z, -1);
-  scene.set_background(make_double3(1.0));
+}
 
+/* An analytic sphere of radius 1 centred at z = -3 (the cube's centre), SPHERE_EXACT, added to
+ * `scene` with `material` (node material ids). */
+void add_furnace_sphere(PainterlyScene &scene, const int material)
+{
+  scene.add_sphere(make_double3(0.0, 0.0, -3.0), 1.0, material, SPHERE_EXACT, -1, nullptr);
+}
+
+/* The render of a furnace scene (its geometry added by the caller, a white background of radiance
+ * 1): the integrator and the camera of the table, TABLE_PASSES passes on one thread. */
+PainterlyRenderBuffers render_furnace(PainterlyScene &scene, const int bounce, int *passes)
+{
+  scene.set_background(make_double3(1.0));
   scene.set_camera_smallpaint(TABLE_WIDTH, TABLE_HEIGHT);
   scene.integrator.set_bounce(bounce);
   scene.integrator.set_spiral_frame(SPIRAL_FRAME_SMALLPAINT);
@@ -200,6 +213,56 @@ PainterlyRenderBuffers render_cube_furnace(const int bounce, const float roughne
   REQUIRE(trace.render_passes(0, TABLE_PASSES, never_cancelled));
   *passes = buffers.passes_done;
   return buffers;
+}
+
+/* A white furnace of a glass cube: every path leaves the cube and reaches the background, so an
+ * energy-conserving smooth glass gives 1 on every pixel. Inside the cube the paths meet total
+ * internal reflections, which bounce = cycles must continue (SPEC §4, §6). */
+PainterlyRenderBuffers render_cube_furnace(const int bounce, const float roughness, int *passes)
+{
+  PainterlyScene scene;
+  const int glass = scene.add_node_material(scene.add_shader(node_glass(roughness)));
+  add_furnace_cube(scene, glass);
+  return render_furnace(scene, bounce, passes);
+}
+
+/* The same furnace with an analytic sphere (SPHERE_EXACT) instead of the cube. Its inside hits are
+ * back faces (SPEC §6, "Back faces"). */
+PainterlyRenderBuffers render_sphere_furnace(const int bounce, const float roughness, int *passes)
+{
+  PainterlyScene scene;
+  const int glass = scene.add_node_material(scene.add_shader(node_glass(roughness)));
+  add_furnace_sphere(scene, glass);
+  return render_furnace(scene, bounce, passes);
+}
+
+/* A node BSDF of `node_type` (glass_bsdf or glossy_bsdf, GGX at `roughness`, white Color; a glass
+ * at IOR 1.45) whose Normal input is a constant vector from a Combine XYZ node. */
+std::unique_ptr<ShaderGraph> node_bsdf_with_normal(const char *node_type,
+                                                   const float roughness,
+                                                   const float3 normal)
+{
+  painterly_cycles_shader_node_types();
+  std::unique_ptr<ShaderGraph> graph = std::make_unique<ShaderGraph>();
+  const NodeType *type = NodeType::find(ustring(node_type));
+  REQUIRE(type != nullptr);
+  ShaderNode *bsdf = graph->create_node(type);
+  const SocketType *distribution = type->find_input(ustring("distribution"));
+  REQUIRE(distribution != nullptr);
+  bsdf->set(*distribution, ustring("ggx"));
+  bsdf->input("Color")->set(make_float3(1.0f, 1.0f, 1.0f));
+  bsdf->input("Roughness")->set(roughness);
+  if (std::strcmp(node_type, "glass_bsdf") == 0) {
+    bsdf->input("IOR")->set(1.45f);
+  }
+  ShaderNode *xyz = graph->create_node(NodeType::find(ustring("combine_xyz")));
+  REQUIRE(xyz != nullptr);
+  xyz->input("X")->set(normal.x);
+  xyz->input("Y")->set(normal.y);
+  xyz->input("Z")->set(normal.z);
+  graph->connect(xyz->output("Vector"), bsdf->input("Normal"));
+  graph->connect(bsdf->output("BSDF"), graph->output()->input("Surface"));
+  return graph;
 }
 
 /* ---- The sampler cases: bounce = cycles on Cycles' own closures (SPEC §4). ---- */
@@ -496,8 +559,274 @@ TEST_CASE("glass furnace, bounce = cycles: a rough glass cube's mean is pinned (
     sum += v;
   }
   const double mean = sum / (double(passes) * double(buffers.combined.size()));
-  CHECK(std::fabs(mean - PINNED_ROUGH_CUBE_MEAN) <= 1e-9 * PINNED_ROUGH_CUBE_MEAN);
+  // Exact (no tolerance): the render is deterministic (fixed seed and passes, one thread, the same
+  // summation order), so any change of the value is a change of the path.
+  CHECK(mean == PINNED_ROUGH_CUBE_MEAN);
   CHECK(mean < 1.0);
+}
+
+TEST_CASE("glass furnace, bounce = cycles: an analytic smooth glass sphere keeps every pixel at 1")
+{
+  // The analytic sphere is a back face from inside (SPEC §6, "Back faces"): Cycles' sampler takes
+  // it as it takes a triangle back face, so the furnace is the cube's (every pixel 1). Before the
+  // analytic inside-hit back face, the sampler rejected every inside hit and the minimum pixel was
+  // 0.
+  int passes = 0;
+  const PainterlyRenderBuffers buffers = render_sphere_furnace(BOUNCE_CYCLES, 0.0f, &passes);
+  REQUIRE(passes == TABLE_PASSES);
+  double worst = 0.0;
+  for (const double v : buffers.combined) {
+    worst = std::fmax(worst, std::fabs(v / passes - 1.0));
+  }
+  CHECK(worst < 1e-4);
+}
+
+TEST_CASE(
+    "analytic glass: an inside hit is a back face with N, Ng and the glass IOR as a triangle's")
+{
+  // A ray from the centre of a unit sphere hits its back face from inside: Ng is the outward (0,
+  // 0, 1), wi is (0, 0, -1), dot(Ng, wi) < 0. Shader setup flips the normals and sets
+  // SD_BACKFACING (shader_data.h), and the SVM stores the glass IOR inverted (closure.h:816). A
+  // ray from outside hits the front face, and none of that applies.
+  PainterlyScene scene;
+  const int glass = scene.add_node_material(scene.add_shader(node_glass(0.0f)));
+  scene.add_sphere(make_double3(0.0), 1.0, glass, SPHERE_EXACT, -1, nullptr);
+  scene.set_camera_smallpaint(TABLE_WIDTH, TABLE_HEIGHT);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+  const PainterlyPathState camera = painterly_path_state_camera();
+  const float authored = 1.45f;
+
+  {
+    const PainterlyRay ray{make_double3(0.0), make_double3(0.0, 0.0, 1.0)};
+    PainterlyIntersection isect;
+    REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
+    REQUIRE(isect.kind == HIT_ANALYTIC);
+    ShaderData sd;
+    PainterlySvmMaterial svm{};
+    painterly_hit_material(&kg, ray, isect, kg.materials[glass], &sd, &svm, &camera);
+    CHECK((sd.flag & SD_BACKFACING) != 0);
+    CHECK(sd.Ng.x == 0.0f);
+    CHECK(sd.Ng.y == 0.0f);
+    CHECK(sd.Ng.z == -1.0f);
+    CHECK(sd.N.x == 0.0f);
+    CHECK(sd.N.y == 0.0f);
+    CHECK(sd.N.z == -1.0f);
+    REQUIRE(svm.num_lobes == 1);
+    const ccl_private MicrofacetBsdf *bsdf =
+        (const ccl_private MicrofacetBsdf *)&sd.closure[svm.closure[0]];
+    CHECK(bsdf->ior == 1.0f / authored);
+  }
+  {
+    const PainterlyRay ray{make_double3(0.0, 0.0, -5.0), make_double3(0.0, 0.0, 1.0)};
+    PainterlyIntersection isect;
+    REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
+    REQUIRE(isect.kind == HIT_ANALYTIC);
+    ShaderData sd;
+    PainterlySvmMaterial svm{};
+    painterly_hit_material(&kg, ray, isect, kg.materials[glass], &sd, &svm, &camera);
+    CHECK((sd.flag & SD_BACKFACING) == 0);
+    CHECK(sd.Ng.z == -1.0f);
+    CHECK(sd.N.z == -1.0f);
+    REQUIRE(svm.num_lobes == 1);
+    const ccl_private MicrofacetBsdf *bsdf =
+        (const ccl_private MicrofacetBsdf *)&sd.closure[svm.closure[0]];
+    CHECK(bsdf->ior == authored);
+  }
+}
+
+TEST_CASE("cycles-sampled glass: a back-face closure hands the sampler the stored 1/ior, exactly")
+{
+  // The rough glass of the cube pin, on a back face (Ng faces wi after the flip). The sampler
+  // reads the IOR the SVM stored (1/ior). With the authored IOR instead, the sample differs on
+  // some draw, so this case sees a change of the IOR handed to the sampler (the cube pin is one
+  // such check).
+  unique_ptr<Scene> scene = make_svm_scene();
+  add_transmission_shader(*scene, "glass_bsdf", "ggx", 0.3f, 1.45f);
+  compile_svm_scene(*scene);
+  const KernelPainterlyIntegrator p = test_integrator();
+  Evaluation e;
+  evaluate_at(*scene, 0, true, 0.5f, e);
+  REQUIRE(e.material.num_lobes == 1);
+  const ccl_private MicrofacetBsdf *stored = (const ccl_private MicrofacetBsdf *)&e.sd.closure[0];
+  CHECK(stored->ior == 1.0f / 1.45f);
+
+  MicrofacetBsdf authored = *stored;
+  authored.ior = 1.45f;
+  int differing = 0;
+  for (int row = 0; row < 32; row++) {
+    for (int pass = 0; pass < 2; pass++) {
+      for (int depth = 0; depth < 2; depth++) {
+        const uint64_t base = painterly_bounce_base(p, 0, 0, row, row + 1, pass);
+        const float3 rand = expected_rand(p, base + uint64_t(depth) + 1, pass, depth);
+        Spectrum eval_stored = zero_spectrum();
+        Spectrum eval_authored = zero_spectrum();
+        float3 wo_stored = make_float3(0.0f);
+        float3 wo_authored = make_float3(0.0f);
+        float pdf_stored = 0.0f;
+        float pdf_authored = 0.0f;
+        const int label_stored = direct_sample(
+            e.globals.get(), &e.sd, &e.sd.closure[0], rand, &eval_stored, &wo_stored, &pdf_stored);
+        const int label_authored = direct_sample(e.globals.get(),
+                                                 &e.sd,
+                                                 (const ccl_private ShaderClosure *)&authored,
+                                                 rand,
+                                                 &eval_authored,
+                                                 &wo_authored,
+                                                 &pdf_authored);
+        // The path's sampled bounce is the sampler of the stored closure (exact).
+        PainterlyRay ray;
+        ray.o = make_double3(0.0);
+        ray.d = make_double3(0.0);
+        double3 color = make_double3(0.0);
+        int got_label = LABEL_NONE;
+        const bool ok = painterly_cycles_sampled_bounce(e.globals.get(),
+                                                        p,
+                                                        &e.sd,
+                                                        &e.sd.closure[0],
+                                                        1.0,
+                                                        base,
+                                                        pass,
+                                                        depth,
+                                                        &ray,
+                                                        &color,
+                                                        &got_label);
+        const bool stored_ok = label_stored != LABEL_NONE && pdf_stored != 0.0f &&
+                               (eval_stored.x != 0.0f || eval_stored.y != 0.0f ||
+                                eval_stored.z != 0.0f);
+        CHECK(ok == stored_ok);
+        CHECK(got_label == label_stored);
+        if (ok && stored_ok) {
+          CHECK(ray.d.x == double(wo_stored.x));
+          CHECK(ray.d.y == double(wo_stored.y));
+          CHECK(ray.d.z == double(wo_stored.z));
+        }
+        if (label_stored != label_authored || pdf_stored != pdf_authored ||
+            wo_stored.x != wo_authored.x || wo_stored.y != wo_authored.y ||
+            wo_stored.z != wo_authored.z)
+        {
+          differing++;
+        }
+      }
+    }
+  }
+  // The authored IOR gives a different sample on some draw, so the check above is not vacuous.
+  CHECK(differing > 0);
+}
+
+namespace {
+
+/* Bounce = cycles, one camera pixel of `scene` (its only object is `node`'s): the first vertex's
+ * colour of the path (painterly_trace_pixel) must equal the Cycles sampler called on the SVM's
+ * ShaderData of that hit, with the cycles-mode draw of the path's own base and depth 0. The
+ * closure's N is the one the SVM left (negated on a back face, the authored Normal input
+ * unchanged, SPEC §6 "Back faces"), so a path that samples about another normal fails. Returns the
+ * number of hit pixels checked. */
+void check_first_bounce_follows_closure(PainterlyScene &scene, const int node, const bool flip)
+{
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+  const KernelPainterlyIntegrator &p = kg.data->integrator;
+  const PainterlyPathState camera = painterly_path_state_camera();
+  // Every hit pixel of the first TABLE_HEIGHT rows, up to this many, is checked.
+  constexpr int PIXELS_CHECKED = 64;
+  int checked = 0;
+  int sampled = 0;
+  int flipped = 0;
+  for (int row = 0; row < TABLE_HEIGHT && checked < PIXELS_CHECKED; row++) {
+    for (int col = 0; col < TABLE_WIDTH && checked < PIXELS_CHECKED; col++) {
+      const PainterlyRay ray = painterly_camera_generate_ray(&kg, row, col, 0, true);
+      PainterlyIntersection isect;
+      if (!painterly_scene_intersect(&kg, ray, &isect)) {
+        continue;
+      }
+      ShaderData sd;
+      PainterlySvmMaterial svm{};
+      painterly_hit_material(&kg, ray, isect, kg.materials[node], &sd, &svm, &camera);
+      REQUIRE(svm.num_lobes == 1);
+      const ccl_private ShaderClosure *sc = &sd.closure[svm.closure[0]];
+      REQUIRE(painterly_cycles_sampled(sc->type));
+      // The lobe normal the path would flip to face the ray (two_sided), if it used it.
+      const double3 closure_N = make_double3(sc->N.x, sc->N.y, sc->N.z);
+      flipped += dot(closure_N, ray.d) > 0.0 ? 1 : 0;
+
+      const uint64_t base = painterly_bounce_base(
+          p, kg.data->cam.width, kg.data->cam.height, row, col, 0);
+      PainterlyRay expected_ray = ray;
+      double3 expected = make_double3(0.0);
+      int label = LABEL_NONE;
+      const bool ok = painterly_cycles_sampled_bounce(
+          kg.cycles, p, &sd, sc, 1.0, base, 0, 0, &expected_ray, &expected, &label);
+      std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(p));
+      uint64_t K = painterly_chain_start(p, row, 0, 0);
+      painterly_trace_pixel(&kg, row, col, 0, &K, scratch.data());
+      // A sample the sampler rejects ends the path (SPEC §4); an accepted one gives its colour.
+      if (ok) {
+        REQUIRE(scratch[0].kind == VERTEX_TINT);
+        CHECK(scratch[0].color.x == expected.x);
+        CHECK(scratch[0].color.y == expected.y);
+        CHECK(scratch[0].color.z == expected.z);
+        sampled++;
+      }
+      else {
+        CHECK(scratch[0].kind == VERTEX_END);
+      }
+      checked++;
+    }
+  }
+  REQUIRE(checked > 0);
+  // The check is not vacuous: with the normal facing away from the camera ray the closure normal
+  // is the flip case (a path that used the flipped lobe normal would sample the other way); with
+  // it facing the ray, the accepted samples' colours are compared.
+  if (flip) {
+    CHECK(flipped == checked);
+  }
+  else {
+    CHECK(sampled > 0);
+  }
+}
+
+}  // namespace
+
+TEST_CASE(
+    "cycles-sampled glass and glossy: the first bounce samples the closure N as the SVM left it")
+{
+  // The Normal input is a constant vector facing the camera, so the lobe normal of the path (the
+  // lobe's N, flipped to face the ray when two_sided) would differ from the closure's N. The path
+  // must sample with the closure's N (SPEC §6, "Back faces"; Ruling B).
+  for (const bool flip : {true, false}) {
+    const float3 normal = flip ? make_float3(0.0f, 0.0f, -1.0f) : make_float3(0.0f, 0.0f, 1.0f);
+    {
+      PainterlyScene scene;
+      const int node = scene.add_node_material(
+          scene.add_shader(node_bsdf_with_normal("glass_bsdf", 0.3f, normal)));
+      add_furnace_sphere(scene, node);
+      scene.set_background(make_double3(1.0));
+      scene.set_camera_smallpaint(TABLE_WIDTH, TABLE_HEIGHT);
+      scene.integrator.set_bounce(BOUNCE_CYCLES);
+      scene.integrator.set_spiral_frame(SPIRAL_FRAME_SMALLPAINT);
+      scene.integrator.set_max_depth(20);
+      scene.integrator.set_emission_gain(1.0f);
+      scene.integrator.set_continue_after_emitter(true);
+      check_first_bounce_follows_closure(scene, node, flip);
+    }
+    {
+      PainterlyScene scene;
+      const int node = scene.add_node_material(
+          scene.add_shader(node_bsdf_with_normal("glass_bsdf", 0.3f, normal)));
+      add_furnace_cube(scene, node);
+      scene.set_background(make_double3(1.0));
+      scene.set_camera_smallpaint(TABLE_WIDTH, TABLE_HEIGHT);
+      scene.integrator.set_bounce(BOUNCE_CYCLES);
+      scene.integrator.set_spiral_frame(SPIRAL_FRAME_SMALLPAINT);
+      scene.integrator.set_max_depth(20);
+      scene.integrator.set_emission_gain(1.0f);
+      scene.integrator.set_continue_after_emitter(true);
+      check_first_bounce_follows_closure(scene, node, flip);
+    }
+  }
 }
 
 CCL_NAMESPACE_END

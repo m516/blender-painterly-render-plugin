@@ -24,6 +24,11 @@ Depth: Painterly's max depth D is Cycles' max_bounce D - 1 (SPEC §6, S6-1c;
 scene/integrator.cpp:222), so Painterly's max_depth 8 is Cycles' Max Bounces 7. Transmission
 bounces are 8, above 7, so they do not limit the paths. Clamp 0.
 
+Filter Glossy is 0: Painterly does not implement Cycles' adaptive roughness blur
+(`surface_shader.h:189-213`, `blur_glossy`), and SPEC §6 ("Back faces") records that departure.
+The Cycles side therefore runs the shared script with ``c.blur_glossy = 0.0`` inserted (see
+``CYCLES_GLASS_SCRIPT``).
+
 The helpers (installing the extension, the Blender profile, rendering both sides, the eroded mask)
 are those of test_cycles_glossy.py and test_cycles_select.py. The tests are slow and are marked
 ``slow``. They skip as the other Blender tests do. Run them alone with
@@ -55,6 +60,14 @@ def _load_sibling(name: str) -> ModuleType:
 
 select = _load_sibling("test_cycles_select.py")
 glossy = _load_sibling("test_cycles_glossy.py")
+
+# The Cycles side with Filter Glossy off: the shared script (test_cycles_select.py) with one line
+# inserted before its clamp settings. The shared script and the other tests keep blur_glossy 1.0.
+_CYCLES_GLASS_MARKER = "    c.sample_clamp_direct"
+assert select.CYCLES_RENDER_SCRIPT.count(_CYCLES_GLASS_MARKER) == 1
+CYCLES_GLASS_SCRIPT = select.CYCLES_RENDER_SCRIPT.replace(
+    _CYCLES_GLASS_MARKER, "    c.blur_glossy = 0.0\n" + _CYCLES_GLASS_MARKER
+)
 
 # The family-wise level of the decision (alpha = 0.01, as the other statistical tests).
 ALPHA = 0.01
@@ -361,6 +374,19 @@ def _mask_of(base, env, cycles_script: Path, labels_blend: Path, labels_dir: Pat
     return glossy._sphere_mask(labels_dir)
 
 
+def test_cycles_glass_script_turns_filter_glossy_off() -> None:
+    """The Cycles side of this file sets blur_glossy 0 before the clamp, once (the replacement ran).
+
+    A later edit of the shared script must not silently drop the line: the decision depends on it
+    (the table of V1X-TRANSMISSION's card: the Cycles side at blur_glossy 1.0 is 0.92706 against
+    0.94049 at 0.0 for glass.r0.3).
+    """
+    lines = CYCLES_GLASS_SCRIPT.splitlines()
+    index = lines.index("    c.blur_glossy = 0.0")
+    assert CYCLES_GLASS_SCRIPT.count("c.blur_glossy") == 1
+    assert lines[index + 1].startswith(_CYCLES_GLASS_MARKER)
+
+
 @pytest.fixture(scope="module")
 def glass_run(tmp_path_factory) -> dict:
     """Render every glass sphere once: the per-seed ensembles of the three sides, the timings and
@@ -372,7 +398,7 @@ def glass_run(tmp_path_factory) -> dict:
     scene_script = tmp_path / "make_sphere.py"
     scene_script.write_text(SPHERE_SCRIPT, encoding="utf-8")
     cycles_script = tmp_path / "render_cycles_select.py"
-    cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
+    cycles_script.write_text(CYCLES_GLASS_SCRIPT, encoding="utf-8")
     painterly_script = tmp_path / "render_painterly_select.py"
     painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
     scenes = tmp_path / "scenes"

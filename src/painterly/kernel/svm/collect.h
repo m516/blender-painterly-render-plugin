@@ -23,10 +23,10 @@
  *   allocates closures (kernel/closure/alloc.h:96-118) and no PATH_RAY_TERMINATE limits them
  *   (kernel/closure/bsdf_transparent.h:43-48);
  * - ShaderData prepared as surface_shader_eval() prepares it (num_closure 0, num_closure_left
- *   kernel_data.max_closures, lcg_state 0). SD_BACKFACING is set on a triangle back face, as in
- *   Cycles (shader_data.h); the SVM then inverts a glass closure's IOR on a back face
- *   (kernel/svm/closure.h:760, 816), and the collector undoes that inversion for the glass lobe,
- *   which decides inside and outside itself and wants the authored IOR (SPEC §6);
+ *   kernel_data.max_closures, lcg_state 0). SD_BACKFACING is set on a back face, triangle or
+ * analytic inside hit, as in Cycles (shader_data.h); the SVM then inverts a glass closure's IOR on
+ * a back face (kernel/svm/closure.h:760, 816), and the collector undoes that inversion for the
+ * glass lobe, which decides inside and outside itself and wants the authored IOR (SPEC §6);
  * - the collector reads the ShaderData that svm_eval_nodes() wrote, never a copy: a microfacet
  *   closure's Fresnel payload is a pointer into that object's closure array
  *   (kernel/closure/alloc.h:34-53). */
@@ -211,8 +211,9 @@ ccl_device_inline bool painterly_svm_same_float3(const float3 a, const float3 b)
 
 /* Cycles' ensure_valid_specular_reflection (kernel/closure/bsdf_util.h:322-395), copied line for
  * line without its kernel_assert(Iz >= 0). The SVM applies that correction to a glass closure
- * inside a sphere, where wi points into the surface (Iz < 0) and SD_BACKFACING is clear, so the
- * candidate below must reproduce the SVM's value there, and the assertion cannot be called. */
+ * whose hit has dot(Ng, wi) >= 0 after shader setup (a front face, or a back face after Ng is
+ * flipped: a triangle or an analytic inside hit), so Iz >= 0 holds and the assertion is not
+ * needed. The candidate below must reproduce the SVM's value there. */
 ccl_device float3 painterly_svm_ensure_valid_reflection(const float3 Ng, const float3 I, float3 N)
 {
   const float3 R = 2 * dot(N, I) * N - I;

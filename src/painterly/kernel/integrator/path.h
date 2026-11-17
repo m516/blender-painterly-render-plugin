@@ -353,17 +353,16 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       }
       case LOBE_GLASS: {
         /* bounce = cycles: a node glass or refraction closure of the cycles-sampled set (SPEC §4,
-         * "Cycles-sampled lobes") on a triangle is sampled by Cycles' own sampler on sd, with the
-         * cycles-mode draw. The sampler reads the closure's IOR as the SVM stored it, inverted on
-         * a back face (kernel/svm/closure.h:760, :816), so lobe.ior is not used. Refraction and
-         * reflection (a total internal reflection included) both continue the path, as Cycles'
-         * sampler gives them. K is not advanced. An analytic primitive keeps
-         * painterly_glass_bounce: it keeps smallpaint's outward normals and never sets
-         * SD_BACKFACING (SPEC §6, "Back faces"), so Cycles' sampler would reject every inside hit
-         * (cos_NI <= 0, the path ends: the 0 minimum of the analytic furnace in V1X-TRANSMISSION's
-         * report). Every other glass lobe keeps painterly_glass_bounce. */
-        const bool cycles_sampled = triangle && p.bounce == BOUNCE_CYCLES &&
-                                    hit.closures != nullptr &&
+         * "Cycles-sampled lobes"), on a triangle or an analytic primitive, is sampled by Cycles'
+         * own sampler on sd, with the cycles-mode draw. The sampler reads the closure's N as the
+         * SVM left it, negated on a back face (SPEC §6, "Back faces"), and the closure's IOR as
+         * the SVM stored it, inverted on a back face (kernel/svm/closure.h:760, :816), so lobe.ior
+         * is not used. An analytic inside hit is a back face (shader_data.h), so it gets the same
+         * convention as a triangle back face and Cycles' sampler does not reject it. Refraction
+         * and reflection (a total internal reflection included) both continue the path, as
+         * Cycles' sampler gives them. K is not advanced. Every other glass lobe keeps
+         * painterly_glass_bounce, which takes the outward normal of an analytic primitive. */
+        const bool cycles_sampled = p.bounce == BOUNCE_CYCLES && hit.closures != nullptr &&
                                     painterly_cycles_sampled(
                                         sd.closure[hit.closures[choice.index]].type);
         if (cycles_sampled) {
