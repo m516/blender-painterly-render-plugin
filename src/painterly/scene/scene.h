@@ -102,8 +102,9 @@ class PainterlyScene {
 
   /* A shader graph, compiled at the next device_update (BRIEF.md section 2, "B2"). Returns the
    * shader index, which is also Cycles' shader id (sd->shader). The scene takes ownership of the
-   * graph. */
-  int add_shader(std::unique_ptr<ShaderGraph> graph);
+   * graph. pass_index is the shader's Material Index (Cycles' Shader::pass_id, R10): 0 unless
+   * the caller passes one. */
+  int add_shader(std::unique_ptr<ShaderGraph> graph, int pass_index = 0);
 
   /* A material whose lobes and emission come from shader `shader` per hit (BRIEF.md section 1,
    * decision 3). Calls Shader::reference(), because Cycles compiles only a referenced shader.
@@ -131,8 +132,17 @@ class PainterlyScene {
                const std::vector<float> &corner_uvs,
                const std::vector<float> &generated);
   /* An instance of `mesh`: a row-major 3x4 affine object_to_world of 12 floats, exactly as
-   * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index. */
-  int add_object(int mesh, const float object_to_world[12], int object_id);
+   * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index.
+   * color, alpha, pass_index and random_id are what Object Info reads (R10, V1X-OBJINFO): the
+   * defaults are Cycles' socket defaults, which read zero. random_id is unsigned (Cycles' Random
+   * ID). */
+  int add_object(int mesh,
+                 const float object_to_world[12],
+                 int object_id,
+                 double3 color = make_double3(0.0, 0.0, 0.0),
+                 double alpha = 0.0,
+                 int pass_index = 0,
+                 uint32_t random_id = 0);
   /* Incremental edits for the viewport (V1X-VIEWPORTEDITS, R10). Both take an index that
    * add_object returned: an unknown index, or a removed one, throws std::invalid_argument.
    * set_object_transform replaces the object's object_to_world (the row-major 3x4 of add_object).

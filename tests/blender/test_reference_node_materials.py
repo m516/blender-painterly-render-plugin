@@ -253,7 +253,7 @@ def _render(scene_core):
     return session.combined(), session.k_consumed()
 
 
-def _raise_unknown(scene_core, tree, images=None):
+def _raise_unknown(scene_core, tree, images=None, pass_index=0):
     """A stand-in for ``export_material`` that refuses every graph, forcing the constant path."""
     raise PainterlyUnknownNode("forced", "forced.constant.path")
 

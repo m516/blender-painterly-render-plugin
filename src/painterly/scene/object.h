@@ -9,6 +9,8 @@
 
 /* CCL_NAMESPACE_BEGIN/END come from util/defines.h, through util/types.h as every other header of
  * src/painterly/scene/ gets them; the struct itself needs no other header. */
+#include <cstdint>
+
 #include "util/types.h"
 
 CCL_NAMESPACE_BEGIN
@@ -22,6 +24,14 @@ struct PainterlyObject {
    * no other index moves; it is not intersected and no device array counts it (V1X-VIEWPORTEDITS).
    */
   bool removed = false;
+  /* Object Info's per-object values (R10, V1X-OBJINFO): the object's colour and alpha, its
+   * pass_index (KernelObject::pass_id) and its random id (KernelObject::random_number, scaled at
+   * device_update). The defaults are Cycles' socket defaults (scene/object.cpp:82-85), so an
+   * object added without them reads zero. */
+  float color[3] = {0.0f, 0.0f, 0.0f};
+  float alpha = 0.0f;
+  int pass_index = 0;
+  uint32_t random_id = 0;
 };
 
 CCL_NAMESPACE_END

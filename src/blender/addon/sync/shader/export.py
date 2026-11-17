@@ -433,6 +433,7 @@ def export_material(
     scene_core: Scene,
     tree: FlattenedTree,
     images: dict[tuple[bpy.types.Image, str, str], int] | None = None,
+    pass_index: int = 0,
 ) -> int:
     """Add a material node graph to the core and return its material index.
 
@@ -442,13 +443,15 @@ def export_material(
         images: the images added so far in this sync, as
             ``{(image, interpolation, extension, frame file): index}``, updated in place. A new
             dict when ``None``: the image is then added, and only this material shares it.
+        pass_index: the material's ``pass_index``, which Object Info's Material Index reads
+            (R10; Cycles' Shader::pass_id, blender/shader.cpp:1690-1695).
 
     Returns:
         The index ``Scene.add_node_material`` returns.
     """
     nodes, links = export_graph(tree)
     nodes = _export_images(scene_core, nodes, {} if images is None else images)
-    return scene_core.add_node_material(scene_core.add_shader(nodes, links))
+    return scene_core.add_node_material(scene_core.add_shader(nodes, links, pass_index=pass_index))
 
 
 def export_world(

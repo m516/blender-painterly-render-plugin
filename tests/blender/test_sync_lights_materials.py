@@ -45,7 +45,7 @@ class RecordingScene:
         self.shaders: list[dict[str, object]] = []
         self.background_shader: int | None = None
 
-    def add_shader(self, nodes, links) -> int:
+    def add_shader(self, nodes, links, pass_index=0) -> int:
         self.shaders.append({"nodes": list(nodes), "links": list(links)})
         return len(self.shaders) - 1
 
@@ -77,7 +77,16 @@ class RecordingScene:
         )
         return len(self.meshes) - 1
 
-    def add_object(self, mesh, object_to_world, object_id=-1) -> int:
+    def add_object(
+        self,
+        mesh,
+        object_to_world,
+        object_id=-1,
+        color=(0.0, 0.0, 0.0),
+        alpha=0.0,
+        pass_index=0,
+        random_id=0,
+    ) -> int:
         self.objects.append(
             {"mesh": mesh, "object_to_world": object_to_world, "object_id": object_id}
         )
@@ -795,7 +804,7 @@ class SpyScene(_painterly.Scene):
         self.lobes_seen.append(list(lobes))
         return super().add_material(lobes=lobes, emission=emission)
 
-    def add_shader(self, nodes, links) -> int:
+    def add_shader(self, nodes, links, pass_index=0) -> int:
         self.shaders_seen.append((list(nodes), list(links)))
         return super().add_shader(nodes, links)
 

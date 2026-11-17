@@ -25,6 +25,7 @@ import _painterly
 import bpy
 import numpy as np
 import pytest
+from painterly.sync.geometry import cycles_hash_string, cycles_hash_uint2
 
 from painterly import sync
 
@@ -115,9 +116,26 @@ class RecordingScene:
         )
         return len(self.meshes) - 1
 
-    def add_object(self, mesh, object_to_world, object_id=-1) -> int:
+    def add_object(
+        self,
+        mesh,
+        object_to_world,
+        object_id=-1,
+        color=(0.0, 0.0, 0.0),
+        alpha=0.0,
+        pass_index=0,
+        random_id=0,
+    ) -> int:
         self.objects.append(
-            {"mesh": mesh, "object_to_world": object_to_world, "object_id": object_id}
+            {
+                "mesh": mesh,
+                "object_to_world": object_to_world,
+                "object_id": object_id,
+                "color": color,
+                "alpha": alpha,
+                "pass_index": pass_index,
+                "random_id": random_id,
+            }
         )
         return object_id
 
@@ -1017,3 +1035,47 @@ def test_a_mesh_without_a_uv_map_passes_no_corner_uvs(geometry_scene) -> None:
     (exported,) = scene_core.meshes
     assert exported["corner_uvs"] is None
     assert exported["generated"] is not None
+
+
+def test_the_object_info_values_are_the_objects_colour_alpha_and_pass_index(geometry_scene) -> None:
+    """R10 (V1X-OBJINFO): add_object gets Blender's colour (RGB), alpha and pass_index, as float32.
+
+    The cube has colour (0.2, 0.4, 0.6, 0.5) and pass_index 3; the values are read back as the
+    float32 Blender stores them, so the expectation is Blender's own, not a decimal literal.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    cube.color = (0.2, 0.4, 0.6, 0.5)
+    cube.pass_index = 3
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (entry,) = scene_core.objects
+    stored = np.array(cube.color, dtype=np.float32)
+    assert entry["color"] == tuple(float(channel) for channel in stored[:3])
+    assert entry["alpha"] == float(stored[3])
+    assert entry["pass_index"] == 3
+    assert isinstance(entry["pass_index"], int)
+
+
+def test_the_random_id_of_a_real_object_is_cycles_hash_of_its_name(geometry_scene) -> None:
+    """R10: a real object's Random ID is hash_uint2(hash_string(name), 0) (blender/object.cpp:350).
+
+    The name is the object's name without its ID prefix. The literals are the ported hashes of
+    util/hash.h, for "GoldenPlane" (the golden scene's object) and "T5.2 cube".
+    """
+    assert cycles_hash_string("ab") == 3687
+    assert cycles_hash_string("") == 0
+    assert cycles_hash_uint2(cycles_hash_string("T5.2 cube"), 0) == 4040383259
+    assert cycles_hash_uint2(cycles_hash_string("GoldenPlane"), 0) == 1682948387
+
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (entry,) = scene_core.objects
+    assert entry["random_id"] == 4040383259
+    assert cube.name == "T5.2 cube"

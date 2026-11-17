@@ -75,6 +75,17 @@ class Shader {
   VolumeSampling volume_sampling_method = VOLUME_SAMPLING_MULTIPLE_IMPORTANCE;
   int volume_interpolation_method = VOLUME_INTERPOLATION_LINEAR;
   DisplacementMethod displacement_method = DISPLACE_BUMP;
+  /* Cycles' pass_id socket (scene/shader.cpp:79): the Material Index of Object Info (R10). */
+  int pass_id = 0;
+
+  int get_pass_id() const
+  {
+    return pass_id;
+  }
+  void set_pass_id(const int id)
+  {
+    pass_id = id;
+  }
 
   bool get_use_transparent_shadow() const
   {

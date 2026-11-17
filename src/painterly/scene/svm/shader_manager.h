@@ -425,10 +425,12 @@ class PainterlyShaderManager : public ShaderManager {
         flag |= SD_HAS_LIGHT_PATH_NODE;
       }
 
-      /* regular shader. Left out: pass_id, constant_emission and cryptomatte_id (:699-708),
-       * which no painterly pass uses; they stay 0. */
+      /* regular shader (:699-708). pass_id is the Material Index of Object Info (R10): the
+       * shader's Cycles pass_id. Left out: constant_emission and cryptomatte_id, which no
+       * painterly pass uses; they stay 0. */
       *kshader = KernelShader{};
       kshader->flags = flag;
+      kshader->pass_id = shader->get_pass_id();
       kshader++;
 
       has_transparent_shadow |= (flag & SD_HAS_TRANSPARENT_SHADOW) != 0;

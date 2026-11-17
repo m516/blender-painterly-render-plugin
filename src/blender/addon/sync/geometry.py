@@ -144,6 +144,78 @@ def object_key(inst) -> ObjectKey:
     return (inst.parent.name, inst.object.name, tuple(inst.persistent_id))
 
 
+# Cycles' object Random ID (R10, V1X-OBJINFO), ported from the vendored util/hash.h. Python ints
+# are unbounded, so each step is reduced to 32 bits, as uint arithmetic wraps.
+_UINT32_MASK = 0xFFFFFFFF
+# util/hash.h:131, hash_uint2's seed: 0xdeadbeef + (2 << 2) + 13.
+_HASH_SEED_2 = (0xDEADBEEF + (2 << 2) + 13) & _UINT32_MASK
+
+
+def _rot(x: int, k: int) -> int:
+    """``rot(x, k)`` of util/hash.h:82: a 32-bit rotate left."""
+    return ((x << k) | (x >> (32 - k))) & _UINT32_MASK
+
+
+def _final(a: int, b: int, c: int) -> tuple[int, int, int]:
+    """The ``final(a, b, c)`` macro of util/hash.h:107-124, one step at a time."""
+    c ^= b
+    c = (c - _rot(b, 14)) & _UINT32_MASK
+    a ^= c
+    a = (a - _rot(c, 11)) & _UINT32_MASK
+    b ^= a
+    b = (b - _rot(a, 25)) & _UINT32_MASK
+    c ^= b
+    c = (c - _rot(b, 16)) & _UINT32_MASK
+    a ^= c
+    a = (a - _rot(c, 4)) & _UINT32_MASK
+    b ^= a
+    b = (b - _rot(a, 14)) & _UINT32_MASK
+    c ^= b
+    c = (c - _rot(b, 24)) & _UINT32_MASK
+    return a, b, c
+
+
+def cycles_hash_uint2(kx: int, ky: int) -> int:
+    """Cycles' ``hash_uint2(kx, ky)`` (util/hash.h:139-150) for two 32-bit unsigned values."""
+    a = b = c = _HASH_SEED_2
+    b = (b + ky) & _UINT32_MASK
+    a = (a + kx) & _UINT32_MASK
+    _, _, c = _final(a, b, c)
+    return c
+
+
+def cycles_hash_string(name: str) -> int:
+    """Cycles' ``hash_string(str)`` (util/hash.h:637-647) of a name's UTF-8 bytes.
+
+    The C loop reads a ``char``, which is signed on the platforms Blender builds for, so a byte
+    of 0x80 and above enters the hash as the negative value it has as a char.
+    """
+    i = 0
+    for byte in name.encode("utf-8"):
+        c = byte - 256 if byte >= 0x80 else byte
+        i = (i * 37 + c) & _UINT32_MASK
+    return i
+
+
+def object_random_id(inst, obj) -> int:
+    """The Random ID that Cycles gives an object (scene/object.cpp, blender/object.cpp:337-350).
+
+    An instance takes its duplicator's Random ID (``DepsgraphObjectInstance.random_id``, which is
+    ``DupliObject::random_id``). A real object takes ``hash_uint2(hash_string(name), 0)``, where
+    the name is the object's name without its ID prefix.
+
+    Args:
+        inst: the ``bpy.types.DepsgraphObjectInstance`` the object is synced from.
+        obj: its ``bpy.types.Object``.
+
+    Returns:
+        An unsigned 32-bit int.
+    """
+    if inst.is_instance:
+        return int(inst.random_id)
+    return cycles_hash_uint2(cycles_hash_string(obj.name), 0)
+
+
 def _visible(inst, depsgraph) -> bool:
     """Whether the object of one instance is visible for the render.
 
@@ -479,7 +551,17 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
                     obj.to_mesh_clear()
 
         object_id = len(stats.object_ids)
-        object_index = scene_core.add_object(mesh_id, matrix_world, object_id=object_id)
+        # Object Info's values (R10): the object's colour (RGB) and alpha, its pass index, and the
+        # Random ID that Cycles' sync gives it (blender/object.cpp:337-350, object_random_id).
+        object_index = scene_core.add_object(
+            mesh_id,
+            matrix_world,
+            object_id=object_id,
+            color=tuple(float(channel) for channel in obj.color[:3]),
+            alpha=float(obj.color[3]),
+            pass_index=int(obj.pass_index),
+            random_id=object_random_id(inst, obj),
+        )
         stats.object_ids[key] = object_id
         stats.object_indices[key] = object_index
         stats.object_pass_indices[object_id] = obj.pass_index

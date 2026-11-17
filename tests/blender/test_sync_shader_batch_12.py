@@ -85,7 +85,7 @@ class RecordingScene:
         self.calls: list[tuple] = []
         self.shaders = 0
 
-    def add_shader(self, nodes, links) -> int:
+    def add_shader(self, nodes, links, pass_index=0) -> int:
         self.calls.append(("add_shader", nodes, links))
         self.shaders += 1
         return self.shaders - 1

@@ -210,10 +210,12 @@ ImageHandle PainterlyScene::image_handle(const int image) const
   return image_handles_[size_t(image)];
 }
 
-int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph)
+int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph, const int pass_index)
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
   unique_ptr<Shader> shader = make_unique<Shader>();
+  /* Cycles' Shader::pass_id (scene/shader.cpp:79), which device_update writes to KernelShader. */
+  shader->set_pass_id(pass_index);
   /* A null graph is stored as is: the shader manager reports it at device_update (TQ.4 F5).
    * Shader::set_graph would dereference it (scene/shader.cpp:283-312 reads graph->output()). */
   if (graph != nullptr) {
@@ -297,7 +299,11 @@ int PainterlyScene::add_mesh(const std::vector<float> &vertices,
 
 int PainterlyScene::add_object(const int mesh,
                                const float object_to_world[12],
-                               const int object_id)
+                               const int object_id,
+                               const double3 color,
+                               const double alpha,
+                               const int pass_index,
+                               const uint32_t random_id)
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
   if (mesh < 0 || size_t(mesh) >= meshes.size()) {
@@ -309,6 +315,12 @@ int PainterlyScene::add_object(const int mesh,
     object.object_to_world[i] = object_to_world[i];
   }
   object.object_id = painterly_resolve_object_id(object_id, next_object_id_);
+  object.color[0] = float(color.x);
+  object.color[1] = float(color.y);
+  object.color[2] = float(color.z);
+  object.alpha = float(alpha);
+  object.pass_index = pass_index;
+  object.random_id = random_id;
   objects.push_back(object);
   return int(objects.size()) - 1;
 }

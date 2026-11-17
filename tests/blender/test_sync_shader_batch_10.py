@@ -239,7 +239,7 @@ class FakeCore:
         self.images.append((pixels, kwargs))
         return len(self.images) - 1
 
-    def add_shader(self, nodes, links) -> int:
+    def add_shader(self, nodes, links, pass_index=0) -> int:
         self.shaders.append(nodes)
         return len(self.shaders) - 1
 
