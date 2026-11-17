@@ -486,12 +486,14 @@ def test_the_shipped_preset_exists() -> None:
 
 
 def test_the_shipped_preset_sets_the_reference_configuration(settings) -> None:
-    """The preset selects smallpaint's image chain and reference scene, and resets two defaults."""
+    """The preset selects smallpaint's image chain and reference scene, the scene-linear output mode
+    with the Raw view (R7), and resets the pass count to its default."""
     settings.chain = "lane"
     settings.reference_scene = False
-    settings.output_mode = "scene_linear"
+    settings.output_mode = "display_referred"
     settings.passes = 3
     settings.units = "blender"
+    bpy.context.scene.view_settings.view_transform = "AgX"
 
     path = preset_file()
     exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
@@ -500,12 +502,14 @@ def test_the_shipped_preset_sets_the_reference_configuration(settings) -> None:
     assert settings.reference_scene is True
     # M5-FIX-UNITS: the reference look is smallpaint's units, which the preset sets (SPEC §6).
     assert settings.units == "smallpaint"
+    # R7 (Micah, 2026-11-16): scene-linear output, shown with Blender's Raw view transform.
+    assert settings.is_property_set("output_mode")
+    assert settings.output_mode == "scene_linear"
+    assert bpy.context.scene.view_settings.view_transform == "Raw"
     # `property_unset()` restores the generated default, so the preset does not pin a pass count.
     assert not settings.is_property_set("passes")
-    assert not settings.is_property_set("output_mode")
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
     assert settings.passes == reflected["passes"]
-    assert settings.output_mode == reflected["output_mode"]
 
 
 def test_the_shipped_preset_touches_no_lights(settings) -> None:

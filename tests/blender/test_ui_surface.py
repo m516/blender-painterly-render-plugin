@@ -545,8 +545,8 @@ def test_the_display_settings_operator_runs_through_blender(
 def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     addon: ModuleType, settings
 ) -> None:
-    """Applying the shipped preset sets ``chain``, ``reference_scene`` and ``units``, and nothing
-    else.
+    """Applying the shipped preset sets ``chain``, ``reference_scene``, ``units`` and
+    ``output_mode`` (R7), and nothing else.
 
     The preset panel's ``reset_cb`` runs before the file (Blender 5.2.2
     ``bl_operators/presets.py:299``), so the knobs the file does not name are unset and read their
@@ -572,12 +572,16 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
         "chain",
         "reference_scene",
         "units",
+        "output_mode",
     }
     assert settings.units == "smallpaint"
+    # R7: the preset's output is scene-linear, shown with Blender's Raw view transform.
+    assert settings.output_mode == "scene_linear"
+    assert bpy.context.scene.view_settings.view_transform == "Raw"
 
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
     for name in stored:
-        if name in ("chain", "reference_scene", "units"):
+        if name in ("chain", "reference_scene", "units", "output_mode"):
             continue
         if name in reflected:
             expected = reflected[name]
