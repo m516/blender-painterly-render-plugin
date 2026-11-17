@@ -40,3 +40,21 @@ Exact test passes bit for bit at both sizes; ensemble test passes; checker and m
 
 ## Prerequisites
 EXACT-02, 03, 04, 05, 06, 07 (07 must report cases a, c, e passing). Commit: `V1X-EXACT-08: the Painterly test render exactly through Blender's interface`.
+
+## Revision (Opus, 2026-11-17, after Micah's camera decision and his convergence bar; overrides the steps above where they differ)
+
+- **Coordinates** (SPEC §9 as of 98eacf7): author in camera-aligned axes. A `reference.REFERENCE_SCENE` point `(x, y, z)` becomes the
+  location `(y, −x, z)`; a plane normal `(n_x, n_y, n_z)` becomes `(n_y, −n_x, n_z)`; radii and plane offsets `d` stay as they are; the
+  light goes to `(0, 1.9, −3)`. The camera object sits at the world origin with rotation `(0, 0, 0)` and
+  `camera.painterly.smallpaint_camera = True` (the smallpaint camera follows the camera object, SPEC §7). The preset now sets
+  `spiral_frame camera`, which with this camera equals the oracle's frame (SPEC §1, §8).
+- **Mutants, add:** one location typed in smallpaint axes instead of camera-aligned axes; the camera rotated 90° about Z. Each must
+  fail the exact test.
+- **Micah's bar (T2):** "both render engines should converge to a nearly byte-identical render after enough cycles". The exact test
+  proves the Blender scene renders the oracle's bits, so report convergence on the oracle (same bits, faster): the mean |difference|
+  to `tests/data/reference/smallpaint_painterly.ppm` at 256 and 1024 passes for the interior (rows 40-389, columns 20-389) and the top
+  rows 0-39, and the per-region floor fit `rms² = a/P + b` as in experiments 024-026 (`experiments/024-*/fit_floor.py`). The slow test
+  prints these and the report records them; assert only the ensemble criteria of step 4. The chain stays `image` (the preset's) unless
+  experiment 026 (task/random026) changes it, in which case a follow-up card switches the preset.
+- **Run time:** the 400 px / 50 pass exact test and the 16-seed ensembles are slow; run them in the background when they exceed the
+  10-minute foreground limit and wait for them.

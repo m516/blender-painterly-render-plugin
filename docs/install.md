@@ -104,6 +104,77 @@ Use this without online access, or to install a specific release.
    from a terminal to see it, or on Windows choose **Window → Toggle System Console**. Each warning names the node and
    says what to replace it with.
 
+### Recreate the test render in Blender
+
+The Painterly test render, `tests/data/reference/smallpaint_painterly.ppm`, can be rebuilt from Blender objects through
+Blender's own interface. The steps below build smallpaint's GUI scene (SPEC §9). Its values are in camera-aligned axes
+(SPEC §1, §9): each table point `(x, y, z)` is typed as the location `(y, −x, z)`, and each plane normal `(n_x, n_y, n_z)`
+as `(n_y, −n_x, n_z)`. The table below is generated from `reference.REFERENCE_SCENE`, and its `cl` column is the diffuse
+Color; mirror and glass ignore it.
+
+1. Set **Render Engine** to **Painterly** (**Properties → Render**).
+2. In the header of the **Film** panel, open the preset menu and choose **Smallpaint Reference**. Leave the
+   **Smallpaint Reference Scene** checkbox off, so your objects and lights are the ones rendered. The older preset
+   **Smallpaint Reference Scene (built-in)** renders smallpaint's own scene instead, so do not choose it here.
+3. Delete the default objects (Cube, Light, Camera): select them in the Outliner and delete them.
+4. Add the spheres and planes from the table. For ids 0 to 2, choose **Add → Mesh → UV Sphere**; for ids 3 to 8, choose
+   **Add → Mesh → Plane**. In **Object properties → Painterly**, set **Shape** to **Sphere** or **Plane**. For a sphere,
+   set **Radius** and the object's **Location**, and leave **Ghost** on. For a plane, set **Normal** and **Offset**; its
+   location and rotation are ignored. Name each object with its id, for example `0 mirror`, so the table and the scene
+   agree.
+5. Add the light: **Add → Light → Point**. Set **Power** to 120 W, **Radius** to 0.5 and **Location** to (0, 1.9, −3).
+   The light is a ghost sphere by default; **Light data → Painterly → Ghost** shows the flag.
+6. Set the materials in the **Shader Editor**, giving each mesh object its own new material and deleting the default
+   Principled BSDF. For id 0 (mirror), add a **Glossy BSDF**, set **Distribution** to **GGX**, **Roughness** to 0 and
+   **Color** to white, and link its **BSDF** output to the **Surface** input of **Material Output**. For id 1 (glass), add
+   a **Glass BSDF** the same way, with **Distribution** GGX, **Roughness** 0, **Color** white and **IOR** 1.5. For ids 2
+   to 8 (diffuse), add a **Diffuse BSDF** whose **Color** is the table's `cl`, for example 4, 4, 12 for id 2. The diffuse
+   gain of 0.1 comes from the preset.
+7. Add the camera: **Add → Camera**, with **Location** (0, 0, 0) and **Rotation** (0, 0, 0). In **Camera data →
+   Painterly**, turn on **Smallpaint Camera**. The camera follows the camera object, so moving it reframes the image;
+   only the unrotated camera at the origin is bit-exact.
+8. In **World** properties, unlink the world (the **X** beside its name), so no environment light is added.
+9. Press **F12**.
+
+| id | object | Location (x, y, z) | Radius | Normal | Offset | Material | cl |
+|---|---|---|---|---|---|---|---|
+| 0 | UV Sphere, Shape Sphere | (-0.75, -1.45, -4.4) | 1.05 | - | - | Glossy white (mirror) | (4, 8, 4) |
+| 1 | UV Sphere, Shape Sphere | (2, -2.05, -3.7) | 0.5 | - | - | Glass white, IOR 1.5 | (10, 10, 1) |
+| 2 | UV Sphere, Shape Sphere | (-1.75, -1.95, -3.1) | 0.6 | - | - | Diffuse, Color = cl | (4, 4, 12) |
+| 3 | Plane, Shape Plane | - | - | (0, 1, 0) | 2.5 | Diffuse, Color = cl | (6, 6, 6) |
+| 4 | Plane, Shape Plane | - | - | (0, 0, 1) | 5.5 | Diffuse, Color = cl | (6, 6, 6) |
+| 5 | Plane, Shape Plane | - | - | (1, 0, 0) | 2.75 | Diffuse, Color = cl | (10, 2, 2) |
+| 6 | Plane, Shape Plane | - | - | (-1, 0, 0) | 2.75 | Diffuse, Color = cl | (2, 10, 2) |
+| 7 | Plane, Shape Plane | - | - | (0, -1, 0) | 3 | Diffuse, Color = cl | (6, 6, 6) |
+| 8 | Plane, Shape Plane | - | - | (0, 0, -1) | 0.5 | Diffuse, Color = cl | (6, 6, 6) |
+| 9 | Point lamp, Power 120 W, Radius 0.5 | (0, 1.9, -3) | - | - | - | none (point lamp) | - |
+
+**Judging the result.** With these settings the render is designed to be bit-equal to smallpaint's oracle run with
+`--halton exact` on the same scene, size and passes (SPEC §9, T1). `tests/blender_it/test_exact_reference_blend.py`
+checks that: the render is bit-identical to the oracle at 64 px and 4 passes, and at 400 px and 50 passes. It is not
+bit-equal to `smallpaint_painterly.ppm`, because the original program, the 2017 GUI build shipped in the 2018 archive,
+drew that image with its own random numbers. Rendered for 1000 passes or more, the image converges toward the original.
+The remaining differences sit mostly in the top rows, where the original program's OpenMP threads restarted their
+sequence every pass (experiments 024 to 026).
+
+### Demo scenes
+
+The extension carries four demo scenes as a Blender asset library. Enabling the extension adds the library
+**Painterly Demo Scenes** to your preferences, and disabling it removes that entry again; a library you added yourself is
+never changed. To open a demo scene:
+
+1. Open an **Asset Browser** (for example, switch an editor to it) and choose the library **Painterly Demo Scenes**.
+2. Drag a scene into the open file, or right-click it and choose **Open Blend File**.
+
+The scenes are in the catalog **Painterly/Demo Scenes**:
+
+- **Smallpaint Reference (GUI)**: the SPEC §9 scene of the table above, built through the Blender interface, with the
+  Smallpaint Reference preset.
+- **Painterly Materials**, **Painterly Textures** and **Painterly Suzanne**: showcase scenes of the Painterly look, with
+  the smallpaint bounce, rendered at 480 × 360 with 256 passes.
+
+The **Smallpaint Reference** preset stays in the render preset menu; the library does not replace it.
+
 ### Supported nodes
 
 Painterly evaluates these nodes in materials and in the world. A node outside this list makes its material (or the
