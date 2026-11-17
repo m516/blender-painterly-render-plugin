@@ -172,7 +172,8 @@ def test_the_geometry_row_is_the_vendored_node_definition() -> None:
 
 
 def test_the_geometry_outputs_are_provided_or_named_as_unprovided() -> None:
-    """The four unprovided outputs are the Geometry keys of UNPROVIDED_OUTPUTS, and no other output is.
+    """The four unprovided outputs are the Geometry keys of UNPROVIDED_OUTPUTS, and no other
+    output is.
 
     Other nodes' keys (V1X-N18's Object Info and Camera Data) are not this card's to check.
     """

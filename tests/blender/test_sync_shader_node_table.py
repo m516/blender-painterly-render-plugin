@@ -159,8 +159,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     (V1X-N20: Attribute and UV Map) and batch 18's four (V1X-N18: Fresnel, Layer Weight, Object Info
     and Camera Data), batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement), and
     batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
-    Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture, Curves
-    Info, Point Info, Volume Info).
+    Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
+    Curves Info, Point Info, Volume Info).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -291,7 +291,6 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "map_range",
         "mix",
         "float_curve",
-        "mix",
         "normal",
         "radial_tiling",
         "light_falloff",

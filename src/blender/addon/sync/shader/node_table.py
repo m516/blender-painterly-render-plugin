@@ -18,13 +18,13 @@ Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength and
 batch 20's two (V1X-N20: Attribute and UV Map), batch 18's four (V1X-N18: Fresnel, Layer Weight,
 Object Info and Camera Data) and batch 19's four (V1X-N19: Bump, Normal Map, Tangent and
 Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and batch 21's nine
-(V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
-Curves Info, Point Info, Volume Info). A node outside
-them has no row and
+(V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor
+Texture, Curves Info, Point Info, Volume Info). A node outside them has no row and
 :func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide has
-a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map Range are rows of
-the N16b batch: their Cycles class depends on the node's settings (shader.cpp:467-493, :518-532), so
-``cycles_class`` picks it and :mod:`export` uses it in place of ``cycles_type`` (N16b).
+a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
+Range are rows of the N16b batch: their Cycles class depends on the node's settings
+(shader.cpp:467-493, :518-532), so ``cycles_class`` picks it and :mod:`export` uses it in place of
+``cycles_type`` (N16b).
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -632,6 +632,8 @@ def _vector_rotate_parameters(node: bpy.types.Node) -> dict[str, object]:
         "rotate_type": VECTOR_ROTATE_TYPE_ALIASES.get(identifier, enum_name(identifier)),
         "invert": bool(node.invert),
     }
+
+
 # The Cycles type names of the Mix classes (MixFloatNode.inc:3, MixVectorNode.inc:3,
 # MixVectorNonUniformNode.inc:3, MixColorNode.inc:3) and the Blender settings that pick them
 # (shader.cpp:467-493): VECTOR with UNIFORM or NON_UNIFORM, RGBA, and anything else (FLOAT,
@@ -744,6 +746,8 @@ MAP_RANGE_INPUTS: Final[tuple[str, ...]] = (
     "To_Max_FLOAT3",
     "Steps_FLOAT3",
 )
+
+
 def _float_curve_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `curve`, `min_x`, `max_x` and `extrapolate`: curve 0 sampled at 257 positions.
 
@@ -997,6 +1001,8 @@ def _uv_map_hidden_inputs(node: bpy.types.Node) -> dict[str, object]:
         ``{"from dupli": bool}``.
     """
     return {"from dupli": bool(node.from_instancer)}
+
+
 def _bump_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `invert` (BumpNode.inc:5): Blender's ``invert``, which is ``custom1``
     (``shader.cpp:873-877``). ``use_object_space`` keeps its default, false: Blender's sync never

@@ -31,11 +31,13 @@ SOCKET_IN = re.compile(r'SOCKET_IN_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
 SOCKET_OUT = re.compile(r'SOCKET_OUT_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
 NODE_TYPE = re.compile(r'NodeType::add\("([a-z_]+)"')
 
-# The reasons of node_table.UNPROVIDED_OUTPUTS' N18 keys, written out (docs/tasks/V1X/NODES-batch-18.md).
+# The reasons of node_table.UNPROVIDED_OUTPUTS' N18 keys, written out
+# (docs/tasks/V1X/NODES-batch-18.md).
 NO_OBJECT_DATA = "the core's objects carry no colour, pass index or random id (Scene.add_object)"
 NO_PASS_INDEX = "the core's shaders carry no pass index (Scene.add_shader)"
 FLIPPED_CAMERA_Z = "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
-# The N18 keys of UNPROVIDED_OUTPUTS: (idname, output identifier) -> reason (V1X-N15's flat contract).
+# The N18 keys of UNPROVIDED_OUTPUTS: (idname, output identifier) -> reason
+# (V1X-N15's flat contract).
 N18_IDNAMES = ("ShaderNodeObjectInfo", "ShaderNodeCameraData")
 N18_UNPROVIDED = {
     ("ShaderNodeObjectInfo", "Color"): NO_OBJECT_DATA,
@@ -124,18 +126,18 @@ def test_the_partial_rows_leave_out_exactly_the_unprovided_outputs() -> None:
         ["Location", "Color", "Alpha", "Object Index", "Material Index", "Random"],
     )
     assert _row("ShaderNodeObjectInfo") == ("object_info", [], ["Location"])
-    assert {key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[0]} == {
-        key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[0]
-    }
+    assert {
+        key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[0]
+    } == {key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[0]}
     assert _definition("CameraNode") == (
         "camera_info",
         [],
         ["View Vector", "View Z Depth", "View Distance"],
     )
     assert _row("ShaderNodeCameraData") == ("camera_info", [], ["View Distance"])
-    assert {key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[1]} == {
-        key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[1]
-    }
+    assert {
+        key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[1]
+    } == {key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[1]}
     assert {key for key in UNPROVIDED_OUTPUTS if key[0] in N18_IDNAMES} == set(N18_UNPROVIDED)
 
 
