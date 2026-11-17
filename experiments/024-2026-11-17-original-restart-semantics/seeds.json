@@ -1,0 +1,67 @@
+{
+ "per_run": {
+  "seed0-T6": {
+   "top_over_interior": 1.6269025015334058,
+   "left_over_interior": 1.2445207995992573,
+   "interior_mean_abs": 2.2995129270544776,
+   "whole_mean_abs": 2.3749229166666663
+  },
+  "seed0-T8": {
+   "top_over_interior": 1.5002874196704679,
+   "left_over_interior": 1.1730861086280762,
+   "interior_mean_abs": 2.293185595567867,
+   "whole_mean_abs": 2.3464958333333334
+  },
+  "seed1-T6": {
+   "top_over_interior": 1.625616395560267,
+   "left_over_interior": 1.2538224598254715,
+   "interior_mean_abs": 2.301678208679594,
+   "whole_mean_abs": 2.3783145833333332
+  },
+  "seed1-T8": {
+   "top_over_interior": 1.5025324302594325,
+   "left_over_interior": 1.184325206475258,
+   "interior_mean_abs": 2.2882756232686976,
+   "whole_mean_abs": 2.342379166666667
+  },
+  "seed2-T6": {
+   "top_over_interior": 1.6456155356886726,
+   "left_over_interior": 1.2445472727838078,
+   "interior_mean_abs": 2.3014058171745146,
+   "whole_mean_abs": 2.37956875
+  },
+  "seed2-T8": {
+   "top_over_interior": 1.5163120919964426,
+   "left_over_interior": 1.1712720827903378,
+   "interior_mean_abs": 2.2868120960295477,
+   "whole_mean_abs": 2.344735416666667
+  },
+  "seed3-T6": {
+   "top_over_interior": 1.6352584968499657,
+   "left_over_interior": 1.2641428860086596,
+   "interior_mean_abs": 2.2962857802400736,
+   "whole_mean_abs": 2.374727083333333
+  },
+  "seed3-T8": {
+   "top_over_interior": 1.5203355483601884,
+   "left_over_interior": 1.178816035236255,
+   "interior_mean_abs": 2.291352723915051,
+   "whole_mean_abs": 2.3500395833333334
+  },
+  "seed4-T6": {
+   "top_over_interior": 1.638988460747996,
+   "left_over_interior": 1.2553197605931035,
+   "interior_mean_abs": 2.302550784856879,
+   "whole_mean_abs": 2.37965
+  },
+  "seed4-T8": {
+   "top_over_interior": 1.515903629512861,
+   "left_over_interior": 1.1833999769310626,
+   "interior_mean_abs": 2.281491228070175,
+   "whole_mean_abs": 2.3382541666666663
+  }
+ },
+ "T8_lower_top_ratio_wins": 5,
+ "seeds": 5,
+ "sign_test_two_sided_p": 0.0625
+}
