@@ -41,6 +41,7 @@ add_executable(painterly_tests
   test_bvh.cpp
   test_path.cpp
   test_path_trace.cpp
+  test_transparent_depth.cpp
   test_data_passes.cpp
   test_scene.cpp
   test_triangle_diagnostics.cpp

@@ -688,7 +688,7 @@ def test_integrator_sockets_are_complete() -> None:
     }
     groups = {"Sampling", "Brush", "Path", "Lights", "Film"}
     sockets = _painterly.integrator_sockets()
-    assert len(sockets) == 22
+    assert len(sockets) == 23
     names = [socket["name"] for socket in sockets]
     assert names == [
         "chain",
@@ -703,6 +703,7 @@ def test_integrator_sockets_are_complete() -> None:
         "k0_phase_lock_bits",
         "alpha",
         "max_depth",
+        "transparent_max_depth",
         "diffuse_gain",
         "emission_gain",
         "continue_after_emitter",
@@ -752,6 +753,8 @@ def test_integrator_sockets_are_complete() -> None:
     assert by_name["spiral_rotation"]["type"] == "vector"
     assert by_name["spiral_rotation"]["default"] == (0.0, 0.0, 0.0)
     assert by_name["max_depth"]["default"] == 20
+    # SPEC §8: Cycles' transparent_max_bounces default (V1X-TRANSPDEPTH, ruling D5).
+    assert by_name["transparent_max_depth"]["default"] == 8
     assert by_name["k0_phase_lock_bits"]["default"] == 0
     assert by_name["jitter"]["default"] == float(np.float32(1.0 / 1400.0))
 
@@ -784,6 +787,7 @@ def test_set_integrator_round_trips_every_socket() -> None:
         k0_phase_lock_bits=22,
         alpha=0.5,
         max_depth=1,
+        transparent_max_depth=5,
         diffuse_gain=0.25,
         emission_gain=4.0,
         continue_after_emitter=False,
@@ -808,6 +812,7 @@ def test_set_integrator_round_trips_every_socket() -> None:
     assert values["k0_phase_lock_bits"] == 22
     assert values["alpha"] == 0.5
     assert values["max_depth"] == 1
+    assert values["transparent_max_depth"] == 5
     assert values["diffuse_gain"] == 0.25
     assert values["emission_gain"] == 4.0
     assert values["continue_after_emitter"] is False
@@ -872,6 +877,9 @@ def test_set_integrator_rejects_the_kernel_preconditions() -> None:
         scene.set_integrator(k0_phase_lock_bits=-1)
     with pytest.raises(ValueError):
         scene.set_integrator(max_depth=0)
+    # SPEC §6, §8: the transparent budget is N >= 0.
+    with pytest.raises(ValueError):
+        scene.set_integrator(transparent_max_depth=-1)
 
 
 def test_set_integrator_rejects_the_three_wrong_types_of_the_audit() -> None:

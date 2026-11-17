@@ -29,7 +29,9 @@ ccl_device_inline double painterly_luminance(const double3 w)
 /* SPEC §6. One lobe: returned unchanged, with p = 1 and no RNG draw, so it is bit-exact. Several
  * lobes: lobe k is chosen with probability p_k = lum(w_k) / sum_j lum(w_j), from u =
  * rng_unit(seed, PURPOSE_CLOSURE, depth, row, col, pass). When every luminance is 0 the choice is
- * uniform. The returned weight is w_k / p_k. `lobes` is the hit's lobe list, `num_lobes` >= 1: a
+ * uniform. The returned weight is w_k / p_k. `depth` is the vertex index of the hit: the
+ * non-transparent depth plus the transparent depth in bounce = cycles (SPEC §6), which is the
+ * non-transparent depth in smallpaint mode. `lobes` is the hit's lobe list, `num_lobes` >= 1: a
  * constant material's (kg->lobes + lobe_offset) or a node material's, from the SVM at the hit
  * (painterly/kernel/integrator/path.h). kg is read only for the seed. */
 ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,

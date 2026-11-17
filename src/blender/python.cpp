@@ -358,6 +358,10 @@ void check_integrator_precondition(const std::string &name, const long long valu
   if (name == "max_depth" && value < 1) {
     throw nb::value_error("set_integrator: max_depth must be >= 1");
   }
+  // SPEC §6, §8: the transparent budget is N >= 0.
+  if (name == "transparent_max_depth" && value < 0) {
+    throw nb::value_error("set_integrator: transparent_max_depth must be >= 0");
+  }
 }
 
 // One knob of a set_integrator call, converted but not yet stored. set_integrator looks up and

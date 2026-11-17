@@ -142,6 +142,7 @@ struct KernelPainterlyIntegrator {
   int k0_phase_lock_bits;     /* q >= 0: K0 &= ~((1u << q) - 1). */
   double alpha;               /* SPEC §4 normalization blend. */
   int max_depth;              /* SPEC §6. */
+  int transparent_max_depth;  /* SPEC §6, bounce = cycles only: transparent vertices per path. */
   double diffuse_gain;        /* SPEC §4. */
   double emission_gain;       /* SPEC §6. */
   int continue_after_emitter; /* SPEC §6, boolean. */
