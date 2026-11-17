@@ -33,6 +33,7 @@
 #include "painterly/scene/device_scene.h"
 #include "painterly/scene/scene.h"
 #include "painterly/util/thread_pool.h"
+#include "svm_eval_nodes.h" /* the test calls svm_eval_nodes() directly (V1X-SVMTU: no longer via background_shader.h) */
 
 #include "graph/node_type.h"
 #include "scene/scene.h"

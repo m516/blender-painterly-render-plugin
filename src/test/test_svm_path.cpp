@@ -48,6 +48,7 @@
 #include "painterly/util/thread_pool.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "svm_eval_nodes.h" /* the test calls svm_eval_nodes() directly (V1X-SVMTU: no longer via background_shader.h) */
 #include "util/string.h"
 
 CCL_NAMESPACE_BEGIN
