@@ -151,6 +151,7 @@ class ViewportSession:
         self._passes = 0
         self._batch = 0
         self._sync_key: tuple | None = None
+        self._time: tuple[float, float] | None = None
         self._instances: dict | None = None
         self._knobs: dict[str, object] | None = None
         self._film = None
@@ -204,6 +205,16 @@ class ViewportSession:
             rebuilt = True
         elif edits:
             self._apply(edits)
+
+        # V1X-NODES batch 32: a frame change moves the scene's time without any content edit, so
+        # it is one set_time (a rebuild sets it in sync_content).
+        time = sync.scene_time(scene)
+        if rebuilt:
+            self._time = time
+        elif time != self._time:
+            self.scene.set_time(*time)
+            self._time = time
+            self._restart_needed = True
 
         knobs = session.integrator_knobs(settings, scene)
         if rebuilt or knobs != self._knobs:

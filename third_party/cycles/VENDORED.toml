@@ -1644,6 +1644,14 @@ upstream_sha256 = "e95767dd78495da4d6a7974d5d747e37719a4cfba0de0b1611f03b02095cb
 sha256 = "e95767dd78495da4d6a7974d5d747e37719a4cfba0de0b1611f03b02095cb128"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/scene_time.h"
+dest = "kernel/svm/scene_time.h"
+upstream_sha256 = "a1cb50c27bb823aa6bec6bd3a67f9261075d8e1870c97a318a34cac4e8256bbc"
+sha256 = "a1cb50c27bb823aa6bec6bd3a67f9261075d8e1870c97a318a34cac4e8256bbc"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -7363,3 +7371,50 @@ anchor = "RaycastNode::compile"
 params = "OSLCompiler"
 upstream_lines = [8328, 8392]
 sha256 = "9264f9ac9a1116a5f9b379727b7d910516636a30da94dfc77ddee71c0d727c15"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_SCENE_TIME"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_SCENE_TIME"
+upstream_lines = [614, 616]
+sha256 = "1b7bdb0280b0a47ae6db3dda04fe7c100d0ded9f71337c6c56f2b1f7f327c66c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/SceneTimeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "SceneTimeNode"
+upstream_lines = [8396, 8404]
+sha256 = "34524f8e99c669ef9f2f57d0614ebaf309f74c426aa55d915f9fde30a769389a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SceneTimeNode.SceneTimeNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SceneTimeNode::SceneTimeNode"
+upstream_lines = [8406, 8409]
+sha256 = "f802899669e4040d3c3e19ab75874294f9521106ee9e03675cdef3956d8e2326"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SceneTimeNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SceneTimeNode::compile"
+params = "SVMCompiler"
+upstream_lines = [8411, 8417]
+sha256 = "1719682c0259d9e03c26a3fc72537697ab51f10ece734eadbd00069ed0bd95cd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SceneTimeNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SceneTimeNode::compile"
+params = "OSLCompiler"
+upstream_lines = [8419, 8422]
+sha256 = "5d750f2d3796616c66a55fe98baf0612aac6f1fc84db6c8efe2da64c766bf238"

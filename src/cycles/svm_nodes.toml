@@ -79,6 +79,8 @@ includes = [
   "painterly/kernel/bvh/raytrace_shim.h",
   "kernel/svm/raycast.h",
   "painterly/kernel/svm/raycast_state.h",
+  # V1X-NODES batch 32: the Scene Time evaluator (kernel/svm/svm.h:614). It reads kernel_data.scene_time (types.h:1379).
+  "kernel/svm/scene_time.h",
 ]
 cases = [
   "NODE_END",
@@ -202,6 +204,8 @@ cases = [
   # V1X-NODES batch 31: Raycast (kernel/svm/svm.h:575-580), vendored without the #ifdef __SHADER_RAYTRACE__ that it
   # shares with NODE_BEVEL and NODE_AMBIENT_OCCLUSION (tools/vendor_sync.py add-fragment --unguard).
   "NODE_RAYCAST",
+  # V1X-NODES batch 32: Scene Time (kernel/svm/svm.h:614-616), the time and frame of the scene (Scene.set_time).
+  "NODE_SCENE_TIME",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).

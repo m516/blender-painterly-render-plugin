@@ -77,6 +77,15 @@ class PainterlyScene {
    * (CORE-1). */
   void clear();
 
+  /* V1X-NODES batch 32: the scene's current time, for Scene Time (kernel/svm/scene_time.h).
+   * `frame` is the subframe-aware frame and `seconds` the frame's time in seconds, both computed
+   * by the add-on (Blender's FRA2TIME, the same quantity as Cycles'
+   * BlenderSync::sync_scene_attributes, blender/sync.cpp:598-604). Both are stored together, so a
+   * render never reads a half-updated pair, and written into kernel_data.scene_time at the next
+   * device_update. The values are reset to 0 by clear(). Throws std::invalid_argument for a
+   * non-finite value, before anything is stored. Takes the scene's mutex (CORE-2). */
+  void set_time(double seconds, double frame);
+
   /* A material with at least one lobe (SPEC §6). Validated by PainterlyMaterial::validate().
    * Returns its index. */
   int add_material(const std::vector<KernelPainterlyLobe> &lobes, const double3 emission);
@@ -242,6 +251,9 @@ class PainterlyScene {
   std::array<float, 9> colour_rec709_to_rgb_{};
   /* Row-major 3x3, the identity until set_spiral_object is called. */
   std::array<double, 9> spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
+  /* The scene's time of set_time (V1X-NODES batch 32), 0 after clear(). */
+  double scene_time_seconds_ = 0.0;
+  double scene_time_frame_ = 0.0;
 };
 
 /* Scene.add_image's storage rule (scene/image.h:46-101), the one place that decides an image's

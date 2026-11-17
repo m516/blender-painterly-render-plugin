@@ -23,10 +23,11 @@ Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Cur
 (V1X-VECCURVES, N21's deviation 1), V1X-N27's and V1X-NODES batch 28's Sky Texture (all four of
 its types, with the single and multiple scattering tests of batch 28), batch 23's Metallic BSDF
 (V1X-N23), batch 25's two (V1X-N25: Wireframe and Particle Info), and batch 31's Raycast (V1X-NODES
-batch 31; its sample attribute outputs are not synced and warn, export.py). The three shaped-closure
-BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types are in the cycles-
-sampled set (SPEC §4). A node outside them has no row and :func:`export_graph` reports it. A
-Geometry output that Painterly's ShaderData does not provide has
+batch 31; its sample attribute outputs are not synced and warn, export.py), and batch 32's
+Scene Time (V1X-NODES batch 32; a geometry node, not a ShaderNode, see its row). The three
+shaped-closure BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types are in
+the cycles-sampled set (SPEC §4). A node outside them has no row and :func:`export_graph`
+reports it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
 (shader.cpp:467-493, :518-532), so ``cycles_class`` picks it and :mod:`export` uses it in place of
@@ -1879,6 +1880,13 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
         ("Is Hit", "Self Hit", "Hit Distance", "Hit Position", "Hit Normal"),
         _raycast_parameters,
     ),
+    # SceneTimeNode.NODE_DEFINE (scene/shader_nodes.cpp:8396-8404; V1X-NODES batch 32): no input
+    # and the outputs Seconds and Frame, which read kernel_data.scene_time (scene_time.h:14-26).
+    # The idname is a geometry node (bpy's GeometryNodeInputSceneTime), not a ShaderNode subclass:
+    # Cycles syncs it in a material tree (blender/shader.cpp:1192-1194), so it has a row.
+    # Painterly's values come from Scene.set_time, which the add-on calls on every sync and frame
+    # change (sync/__init__.py, viewport.py).
+    "GeometryNodeInputSceneTime": NodeRow("scene_time", (), ("Seconds", "Frame")),
 }
 
 

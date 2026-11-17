@@ -483,3 +483,33 @@ def test_view_clip_reads_the_camera_in_camera_view_and_the_view_otherwise(viewpo
 
     with pytest.raises(ValueError):
         view_clip(space, SimpleNamespace(camera=None), camera_view)
+
+
+def test_a_frame_change_sets_the_time_and_restarts_without_a_rebuild(
+    viewport_scene, sync_calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """V1X-NODES batch 32: a frame change is one set_time and a restart (viewport.update), with no
+    content sync; the time it sets is the scene's subframe-aware frame and its FRA2TIME seconds."""
+    scene, _, state = viewport_scene
+    state.update(_depsgraph(), [])
+    _draw(state)
+    _finish(state)
+    times: list = []
+    real = viewport.sync.scene_time
+
+    def spy(scene_arg):
+        times.append(real(scene_arg))
+        return times[-1]
+
+    monkeypatch.setattr(viewport.sync, "scene_time", spy)
+    scene.frame_set(24)
+    state.update(_depsgraph(), [])
+    _draw(state)
+    # The last call is this state's update: a frame change can also reach the engine's own view
+    # update in this window, which calls the same function, so the test reads the last value.
+    assert times[-1] == sync.scene_time(scene)
+    assert times[-1][1] == 24.0
+    assert (state.rebuilds, state.generation) == (1, 2)
+    assert len(sync_calls) == 1
+    _finish(state)
+    assert state.drawn_passes == PASSES

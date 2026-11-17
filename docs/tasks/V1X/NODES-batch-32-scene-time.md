@@ -37,3 +37,50 @@ Painterly's scene has no time. The contract needs a way to pass it: **proposed a
 - Goldens: `scene_time_frame` at frame 24 (fps 24, so Seconds = 1.0 and Frame = 24) through a Math divide and
   a ramp of Generated for non-degeneracy; exact values, so under the band.
 - Mutations: swap Seconds and Frame; pass `frame` as seconds; skip the fps divide.
+
+## Results (2026-11-17)
+
+Prerequisite. The binding proposal is `docs/proposals/binding-revision-3-scene-time.md` (the card's
+`binding-revision-scene-time.md` name is stale). Opus accepted it and applied its diff to
+`src/blender/_painterly.pyi` as steward binding revision 3: `Scene.set_time(seconds: float, frame: float) -> None`,
+nothing else in that file. The core stores the pair (`PainterlyScene::set_time`, `scene.cpp`), clears it to 0 in
+`clear()`, refuses a non-finite value with `std::invalid_argument` (a ValueError), and writes it into
+`kernel_data.scene_time` in `device_update` (`device_scene.cpp`, next to `bvh_layout`). Painterly has no
+modified-flag: `Session.start` runs a full device update (`session.cpp:58`), so every update writes the pair and a
+change reaches the next render. The viewport restarts on a time change.
+
+Seconds. `sync.scene_time` (`src/blender/addon/sync/__init__.py`) computes `frame = frame_current + frame_subframe`
+and `seconds = (fps_base * frame) / fps`, Blender's FRA2TIME in its operand order. The macro is in Blender's
+source, which `.cache/vendor` does not carry; the definition is the proposal's, which the card cites.
+
+Vendoring (through `tools/vendor_sync.py` only): `kernel/svm/scene_time.h`; the svm_case `NODE_SCENE_TIME`
+(`svm.h:614-616`); `SceneTimeNode`'s node_define, constructor, and SVM and OSL compile members. `src/cycles/svm_nodes.toml`
+gets the header and the case.
+
+Row. `GeometryNodeInputSceneTime` -> `scene_time`, no input, outputs `Seconds`, `Frame`. It is not a ShaderNode
+subclass, so the guard test's "every key is a ShaderNode" check names it as the one exception
+(`test_the_dropped_tables_are_disjoint_from_the_rows_and_name_bpy_shader_nodes` covers only the dropped tables, which
+do not hold it).
+
+Goldens (Blender 5.2.2, band 2^-30 = 9.313225746154785e-10, measured 2026-11-17). `scene_time_frame`: frame 24 at
+24 fps, Combine Color of (Generated X times Frame/48), (Frame/48 = 0.5) and (Seconds times 0.25). Cycles radiance
+max 0.5, 124 distinct values. max |P - C| = 0.0. Meets the band: no golden gap.
+
+Mutations (scratch edits, restored and touched; each named with the test that fails):
+
+| mutant | file | failing test(s) |
+|---|---|---|
+| P1 outputs in the row swapped | node_table.py | row vendored-definition test (1) |
+| P2 frame passed as seconds | sync/__init__.py | scene_time tests and export (5); golden max \|P-C\| 0.0225 (G-run) |
+| P3 fps divide skipped | sync/__init__.py | scene_time tests (5); golden max \|P-C\| 0.0225 |
+| P4 subframe dropped | sync/__init__.py | subframe scene_time case (1) |
+| P5 viewport frame change does not restart | viewport.py | test_a_frame_change_sets_the_time_and_restarts (1) |
+| P6 content sync does not set the time | sync/__init__.py | test_every_content_sync_sets_the_scene_time (1) |
+| P7 socket Seconds renamed Second | node_table.py | row and socket tests (2) |
+| C1 device write of time and frame swapped | device_scene.cpp | set_time device update doctest (2 cases); golden 0.0225 |
+| C2 frame not stored | scene.cpp | set_time doctest (1 case, 4 assertions) |
+| C3 clear keeps the time | scene.cpp | set_time doctest (the clear check) |
+| C4 finite check removed | scene.cpp | refusal doctest (6 assertions) |
+| C5 vendored Scene Time outputs swapped (svm evaluator) | third_party/cycles/kernel/svm/scene_time.h | svm doctests (2) |
+
+No mutant survived. The vendored header was restored byte for byte and rebuilt.
