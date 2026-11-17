@@ -67,6 +67,10 @@ ZIP_PATH_FILE = STAGE_ROOT / "zip_path.txt"
 # Where the wheel and the zip are written: `make wheel` builds into dist/, and so does step 4.
 DIST_DIR = REPO_ROOT / "dist"
 WHEEL_DIR_NAME = "wheels"
+# The demo asset library (V1X-EXACT-10): `make demo-assets` writes it to build/assets/, and the
+# staged add-on carries it as assets/, the folder src/blender/addon/assets.py registers.
+ASSETS_BUILD_DIR = REPO_ROOT / "build" / "assets"
+ASSETS_DIR_NAME = "assets"
 # The two top-level notices of the repository. Every regular file of LICENSES/ is staged as well
 # (the SPDX spelling); only these constant names keep the British "LICENCE" spelling.
 LICENCE_FILES: tuple[str, ...] = ("LICENSE", "THIRD_PARTY_NOTICES.md")
@@ -269,6 +273,7 @@ def stage_extension(
     *,
     addon_dir: Path = ADDON_DIR,
     root: Path = REPO_ROOT,
+    assets_dir: Path = ASSETS_BUILD_DIR,
 ) -> list[str]:
     """Stage the add-on, the licence texts and one wheel per platform into ``staging_dir``.
 
@@ -282,6 +287,8 @@ def stage_extension(
         addon_dir: the add-on package, ``src/blender/addon/`` by default.
         root: the repository root that holds ``LICENSE``, ``THIRD_PARTY_NOTICES.md`` and
             ``LICENSES/``.
+        assets_dir: the demo asset library that ``make demo-assets`` built; it is staged as
+            ``assets/`` when it exists, and the zip has no assets otherwise.
 
     Returns:
         The platforms, sorted. The wheels are listed in that same order.
@@ -312,6 +319,9 @@ def stage_extension(
     licence_dir = root / LICENCE_DIR
     for licence in sorted(entry for entry in licence_dir.iterdir() if entry.is_file()):
         _stage_licence(licence, staging_dir / LICENCE_DIR / licence.name)
+
+    if assets_dir.is_dir():
+        shutil.copytree(assets_dir, staging_dir / ASSETS_DIR_NAME)
 
     wheels_dir = staging_dir / WHEEL_DIR_NAME
     wheels_dir.mkdir()

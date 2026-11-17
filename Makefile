@@ -29,7 +29,7 @@ define PAINTERLY_STAGE_READONLY_SOURCES
 set -e; set --; for a in $(CMAKE_ARGS); do case "$$a" in -DFETCHCONTENT_SOURCE_DIR_*=*) n=$${a#-DFETCHCONTENT_SOURCE_DIR_}; n=$${n%%=*}; d=$${a#*=}; if [ -d "$$d" ] && [ ! -w "$$d" ]; then s="$(1)/_deps-src/$$n"; if [ ! -e "$$s" ]; then mkdir -p "$$(dirname "$$s")"; cp -a "$$d" "$$s"; chmod -R u+w "$$s"; fi; a="-DFETCHCONTENT_SOURCE_DIR_$$n=$$s"; fi;; esac; set -- "$$@" "$$a"; done
 endef
 
-.PHONY: bench env env-blender blender build oracle wheel extension reference-blend blender-it test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
+.PHONY: bench env env-blender blender build demo-assets oracle wheel extension reference-blend blender-it test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
 
 # `uv sync` is exact by default and removes every package outside the groups it is given, so `make env` would uninstall the blender group's bpy that `make env-blender` installed; `--inexact` is uv's "Do not remove extraneous packages present in the environment" (`uv sync --help`).
 env:
@@ -86,6 +86,13 @@ test-blender: export PAINTERLY_REQUIRE_REFERENCE_BLEND = 1
 test-blender: build reference-blend
 	$(VENV)/bin/python -m pytest tests/blender -q
 
+# The demo scenes as the bundled asset library (V1X-EXACT-10): build/assets/painterly_demo_scenes.blend and its
+# catalog, built by tools/make_demo_assets.py in Blender. `extension` packs them into the zip's assets/ folder.
+# Like `reference-blend`, it fetches Blender only when the executable is missing.
+demo-assets: build
+	@test -x $(BLENDER) || $(MAKE) blender
+	$(BLENDER) -b --factory-startup --python-exit-code 1 --python tools/make_demo_assets.py -- $(BUILD_DIR) build/assets
+
 # The extension zip in dist/ (T4.4): stage src/blender/addon/ plus the painterly-core wheel, rewrite the staged
 # manifest, and run `blender --command extension build --split-platforms`. The zip path goes to
 # build/extension/zip_path.txt, which `blender-it` reads. The wheel is `make wheel`'s (`uv build`), or the project's
@@ -94,7 +101,7 @@ test-blender: build reference-blend
 # The card's `extension: blender` fetches Blender first. That fetch needs the network, which is host-only (R1), and
 # $(BLENDER) defaults to the path it installs to, so it runs only when that executable is missing: an offline clone
 # passes BLENDER=<prepared install> and fetches nothing.
-extension:
+extension: demo-assets
 	@test -x $(BLENDER) || $(MAKE) blender
 	$(VENV)/bin/python tools/build_extension.py --blender $(BLENDER)
 

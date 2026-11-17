@@ -15,7 +15,16 @@ from __future__ import annotations
 if "bpy" in locals():
     import importlib
 
-    for _name in ("engine", "version_update", "properties", "ui", "operators", "presets", "passes"):
+    for _name in (
+        "engine",
+        "version_update",
+        "properties",
+        "ui",
+        "operators",
+        "presets",
+        "passes",
+        "assets",
+    ):
         if _name in locals():
             importlib.reload(locals()[_name])
 
@@ -72,7 +81,7 @@ def register() -> None:
     """Register the render engine and its properties, UI, operators, presets and version handler."""
     from bpy.utils import register_class
 
-    from . import operators, presets, properties, ui
+    from . import assets, operators, presets, properties, ui
 
     engine.init()
 
@@ -81,6 +90,7 @@ def register() -> None:
     operators.register()
     presets.register()
     version_update.register()
+    assets.register()
 
     for cls in classes:
         register_class(cls)
@@ -90,11 +100,12 @@ def unregister() -> None:
     """Undo :func:`register`, in the reverse order."""
     from bpy.utils import unregister_class
 
-    from . import operators, presets, properties, ui
+    from . import assets, operators, presets, properties, ui
 
     for cls in classes:
         unregister_class(cls)
 
+    assets.unregister()
     version_update.unregister()
     presets.unregister()
     operators.unregister()

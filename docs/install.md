@@ -150,10 +150,30 @@ Color; mirror and glass ignore it.
 | 9 | Point lamp, Power 120 W, Radius 0.5 | (0, 1.9, -3) | - | - | - | none (point lamp) | - |
 
 **Judging the result.** With these settings the render is designed to be bit-equal to smallpaint's oracle run with
-`--halton exact` on the same scene, size and passes (SPEC §9, T1). It is not bit-equal to `smallpaint_painterly.ppm`,
-because the 2018 program drew that image with its own random numbers. Rendered for 1000 passes or more, the image
-converges toward the original. The remaining differences sit mostly in the top rows, where the original program's OpenMP
-threads restarted their sequence every pass (experiments 024 to 026).
+`--halton exact` on the same scene, size and passes (SPEC §9, T1). `tests/blender_it/test_exact_reference_blend.py`
+checks that: the render is bit-identical to the oracle at 64 px and 4 passes, and at 400 px and 50 passes. It is not
+bit-equal to `smallpaint_painterly.ppm`, because the original program, the 2017 GUI build shipped in the 2018 archive,
+drew that image with its own random numbers. Rendered for 1000 passes or more, the image converges toward the original.
+The remaining differences sit mostly in the top rows, where the original program's OpenMP threads restarted their
+sequence every pass (experiments 024 to 026).
+
+### Demo scenes
+
+The extension carries four demo scenes as a Blender asset library. Enabling the extension adds the library
+**Painterly Demo Scenes** to your preferences, and disabling it removes that entry again; a library you added yourself is
+never changed. To open a demo scene:
+
+1. Open an **Asset Browser** (for example, switch an editor to it) and choose the library **Painterly Demo Scenes**.
+2. Drag a scene into the open file, or right-click it and choose **Open Blend File**.
+
+The scenes are in the catalog **Painterly/Demo Scenes**:
+
+- **Smallpaint Reference (GUI)**: the SPEC §9 scene of the table above, built through the Blender interface, with the
+  Smallpaint Reference preset.
+- **Painterly Materials**, **Painterly Textures** and **Painterly Suzanne**: showcase scenes of the Painterly look, with
+  the smallpaint bounce, rendered at 480 × 360 with 256 passes.
+
+The **Smallpaint Reference** preset stays in the render preset menu; the library does not replace it.
 
 ### Supported nodes
 
