@@ -6,8 +6,9 @@
  * LOBE_DIFFUSE).
  *
  * The seven closures are sheen (roughness 0.3 and 0.7), Ashikhmin velvet, diffuse toon, glossy
- * toon, translucent and Oren-Nayar, and rough translucent, which the vendored SVM never writes
- * (its sampler is reached only through the set's membership). Each is sampled by the vendored
+ * toon, translucent and Oren-Nayar, and rough translucent, which the vendored SVM writes only for a
+ * Principled BSDF with Thin Wall and Subsurface Weight > 0 (bsdf_thin_subsurface_setup; this test
+ * builds the closure by hand). Each is sampled by the vendored
  * Cycles sampler of its closure with the cycles-mode draw (SPEC §4), and its vertex colour is
  * (sc->weight / p_k) · eval / pdf. The checks:
  * - the membership of the set (exact);

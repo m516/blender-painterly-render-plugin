@@ -97,6 +97,8 @@ struct PainterlySvmMaterial {
  * closure that has no painterly lobe.
  * - Diffuse family and BSSRDF -> LOBE_DIFFUSE. The family is CLOSURE_IS_BSDF_DIFFUSE: diffuse,
  *   Oren-Nayar, Burley, diffuse ramp, sheen, diffuse toon, translucent and rough translucent.
+ *   Burley and the diffuse ramp are not written by the vendored SVM (their samplers are __OSL__ only);
+ *   rough translucent is, by the thin-walled Principled subsurface path.
  *   Painterly has no subsurface transport; a BSSRDF becomes its diffuse limit, as Cycles itself
  *   falls back to a diffuse closure for radii below BSSRDF_MIN_RADIUS
  *   (kernel/closure/bssrdf.h:322-336). Translucent light leaves on the far side in Cycles; the

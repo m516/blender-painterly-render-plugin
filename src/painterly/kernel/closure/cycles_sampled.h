@@ -32,7 +32,9 @@ constexpr float PAINTERLY_FLOAT_BELOW_ONE = 0x1.fffffep-1f;
  * Beckmann and Ashikhmin-Shirley (V1X-GLOSSY), and the shaped closures of V1X-SHEENTOON (D4):
  * sheen, velvet (Ashikhmin velvet), diffuse toon, glossy toon, translucent, rough translucent and
  * Oren-Nayar. Plain Lambert (CLOSURE_BSDF_DIFFUSE_ID) stays on §4's draw. Glass and refraction
- * keep their own card. */
+ * keep their own card. Rough translucent is written by the vendored SVM only for a thin-walled
+ * Principled subsurface (bsdf_thin_subsurface_setup); Burley and the diffuse ramp are __OSL__ only
+ * and are not in the set. */
 ccl_device_inline bool painterly_cycles_sampled(const ClosureType type)
 {
   switch (type) {
