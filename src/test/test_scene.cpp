@@ -38,6 +38,8 @@ namespace {
 /* SPEC §8 table order: the socket names, which painterly_integrator_ui_info() must match. */
 const char *const SOCKET_NAMES[] = {"chain",
                                     "lane_length",
+                                    "gui_threads",
+                                    "gui_timing_noise",
                                     "seed",
                                     "seed_per_frame",
                                     "passes",
