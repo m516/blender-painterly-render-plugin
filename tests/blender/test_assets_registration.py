@@ -22,6 +22,7 @@ class FakeLibrary:
     def __init__(self, name: str, path: str) -> None:
         self.name = name
         self.path = path
+        self.import_method = "FOLLOW_PREFS"  # the UserAssetLibrary default
 
 
 class FakeLibraries(list):
@@ -64,7 +65,15 @@ def test_registering_twice_adds_one_entry() -> None:
     entries = _ours(prefs)
     assert len(entries) == 1
     assert entries[0].path == str(assets.ASSETS_DIR)
+    assert entries[0].import_method == "APPEND"
     assert len(prefs.filepaths.asset_libraries) == 1
+
+
+def test_the_demo_library_imports_by_append() -> None:
+    prefs = fake_preferences()
+    assets.register(prefs)
+    (entry,) = _ours(prefs)
+    assert entry.import_method == "APPEND" == assets.IMPORT_METHOD
 
 
 def test_an_existing_user_library_with_another_directory_is_kept() -> None:

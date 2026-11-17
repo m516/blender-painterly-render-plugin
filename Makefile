@@ -87,7 +87,8 @@ test-blender: build reference-blend
 	$(VENV)/bin/python -m pytest tests/blender -q
 
 # The demo scenes as the bundled asset library (V1X-EXACT-10): build/assets/painterly_demo_scenes.blend and its
-# catalog, built by tools/make_demo_assets.py in Blender. `extension` packs them into the zip's assets/ folder.
+# catalog, built by tools/make_demo_assets.py in Blender. `extension` packs build/assets/ into the zip's assets/
+# folder when it exists, and does not require it: `blender-it` and the release path need demo-assets first.
 # Like `reference-blend`, it fetches Blender only when the executable is missing.
 demo-assets: build
 	@test -x $(BLENDER) || $(MAKE) blender
@@ -101,7 +102,7 @@ demo-assets: build
 # The card's `extension: blender` fetches Blender first. That fetch needs the network, which is host-only (R1), and
 # $(BLENDER) defaults to the path it installs to, so it runs only when that executable is missing: an offline clone
 # passes BLENDER=<prepared install> and fetches nothing.
-extension: demo-assets
+extension:
 	@test -x $(BLENDER) || $(MAKE) blender
 	$(VENV)/bin/python tools/build_extension.py --blender $(BLENDER)
 
@@ -117,7 +118,7 @@ reference-blend: build
 # scene through the installed extension, and compare with the oracle bit for bit. `build` provides the
 # smallpaint_oracle that the test runs. Without a zip (no wheel can be built) the test skips, so this target is green.
 # T5.4's parity test (tests/blender_it/test_reference_blend.py) needs the .blend, so reference-blend comes first.
-blender-it: extension build reference-blend
+blender-it: extension demo-assets build reference-blend
 	$(VENV)/bin/python -m pytest tests/blender_it -m slow -q
 
 lint:

@@ -6,7 +6,8 @@ An extension manifest cannot declare an asset library, so the add-on adds one to
 preferences when it registers: ``bpy.context.preferences.filepaths.asset_libraries.new(name,
 directory)`` (Blender 5.2.2). The library's directory is the ``assets/`` folder of the installed
 extension, which holds ``painterly_demo_scenes.blend`` and its catalog
-(``tools/make_demo_assets.py``).
+(``tools/make_demo_assets.py``). The library's import method is ``APPEND``: demo scenes are meant
+to be edited, so an asset is copied into the user's file, not linked back to the library.
 
 :func:`register` adds the entry only when no entry with that directory exists, and records that it
 did. :func:`unregister` removes that one entry, and only when :func:`register` added it: a library
@@ -25,6 +26,9 @@ from pathlib import Path
 LIBRARY_NAME = "Painterly Demo Scenes"
 # The bundled folder of the installed extension: this module's sibling ``assets/``.
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+
+# The library entry imports by APPEND: assets are copied into the file (Opus, 2026-11-17).
+IMPORT_METHOD = "APPEND"
 
 # True while this add-on owns the library entry it added in :func:`register`.
 _added_entry = False
@@ -56,7 +60,8 @@ def register(preferences=None) -> None:
     if any(_same_directory(library.path, directory) for library in libraries):
         # Our entry from an earlier registration keeps its ownership; a user's entry is left alone.
         return
-    libraries.new(name=LIBRARY_NAME, directory=directory)
+    entry = libraries.new(name=LIBRARY_NAME, directory=directory)
+    entry.import_method = IMPORT_METHOD
     _added_entry = True
 
 

@@ -10,6 +10,7 @@ like a real one.
 """
 
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -198,6 +199,34 @@ def test_stage_extension_empties_the_directory_and_stages_every_file(tmp_path: P
     for path in _addon_files(build_extension.ADDON_DIR):
         relative = path.relative_to(build_extension.ADDON_DIR)
         assert (staging / relative).read_bytes() == path.read_bytes()
+
+
+def test_stage_extension_packs_the_demo_library_only_when_it_is_built(tmp_path: Path) -> None:
+    """`make extension` does not need `make demo-assets`: no build/assets, no assets/ folder."""
+    wheels = standard_wheels(tmp_path / "wheelhouse")
+    build_extension.stage_extension(wheels, tmp_path / "without", assets_dir=tmp_path / "no-assets")
+    assert not (tmp_path / "without" / "assets").exists()
+
+    built = tmp_path / "built"
+    built.mkdir()
+    (built / "painterly_demo_scenes.blend").write_bytes(b"demo scenes\n")
+    (built / "blender_assets.cats.txt").write_text("catalog\n", encoding="utf-8")
+    build_extension.stage_extension(wheels, tmp_path / "with", assets_dir=built)
+    staged = tmp_path / "with" / "assets"
+    assert (staged / "painterly_demo_scenes.blend").read_bytes() == b"demo scenes\n"
+    assert (staged / "blender_assets.cats.txt").read_bytes() == b"catalog\n"
+
+
+def test_make_extension_needs_no_demo_library_but_blender_it_does() -> None:
+    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+
+    def prerequisites(target: str) -> list[str]:
+        match = re.search(rf"^{target}:(.*)$", makefile, re.MULTILINE)
+        assert match, f"no {target} rule in the Makefile"
+        return match.group(1).split()
+
+    assert "demo-assets" not in prerequisites("extension")
+    assert "demo-assets" in prerequisites("blender-it")
 
 
 def test_stage_extension_refuses_two_wheels_of_one_platform(tmp_path: Path) -> None:

@@ -30,7 +30,12 @@ def main(argv: list[str]) -> None:
     if module is None:
         raise SystemExit(f"addon_utils.enable({EXTENSION_MODULE!r}) returned None")
     libraries = [
-        {"name": item.name, "path": item.path, "is_dir": Path(item.path).is_dir()}
+        {
+            "name": item.name,
+            "path": item.path,
+            "is_dir": Path(item.path).is_dir(),
+            "import_method": item.import_method,
+        }
         for item in bpy.context.preferences.filepaths.asset_libraries
     ]
     with bpy.data.libraries.load(library, assets_only=True) as (data_from, data_to):

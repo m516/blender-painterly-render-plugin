@@ -130,6 +130,7 @@ def test_the_installed_extension_registers_the_library(inspection: dict) -> None
     assert len(libraries) == 1, f"libraries: {inspection['libraries']}"
     (library,) = libraries
     assert library["is_dir"], f"the library directory {library['path']} does not exist"
+    assert library["import_method"] == "APPEND", library
     directory = Path(library["path"])
     assert directory.name == "assets"
     assert (directory / LIBRARY_BLEND.name).is_file()
