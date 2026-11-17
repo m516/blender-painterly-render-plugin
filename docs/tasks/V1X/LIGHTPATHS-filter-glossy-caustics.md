@@ -61,7 +61,7 @@ All paths below are relative to that directory.
    rays, and rays after a glossy or transmission bounce, are never affected. The unmasked visibility that Painterly already
    passes to `svm_eval_nodes` (`path_state.h` header comment, `collect.h:12-30`) is the argument Cycles uses.
    - Principled: `reflective_caustics = caustics_reflective || !(DIFFUSE)` (`:257-259`, `:280-282`); when false the coat
-     layer (`:323`), the metallic layer (`:438` region) and the specular layer (`:438`) are not allocated (the base
+     layer (`:155`), the metallic layer (`:323`) and the specular layer (`:438`) are not allocated (the base
      diffuse and the transmission/sheen/emission layers stay). `refractive_caustics` likewise (`:354-356`); the transmission
      branch is skipped when `reflective_caustics || refractive_caustics` is false (`:365`) and each side's Fresnel tint is
      zeroed through `generalized_schlick_setup` (`kernel/closure/bsdf_microfacet.h:109-125`).
