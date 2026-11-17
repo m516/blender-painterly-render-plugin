@@ -757,7 +757,7 @@ def test_unregistering_the_version_handler_removes_it(addon: ModuleType) -> None
 
 
 def test_object_painterly_is_the_registered_group(addon: ModuleType) -> None:
-    """``Object.painterly`` is the group, with the three sphere settings and their defaults."""
+    """``Object.painterly`` is the group, with the sphere and plane settings and their defaults."""
     obj = bpy.data.objects.new("EXACT-02 registered", None)
     try:
         assert isinstance(obj.painterly, properties.PainterlyObjectSettings)
@@ -768,18 +768,23 @@ def test_object_painterly_is_the_registered_group(addon: ModuleType) -> None:
         "shape",
         "sphere_radius",
         "ghost",
+        "plane_normal",
+        "plane_offset",
     }
 
 
 def test_object_painterly_defaults_are_a_mesh_of_radius_one_and_ghost(addon: ModuleType) -> None:
-    """A new object is a mesh (no sphere), with radius 1.0 and the ghost test on."""
+    """A new object is a mesh (no sphere or plane), with radius 1.0, the ghost test on, and the
+    plane's default normal (0, 0, 1) and offset 0."""
     obj = bpy.data.objects.new("EXACT-02 defaults", None)
     try:
         assert obj.painterly.shape == "MESH"
         assert obj.painterly.sphere_radius == 1.0
         assert obj.painterly.ghost is True
+        assert tuple(obj.painterly.plane_normal) == (0.0, 0.0, 1.0)
+        assert obj.painterly.plane_offset == 0.0
         items = [item.identifier for item in obj.painterly.bl_rna.properties["shape"].enum_items]
-        assert items == ["MESH", "SPHERE"]
+        assert items == ["MESH", "SPHERE", "PLANE"]
     finally:
         bpy.data.objects.remove(obj)
 

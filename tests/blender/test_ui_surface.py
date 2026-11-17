@@ -836,3 +836,34 @@ def test_the_object_panel_draws_radius_ghost_and_the_label_for_a_sphere(addon: M
         ]
     finally:
         _remove_object_and_mesh(obj, data)
+
+
+# --------------------------------------------------------------------------------------------
+# V1X-EXACT-03: the Object > Painterly panel draws the analytic plane settings (SPEC §5).
+# --------------------------------------------------------------------------------------------
+
+
+def test_the_object_panel_draws_normal_offset_and_the_label_for_a_plane(addon: ModuleType) -> None:
+    data = bpy.data.meshes.new("EXACT-03 plane")
+    obj = bpy.data.objects.new("EXACT-03 plane mesh", data)
+    try:
+        obj.painterly.shape = "PLANE"
+        records = draw_object_panel(obj)
+        assert [name for name, _ in records.properties] == ["shape", "plane_normal", "plane_offset"]
+        assert [text for text, _ in records.labels] == [
+            "Location and rotation are ignored; the normal and offset give it."
+        ]
+    finally:
+        _remove_object_and_mesh(obj, data)
+
+
+def test_the_object_panel_draws_no_plane_settings_for_a_sphere(addon: ModuleType) -> None:
+    data = bpy.data.meshes.new("EXACT-03 not plane")
+    obj = bpy.data.objects.new("EXACT-03 not plane mesh", data)
+    try:
+        obj.painterly.shape = "SPHERE"
+        records = draw_object_panel(obj)
+        assert "plane_normal" not in [name for name, _ in records.properties]
+        assert "plane_offset" not in [name for name, _ in records.properties]
+    finally:
+        _remove_object_and_mesh(obj, data)

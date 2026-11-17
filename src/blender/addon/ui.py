@@ -294,10 +294,11 @@ class VIEWLAYER_PT_painterly_layer_passes_data(bpy.types.Panel):
 
 
 class OBJECT_PT_painterly(bpy.types.Panel):
-    """Object > Painterly: the analytic sphere settings of a mesh object (V1X-EXACT-02, SPEC §5).
+    """Object > Painterly: the analytic sphere and plane settings of a mesh (EXACT-02/03, SPEC §5).
 
     The sphere's centre is the object's location and its radius is the value typed here. The mesh is
-    only the viewport shape, and the object's scale is ignored.
+    only the viewport shape, and the object's scale is ignored. The plane is its normal and offset,
+    and the object's location and rotation are ignored.
     """
 
     bl_space_type = "PROPERTIES"
@@ -321,6 +322,10 @@ class OBJECT_PT_painterly(bpy.types.Panel):
             layout.prop(settings, "sphere_radius")
             layout.prop(settings, "ghost")
             layout.label(text="Centre is the object's location; the mesh is only for the viewport.")
+        elif settings.shape == properties.SHAPE_PLANE:
+            layout.prop(settings, "plane_normal")
+            layout.prop(settings, "plane_offset")
+            layout.label(text="Location and rotation are ignored; the normal and offset give it.")
 
 
 classes = (

@@ -23,6 +23,7 @@ The object-id counter is ``len(stats.object_ids)``: it starts at 0 for an empty
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -71,6 +72,8 @@ GEOMETRY_TYPES = frozenset({TYPE_MESH, "CURVE", "SURFACE", "META", "FONT"})
 # ``painterly.sphere_radius``. The string is the property's identifier; this module does not import
 # ``properties``, which needs ``bpy``.
 SHAPE_SPHERE = "SPHERE"
+# The value that makes a mesh object an analytic plane ``n.p + d = 0`` (SPEC §5, V1X-EXACT-03).
+SHAPE_PLANE = "PLANE"
 
 # The ``Object.type`` values that are geometry in Cycles but that the core cannot hold: hair
 # (``CURVES``), point clouds and volumes. Blender 5.2's ``to_mesh`` refuses them, and the core has
@@ -817,6 +820,95 @@ def _is_sphere(obj) -> bool:
     return obj.type == TYPE_MESH and obj.original.painterly.shape == SHAPE_SPHERE
 
 
+def _is_plane(obj) -> bool:
+    """Whether a geometry object is an analytic plane (``painterly.shape`` is ``PLANE``).
+
+    Args:
+        obj: the evaluated ``Object`` of the instance.
+
+    Returns:
+        True for a mesh object whose ``painterly.shape`` is :data:`SHAPE_PLANE`.
+    """
+    return obj.type == TYPE_MESH and obj.original.painterly.shape == SHAPE_PLANE
+
+
+def add_plane(
+    scene_core: Scene,
+    normal: tuple[float, float, float],
+    offset: float,
+    material: int,
+    object_id: int,
+) -> None:
+    """Add one analytic plane ``n.p + d = 0`` to the core, with its normal already unit.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` being built.
+        normal: the unit normal, as :func:`plane_coefficients` returns it.
+        offset: ``d`` for that unit normal.
+        material: the scene material index.
+        object_id: the core object id of the plane.
+    """
+    scene_core.add_plane(normal, offset, material, object_id=object_id)
+
+
+def plane_coefficients(normal, offset, name: str) -> tuple[tuple[float, float, float], float]:
+    """The unit normal and ``d`` of the plane ``n.p + d = 0`` that the artist typed (SPEC §5, §6).
+
+    ``normal`` is read with :func:`decimal_vector` and ``offset`` with :func:`decimal_value`. A
+    normal whose length is exactly 1.0 in double is passed as it is. Otherwise it is divided by its
+    length, and ``d`` is divided by the same length, so the plane is the same set of points: scaling
+    ``n`` and ``d`` together by ``1/|n|`` leaves ``n.p + d = 0`` unchanged.
+
+    Args:
+        normal: the object's ``painterly.plane_normal``, three float32 values.
+        offset: the object's ``painterly.plane_offset``, one float32 value.
+        name: the object's name, for the error.
+
+    Returns:
+        ``((nx, ny, nz), d)`` as doubles.
+
+    Raises:
+        ValueError: if the normal is the zero vector (or its length is not above 0). The message
+            names the object.
+    """
+    nx, ny, nz = decimal_vector(normal)
+    d = decimal_value(offset)
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if not length > 0.0:
+        raise ValueError(f"Painterly: plane object {name!r} must have a non-zero normal")
+    if length == 1.0:
+        return (nx, ny, nz), d
+    return (nx / length, ny / length, nz / length), d / length
+
+
+def _add_plane_object(scene_core: Scene, obj, object_id: int, material_index_of) -> None:
+    """Add one analytic plane object to the core: no triangles (SPEC §5, V1X-EXACT-03).
+
+    The plane is given by ``painterly.plane_normal`` and ``painterly.plane_offset`` alone. The
+    object's location and rotation are ignored, as the panel says. The material is that of the
+    object's first slot.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` being built.
+        obj: the evaluated ``Object``; its original datablock holds the settings.
+        object_id: the core object id of the plane.
+        material_index_of: ``material -> scene material index``.
+
+    Raises:
+        ValueError: if the normal is the zero vector, or the object has no material slot. The
+            message names the object.
+    """
+    name = obj.name
+    source = obj.original
+    if len(obj.material_slots) == 0:
+        raise ValueError(f"Painterly: plane object {name!r} has no material slot")
+    normal, offset = plane_coefficients(
+        source.painterly.plane_normal, source.painterly.plane_offset, name
+    )
+    material = material_index_of(obj.material_slots[0].material)
+    add_plane(scene_core, normal, offset, material, object_id)
+
+
 def _add_sphere_object(
     scene_core: Scene, inst, obj, matrix_world: np.ndarray, object_id: int, material_index_of
 ) -> None:
@@ -912,6 +1004,15 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
             _add_sphere_object(scene_core, inst, obj, matrix_world, sphere_id, material_index_of)
             stats.object_ids[key] = sphere_id
             stats.object_pass_indices[sphere_id] = obj.pass_index
+            objects += 1
+            continue
+
+        if _is_plane(obj):
+            # An analytic plane adds no mesh and no triangles either; it takes an object id too.
+            plane_id = len(stats.object_ids)
+            _add_plane_object(scene_core, obj, plane_id, material_index_of)
+            stats.object_ids[key] = plane_id
+            stats.object_pass_indices[plane_id] = obj.pass_index
             objects += 1
             continue
 
