@@ -105,6 +105,8 @@ The knob `chain` selects how K is carried between samples:
   - Against the reference image it leaves per-region floors (`rms² = a/P + b`) of b ≈ 1.2 in the interior and ≈ 10.3 in
     the top 40 rows on three seeds (experiment 027), against 1.47 and 48.0 for `image`, whose continuous K never
     restarts.
+  - In `bounce = cycles` the draw-index base of §4 is the `row` chain's; the GUI schedule then drives only the K counter.
+    The reference preset uses `bounce = smallpaint`.
   - The oracle's `--chain omp-dynamic:T --dyn-cost k --dyn-noise E` is this chain (`--dyn-cost vertices` and
     `--dyn-noise uniform` are oracle-only variants for experiments).
 - **`omp-restart:T`** (oracle only, for experiments). This deterministically emulates the Windows OpenMP build:
