@@ -1353,7 +1353,8 @@ void bind_module(nb::module_ &m)
              nb::object corner_normals,
              nb::object corner_uvs,
              nb::object generated,
-             nb::object attributes) {
+             nb::object attributes,
+             nb::object tri_smooth) {
             // The outer shape only: a sequence of (name, domain, std, data) entries. The storage
             // of the entries comes with the MESHATTR card.
             if (!attributes.is_none()) {
@@ -1399,6 +1400,11 @@ void bind_module(nb::module_ &m)
               corner_normal_values.assign(normal_array.data(),
                                           normal_array.data() + normal_array.size());
             }
+            // tri_smooth is accepted and ignored until the SMOOTHFLAG card lands; it is only
+            // checked here, so a call without it is unchanged.
+            if (!tri_smooth.is_none() && corner_normals.is_none()) {
+              throw nb::value_error("Scene.add_mesh: tri_smooth needs corner_normals");
+            }
             std::vector<float> corner_uv_values;
             if (!corner_uvs.is_none()) {
               const auto uv_array = cast_array<float>(corner_uvs, "Scene.add_mesh: corner_uvs");
@@ -1441,7 +1447,8 @@ void bind_module(nb::module_ &m)
           nb::arg("corner_normals") = nb::none(),
           nb::arg("corner_uvs") = nb::none(),
           nb::arg("generated") = nb::none(),
-          nb::arg("attributes") = nb::none())
+          nb::arg("attributes") = nb::none(),
+          nb::arg("tri_smooth") = nb::none())
       .def(
           "add_image",
           [](PainterlyScene &self,
