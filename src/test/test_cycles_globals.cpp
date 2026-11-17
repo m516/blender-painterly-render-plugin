@@ -9,17 +9,22 @@
 
 #include <doctest/doctest.h>
 
+#include <cstring>
+
 CCL_NAMESPACE_BEGIN
 
 namespace {
 
 /* True when the globals are bound empty: every array of kernel/data_arrays.h with width 0 and no
- * data. */
-void check_arrays_are_empty(const KernelGlobalsCPU &cycles)
+ * data. With skip_particles, the particles array is left out: device_update binds the one zeroed
+ * dummy particle there (V1X-N25; scene/particles.cpp:49-57), which the caller checks itself. */
+void check_arrays_are_empty(const KernelGlobalsCPU &cycles, const bool skip_particles = false)
 {
 #define KERNEL_DATA_ARRAY(type, name) \
-  CHECK(cycles.name.width == 0); \
-  CHECK(cycles.name.data == nullptr);
+  if (!(skip_particles && std::strcmp(#name, "particles") == 0)) { \
+    CHECK(cycles.name.width == 0); \
+    CHECK(cycles.name.data == nullptr); \
+  }
 #define KERNEL_DATA_ARRAY_WRITABLE(type, name) KERNEL_DATA_ARRAY(type, name)
 #include "kernel/data_arrays.h"
 }
@@ -54,7 +59,11 @@ TEST_CASE("cycles kernel globals: a device-updated scene keeps the binding")
   CHECK(globals.cycles == &ds.cycles_globals());
   CHECK(globals.cycles->data.max_closures == MAX_CLOSURE);
   CHECK(globals.data == &ds.data);
-  check_arrays_are_empty(ds.cycles_globals());
+  /* The particles array holds the dummy particle, one zeroed entry, as in the V1X-N25 test of
+   * the device scene (scene/particles.cpp:49-57). */
+  CHECK(ds.cycles_globals().particles.width == 1);
+  CHECK(ds.cycles_globals().particles.data != nullptr);
+  check_arrays_are_empty(ds.cycles_globals(), true);
 }
 
 CCL_NAMESPACE_END

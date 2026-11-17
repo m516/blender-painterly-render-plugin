@@ -72,6 +72,21 @@ def _sky_nodes(material: bpy.types.Material) -> list:
     return [node for node in nodes if node[0] == "sky_texture"]
 
 
+# The nine members that batch 28 added to the Sky Texture export (every member is read for every
+# sky_type): a fresh node's defaults, probed on bpy 5.2.2 (test_sync_shader_batch_28.FRESH).
+SKY_DEFAULTS = {
+    "sun_disc": True,
+    "sun_size": 0.009512044489383698,
+    "sun_intensity": 1.0,
+    "sun_elevation": 0.2617993950843811,
+    "sun_rotation": 0.0,
+    "altitude": 100.0,
+    "air_density": 1.0,
+    "aerosol_density": 1.0,
+    "ozone_density": 1.0,
+}
+
+
 def _sky_parameters(material: bpy.types.Material) -> dict:
     """The parameters of the one exported Sky Texture of a material."""
     (sky,) = _sky_nodes(material)
@@ -145,9 +160,10 @@ def test_the_preetham_sky_exports_these_lists() -> None:
             "sky_texture",
             {
                 "sky_type": "preetham",
-                "sun_direction": (0.0, 0.6, 0.8),
+                "sun_direction": (0.0, 0.6000000238418579, 0.800000011920929),
                 "turbidity": 3.5,
                 "ground_albedo": 0.25,
+                **SKY_DEFAULTS,
             },
             {"Vector": (0.0, 0.0, 0.0)},
         ),
@@ -169,9 +185,10 @@ def test_the_hosek_wilkie_sky_exports_these_lists() -> None:
         "sky_texture",
         {
             "sky_type": "hosek_wilkie",
-            "sun_direction": (0.0, 0.6, 0.8),
+            "sun_direction": (0.0, 0.6000000238418579, 0.800000011920929),
             "turbidity": 3.5,
             "ground_albedo": 0.25,
+            **SKY_DEFAULTS,
         },
         {"Vector": (0.0, 0.0, 0.0)},
     )

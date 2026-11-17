@@ -28,7 +28,11 @@ from painterly import sync
 # The settings the lights read from ``scene.painterly``, as plain values for the tests that do not
 # need the add-on's own property group. The units are smallpaint's, whose mapping these tests pin.
 SETTINGS = SimpleNamespace(
-    emission_scale=2.0, ghost_lights=True, area_light_segments=8, units="smallpaint"
+    emission_scale=2.0,
+    ghost_lights=True,
+    area_light_segments=8,
+    units="smallpaint",
+    reference_scene=False,
 )
 
 
@@ -48,6 +52,10 @@ class RecordingScene:
     def add_shader(self, nodes, links, pass_index=0) -> int:
         self.shaders.append({"nodes": list(nodes), "links": list(links)})
         return len(self.shaders) - 1
+
+    def add_node_material(self, shader: int) -> int:
+        self.materials.append({"shader": shader})
+        return len(self.materials) - 1
 
     def set_background_shader(self, shader: int) -> None:
         self.background_shader = shader
@@ -601,7 +609,7 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
     principled.inputs["Base Color"].default_value = (*SHADER_COLOUR, 1.0)
     rgb_node = tree.nodes.new("ShaderNodeRGB")
     tree.links.new(rgb_node.outputs["Color"], principled.inputs["Base Color"])
-    light_path = tree.nodes.new("ShaderNodeWireframe")
+    light_path = tree.nodes.new("ShaderNodeTexIES")
     light_path.name = "lightpath"
     tree.links.new(light_path.outputs["Fac"], principled.inputs["Roughness"])
     messages: list[str] = []
@@ -611,7 +619,7 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
 
     # Two messages, in this order: B8's fallback first, then T5.3's linked-input warning.
     assert messages == [
-        "Painterly: the node 'lightpath' (ShaderNodeWireframe) is not supported yet; material "
+        "Painterly: the node 'lightpath' (ShaderNodeTexIES) is not supported yet; material "
         "'T5.3 linked base' uses constant values instead of its node graph: replace the node with "
         "a supported one (see docs/install.md)",
         "Painterly: the input 'Base Color' of the node 'Principled BSDF' is linked to another "
@@ -983,7 +991,7 @@ def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None
     messages: list[str] = []
     table = material_sync.MaterialTable(RecordingScene(), warn=messages.append)
     table.material_index_of(_shader_material("T5.3 scan sheen", "ShaderNodeBsdfHair", {}))
-    table.material_index_of(_shader_material("T5.3 scan light path", "ShaderNodeWireframe", {}))
+    table.material_index_of(_shader_material("T5.3 scan light path", "ShaderNodeTexIES", {}))
     world = bpy.data.worlds.new("T5.3 scan sheen world")
     tree = world.node_tree
     for node in list(tree.nodes):
@@ -999,7 +1007,7 @@ def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None
         if node.bl_idname == "ShaderNodeBackground":
             scene_tree.nodes.remove(node)
     output = scene_tree.get_output_node("CYCLES")
-    light_path = scene_tree.nodes.new("ShaderNodeWireframe")
+    light_path = scene_tree.nodes.new("ShaderNodeTexIES")
     scene_tree.links.new(light_path.outputs["Fac"], output.inputs["Surface"])
     world_sync.sync_world(RecordingScene(), SimpleNamespace(world=scene_world), stats=world_stats)
     messages.extend(world_stats.warnings)

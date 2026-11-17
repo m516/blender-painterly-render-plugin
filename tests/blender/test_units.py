@@ -29,7 +29,11 @@ from painterly import operators, presets, properties, session
 # The settings of a blender-units sync. The emission scale is 2, a power of two, so the emission is
 # exact before the conversion.
 BLENDER = SimpleNamespace(
-    emission_scale=2.0, ghost_lights=True, area_light_segments=8, units="blender"
+    emission_scale=2.0,
+    ghost_lights=True,
+    area_light_segments=8,
+    units="blender",
+    reference_scene=False,
 )
 
 # Blender's own units give a light's colour and power literal values: a colour of (1.0, 0.5, 0.25),

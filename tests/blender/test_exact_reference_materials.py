@@ -320,7 +320,11 @@ def test_a_120_watt_lamp_emits_the_oracle_light_emission(probe_scene, addon: Mod
     probe_scene.collection.objects.link(obj)
     bpy.context.view_layer.update()
     settings = SimpleNamespace(
-        emission_scale=1.0, ghost_lights=True, area_light_segments=8, units="smallpaint"
+        emission_scale=1.0,
+        ghost_lights=True,
+        area_light_segments=8,
+        units="smallpaint",
+        reference_scene=False,
     )
 
     scene = RecordingScene()

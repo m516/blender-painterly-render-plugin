@@ -49,7 +49,6 @@ this module; :mod:`export` uses it.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Final, Literal, NamedTuple
@@ -767,37 +766,6 @@ def _wave_parameters(node: bpy.types.Node) -> dict[str, object]:
         "bands_direction": enum_name(node.bands_direction),
         "rings_direction": enum_name(node.rings_direction),
         "profile": _WAVE_PROFILE_NAMES[node.wave_profile],
-    }
-
-
-def _sky_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
-    """Cycles' `sky_type`, `sun_direction`, `turbidity` and `ground_albedo` of the Sky Texture
-    (SkyTextureNode, the legacy parameters; blender/shader.cpp:1094-1113).
-
-    ``sky_type`` is Blender's RNA enum as a NodeEnum name (:func:`enum_name`: ``PREETHAM`` ->
-    ``preetham``, ``HOSEK_WILKIE`` -> ``hosek_wilkie``). ``sun_direction`` is the node's stored
-    vector, normalized as Cycles does (shader.cpp:1096-1099); Blender's ``sun_rotation`` and
-    ``sun_elevation`` do not change it in a background session (V1X-N27 probe), so it is read as
-    stored. A zero vector is returned unchanged (Cycles would divide by zero). The texture mapping
-    is not read, as in the batch 13 texture rows (the identity mapping).
-
-    Args:
-        node: a ``ShaderNodeTexSky`` of any of the four types (the Nishita types need V1X-NODES
-            batch 28's single and multiple scattering tables).
-
-    Returns:
-        ``{"sky_type": str, "sun_direction": (float, float, float), "turbidity": float,
-        "ground_albedo": float}``.
-    """
-    direction = tuple(float(value) for value in node.sun_direction)
-    length = math.sqrt(sum(value * value for value in direction))
-    if length != 0.0:
-        direction = tuple(value / length for value in direction)
-    return {
-        "sky_type": enum_name(node.sky_type),
-        "sun_direction": direction,
-        "turbidity": float(node.turbidity),
-        "ground_albedo": float(node.ground_albedo),
     }
 
 
