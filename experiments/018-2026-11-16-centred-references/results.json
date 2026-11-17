@@ -1,0 +1,849 @@
+{
+  "band": 9.313225746154785e-10,
+  "scenes": {
+    "gen": {
+      "P_vs_C": {
+        "values": [
+          4096,
+          4096,
+          681
+        ],
+        "band_units": 0.875
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1226,
+          1773,
+          530
+        ],
+        "band_units": 0.25
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3976,
+          4096,
+          151
+        ],
+        "band_units": 0.75
+      }
+    },
+    "gen_baked": {
+      "P_vs_C": {
+        "values": [
+          3991,
+          4096,
+          151
+        ],
+        "band_units": 0.75
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          10,
+          0
+        ],
+        "band_units": 0.125
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3991,
+          4096,
+          151
+        ],
+        "band_units": 0.75
+      }
+    },
+    "noise": {
+      "P_vs_C": {
+        "values": [
+          3805,
+          0,
+          0
+        ],
+        "band_units": 3.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1380,
+          0,
+          0
+        ],
+        "band_units": 1.625
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3776,
+          0,
+          0
+        ],
+        "band_units": 2.5
+      }
+    },
+    "noise_baked": {
+      "P_vs_C": {
+        "values": [
+          3782,
+          0,
+          0
+        ],
+        "band_units": 2.5
+      },
+      "P_vs_C_centre": {
+        "values": [
+          7,
+          0,
+          0
+        ],
+        "band_units": 0.1875
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3781,
+          0,
+          0
+        ],
+        "band_units": 2.5
+      }
+    },
+    "voronoi": {
+      "P_vs_C": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      }
+    },
+    "voronoi_distance_scaled": {
+      "P_vs_C": {
+        "values": [
+          3951,
+          3951,
+          3951
+        ],
+        "band_units": 1.3125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1498,
+          1498,
+          1498
+        ],
+        "band_units": 0.5625
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3937,
+          3937,
+          3937
+        ],
+        "band_units": 1.3125
+      }
+    },
+    "voronoi_distance_scaled_baked": {
+      "P_vs_C": {
+        "values": [
+          3930,
+          3930,
+          3930
+        ],
+        "band_units": 1.3125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          10,
+          10,
+          10
+        ],
+        "band_units": 0.1875
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3931,
+          3931,
+          3931
+        ],
+        "band_units": 1.3125
+      }
+    },
+    "magic": {
+      "P_vs_C": {
+        "values": [
+          3988,
+          3604,
+          3840
+        ],
+        "band_units": 26.0625
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1528,
+          1416,
+          1486
+        ],
+        "band_units": 11.5625
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3975,
+          3579,
+          3834
+        ],
+        "band_units": 22.25
+      }
+    },
+    "magic_baked": {
+      "P_vs_C": {
+        "values": [
+          3910,
+          3509,
+          3775
+        ],
+        "band_units": 19.6875
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3910,
+          3509,
+          3775
+        ],
+        "band_units": 19.6875
+      }
+    },
+    "wave_bands": {
+      "P_vs_C": {
+        "values": [
+          3545,
+          3545,
+          3545
+        ],
+        "band_units": 4.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1372,
+          1372,
+          1372
+        ],
+        "band_units": 3.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3446,
+          3446,
+          3446
+        ],
+        "band_units": 4.125
+      }
+    },
+    "wave_bands_baked": {
+      "P_vs_C": {
+        "values": [
+          3487,
+          3487,
+          3487
+        ],
+        "band_units": 4.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          614,
+          614,
+          614
+        ],
+        "band_units": 1.0625
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3460,
+          3460,
+          3460
+        ],
+        "band_units": 4.125
+      }
+    },
+    "wave_rings": {
+      "P_vs_C": {
+        "values": [
+          3390,
+          3390,
+          3390
+        ],
+        "band_units": 2.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1294,
+          1294,
+          1294
+        ],
+        "band_units": 1.625
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3100,
+          3100,
+          3100
+        ],
+        "band_units": 2.125
+      }
+    },
+    "wave_rings_baked": {
+      "P_vs_C": {
+        "values": [
+          3114,
+          3114,
+          3114
+        ],
+        "band_units": 2.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          638,
+          638,
+          638
+        ],
+        "band_units": 1.125
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3071,
+          3071,
+          3071
+        ],
+        "band_units": 2.125
+      }
+    },
+    "hsv": {
+      "P_vs_C": {
+        "values": [
+          3754,
+          3620,
+          3779
+        ],
+        "band_units": 2.25
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1408,
+          1725,
+          1131
+        ],
+        "band_units": 1.875
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3772,
+          3544,
+          3776
+        ],
+        "band_units": 2.8125
+      }
+    },
+    "hsl": {
+      "P_vs_C": {
+        "values": [
+          3627,
+          3412,
+          3257
+        ],
+        "band_units": 2.625
+      },
+      "P_vs_C_centre": {
+        "values": [
+          1400,
+          1069,
+          1160
+        ],
+        "band_units": 1.5
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3557,
+          3399,
+          3197
+        ],
+        "band_units": 2.25
+      }
+    }
+  },
+  "determinism": {
+    "C-r": true,
+    "C_centre-r": true,
+    "P-r": true
+  },
+  "levers": {
+    "default": {
+      "deterministic": true,
+      "mode": "default",
+      "centre_jitter": null,
+      "reference": {
+        "max": 0.0038909316062927246,
+        "min": 3.063748590648174e-05,
+        "distinct_values_per_channel": [
+          146,
+          113,
+          2
+        ]
+      },
+      "levers": {
+        "L1": {
+          "name": "baked",
+          "variant": {
+            "baked": true
+          },
+          "changed": 1537,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        },
+        "L2": {
+          "name": "seed 1",
+          "variant": {
+            "seed": 1
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L3": {
+          "name": "seed 2",
+          "variant": {
+            "seed": 2
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L4": {
+          "name": "seed 3",
+          "variant": {
+            "seed": 3
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L5": {
+          "name": "vertex x +1 ulp",
+          "variant": {
+            "vertex_ulp": 1
+          },
+          "changed": 5190,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L6": {
+          "name": "vertex x -1 ulp",
+          "variant": {
+            "vertex_ulp": -1
+          },
+          "changed": 4993,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L7": {
+          "name": "camera x +1 ulp",
+          "variant": {
+            "camera_dx_ulp": 1
+          },
+          "changed": 2540,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L8": {
+          "name": "camera x -1 ulp",
+          "variant": {
+            "camera_dx_ulp": -1
+          },
+          "changed": 3455,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L9": {
+          "name": "camera y +1 ulp",
+          "variant": {
+            "camera_dy_ulp": 1
+          },
+          "changed": 3567,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L10": {
+          "name": "camera y -1 ulp",
+          "variant": {
+            "camera_dy_ulp": -1
+          },
+          "changed": 4865,
+          "max_abs_difference": 5.820766091346741e-10,
+          "values_compared": 12288
+        }
+      },
+      "not_levers": {
+        "N1": {
+          "name": "camera x +filter_width/2",
+          "variant": {
+            "camera_dx": 0.00015625
+          },
+          "changed": 5759,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N2": {
+          "name": "camera x -filter_width/2",
+          "variant": {
+            "camera_dx": -0.00015625
+          },
+          "changed": 4592,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N3": {
+          "name": "camera y +filter_width/2",
+          "variant": {
+            "camera_dy": 0.00015625
+          },
+          "changed": 5845,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N4": {
+          "name": "camera y -filter_width/2",
+          "variant": {
+            "camera_dy": -0.00015625
+          },
+          "changed": 6276,
+          "max_abs_difference": 3.0687078833580017e-07,
+          "values_compared": 12288
+        },
+        "N5": {
+          "name": "filter type BOX",
+          "variant": {
+            "filter_type": "BOX"
+          },
+          "changed": 8343,
+          "max_abs_difference": 2.9802322387695312e-08,
+          "values_compared": 12288
+        }
+      },
+      "filter_control": {
+        "F1": {
+          "name": "filter type GAUSSIAN",
+          "variant": {
+            "filter_type": "GAUSSIAN"
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        }
+      },
+      "rule": {
+        "band": 9.313225746154785e-10,
+        "values_with_spread": 8881,
+        "band_is_a_power_of_two": true,
+        "band_equals_golden_band": true,
+        "band_over_max": 2.3935722054565785e-07
+      },
+      "stand_ins": {
+        "C1": {
+          "name": "constant 0.5 grey",
+          "variant": {
+            "constant": 0.5
+          },
+          "changed": 8343,
+          "max_abs_difference": 0.0019301471766084433,
+          "values_compared": 12288,
+          "band_units": 2072479.75
+        },
+        "C2": {
+          "name": "TexCoord UV",
+          "variant": {
+            "socket": "UV"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.0038909316062927246,
+          "values_compared": 12288,
+          "band_units": 4177856.0
+        },
+        "C3": {
+          "name": "TexCoord Object",
+          "variant": {
+            "socket": "Object"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.003890931147907395,
+          "values_compared": 12288,
+          "band_units": 4177855.5078125
+        },
+        "C4": {
+          "name": "camera x +1 px",
+          "variant": {
+            "camera_dx": 0.03125
+          },
+          "changed": 4336,
+          "max_abs_difference": 0.0038909316062927246,
+          "values_compared": 12288,
+          "band_units": 4177856.0
+        }
+      }
+    },
+    "centred": {
+      "deterministic": true,
+      "mode": "centred",
+      "centre_jitter": [
+        -0.5,
+        -0.5
+      ],
+      "reference": {
+        "max": 0.003890931373462081,
+        "min": 3.063725307583809e-05,
+        "distinct_values_per_channel": [
+          122,
+          108,
+          1
+        ]
+      },
+      "levers": {
+        "L1": {
+          "name": "baked",
+          "variant": {
+            "baked": true
+          },
+          "changed": 1650,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        },
+        "L2": {
+          "name": "seed 1",
+          "variant": {
+            "seed": 1
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L3": {
+          "name": "seed 2",
+          "variant": {
+            "seed": 2
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L4": {
+          "name": "seed 3",
+          "variant": {
+            "seed": 3
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L5": {
+          "name": "vertex x +1 ulp",
+          "variant": {
+            "vertex_ulp": 1
+          },
+          "changed": 5066,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L6": {
+          "name": "vertex x -1 ulp",
+          "variant": {
+            "vertex_ulp": -1
+          },
+          "changed": 5102,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L7": {
+          "name": "camera x +1 ulp",
+          "variant": {
+            "camera_dx_ulp": 1
+          },
+          "changed": 5237,
+          "max_abs_difference": 6.984919309616089e-10,
+          "values_compared": 12288
+        },
+        "L8": {
+          "name": "camera x -1 ulp",
+          "variant": {
+            "camera_dx_ulp": -1
+          },
+          "changed": 1684,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        },
+        "L9": {
+          "name": "camera y +1 ulp",
+          "variant": {
+            "camera_dy_ulp": 1
+          },
+          "changed": 5309,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L10": {
+          "name": "camera y -1 ulp",
+          "variant": {
+            "camera_dy_ulp": -1
+          },
+          "changed": 838,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        }
+      },
+      "not_levers": {
+        "N1": {
+          "name": "camera x +filter_width/2",
+          "variant": {
+            "camera_dx": 0.00015625
+          },
+          "changed": 5054,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N2": {
+          "name": "camera x -filter_width/2",
+          "variant": {
+            "camera_dx": -0.00015625
+          },
+          "changed": 5377,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N3": {
+          "name": "camera y +filter_width/2",
+          "variant": {
+            "camera_dy": 0.00015625
+          },
+          "changed": 5462,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N4": {
+          "name": "camera y -filter_width/2",
+          "variant": {
+            "camera_dy": -0.00015625
+          },
+          "changed": 4456,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N5": {
+          "name": "filter type BOX",
+          "variant": {
+            "filter_type": "BOX"
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        }
+      },
+      "filter_control": {
+        "F1": {
+          "name": "filter type GAUSSIAN",
+          "variant": {
+            "filter_type": "GAUSSIAN"
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        }
+      },
+      "rule": {
+        "band": 9.313225746154785e-10,
+        "values_with_spread": 8779,
+        "band_is_a_power_of_two": true,
+        "band_equals_golden_band": true,
+        "band_over_max": 2.393572348686285e-07
+      },
+      "stand_ins": {
+        "C1": {
+          "name": "constant 0.5 grey",
+          "variant": {
+            "constant": 0.5
+          },
+          "changed": 8192,
+          "max_abs_difference": 0.0019301471766084433,
+          "values_compared": 12288,
+          "band_units": 2072479.75
+        },
+        "C2": {
+          "name": "TexCoord UV",
+          "variant": {
+            "socket": "UV"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.003890931373462081,
+          "values_compared": 12288,
+          "band_units": 4177855.75
+        },
+        "C3": {
+          "name": "TexCoord Object",
+          "variant": {
+            "socket": "Object"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.0038909316062927246,
+          "values_compared": 12288,
+          "band_units": 4177856.0
+        },
+        "C4": {
+          "name": "camera x +1 px",
+          "variant": {
+            "camera_dx": 0.03125
+          },
+          "changed": 4358,
+          "max_abs_difference": 0.003890931373462081,
+          "values_compared": 12288,
+          "band_units": 4177855.75
+        }
+      }
+    }
+  },
+  "D1": {
+    "a_band_equals_2_pow_minus_30": true,
+    "b_non_levers_and_stand_ins_outside_band": false,
+    "c_gen_within_band_centred": true,
+    "d_determinism": true,
+    "switch": false
+  },
+  "D2_band_per_scene": 9.313225746154785e-10,
+  "H": {
+    "H1": false,
+    "H2": true,
+    "H3": false,
+    "H4": true,
+    "H5": true,
+    "H6": true,
+    "H7": true,
+    "H8": true
+  }
+}
