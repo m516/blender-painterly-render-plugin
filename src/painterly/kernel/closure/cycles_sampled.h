@@ -70,6 +70,15 @@ ccl_device_inline float3 painterly_cycles_rand(const KernelPainterlyIntegrator &
                      u3 < 1.0f ? u3 : PAINTERLY_FLOAT_BELOW_ONE);
 }
 
+/* Analytic hits (sd->object = OBJECT_NONE, SPEC Decision 6). The samplers below take the closure,
+ * the geometric normal and the view direction, never the object, so this path reads no
+ * objects[] entry and OBJECT_NONE never indexes the array. The vendored reads of sd->object that
+ * do index it are: bsdf.h:317 (bsdf_sample) and bsdf.h:651 (bsdf_eval), the shadow terminator,
+ * which painterly never calls; bsdf.h:94 and :564 (bump_shadowing_term, reached only from those
+ * two); svm/closure.h:1038 (hair position offset, guarded by PRIMITIVE_CURVE, which analytic hits
+ * never set). Every other object accessor in geom/object.h and svm/ checks OBJECT_NONE first.
+ * The test "analytic hits: the cycles-sampled bounce never reads the object" pins this. */
+
 /* The vendored sampler of closure `sc` on the hit `sd`, with the uniforms `rand`. The sampler
  * returns the label (LABEL_NONE on a rejected sample), the evaluation eval, the sampled direction
  * wo and pdf, as Cycles' bsdf_sample() does for these closures (kernel/closure/bsdf.h:173-331).
