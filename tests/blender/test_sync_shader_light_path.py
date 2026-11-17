@@ -3,7 +3,7 @@
 The row transcribes LightPathNode's NODE_DEFINE (scene/shader_nodes.cpp:4392-4412): no input and the
 fifteen outputs, in Cycles' order. Every output is exact under the path state a node graph sees, so
 the row has no UNPROVIDED_OUTPUTS entry. The Geometry Backfacing output compiles to the same
-NODE_LIGHT_PATH but reads SD_BACKFACING, which Painterly never sets, so its entry stays.
+NODE_LIGHT_PATH and reads SD_BACKFACING, which Painterly now sets on a back face (shader_data.h).
 """
 
 from __future__ import annotations
@@ -60,8 +60,6 @@ def test_no_light_path_output_is_unprovided() -> None:
     assert [key for key in UNPROVIDED_OUTPUTS if key[0] == "ShaderNodeLightPath"] == []
 
 
-def test_geometry_backfacing_stays_unprovided_and_names_the_flag() -> None:
-    """Geometry Backfacing compiles to NODE_LIGHT_PATH and reads SD_BACKFACING: still dropped."""
-    reason = UNPROVIDED_OUTPUTS[("ShaderNodeNewGeometry", "Backfacing")]
-    assert "SD_BACKFACING" in reason
-    assert "NODE_LIGHT_PATH" in reason
+def test_geometry_backfacing_is_provided() -> None:
+    """Geometry Backfacing compiles to NODE_LIGHT_PATH, which reads SD_BACKFACING: provided."""
+    assert ("ShaderNodeNewGeometry", "Backfacing") not in UNPROVIDED_OUTPUTS

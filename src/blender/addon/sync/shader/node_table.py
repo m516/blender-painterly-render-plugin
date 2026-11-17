@@ -1013,11 +1013,6 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
         "ShaderData.Ng is set to the shading normal N (shader_data.h, painterly_svm_shader_setup), "
         "not the geometric normal that NODE_GEOM_Ng reads for a smooth-shaded triangle"
     ),
-    ("ShaderNodeNewGeometry", "Backfacing"): (
-        "Cycles' Backfacing is NODE_LIGHT_PATH (GeometryNode.compile-SVMCompiler.inc), whose path "
-        "type reads SD_BACKFACING, which Painterly never sets (shader_data.h:79-85; V1X-BACKFACE "
-        "has not landed)"
-    ),
     ("ShaderNodeNewGeometry", "Pointiness"): (
         "ATTR_STD_POINTINESS is not in the object's attribute map: sync pushes only "
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
@@ -1357,8 +1352,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # GeometryNode.inc:3-15. No linkable input; the nine outputs are the Cycles names. Which of them
     # Painterly provides is UNPROVIDED_OUTPUTS' business (N15 step 1's probe): Position, Normal,
-    # Tangent, Incoming and Parametric are provided, and True Normal, Backfacing, Pointiness and
-    # Random Per Island are not.
+    # Tangent, Incoming, Parametric and Backfacing (NODE_LIGHT_PATH, which reads SD_BACKFACING,
+    # shader_data.h:116-122) are provided; True Normal, Pointiness and Random Per Island are not.
     "ShaderNodeNewGeometry": NodeRow(
         "geometry",
         (),

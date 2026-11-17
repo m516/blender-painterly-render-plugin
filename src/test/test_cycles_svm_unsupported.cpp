@@ -103,8 +103,8 @@ void emission_to_surface(ShaderGraph &graph, ShaderNode *emission)
 
 /* Geometry.Backfacing -> Emission.Strength: the Backfacing output is NODE_LIGHT_PATH
  * (GeometryNode::compile). V1X-LIGHTPATH gave NODE_LIGHT_PATH a case, so the core accepts the
- * graph; Painterly's node table still drops the link (UNPROVIDED_OUTPUTS), since SD_BACKFACING is
- * never set. */
+ * graph; the node table provides the output too (V1X-BACKFACE: SD_BACKFACING is set on back
+ * faces). */
 unique_ptr<ShaderGraph> backfacing_graph()
 {
   unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
