@@ -98,6 +98,10 @@ struct KernelPainterlyLobe {
   int kind;       /* PainterlyLobeKind */
   double3 weight; /* Diffuse: smallpaint `cl` / albedo. Others: tint (reference scenes use 1). */
   double ior;     /* LOBE_GLASS only. */
+  /* The lobe's shading normal N_c (SPEC §6, "Lobe normal"): the N the SVM wrote for the closure,
+   * unflipped. Zero means the hit's shading normal: a constant lobe, an analytic hit, and a node
+   * closure whose N the SVM left at its default (painterly_svm_collect). */
+  double3 normal;
 };
 
 /* A material is a lobe mixture plus emission. One lobe is chosen per hit with probability
@@ -129,6 +133,10 @@ struct KernelPainterlyCamera {
    * spiral_frame `camera` gives F = R(spiral_rotation). */
   double raster_to_camera[16];
   double camera_to_world[12];
+  /* SPEC §7 (R8): the camera clip in scene units, measured along the view axis. Camera rays start
+   * on the near plane clip_start and end at clip_end. The defaults (0, 1e30) clip nothing.
+   * PAINTERLY_CAMERA_SMALLPAINT ignores them. */
+  double clip_start = 0.0, clip_end = 1.0e30;
 };
 
 /* Every knob in SPEC §8 that affects the kernel. Defaults live in painterly/scene/integrator.cpp
@@ -142,6 +150,7 @@ struct KernelPainterlyIntegrator {
   int k0_phase_lock_bits;     /* q >= 0: K0 &= ~((1u << q) - 1). */
   double alpha;               /* SPEC §4 normalization blend. */
   int max_depth;              /* SPEC §6. */
+  int transparent_max_depth;  /* SPEC §6, bounce = cycles only: transparent vertices per path. */
   double diffuse_gain;        /* SPEC §4. */
   double emission_gain;       /* SPEC §6. */
   int continue_after_emitter; /* SPEC §6, boolean. */

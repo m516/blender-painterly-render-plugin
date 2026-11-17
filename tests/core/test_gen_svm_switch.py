@@ -8,8 +8,10 @@ the files that later cards add cases to.
 import hashlib
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 from types import ModuleType
@@ -473,3 +475,244 @@ def test_unsupported_rejects_each_bad_shape(tmp_path: Path) -> None:
             == 1
         ), variant
         assert not out.exists(), variant
+
+
+# --- The depfile (--depfile, with --output) and the CMake rebuild it gives ---------------------
+
+CASES_IN_TREE = ["NODE_MATH", "NODE_CLAMP", "NODE_END"]
+
+
+def _fragment_inputs(vendored: Path) -> list[Path]:
+    """Every .inc file that _build_tree's switch reads: macro, head, the cases, and tail."""
+    directory = vendored.parent / "fragments"
+    names = [gen.MACRO_FRAGMENT, gen.HEAD_FRAGMENT]
+    names += [gen.CASE_FRAGMENT_PREFIX + case for case in CASES_IN_TREE]
+    names.append(gen.TAIL_FRAGMENT)
+    return [directory / f"{name}.inc" for name in names]
+
+
+def test_depfile_names_every_input(tmp_path: Path) -> None:
+    """--depfile lists the manifest, VENDORED.toml and every fragment file the switch reads."""
+    manifest, vendored = _build_tree(tmp_path)
+    out = tmp_path / "out" / "svm_eval_nodes.h"
+    depfile = tmp_path / "out" / "svm_eval_nodes.h.d"
+    assert (
+        gen.main(
+            [
+                "--manifest",
+                str(manifest),
+                "--vendored",
+                str(vendored),
+                "--output",
+                str(out),
+                "--depfile",
+                str(depfile),
+            ]
+        )
+        == 0
+    )
+    inputs = [manifest, vendored, *_fragment_inputs(vendored)]
+    assert len(inputs) == 8
+    text = depfile.read_text(encoding="utf-8")
+    assert text.split()[0] == f"{out}:"
+    assert sorted(text.split()[1:]) == sorted(str(path) for path in inputs)
+    assert all(path.is_file() for path in inputs)
+
+
+def test_depfile_for_committed_inputs(tmp_path: Path) -> None:
+    """The committed manifest names the committed fragments it reads, and each one exists."""
+    manifest = REPO_ROOT / "src" / "cycles" / "svm_nodes.toml"
+    vendored = REPO_ROOT / "third_party" / "cycles" / "VENDORED.toml"
+    out = tmp_path / "svm_eval_nodes.h"
+    depfile = tmp_path / "svm_eval_nodes.h.d"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(GEN_TOOL),
+            "--manifest",
+            str(manifest),
+            "--vendored",
+            str(vendored),
+            "--output",
+            str(out),
+            "--depfile",
+            str(depfile),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    cases = tomllib.loads(manifest.read_bytes().decode("utf-8"))["cases"]
+    directory = vendored.parent / "fragments"
+    names = [gen.MACRO_FRAGMENT, gen.HEAD_FRAGMENT]
+    names += [gen.CASE_FRAGMENT_PREFIX + case for case in cases]
+    names.append(gen.TAIL_FRAGMENT)
+    expected = [manifest, vendored, *(directory / f"{name}.inc" for name in names)]
+    text = depfile.read_text(encoding="utf-8")
+    assert sorted(text.split()[1:]) == sorted(str(path) for path in expected)
+    assert all(path.is_file() for path in expected)
+
+
+def test_depfile_needs_output(tmp_path: Path) -> None:
+    """--depfile with --check is a usage error (exit status 2), and writes no depfile."""
+    manifest, vendored = _build_tree(tmp_path)
+    same = tmp_path / "same.h"
+    depfile = tmp_path / "svm_eval_nodes.h.d"
+    with pytest.raises(SystemExit) as info:
+        gen.main(
+            [
+                "--manifest",
+                str(manifest),
+                "--vendored",
+                str(vendored),
+                "--check",
+                str(same),
+                "--depfile",
+                str(depfile),
+            ]
+        )
+    assert info.value.code == 2
+    assert not depfile.exists()
+
+
+def test_depfile_is_not_written_on_failure(tmp_path: Path) -> None:
+    """A switch that cannot be generated (a changed fragment) leaves no output and no depfile."""
+    manifest, vendored = _build_tree(tmp_path)
+    case_file = vendored.parent / "fragments/kernel/svm/svm_h/svm_case/NODE_MATH.inc"
+    case_file.write_bytes(case_file.read_bytes() + b"x")
+    out = tmp_path / "out" / "svm_eval_nodes.h"
+    depfile = tmp_path / "out" / "svm_eval_nodes.h.d"
+    assert (
+        gen.main(
+            [
+                "--manifest",
+                str(manifest),
+                "--vendored",
+                str(vendored),
+                "--output",
+                str(out),
+                "--depfile",
+                str(depfile),
+            ]
+        )
+        == 1
+    )
+    assert not out.exists()
+    assert not depfile.exists()
+
+
+def test_depfile_escapes_spaces_dollars_and_hashes() -> None:
+    """Make and Ninja read a depfile's paths with these escapes, so a path keeps its spaces."""
+    text = gen.depfile_text(Path("/b d/$x.h"), [Path("/c/#e f.inc")])
+    assert text == "/b\\ d/$$x.h: /c/\\#e\\ f.inc\n"
+
+
+def _touch_rebuilds(tool: Path, root: Path) -> bool:
+    """Build a toy CMake and Ninja project around tool; return whether touching a read fragment
+    rebuilds the switch.
+
+    The project has one custom command with the shape of src/cycles/CMakeLists.txt's svm_eval_nodes
+    command: DEPENDS on the script, manifest and VENDORED.toml, and DEPFILE from --depfile. The
+    tree is _build_tree's, and the fragment touched is the NODE_MATH case, which the switch reads.
+    """
+    manifest, vendored = _build_tree(root)
+    project = root / "project"
+    project.mkdir()
+    (project / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.28)\n"
+        "project(svmdeps NONE)\n"
+        "set(OUT ${CMAKE_BINARY_DIR}/generated/svm_eval_nodes.h)\n"
+        "add_custom_command(\n"
+        "  OUTPUT ${OUT}\n"
+        "  COMMAND ${PY} -I ${TOOL} --manifest ${MANIFEST} --vendored ${VENDORED}\n"
+        "          --output ${OUT} --depfile ${OUT}.d\n"
+        "  DEPENDS ${TOOL} ${MANIFEST} ${VENDORED}\n"
+        "  DEPFILE ${OUT}.d\n"
+        '  COMMENT "Generating svm_eval_nodes.h with tools/gen_svm_switch.py"\n'
+        "  VERBATIM)\n"
+        "add_custom_target(gen ALL DEPENDS ${OUT})\n",
+        encoding="utf-8",
+    )
+    build = project / "build"
+    configure = subprocess.run(
+        [
+            "cmake",
+            "-S",
+            str(project),
+            "-B",
+            str(build),
+            "-G",
+            "Ninja",
+            f"-DPY={sys.executable}",
+            f"-DTOOL={tool}",
+            f"-DMANIFEST={manifest}",
+            f"-DVENDORED={vendored}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert configure.returncode == 0, configure.stderr
+
+    def build_once() -> str:
+        result = subprocess.run(
+            ["ninja", "-C", str(build)], capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout
+
+    assert "Generating svm_eval_nodes.h" in build_once()
+    assert "Generating svm_eval_nodes.h" not in build_once()
+    # Touch a read fragment: its mtime moves past the output's, so the switch must be generated
+    # again. Then move it back, so the next build finds the output current.
+    fragment = vendored.parent / "fragments/kernel/svm/svm_h/svm_case/NODE_MATH.inc"
+    later = time.time() + 120
+    os.utime(fragment, (later, later))
+    rebuilt = "Generating svm_eval_nodes.h" in build_once()
+    earlier = time.time() - 120
+    os.utime(fragment, (earlier, earlier))
+    assert "Generating svm_eval_nodes.h" not in build_once()
+    return rebuilt
+
+
+needs_cmake = pytest.mark.skipif(
+    shutil.which("cmake") is None or shutil.which("ninja") is None,
+    reason="needs cmake and ninja on PATH, as the build does",
+)
+
+
+@needs_cmake
+def test_touching_a_fragment_rebuilds_the_switch(tmp_path: Path) -> None:
+    """A custom command with DEPFILE regenerates the switch when a fragment it reads changes."""
+    assert _touch_rebuilds(GEN_TOOL, tmp_path) is True
+
+
+@needs_cmake
+def test_mutant_without_fragments_fails_the_touch_test(tmp_path: Path) -> None:
+    """Mutant: the depfile drops the fragments. The touch check then sees no rebuild and fails."""
+    source = GEN_TOOL.read_text(encoding="utf-8")
+    old = "reads.extend([manifest, vendored, *fragment_paths])"
+    assert source.count(old) == 1
+    mutant_dir = tmp_path / "mutant"
+    mutant_dir.mkdir()
+    mutant = mutant_dir / "gen_svm_switch.py"
+    mutant.write_text(source.replace(old, "reads.extend([manifest, vendored])"), encoding="utf-8")
+    assert _touch_rebuilds(mutant, tmp_path / "root") is False
+
+
+def test_cmake_depfile_for_the_svm_switch() -> None:
+    """The svm_eval_nodes.h command passes --depfile and DEPFILE, and its comment is accurate."""
+    text = (REPO_ROOT / "src" / "cycles" / "CMakeLists.txt").read_text(encoding="utf-8")
+    start = text.index(
+        "add_custom_command(\n  OUTPUT ${PAINTERLY_SVM_GENERATED_DIR}/svm_eval_nodes.h"
+    )
+    block = text[start : text.index("add_custom_target(cycles_svm_generate", start)]
+    assert "--depfile ${PAINTERLY_SVM_GENERATED_DIR}/svm_eval_nodes.h.d" in block
+    assert "DEPFILE ${PAINTERLY_SVM_GENERATED_DIR}/svm_eval_nodes.h.d" in block
+    # The comment above the command must not claim that DEPENDS cover the fragments.
+    comment = text[text.index("# T6.3: Cycles' SVM interpreter", 0) : start]
+    assert "Every fragment change rewrites its sha256" not in comment
+    assert "DEPFILE makes CMake and Ninja rebuild the switch" in comment

@@ -79,3 +79,42 @@ changes by that field only. 5. Gate green for the committed HEAD.
 ## Commit
 
 `V1X-TRANSPDEPTH: transparent bounces counted separately from max_depth (SPEC §6, D5)`.
+
+## Follow-up V1X-TRANSPDEPTH-b: the transparent budget ends a path where the code now ends it
+
+Open question (b) of the V1X-TRANSPDEPTH landing (Opus's ruling): with `transparent_max_depth = 0` in `bounce = cycles`,
+the old check returned 0 before intersecting, so no path ever shaded an opaque surface. The code now checks the budget at
+the transparent continuation, after the hit is intersected.
+
+Implemented rule (`src/painterly/kernel/integrator/path.h`, `case LOBE_TRANSPARENT`): in `bounce = cycles`, a hit whose
+selected lobe is `transparent` ends the path at that hit, with the hit's emission and no continuation, when
+`transparent_depth >= transparent_max_depth` (that is, when the continuation would be transparent bounce
+`transparent_max_depth + 1`). Otherwise the continuation is taken as before. The walk no longer returns 0 before
+intersecting for the transparent budget; `depth >= max_depth` still returns 0 before intersecting, and smallpaint mode is
+unchanged. Scratch sizing max_depth + transparent_max_depth is still exact: the final VERTEX_END is recorded only while
+depth < max_depth, and transparent vertices number at most transparent_max_depth.
+
+Consequences the reviewer should weigh (see the open question below): a transparent sheet beyond the budget is not
+crossed, and the path ends at that sheet.
+
+### Proposed SPEC amendment (for the steward; docs/spec.md not edited by this worker)
+
+Replace the sentence in docs/spec.md §6 "Termination and hits" that begins "The path ends with 0 when either budget is
+exhausted before intersecting." (docs/spec.md:233-234) with:
+
+> The walk returns 0 before intersecting when `depth ≥ max_depth`. In `bounce = cycles`, a hit whose lobe is
+> `transparent` ends the path at that hit, after its emission and without continuing, when `transparent_depth ≥
+> transparent_max_depth`; otherwise the transparent continuation is taken and counts against `transparent_max_depth`.
+
+### Open question for Opus: Cycles' rule differs from this one past the budget
+
+Cycles does not end the path at the transparent surface that exceeds the budget. `path_state_next` sets
+`PATH_RAY_TERMINATE_ON_NEXT_SURFACE` on the continuation whose `transparent_bounce` reaches `transparent_max_bounce`
+(`intern/cycles/kernel/integrator/path_state.h:121-130`, the FIXME there notes that 0 is reachable). That flag makes the
+next surface that is not transparent shade its emission and then end the path (`shade_surface.h:654`, and
+`integrate_surface_terminate`). A transparent surface does not end the path on the flag. So in Cycles, with
+`transparent_max_bounces = 0`, a sheet in front of an emitting wall passes through and the wall's emission is added,
+where this rule ends the path at the sheet and gives 0. Matching Cycles exactly needs the transparent crossings past the
+budget to stay unbounded (they are not counted against the scratch), which the fixed scratch of max_depth +
+transparent_max_depth vertices cannot hold without a different accumulation of tint vertices. This branch implements the
+rule as the ruling states it, and the doctests encode that rule.

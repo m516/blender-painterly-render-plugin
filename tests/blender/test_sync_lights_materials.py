@@ -45,7 +45,7 @@ class RecordingScene:
         self.shaders: list[dict[str, object]] = []
         self.background_shader: int | None = None
 
-    def add_shader(self, nodes, links) -> int:
+    def add_shader(self, nodes, links, pass_index=0) -> int:
         self.shaders.append({"nodes": list(nodes), "links": list(links)})
         return len(self.shaders) - 1
 
@@ -77,7 +77,16 @@ class RecordingScene:
         )
         return len(self.meshes) - 1
 
-    def add_object(self, mesh, object_to_world, object_id=-1) -> int:
+    def add_object(
+        self,
+        mesh,
+        object_to_world,
+        object_id=-1,
+        color=(0.0, 0.0, 0.0),
+        alpha=0.0,
+        pass_index=0,
+        random_id=0,
+    ) -> int:
         self.objects.append(
             {"mesh": mesh, "object_to_world": object_to_world, "object_id": object_id}
         )
@@ -582,9 +591,9 @@ def test_a_material_with_no_cycles_output_is_black(lights_scene) -> None:
 def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
     """A Principled Base Color fed by a node warns naming the input, and the default is used.
 
-    Batch 11 gives Principled a row, so the material's fallback is caused by an unlinked Light Path
-    (no row in any batch): the export walks every node, so B8's fallback comes first, then the
-    constant mapper's linked-input warning, as in T5.3.
+    Batch 11 gives Principled a row, so the material's fallback is caused by a Light Path (no row
+    in any batch) whose Is Camera Ray feeds the Roughness, so the output reaches it. B8's fallback
+    comes first, then the constant mapper's linked-input warning, as in T5.3.
     """
     material = bpy.data.materials.new("T5.3 linked base")
     tree = material.node_tree
@@ -592,8 +601,9 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
     principled.inputs["Base Color"].default_value = (*SHADER_COLOUR, 1.0)
     rgb_node = tree.nodes.new("ShaderNodeRGB")
     tree.links.new(rgb_node.outputs["Color"], principled.inputs["Base Color"])
-    light_path = tree.nodes.new("ShaderNodeLightPath")
+    light_path = tree.nodes.new("ShaderNodeWireframe")
     light_path.name = "lightpath"
+    tree.links.new(light_path.outputs["Fac"], principled.inputs["Roughness"])
     messages: list[str] = []
     scene_core = RecordingScene()
 
@@ -601,7 +611,7 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
 
     # Two messages, in this order: B8's fallback first, then T5.3's linked-input warning.
     assert messages == [
-        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; material "
+        "Painterly: the node 'lightpath' (ShaderNodeWireframe) is not supported yet; material "
         "'T5.3 linked base' uses constant values instead of its node graph: replace the node with "
         "a supported one (see docs/install.md)",
         "Painterly: the input 'Base Color' of the node 'Principled BSDF' is linked to another "
@@ -794,7 +804,7 @@ class SpyScene(_painterly.Scene):
         self.lobes_seen.append(list(lobes))
         return super().add_material(lobes=lobes, emission=emission)
 
-    def add_shader(self, nodes, links) -> int:
+    def add_shader(self, nodes, links, pass_index=0) -> int:
         self.shaders_seen.append((list(nodes), list(links)))
         return super().add_shader(nodes, links)
 
@@ -973,7 +983,7 @@ def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None
     messages: list[str] = []
     table = material_sync.MaterialTable(RecordingScene(), warn=messages.append)
     table.material_index_of(_shader_material("T5.3 scan sheen", "ShaderNodeBsdfSheen", {}))
-    table.material_index_of(_shader_material("T5.3 scan light path", "ShaderNodeLightPath", {}))
+    table.material_index_of(_shader_material("T5.3 scan light path", "ShaderNodeWireframe", {}))
     world = bpy.data.worlds.new("T5.3 scan sheen world")
     tree = world.node_tree
     for node in list(tree.nodes):
@@ -989,8 +999,8 @@ def test_the_warnings_name_no_milestone_and_say_what_to_do(lights_scene) -> None
         if node.bl_idname == "ShaderNodeBackground":
             scene_tree.nodes.remove(node)
     output = scene_tree.get_output_node("CYCLES")
-    light_path = scene_tree.nodes.new("ShaderNodeLightPath")
-    scene_tree.links.new(light_path.outputs["Is Camera Ray"], output.inputs["Surface"])
+    light_path = scene_tree.nodes.new("ShaderNodeWireframe")
+    scene_tree.links.new(light_path.outputs["Fac"], output.inputs["Surface"])
     world_sync.sync_world(RecordingScene(), SimpleNamespace(world=scene_world), stats=world_stats)
     messages.extend(world_stats.warnings)
 

@@ -15,12 +15,13 @@ three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14: Gradient,
 Magic and Wave), batch 15's two (N15: Geometry and Environment Texture), batch 16's nine (N16:
 Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Color, Separate and
 Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength and Blackbody) and
-batch 20's two (V1X-N20: Attribute and UV Map), batch 18's four (V1X-N18: Fresnel, Layer Weight,
-Object Info and Camera Data) and batch 19's four (V1X-N19: Bump, Normal Map, Tangent and
-Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and batch 21's nine
-(V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor
-Texture, Curves Info, Point Info, Volume Info). A node outside them has no row and
-:func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide has
+batch 20's two (V1X-N20: Attribute and UV Map), V1X-ATTRS's Vertex Color, batch 18's four (V1X-N18:
+Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19: Bump, Normal Map,
+Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and
+batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light
+Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
+(V1X-VECCURVES, N21's deviation 1). A node outside them has no row and :func:`export_graph` reports
+it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
 (shader.cpp:467-493, :518-532), so ``cycles_class`` picks it and :mod:`export` uses it in place of
@@ -49,7 +50,21 @@ from typing import Final, Literal, NamedTuple
 
 import bpy
 
-from ..image import alpha_type_of, classify_colorspace
+from ..image import alpha_type_of, classify_colorspace, frame_file_of, is_image_animated
+
+# The EEVEE-only nodes that Cycles does not sync: ``node == nullptr`` in ``add_nodes_inlined``
+# (intern/cycles/blender/shader.cpp:1449-1452), so their output links are dropped and no node is
+# exported (D7, V1X-HOLDOUT). Each maps its Blender idname to its warning, which :mod:`export` gives
+# once per node. A consumer of such a link keeps its socket default (export.py).
+EEVEE_ONLY_NODES: Final[Mapping[str, str]] = {
+    "ShaderNodeEeveeSpecular": (
+        "EEVEE-only: Cycles does not sync it; its links are dropped (the surface it feeds is black)"
+    ),
+    "ShaderNodeShaderToRGB": (
+        "EEVEE-only: Cycles does not sync it; its links are dropped "
+        "(the consumer's default is used)"
+    ),
+}
 
 # The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
 # map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
@@ -257,24 +272,28 @@ def _color_ramp_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
-def _curve_range(mapping: bpy.types.CurveMapping) -> tuple[float, float]:
-    """Cycles' ``min_x`` and ``max_x``: the smallest first and the largest last point x of all four
-    curves (``curvemapping_minmax`` with four curves, blender/util.h:152-173, shader.cpp:375).
+def _curve_range(mapping: bpy.types.CurveMapping, count: int = 4) -> tuple[float, float]:
+    """Cycles' ``min_x`` and ``max_x``: the smallest first and the largest last point x of the
+    first ``count`` curves (``curvemapping_minmax``, blender/util.h:152-173). An RGB Curves node
+    has four (shader.cpp:375), a Vector Curves node three (shader.cpp:387).
 
     Args:
-        mapping: a ``CurveMapping`` of a ``ShaderNodeRGBCurve``.
+        mapping: a ``CurveMapping`` of a ``ShaderNodeRGBCurve`` or ``ShaderNodeVectorCurve``.
+        count: how many curves, from curve 0, the range covers.
 
     Returns:
         ``(min_x, max_x)``, unitless.
     """
-    min_x = min(curve.points[0].location[0] for curve in mapping.curves)
-    max_x = max(curve.points[-1].location[0] for curve in mapping.curves)
+    min_x = min(curve.points[0].location[0] for curve in mapping.curves[:count])
+    max_x = max(curve.points[-1].location[0] for curve in mapping.curves[:count])
     return float(min_x), float(max_x)
 
 
 # The index of the combined curve in a CurveMapping's ``curves``: R, G and B are 0, 1 and 2, and the
 # fourth, ``cm[3]``, is the combined curve I that the R, G and B curves follow (blender/util.h:255).
 COMBINED_CURVE: Final = 3
+# The number of curves of a Vector Curves node (shader.cpp:387: X, Y and Z, no combined curve).
+VECTOR_CURVES: Final = 3
 
 
 def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
@@ -304,6 +323,40 @@ def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
             )
             for channel in range(3)
         )
+        for t in positions
+    ]
+    return {
+        "curves": tuple(samples),
+        "min_x": min_x,
+        "max_x": max_x,
+        "extrapolate": mapping.extend == "EXTRAPOLATED",
+    }
+
+
+def _vector_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `curves`, `min_x`, `max_x` and `extrapolate`: curves 0-2 sampled at 257 positions.
+
+    ``curvemapping_color_to_array`` with ``rgb_curve = false`` (blender/util.h:218-284, called by
+    shader.cpp:383-386) gives sample ``i`` as ``(X(t), Y(t), Z(t))`` at
+    ``t = min_x + i / 256 * (max_x - min_x)``, each curve evaluated on its own: the combined curve
+    is skipped. ``min_x`` and ``max_x`` are the smallest first and the largest last point x of
+    curves 0-2 only (``curvemapping_minmax`` with three curves, shader.cpp:387).
+    ``extrapolate`` is ``CUMA_EXTEND_EXTRAPOLATE`` (shader.cpp:391). ``update()`` rebuilds the
+    curves' tables first, as the upstream call does (blender/util.h:242).
+
+    Args:
+        node: a ``ShaderNodeVectorCurve``.
+
+    Returns:
+        ``{"curves": 257 RGB-shaped tuples, "min_x": float, "max_x": float, "extrapolate": bool}``.
+        The three channels are the X, Y and Z curves, as Cycles' ``packed_float3`` holds them.
+    """
+    mapping = node.mapping
+    mapping.update()
+    min_x, max_x = _curve_range(mapping, VECTOR_CURVES)
+    positions = (min_x + i / (RAMP_SAMPLES - 1) * (max_x - min_x) for i in range(RAMP_SAMPLES))
+    samples = [
+        tuple(float(mapping.evaluate(mapping.curves[channel], t)) for channel in range(3))
         for t in positions
     ]
     return {
@@ -359,6 +412,36 @@ def _image_colour_parameters(image: bpy.types.Image | None) -> dict[str, object]
     }
 
 
+def _image_animation_parameters(
+    image: bpy.types.Image | None, image_user: bpy.types.ImageUser
+) -> dict[str, object]:
+    """``animated`` and the frame file of a sampling node's image, as Cycles reads them (N10b).
+
+    ``animated`` is :func:`~sync.image.is_image_animated` (``shader.cpp:296-302``: a movie or a
+    sequence with ``use_auto_refresh``). An animated sequence also gives ``image_frame_file``, the
+    file of the frame the node's image user holds (:func:`~sync.image.frame_file_of`,
+    ``shader.cpp:966``). Blender computes that frame on the evaluated node tree only for an image
+    user with ``use_auto_refresh`` (measured on 5.2.2: ``frame_current`` stays 0 otherwise), so a
+    sequence that does not refresh keeps its current pixels, as before N10b. A movie has no file
+    and no key: its pixels are the image's own (``shader.cpp:928-930``).
+
+    Args:
+        image: the node's image, or ``None``.
+        image_user: the node's ``image_user``.
+
+    Returns:
+        ``{"animated": bool}``, plus ``"image_frame_file": str`` when the image is a sequence.
+    """
+    if image is None:
+        return {"animated": False}
+    animated = is_image_animated(image, image_user)
+    parameters: dict[str, object] = {"animated": animated}
+    frame = frame_file_of(image, image_user) if animated else None
+    if frame is not None:
+        parameters["image_frame_file"] = frame
+    return parameters
+
+
 def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `ImageTextureNode` members of ``NODE_SOCKET_API`` (scene/shader_nodes.h:128-137).
 
@@ -366,7 +449,8 @@ def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     needs (a generated image has none, and a loaded one goes through ``add_image``'s pixels).
     ``colorspace`` is :func:`~sync.image.classify_colorspace` of the image's colour space and
     ``alpha_type`` is :func:`~sync.image.alpha_type_of` of its ``alpha_mode``, so both are the
-    classes that ``add_image`` takes. ``animated`` is ``False``: a still image (``shader.cpp:915``).
+    classes that ``add_image`` takes. ``animated`` and the frame file are Cycles' (``shader.cpp:
+    914``, ``:938``, ``:966``): see :func:`_image_animation_parameters`.
     ``vector`` and ``tiles`` are not parameters (the ``Vector`` input is a linkable input, and
     UDIM is out of T6.8's scope).
 
@@ -379,7 +463,9 @@ def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
 
     Returns:
         ``{"filename", "colorspace", "alpha_type", "projection", "interpolation", "extension",
-        "projection_blend", "animated"}``, plus ``"image"`` when the node has an image.
+        "projection_blend", "animated"}``, plus ``"image"`` when the node has an image, and
+        ``"image_frame_file"`` when its animated image is a sequence (see
+        :func:`_image_animation_parameters`).
     """
     image = node.image
     parameters: dict[str, object] = {
@@ -389,7 +475,7 @@ def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
         "interpolation": enum_name(node.interpolation),
         "extension": _IMAGE_EXTENSION_NAMES[node.extension],
         "projection_blend": float(node.projection_blend),
-        "animated": False,
+        **_image_animation_parameters(image, node.image_user),
     }
     if image is not None:
         parameters["image"] = image
@@ -401,8 +487,9 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
 
     The image members are those of Image Texture (:func:`_image_colour_parameters`), read the same
     way. ``projection`` is the node's ``equirectangular`` or ``mirror_ball`` (:func:`enum_name` of
-    Blender's ``EQUIRECTANGULAR`` and ``MIRROR_BALL``). ``animated`` is ``False``: a still image
-    (``shader.cpp:972-1009``). Blender has no ``extension`` or ``projection_blend`` for this node,
+    Blender's ``EQUIRECTANGULAR`` and ``MIRROR_BALL``). ``animated`` and the frame file are
+    Cycles' (``shader.cpp:972-1009``), as for Image Texture. Blender has no ``extension`` or
+    ``projection_blend`` for this node,
     and the core's sampling extension is fixed by Cycles' ``image_params`` (see
     :data:`~sync.shader.export.NO_EXTENSION_MEMBER`). ``texture_mapping`` is not read, as for Image
     Texture (N10): Cycles reads it (``shader.cpp:972``), so a mapped environment is not exported
@@ -413,7 +500,7 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
 
     Returns:
         ``{"filename", "colorspace", "alpha_type", "projection", "interpolation", "animated"}``,
-        plus ``"image"`` when the node has an image.
+        plus ``"image"`` when the node has an image, and ``"image_frame_file"`` for a sequence.
     """
     image = node.image
     parameters: dict[str, object] = {
@@ -421,7 +508,7 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
         **_image_colour_parameters(image),
         "projection": enum_name(node.projection),
         "interpolation": enum_name(node.interpolation),
-        "animated": False,
+        **_image_animation_parameters(image, node.image_user),
     }
     if image is not None:
         parameters["image"] = image
@@ -926,10 +1013,6 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
         "ShaderData.Ng is set to the shading normal N (shader_data.h, painterly_svm_shader_setup), "
         "not the geometric normal that NODE_GEOM_Ng reads for a smooth-shaded triangle"
     ),
-    ("ShaderNodeNewGeometry", "Backfacing"): (
-        "Cycles' Backfacing is NODE_LIGHT_PATH (GeometryNode.compile-SVMCompiler.inc), and "
-        "NODE_LIGHT_PATH is unsupported (src/cycles/svm_nodes.toml, the unsupported list)"
-    ),
     ("ShaderNodeNewGeometry", "Pointiness"): (
         "ATTR_STD_POINTINESS is not in the object's attribute map: sync pushes only "
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
@@ -937,27 +1020,6 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
     ("ShaderNodeNewGeometry", "Random Per Island"): (
         "ATTR_STD_RANDOM_PER_ISLAND is not in the object's attribute map: sync pushes only "
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
-    ),
-    ("ShaderNodeObjectInfo", "Color"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
-    ("ShaderNodeObjectInfo", "Alpha"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
-    ("ShaderNodeObjectInfo", "Object Index"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
-    ("ShaderNodeObjectInfo", "Material Index"): (
-        "the core's shaders carry no pass index (Scene.add_shader)"
-    ),
-    ("ShaderNodeObjectInfo", "Random"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
-    ("ShaderNodeCameraData", "View Vector"): (
-        "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
-    ),
-    ("ShaderNodeCameraData", "View Z Depth"): (
-        "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
     ),
 }
 
@@ -1010,6 +1072,21 @@ def _uv_map_hidden_inputs(node: bpy.types.Node) -> dict[str, object]:
         ``{"from dupli": bool}``.
     """
     return {"from dupli": bool(node.from_instancer)}
+
+
+def _vertex_color_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `layer_name` (VertexColorNode.inc:5, shader.cpp:867-872): Blender's ``layer_name``.
+
+    The empty name is the default colour attribute (``ATTR_STD_VERTEX_COLOR``,
+    scene/shader_nodes.cpp:5176-5181); the compile reads it by that std id.
+
+    Args:
+        node: a ``ShaderNodeVertexColor``.
+
+    Returns:
+        ``{"layer_name": str}``.
+    """
+    return {"layer_name": str(node.layer_name)}
 
 
 def _bump_parameters(node: bpy.types.Node) -> dict[str, object]:
@@ -1184,6 +1261,10 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # AddClosureNode.inc:3-7. No `Fac`: an add has no factor, and its two closures carry the same
     # names as a mix's.
     "ShaderNodeAddShader": NodeRow("add_closure", ("Closure1", "Closure2"), ("Closure",)),
+    # HoldoutNode.inc (scene/shader_nodes.cpp:3179-3189). No linkable input: Blender's Weight is
+    # unavailable (bpy 5.2.2 probe, V1X-HOLDOUT), and Cycles' SurfaceMixWeight is SVM_INTERNAL, so
+    # the row names none. The output is the closure ``Holdout``.
+    "ShaderNodeHoldout": NodeRow("holdout", (), ("Holdout",)),
     # BackgroundNode.inc:3-9. `SurfaceMixWeight` is SVM_INTERNAL (:7) and Blender's own `Weight`
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
@@ -1286,8 +1367,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # GeometryNode.inc:3-15. No linkable input; the nine outputs are the Cycles names. Which of them
     # Painterly provides is UNPROVIDED_OUTPUTS' business (N15 step 1's probe): Position, Normal,
-    # Tangent, Incoming and Parametric are provided, and True Normal, Backfacing, Pointiness and
-    # Random Per Island are not.
+    # Tangent, Incoming, Parametric and Backfacing (NODE_LIGHT_PATH, which reads SD_BACKFACING,
+    # shader_data.h:116-122) are provided; True Normal, Pointiness and Random Per Island are not.
     "ShaderNodeNewGeometry": NodeRow(
         "geometry",
         (),
@@ -1375,16 +1456,56 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # FresnelNode.inc:3-13. `Normal` is LINK_NORMAL | OSL_INTERNAL: unlinked, the SVM reads sd->N
     # (fresnel.h, stack_load_float3_default). Blender lists IOR first; the row keeps Cycles' order.
+    # VertexColorNode.inc:3-9 (V1X-ATTRS). `Layer Name` is a SOCKET_STRING parameter (no linkable
+    # input); the two outputs are Color and Alpha. The colour layer is exported by name by the
+    # geometry sync (geometry.py requested_attributes, the default layer as the std vertex_color).
+    "ShaderNodeVertexColor": NodeRow(
+        "vertex_color", (), ("Color", "Alpha"), _vertex_color_parameters
+    ),
     # Blender's output identifier is `Fac` (its name is "Factor").
     "ShaderNodeFresnel": NodeRow("fresnel", ("Normal", "IOR"), ("Fac",)),
     # LayerWeightNode.inc:3-14. Both outputs; each compiles one NODE_LAYER_WEIGHT only when linked
     # (LayerWeightNode.compile-SVMCompiler.inc).
     "ShaderNodeLayerWeight": NodeRow("layer_weight", ("Normal", "Blend"), ("Fresnel", "Facing")),
-    # ObjectInfoNode.inc:3-13 has six outputs; the row names only Location, the one Painterly
-    # provides (UNPROVIDED_OUTPUTS below has the other five and why).
-    "ShaderNodeObjectInfo": NodeRow("object_info", (), ("Location",)),
-    # CameraNode.inc:3-9 has three outputs; the row names only View Distance (UNPROVIDED_OUTPUTS).
-    "ShaderNodeCameraData": NodeRow("camera_info", (), ("View Distance",)),
+    # ObjectInfoNode.inc:3-13, all six outputs (V1X-OBJINFO, R10): Location, and Color, Alpha,
+    # Object Index, Material Index and Random, which Scene.add_object and Scene.add_shader store.
+    "ShaderNodeObjectInfo": NodeRow(
+        "object_info",
+        (),
+        ("Location", "Color", "Alpha", "Object Index", "Material Index", "Random"),
+    ),
+    # CameraNode.inc:3-9: all three outputs, in Cycles' order. View Vector and View Z Depth are
+    # provided since M8-FIX-CAMZ flipped the core's camera z as Cycles does (camera.cpp:393).
+    "ShaderNodeCameraData": NodeRow(
+        "camera_info", (), ("View Vector", "View Z Depth", "View Distance")
+    ),
+    # LightPathNode's NODE_DEFINE (scene/shader_nodes.cpp:4392-4412): no input, the fifteen outputs
+    # in
+    # Cycles' order. All fifteen are exact under the path state a node graph sees (SPEC §6, R2;
+    # V1X-LIGHTPATH):
+    # Is Shadow Ray and Is Volume Scatter Ray are 0, and Portal Depth is 0 (Painterly has no
+    # portals).
+    "ShaderNodeLightPath": NodeRow(
+        "light_path",
+        (),
+        (
+            "Is Camera Ray",
+            "Is Shadow Ray",
+            "Is Diffuse Ray",
+            "Is Glossy Ray",
+            "Is Singular Ray",
+            "Is Reflection Ray",
+            "Is Transmission Ray",
+            "Is Volume Scatter Ray",
+            "Ray Length",
+            "Ray Depth",
+            "Diffuse Depth",
+            "Glossy Depth",
+            "Transparent Depth",
+            "Transmission Depth",
+            "Portal Depth",
+        ),
+    ),
     # BumpNode.inc:3-23 (V1X-N19). The row names the five inputs Blender's node has, in Cycles'
     # order; SampleCenter, SampleX and SampleY (:12-14) are filled by
     # ShaderGraph::refine_bump_nodes from Height's copies and no Blender socket reaches them.
@@ -1426,6 +1547,12 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # `Color2`, output `Color`; `mix_type` and `use_clamp` are parameters.
     "ShaderNodeMixRGB": NodeRow(
         "mix", ("Fac", "Color1", "Color2"), ("Color",), _mix_legacy_parameters
+    ),
+    # VectorCurvesNode.inc:1-13. `curves` is a VECTOR_ARRAY parameter (the binding's COLOR_ARRAY
+    # form, python.cpp); `Min X`, `Max X` and `Extrapolate` are scalars; `Fac` and `Vector` are the
+    # linkable inputs and `Vector` the output.
+    "ShaderNodeVectorCurve": NodeRow(
+        "vector_curves", ("Fac", "Vector"), ("Vector",), _vector_curves_parameters
     ),
     # FloatCurveNode.inc:1-16. `Curve` is a FLOAT_ARRAY parameter; `Min X`, `Max X`, `Extrapolate`
     # scalars; `Factor` and `Value` are the linkable inputs and `Value` the output.

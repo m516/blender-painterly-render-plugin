@@ -6,6 +6,10 @@
 ``(nodes, links)`` that ``Scene.add_shader`` takes (B6, BRIEF.md:200-202). It follows Cycles'
 ``add_nodes_inlined`` (``intern/cycles/blender/shader.cpp:1334-1523``) on the flat graph:
 
+- only the nodes the output reaches are exported, as Cycles' ``ShaderGraph::clean`` removes the
+  others (``intern/cycles/scene/shader_graph.cpp:801-860``): an unreached node is dropped without a
+  row check, so an unknown node that feeds nothing does not raise
+  (see :func:`~sync.shader.flatten.reached_nodes`);
 - a node is exported as ``(Cycles type name, parameters, linkable input defaults)``: the parameters
   come from the row's getter, and each unlinked, available, non-closure input whose socket has a
   Cycles name gives one default (``shader.cpp:1461-1478``); a row with a ``cycles_class`` getter
@@ -24,12 +28,14 @@ others. Nothing here reads a socket that is not in a row: an unknown node raises
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Final
 
 from ..image import TILED_SOURCE, export_image
-from .flatten import OUTPUT_NODE, FlattenedTree
+from .flatten import OUTPUT_NODE, FlattenedTree, reached_nodes
 from .node_table import (
     CYCLES_OUTPUT,
+    EEVEE_ONLY_NODES,
     NODE_TABLE,
     UNPROVIDED_OUTPUTS,
     PainterlyUnknownNode,
@@ -87,13 +93,23 @@ def _default_of(socket) -> object | None:
     return None
 
 
-def _node_spec(flat_node) -> NodeSpec:
-    """The ``(type, parameters, defaults)`` of one exported graph node (rule 4, step 6)."""
+def _node_spec(flat_node, released: frozenset[str] = frozenset()) -> NodeSpec:
+    """The ``(type, parameters, defaults)`` of one exported graph node (rule 4, step 6).
+
+    Args:
+        flat_node: the node, from the flat graph.
+        released: the identifiers of its linked inputs whose link :func:`export_graph` drops
+            because the link comes from an EEVEE-only node. Cycles sets every available input's
+            default, linked or not (``set_default_value``, shader.cpp:1461-1478), and a dropped
+            link leaves the default in force, so these inputs get one too.
+    """
     row = NODE_TABLE[flat_node.idname]
     parameters = {} if row.parameters is None else dict(row.parameters(flat_node.node))
     defaults: dict[str, object] = {}
     for socket in flat_node.node.inputs:
-        if socket.is_unavailable or socket.is_linked or socket.type == SHADER_SOCKET_TYPE:
+        if socket.is_unavailable or socket.type == SHADER_SOCKET_TYPE:
+            continue
+        if socket.is_linked and socket.identifier not in released:
             continue
         name = socket_name(flat_node.idname, socket.identifier, "in")
         if name is None:
@@ -120,24 +136,34 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
             :func:`~sync.shader.flatten.flatten_tree`.
 
     Returns:
-        ``(nodes, links)`` in the flattened order. A node of an output row is dropped with its
-        links; a link whose socket has no Cycles name in its row is dropped, and so is a link from
-        an output that Painterly does not provide
-        (:data:`~sync.shader.node_table.UNPROVIDED_OUTPUTS`).
+        ``(nodes, links)`` in the flattened order. A node the output does not reach is dropped
+        without a check (Cycles' clean), and so is a node of an output row, with its links; a link
+        whose socket has no Cycles name in its row is dropped, and so is a link from an output that
+        Painterly does not provide (:data:`~sync.shader.node_table.UNPROVIDED_OUTPUTS`).
 
     Raises:
-        PainterlyUnknownNode: a node whose type has no row in
+        PainterlyUnknownNode: a reached node whose type has no row in
             :data:`~sync.shader.node_table.NODE_TABLE`; its ``node_name`` is the node's name.
     """
+    released: dict[int, set[str]] = {}
+    for link in tree.links:
+        if tree.nodes[link.from_node].idname in EEVEE_ONLY_NODES:
+            released.setdefault(link.to_node, set()).add(link.to_socket)
+
+    reached = reached_nodes(tree)
     nodes: list[NodeSpec] = []
     new_index: dict[int, int] = {}
     for index, flat_node in enumerate(tree.nodes):
+        if index not in reached:
+            continue
+        if flat_node.idname in EEVEE_ONLY_NODES:
+            continue  # Cycles does not sync it (node_table.EEVEE_ONLY_NODES); its links go below.
         row = NODE_TABLE.get(flat_node.idname)
         if row is None:
             raise PainterlyUnknownNode(flat_node.name, flat_node.idname)
         if row.cycles_type == CYCLES_OUTPUT:
             continue
-        nodes.append(_node_spec(flat_node))
+        nodes.append(_node_spec(flat_node, frozenset(released.get(index, ()))))
         new_index[index] = len(nodes) - 1
 
     links: list[LinkSpec] = []
@@ -163,17 +189,18 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
 def _export_images(
     scene_core: Scene,
     nodes: list[NodeSpec],
-    images: dict[tuple[bpy.types.Image, str, str], int],
+    images: dict[ImageKey, int],
 ) -> list[NodeSpec]:
     """Swap each node's ``image`` parameter for the index of its image in the core (N10 rulings).
 
     The image is added with :func:`~sync.image.export_image` the first time ``images`` sees it, so
-    one dict added to by a whole sync adds each image once.
+    one dict added to by a whole sync adds each image once. A sequence's frame is part of the key
+    (N10b): two nodes that read two frames of one sequence hold two core images.
 
     Args:
         scene_core: the ``_painterly.Scene`` the images are added to.
         nodes: the nodes of :func:`export_graph`; an image node's ``image`` is a
-            ``bpy.types.Image``.
+            ``bpy.types.Image``, and its ``image_frame_file`` (a sequence's frame) is removed here.
         images: the indices of the images already added in this sync, updated in place.
 
     Returns:
@@ -186,17 +213,43 @@ def _export_images(
             # The core keeps interpolation and extension with the image (ImageParams), so a node
             # shares an entry only with a node that samples the image the same way.
             extension = parameters.get("extension", NO_EXTENSION_MEMBER)
-            key = (image, parameters["interpolation"], extension)
+            frame = parameters.get("image_frame_file")
+            key = (image, parameters["interpolation"], extension, frame)
             if key not in images:
                 images[key] = export_image(
                     scene_core,
                     image,
                     interpolation=parameters["interpolation"],
                     extension=extension,
+                    frame_file=frame,
                 )
-            parameters = {**parameters, "image": images[key]}
+            parameters = {
+                name: value for name, value in parameters.items() if name != "image_frame_file"
+            }
+            parameters["image"] = images[key]
         exported.append((cycles_type, parameters, defaults))
     return exported
+
+
+def eevee_only_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the EEVEE-only nodes of ``tree``, one per node (V1X-HOLDOUT, D7).
+
+    Each such node is absent from the export and its links are dropped (:func:`export_graph`), as
+    Cycles drops them (intern/cycles/blender/shader.cpp:1449-1452). The caller records the messages
+    once per material, as for :func:`unprovided_output_messages`.
+
+    Args:
+        tree: the flattened tree of a material.
+
+    Returns:
+        One message per EEVEE-only node, in node order, naming the node and its idname.
+    """
+    return [
+        f"Painterly: the node {flat_node.name!r} ({flat_node.idname}) is "
+        f"{EEVEE_ONLY_NODES[flat_node.idname]}"
+        for flat_node in tree.nodes
+        if flat_node.idname in EEVEE_ONLY_NODES
+    ]
 
 
 def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
@@ -216,7 +269,10 @@ def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
     """
     messages: list[str] = []
     named: set[tuple[str, str]] = set()
+    reached = reached_nodes(tree)
     for link in tree.links:
+        if link.from_node not in reached:
+            continue
         flat_node = tree.nodes[link.from_node]
         kind = (flat_node.idname, link.from_socket)
         reason = UNPROVIDED_OUTPUTS.get(kind)
@@ -229,13 +285,62 @@ def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
     return messages
 
 
+# The key of an image in a sync's images dict: (image, interpolation, extension, frame file). The
+# frame file is the sequence frame a node reads (N10b), or None for a still image or a movie.
+ImageKey = tuple[object, str, str, "str | None"]
+
+# The messages of an animated image that the core takes at the frame Blender holds now (N10b): a
+# movie has no per-frame file, and a sequence's frame file may be missing. The core holds one frame
+# per image, so the export is then the current frame, and the message says so.
+ANIMATED_MOVIE_MESSAGE = (
+    "Painterly: the image {name!r} is an animated movie: its pixels are the frame Blender holds"
+    " now, not the frame of the scene (the core holds one frame of an image)"
+)
+ANIMATED_MISSING_FRAME_MESSAGE = (
+    "Painterly: the image {name!r} has no file for its frame {path!r}: its pixels are the frame"
+    " Blender holds now, not the frame of the scene"
+)
+
+
+def animated_image_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the animated images of ``tree`` that the export takes at the current frame.
+
+    One message per image, in node order, when the image is an animated movie (no per-frame file),
+    or a sequence whose frame file does not exist. A material or a world warns once per image, so
+    once per material: the caller records them once per material. The messages are the
+    ``animated`` and ``image_frame_file`` of :func:`~sync.shader.node_table` rows.
+
+    Args:
+        tree: the flattened tree of a material or a world.
+
+    Returns:
+        The messages, each beginning ``Painterly: the image``.
+    """
+    messages: list[str] = []
+    nodes, _ = export_graph(tree)
+    for _, parameters, _ in nodes:
+        image = parameters.get("image")
+        if image is None:
+            continue
+        frame = parameters.get("image_frame_file")
+        if frame is not None and not os.path.isfile(frame):
+            message = ANIMATED_MISSING_FRAME_MESSAGE.format(name=image.name, path=frame)
+        elif frame is None and parameters.get("animated"):
+            message = ANIMATED_MOVIE_MESSAGE.format(name=image.name)
+        else:
+            continue
+        if message not in messages:
+            messages.append(message)
+    return messages
+
+
 # The message of a tiled image: only its first tile is exported (ADDON-4).
 TILED_MESSAGE = "Painterly: the image {name!r} is tiled (UDIM); only its first tile is exported"
 
 
 def tiled_image_messages(
     tree: FlattenedTree,
-    images: dict[tuple[bpy.types.Image, str, str], int] | None = None,
+    images: dict[ImageKey, int] | None = None,
 ) -> list[str]:
     """The warnings for the tiled images of ``tree`` that ``images`` does not hold yet (ADDON-4).
 
@@ -260,32 +365,26 @@ def tiled_image_messages(
         if image is None or image.source != TILED_SOURCE or image in seen:
             continue
         seen.add(image)
-        if not any(added == image for added, _, _ in known):
+        if not any(added[0] == image for added in known):
             messages.append(TILED_MESSAGE.format(name=image.name))
     return messages
 
-
-# The attribute names whose data the geometry sync passes to ``Scene.add_mesh``: Cycles'
-# ``Attribute::standard_name`` of ATTR_STD_GENERATED and ATTR_STD_UV (scene/attribute.cpp), which
-# ``SVMCompiler::attribute_standard`` resolves to the standard ids (scene/svm.cpp:546-550), and
-# which ``sync/geometry.py`` passes as ``generated`` and ``corner_uvs``. Every other name is looked
-# up by ``ShaderManager::get_attribute_id(name)``, which no mesh entry carries (V1X-N20, A20-1).
-SYNCED_ATTRIBUTE_NAMES: Final = frozenset({"generated", "uv"})
 
 # The Blender idnames of the nodes whose lookups :func:`unsynced_attribute_messages` checks.
 ATTRIBUTE_IDNAME: Final = "ShaderNodeAttribute"
 UV_MAP_IDNAME: Final = "ShaderNodeUVMap"
 
+# The name prefixes of the object, instancer and view-layer lookups (blender/shader.cpp:127-143).
+# The geometry sync passes GEOMETRY attributes and every UV map by name (MESHATTR, A20-1), so only
+# these lookups are unprovided: Cycles' object, instancer and view-layer attributes are not synced.
+UNPROVIDED_ATTRIBUTE_PREFIXES: Final = ("\x01object:", "\x01instancer:", "\x01layer:")
+
 # The warnings of a lookup the core does not provide; the node then reads Cycles' "not found",
 # zero (kernel/svm/attribute.h:30-35). One per node (V1X-N20 card, "Which lookups Painterly
-# provides").
+# provides"; V1X-ATTRS narrows them to the lookups MESHATTR leaves unprovided).
 UNSYNCED_ATTRIBUTE_MESSAGE = (
     "Painterly: the node {node!r} reads the attribute {name!r}, which the geometry sync does not "
-    "pass (only Generated and the active render UV map are synced); it reads zero"
-)
-UNSYNCED_UV_MAP_MESSAGE = (
-    "Painterly: the node {node!r} reads the UV map {name!r} by name, which the geometry sync does "
-    "not pass (only the active render UV map is synced, for an empty name); it reads zero"
+    "pass (only GEOMETRY attributes and UV maps are synced); it reads zero"
 )
 UNSYNCED_INSTANCER_UV_MESSAGE = (
     "Painterly: the node {node!r} reads the instancer's UV, which the sync does not pass "
@@ -296,9 +395,11 @@ UNSYNCED_INSTANCER_UV_MESSAGE = (
 def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
     """The warnings for the attribute lookups of ``tree`` that the core cannot answer (V1X-N20).
 
-    A node is checked only when one of its outputs is linked, because Cycles compiles an Attribute
-    or UV Map node's lookup only then (AttributeNode::compile, UVMapNode::compile). The node is
-    still exported as Cycles compiles it; this only says that it reads zero where Cycles may not.
+    A node is checked only when the output reaches it, because Cycles compiles an Attribute or UV
+    Map node's lookup only then (AttributeNode::compile, UVMapNode::compile; the others are removed
+    by ``ShaderGraph::clean``). The node is still exported as Cycles compiles it; this only says
+    that it reads zero where Cycles may not. A GEOMETRY Attribute or a named UV map is provided
+    (V1X-MESHATTR), so it does not warn; a name the mesh lacks reads zero in Cycles too.
 
     Args:
         tree: the flattened tree of a material.
@@ -306,20 +407,18 @@ def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
     Returns:
         One message per such node, in node order, each naming the node and the attribute.
     """
-    linked = {link.from_node for link in tree.links}
+    reached = reached_nodes(tree)
     messages: list[str] = []
     for index, flat_node in enumerate(tree.nodes):
-        if index not in linked or flat_node.idname not in (ATTRIBUTE_IDNAME, UV_MAP_IDNAME):
+        if index not in reached or flat_node.idname not in (ATTRIBUTE_IDNAME, UV_MAP_IDNAME):
             continue
         row = NODE_TABLE[flat_node.idname]
         name = str(row.parameters(flat_node.node)["attribute"])  # type: ignore[misc]
         if flat_node.idname == ATTRIBUTE_IDNAME:
-            if name not in SYNCED_ATTRIBUTE_NAMES:
+            if name.startswith(UNPROVIDED_ATTRIBUTE_PREFIXES):
                 messages.append(UNSYNCED_ATTRIBUTE_MESSAGE.format(node=flat_node.name, name=name))
         elif row.hidden_inputs(flat_node.node)["from dupli"]:  # type: ignore[misc]
             messages.append(UNSYNCED_INSTANCER_UV_MESSAGE.format(node=flat_node.name))
-        elif name:
-            messages.append(UNSYNCED_UV_MAP_MESSAGE.format(node=flat_node.name, name=name))
     return messages
 
 
@@ -327,6 +426,7 @@ def export_material(
     scene_core: Scene,
     tree: FlattenedTree,
     images: dict[tuple[bpy.types.Image, str, str], int] | None = None,
+    pass_index: int = 0,
 ) -> int:
     """Add a material node graph to the core and return its material index.
 
@@ -334,15 +434,17 @@ def export_material(
         scene_core: the ``_painterly.Scene`` the shader, its images and the material are added to.
         tree: the flat graph of the material's node tree.
         images: the images added so far in this sync, as
-            ``{(image, interpolation, extension): index}``, updated in place. A new dict when
-            ``None``: the image is then added, and only this material shares it.
+            ``{(image, interpolation, extension, frame file): index}``, updated in place. A new
+            dict when ``None``: the image is then added, and only this material shares it.
+        pass_index: the material's ``pass_index``, which Object Info's Material Index reads
+            (R10; Cycles' Shader::pass_id, blender/shader.cpp:1690-1695).
 
     Returns:
         The index ``Scene.add_node_material`` returns.
     """
     nodes, links = export_graph(tree)
     nodes = _export_images(scene_core, nodes, {} if images is None else images)
-    return scene_core.add_node_material(scene_core.add_shader(nodes, links))
+    return scene_core.add_node_material(scene_core.add_shader(nodes, links, pass_index=pass_index))
 
 
 def export_world(
@@ -356,8 +458,8 @@ def export_world(
         scene_core: the ``_painterly.Scene`` the images and the background are set on.
         tree: the flat graph of the world's node tree.
         images: the images added so far in this sync, as
-            ``{(image, interpolation, extension): index}``, updated in place. A new dict when
-            ``None``.
+            ``{(image, interpolation, extension, frame file): index}``, updated in place. A new dict
+            when ``None``.
     """
     nodes, links = export_graph(tree)
     nodes = _export_images(scene_core, nodes, {} if images is None else images)
@@ -370,14 +472,6 @@ def export_world(
 BUMP_MESSAGE = (
     "Painterly: {material}: the Bump node {node!r} outputs its Normal input unchanged: painterly"
     " has no ray differentials, so the bump is lost"
-)
-NORMAL_MAP_TANGENT_MESSAGE = (
-    "Painterly: {material}: the Normal Map {node!r} in tangent space outputs the unperturbed"
-    " normal: the mesh sync carries no UV tangents"
-)
-TANGENT_UV_MAP_MESSAGE = (
-    "Painterly: {material}: the Tangent node {node!r} in UV Map mode outputs zero: the mesh sync"
-    " carries no UV tangents"
 )
 DISPLACEMENT_MESSAGE = (
     "Painterly: {material}: the Displacement output is evaluated as a bump, which painterly drops:"
@@ -398,10 +492,10 @@ def batch_19_messages(
 ) -> list[str]:
     """The warnings of a material whose graph uses a batch-19 fallback, in node order.
 
-    One message per Bump node, per Normal Map in tangent space and per Tangent in UV Map mode
-    (their outputs differ from Cycles', docs/tasks/V1X/NODES-batch-19.md), then, when the Material
-    Output's Displacement is linked, one message for the dropped bump and one more when
-    ``displacement_method`` is not ``BUMP``.
+    One message per Bump node (its output differs from Cycles', docs/tasks/V1X/NODES-batch-19.md),
+    then, when the Material Output's Displacement is linked, one message for the dropped bump and
+    one more when ``displacement_method`` is not ``BUMP``. Normal Map in tangent space and Tangent
+    in UV Map mode warn no more: they read the mesh's UV tangents (V1X-NORMALMAP).
 
     Args:
         tree: the flattened tree of a material.
@@ -412,18 +506,12 @@ def batch_19_messages(
         The messages; empty when the graph uses none of these fallbacks.
     """
     messages: list[str] = []
-    for flat_node in tree.nodes:
-        node = flat_node.node
+    reached = reached_nodes(tree)
+    for index, flat_node in enumerate(tree.nodes):
+        if index not in reached:
+            continue
         if flat_node.idname == "ShaderNodeBump":
             messages.append(BUMP_MESSAGE.format(material=material_name, node=flat_node.name))
-        elif flat_node.idname == "ShaderNodeNormalMap" and node.space == "TANGENT":
-            messages.append(
-                NORMAL_MAP_TANGENT_MESSAGE.format(material=material_name, node=flat_node.name)
-            )
-        elif flat_node.idname == "ShaderNodeTangent" and node.direction_type == "UV_MAP":
-            messages.append(
-                TANGENT_UV_MAP_MESSAGE.format(material=material_name, node=flat_node.name)
-            )
     displaced = any(
         link.to_node == OUTPUT_NODE and link.to_socket == DISPLACEMENT_SOCKET for link in tree.links
     )
@@ -436,3 +524,108 @@ def batch_19_messages(
                 )
             )
     return messages
+
+
+# The v2 closures of SPEC §6 "Blender extras" (M2, ruling D10): hair, subsurface and true volumes
+# are not rendered in v1.x. A material that uses one warns once per rule, naming the first node of
+# its kind in node order, among the nodes that the Material Output reaches through any of its
+# inputs (behind Add Shader, Mix Shader, inside node groups after flattening). The fallbacks are
+# the ones of SPEC §6 and collect.h: a hair closure maps as painterly_svm_lobe_kind maps it, a
+# BSSRDF becomes its diffuse limit, and a volume closure on a surface is ignored
+# (kernel/svm/closure.h:1311-1312). The idnames are Blender's bl_idname values (shader.cpp:807).
+#
+# Hair, Subsurface Scattering and the four volume nodes have no node-table row, so export_graph
+# raises PainterlyUnknownNode and the whole material takes the constant fallback. Only a Principled
+# BSDF with Subsurface Weight keeps the node path, where it renders as its diffuse limit.
+HAIR_IDNAMES: Final = frozenset({"ShaderNodeBsdfHair", "ShaderNodeBsdfHairPrincipled"})
+SUBSURFACE_IDNAME: Final = "ShaderNodeSubsurfaceScattering"
+PRINCIPLED_IDNAME: Final = "ShaderNodeBsdfPrincipled"
+SUBSURFACE_WEIGHT_INPUT: Final = "Subsurface Weight"
+VOLUME_IDNAMES: Final = frozenset(
+    {
+        "ShaderNodeVolumeScatter",
+        "ShaderNodeVolumeAbsorption",
+        "ShaderNodeVolumeCoefficients",
+        "ShaderNodeVolumePrincipled",
+    }
+)
+# The Material Output's Surface input, by its identifier (the name of the socket).
+SURFACE_SOCKET: Final = "Surface"
+
+HAIR_DEFERRED_MESSAGE = (
+    "Painterly: {material}: hair is not rendered in v1.x; the hair node {node!r} is a hair "
+    "closure, so the material uses constant values instead of its node graph (v2, SPEC §6)"
+)
+SUBSURFACE_DEFERRED_MESSAGE = (
+    "Painterly: {material}: subsurface is not rendered in v1.x; the node {node!r} is a subsurface "
+    "closure, so the material uses constant values instead of its node graph (v2, SPEC §6)"
+)
+SUBSURFACE_WEIGHT_DEFERRED_MESSAGE = (
+    "Painterly: {material}: subsurface is not rendered in v1.x; the Principled BSDF {node!r} "
+    "renders its Subsurface Weight as its diffuse limit (v2, SPEC §6)"
+)
+VOLUME_DEFERRED_MESSAGE = (
+    "Painterly: {material}: the volume is not rendered in v1.x; the node {node!r} is a volume "
+    "closure, so the material uses constant values instead of its node graph (v2, SPEC §6)"
+)
+
+
+def deferred_closure_messages(tree: FlattenedTree, material_name: str) -> list[str]:
+    """The warnings for the v2 closures of ``tree`` (hair, subsurface, volume), once per rule.
+
+    The rules, in this order: a hair BSDF anywhere the Material Output reaches
+    (:data:`HAIR_IDNAMES`);
+    a Subsurface Scattering node there, or a Principled BSDF there whose Subsurface Weight is linked
+    or non-zero; and a Volume Scatter, Volume Absorption, Volume Coefficients or Principled Volume
+    node there while the Material Output's Surface input is linked (a volume-only material is
+    V1X-VOLUMEPASS's, D6). Each rule adds at most one message, which names the first node of its
+    kind. A Principled's message says it renders as its diffuse limit only when the whole material
+    exports to the node path; otherwise the material takes the constant fallback, and the message
+    says so (the fallback itself is recorded by the caller).
+
+    Args:
+        tree: the flattened tree of a material.
+        material_name: the material's name, as the messages give it.
+
+    Returns:
+        The messages, empty when the graph uses none of these closures.
+    """
+    messages: list[str] = []
+    reach = sorted(reached_nodes(tree))
+    exports = all(flat_node.idname in NODE_TABLE for flat_node in tree.nodes)
+
+    hair = next((index for index in reach if tree.nodes[index].idname in HAIR_IDNAMES), None)
+    if hair is not None:
+        messages.append(
+            HAIR_DEFERRED_MESSAGE.format(material=material_name, node=tree.nodes[hair].name)
+        )
+
+    subsurface = next((index for index in reach if _is_subsurface(tree.nodes[index])), None)
+    if subsurface is not None:
+        node = tree.nodes[subsurface]
+        template = (
+            SUBSURFACE_WEIGHT_DEFERRED_MESSAGE
+            if exports and node.idname == PRINCIPLED_IDNAME
+            else SUBSURFACE_DEFERRED_MESSAGE
+        )
+        messages.append(template.format(material=material_name, node=node.name))
+
+    surface_linked = any(
+        link.to_node == OUTPUT_NODE and link.to_socket == SURFACE_SOCKET for link in tree.links
+    )
+    volume = next((index for index in reach if tree.nodes[index].idname in VOLUME_IDNAMES), None)
+    if surface_linked and volume is not None:
+        messages.append(
+            VOLUME_DEFERRED_MESSAGE.format(material=material_name, node=tree.nodes[volume].name)
+        )
+    return messages
+
+
+def _is_subsurface(flat_node) -> bool:
+    """Whether a flat node is a subsurface closure: the node itself, or a Principled with weight."""
+    if flat_node.idname == SUBSURFACE_IDNAME:
+        return True
+    if flat_node.idname != PRINCIPLED_IDNAME:
+        return False
+    socket = flat_node.node.inputs[SUBSURFACE_WEIGHT_INPUT]
+    return socket.is_linked or float(socket.default_value) != 0.0

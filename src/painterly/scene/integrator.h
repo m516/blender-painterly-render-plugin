@@ -12,7 +12,8 @@
  * painterly_integrator_ui_info() carries the UI text, the UI limits and the panel group that the
  * reflection cannot express. The two name sets are equal, one entry per socket, in socket order
  * (a test asserts it). The limits are UI ranges, not behaviour: the only values the engine rejects
- * are the three kernel preconditions that PainterlyScene::set_integrator checks (T3.15, T3.20). */
+ * are the kernel preconditions that PainterlyScene::set_integrator checks (T3.15, T3.20):
+ * lane_length, k0_phase_lock_bits, max_depth and transparent_max_depth. */
 
 #include <optional>
 #include <vector>
@@ -62,6 +63,7 @@ class PainterlyIntegrator : public Node {
   NODE_SOCKET_API(int, k0_phase_lock_bits)
   NODE_SOCKET_API(float, alpha)
   NODE_SOCKET_API(int, max_depth)
+  NODE_SOCKET_API(int, transparent_max_depth)
   NODE_SOCKET_API(float, diffuse_gain)
   NODE_SOCKET_API(float, emission_gain)
   NODE_SOCKET_API(bool, continue_after_emitter)

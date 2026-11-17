@@ -27,12 +27,15 @@
 #include "scene/shader_nodes.h"
 
 #include "util/array.h"
+#include "util/color.h"
 #include "util/progress.h"
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 CCL_NAMESPACE_BEGIN
@@ -290,6 +293,188 @@ TEST_CASE("painterly svm texture coordinate: an analytic hit has no attributes")
   check_colour(emitted_colour(*texcoord_scene("UV"), ds, ray, isect), 0.0f, 0.0f, 0.0f);
   check_colour(emitted_colour(*texcoord_scene("Generated"), ds, ray, isect), 0.0f, 1.0f, 0.0f);
   check_colour(emitted_colour(*texcoord_scene("Object"), ds, ray, isect), 0.0f, 1.0f, 0.0f);
+}
+
+/* MESHATTR (R10): the named attributes that add_mesh stores, read through the vendored Attribute
+ * node on a hit. The scene is a PainterlyScene, so the shader manager that names the attributes
+ * (get_attribute_id) is the one device_update uses. Shader 0 emits one socket of an Attribute node
+ * that reads `name`: Fac drives the Emission Strength, the other sockets drive its Color. */
+namespace {
+
+/* The quad of the attribute cases: the vertices and triangles of the quad above, one mesh and one
+ * object (translation (1, 2, 4), as in the texture-coordinate cases). */
+const std::vector<float> ATTR_VERTEX_WEIGHT = {10.0f, 11.0f, 12.0f, 13.0f};
+const std::vector<float> ATTR_FACE_WEIGHT = {5.0f, 7.0f};
+
+/* Corner k of triangle t is element 3t + k: (k, k + 0.5, k + 0.25) for the element's own k. */
+std::vector<float> attr_corner_triple()
+{
+  std::vector<float> values;
+  for (int corner = 0; corner < 6; corner++) {
+    values.push_back(float(corner));
+    values.push_back(float(corner) + 0.5f);
+    values.push_back(float(corner) + 0.25f);
+  }
+  return values;
+}
+
+/* The byte colour of corner element i, channel k: 7 (4i + k) + 1 modulo 256. */
+uint8_t attr_byte(const int i, const int k)
+{
+  return uint8_t(7 * (4 * i + k) + 1);
+}
+
+/* The device scene of an Attribute node reading `name` through `output`: one quad, object 0, with
+ * a vertex float, a face float, a corner float3 and a corner byte colour. */
+void attribute_device_scene(const char *name, const char *output, PainterlyDeviceScene &ds)
+{
+  painterly_cycles_shader_node_types();
+  PainterlyScene scene;
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *attribute = graph->create_node(NodeType::find(ustring("attribute")));
+  ShaderNode *emission = graph->create_node(NodeType::find(ustring("emission")));
+  REQUIRE(attribute != nullptr);
+  REQUIRE(emission != nullptr);
+  static_cast<AttributeNode *>(attribute)->set_attribute(ustring(name));
+  /* The Emission's defaults are not one (its Color is 0.8 and its Strength 10 here), so the socket
+   * that the attribute does not drive is set to one: Fac drives the Strength, the others the
+   * Color. */
+  const bool fac = std::string(output) == "Fac";
+  if (fac) {
+    emission->input("Color")->set(make_float3(1.0f, 1.0f, 1.0f));
+  }
+  else {
+    emission->input("Strength")->set(1.0f);
+  }
+  graph->connect(attribute->output(output), emission->input(fac ? "Strength" : "Color"));
+  graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
+  const int shader = scene.add_shader(std::move(graph));
+  const int node_material = scene.add_node_material(shader);
+
+  std::vector<PainterlyMeshAttribute> attributes;
+  PainterlyMeshAttribute vertex;
+  vertex.name = "vertex_weight";
+  vertex.domain = PainterlyAttributeDomain::Vertex;
+  vertex.components = 1;
+  vertex.values = ATTR_VERTEX_WEIGHT;
+  attributes.push_back(vertex);
+  PainterlyMeshAttribute face;
+  face.name = "face_weight";
+  face.domain = PainterlyAttributeDomain::Face;
+  face.components = 1;
+  face.values = ATTR_FACE_WEIGHT;
+  attributes.push_back(face);
+  PainterlyMeshAttribute corner;
+  corner.name = "corner_triple";
+  corner.domain = PainterlyAttributeDomain::Corner;
+  corner.components = 3;
+  corner.values = attr_corner_triple();
+  attributes.push_back(corner);
+  PainterlyMeshAttribute bytes;
+  bytes.name = "byte_colour";
+  bytes.domain = PainterlyAttributeDomain::Corner;
+  bytes.components = 4;
+  bytes.is_byte = true;
+  for (int i = 0; i < 6; i++) {
+    for (int k = 0; k < 4; k++) {
+      bytes.bytes.push_back(attr_byte(i, k));
+    }
+  }
+  attributes.push_back(bytes);
+
+  const int quad = scene.add_mesh(
+      QUAD_VERTICES, QUAD_TRIANGLES, {node_material, node_material}, {}, {}, {}, attributes);
+  scene.add_object(quad, TRANSLATE_1_2_4, -1);
+  scene.device_update(ds);
+}
+
+/* The emitted colour of shader 0 at `isect`, evaluated over the arrays device_update bound into
+ * ds.cycles_globals() (the attribute arrays and the shader manager's named ids). */
+Spectrum attribute_colour(const PainterlyDeviceScene &ds,
+                          const PainterlyRay &ray,
+                          const PainterlyIntersection &isect)
+{
+  KernelGlobalsCPU cycles = ds.cycles_globals();
+  PainterlyGlobalsCPU globals = ds.globals();
+  globals.cycles = &cycles;
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+  const KernelGlobals kg = &cycles;
+  svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
+      kg, nullptr, &sd, nullptr, PathRayVisibility(0), uint32_t(0));
+  return sd.closure_emission_background;
+}
+
+/* The colour that Cycles' byte attribute reads for one channel: the sRGB value bytes / 255 turned
+ * to linear (kernel/geom/attribute.h:147-153, color_uchar4_to_float4 then color_srgb_to_linear).
+ */
+float attr_byte_linear(const int i, const int k)
+{
+  return color_srgb_to_linear(float(attr_byte(i, k)) / 255.0f);
+}
+
+}  // namespace
+
+TEST_CASE("painterly svm mesh attributes: a vertex float and a face float read at the hit")
+{
+  /* The hit is triangle 1 (corners 3, 1, 2 of the quad), at (u, v) = (0.25, 0.5). The vertex
+   * values of vertices 3, 1, 2 are 13, 11, 12: 0.25 * 13 + 0.25 * 11 + 0.5 * 12 = 12. The face
+   * value of triangle 1 is 7, constant over the triangle. */
+  PainterlyDeviceScene ds;
+  attribute_device_scene("vertex_weight", "Fac", ds);
+  const PainterlyIntersection isect = quad_hit();
+  const float vertex = ref_interpolate(isect.u, isect.v, 13.0f, 11.0f, 12.0f);
+  CHECK(vertex == 12.0f);
+  check_colour(attribute_colour(ds, quad_hit_ray(), isect), vertex, vertex, vertex);
+
+  attribute_device_scene("face_weight", "Fac", ds);
+  check_colour(attribute_colour(ds, quad_hit_ray(), isect), 7.0f, 7.0f, 7.0f);
+}
+
+TEST_CASE("painterly svm mesh attributes: a corner float3 reads its three components per corner")
+{
+  /* Corners 3, 4, 5 of triangle 1 carry (3, 3.5, 3.25), (4, 4.5, 4.25), (5, 5.5, 5.25). */
+  PainterlyDeviceScene ds;
+  attribute_device_scene("corner_triple", "Vector", ds);
+  const PainterlyIntersection isect = quad_hit();
+  const Spectrum value = attribute_colour(ds, quad_hit_ray(), isect);
+  check_colour(value, 4.25f, 4.75f, 4.5f);
+  CHECK(value.x == ref_interpolate(isect.u, isect.v, 3.0f, 4.0f, 5.0f));
+  CHECK(value.y == ref_interpolate(isect.u, isect.v, 3.5f, 4.5f, 5.5f));
+  CHECK(value.z == ref_interpolate(isect.u, isect.v, 3.25f, 4.25f, 5.25f));
+}
+
+TEST_CASE("painterly svm mesh attributes: a corner byte colour reads as sRGB to linear")
+{
+  /* The corner colours of corners 3, 4, 5 are the bytes of attr_byte, converted to linear before
+   * the interpolation, as the kernel fetches them (attribute.h:147-153). */
+  PainterlyDeviceScene ds;
+  attribute_device_scene("byte_colour", "Color", ds);
+  const PainterlyIntersection isect = quad_hit();
+  const Spectrum value = attribute_colour(ds, quad_hit_ray(), isect);
+  float expected[3];
+  float bytes_over_255[3];
+  for (int k = 0; k < 3; k++) {
+    expected[k] = ref_interpolate(
+        isect.u, isect.v, attr_byte_linear(3, k), attr_byte_linear(4, k), attr_byte_linear(5, k));
+    bytes_over_255[k] = ref_interpolate(isect.u,
+                                        isect.v,
+                                        float(attr_byte(3, k)) / 255.0f,
+                                        float(attr_byte(4, k)) / 255.0f,
+                                        float(attr_byte(5, k)) / 255.0f);
+  }
+  CHECK(std::abs(value.x - expected[0]) < 1e-5f);
+  CHECK(std::abs(value.y - expected[1]) < 1e-5f);
+  CHECK(std::abs(value.z - expected[2]) < 1e-5f);
+  /* The linear value is not the byte scaled to [0, 1]: the conversion is visible in the result. */
+  CHECK(std::abs(expected[0] - bytes_over_255[0]) > 1e-2f);
+}
+
+TEST_CASE("painterly svm mesh attributes: a name no mesh has reads zero")
+{
+  PainterlyDeviceScene ds;
+  attribute_device_scene("no_such_attribute", "Color", ds);
+  check_colour(attribute_colour(ds, quad_hit_ray(), quad_hit()), 0.0f, 0.0f, 0.0f);
 }
 
 CCL_NAMESPACE_END

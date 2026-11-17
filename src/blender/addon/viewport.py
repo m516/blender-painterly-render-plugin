@@ -10,7 +10,9 @@ the pixels :meth:`ViewportSession.poll` produced (:mod:`display`).
 
 One ``_painterly.Scene`` and one ``_painterly.Session`` live as long as the viewport. The scene is
 append-only between ``clear()`` calls (``_painterly.pyi``), so an edit of the content clears and
-re-syncs it; a knob sets the integrator; a view change sets the camera. Mutating the scene while
+re-syncs it, except a move or a removal of a synced mesh object, which is one
+``set_object_transform`` or ``remove_object`` call (V1X-VIEWPORTEDITS); a knob sets the integrator;
+a view change sets the camera. Mutating the scene while
 the previous render finishes its pass is safe: ``Session.start`` snapshots the scene into a device
 scene that owns its arrays, and every mutator and the snapshot take the scene's lock
 (M6b-FIX-TQ7a, CORE-1 and CORE-2).
@@ -59,12 +61,16 @@ def sync_key(settings) -> tuple:
         settings: ``scene.painterly``.
 
     Returns:
-        A tuple of plain values: :data:`SYNC_SETTINGS`, and the spiral object's name.
+        A tuple of plain values: :data:`SYNC_SETTINGS`, and the spiral object's name and world
+        matrix (the sync reads its rotation, sync/camera.py), so a move of it re-syncs.
     """
     spiral_object = settings.spiral_object
-    return tuple(getattr(settings, name) for name in SYNC_SETTINGS) + (
-        None if spiral_object is None else spiral_object.name,
+    spiral = (
+        None
+        if spiral_object is None
+        else (spiral_object.name, tuple(map(tuple, spiral_object.matrix_world)))
     )
+    return tuple(getattr(settings, name) for name in SYNC_SETTINGS) + (spiral,)
 
 
 def film_settings(settings) -> SimpleNamespace:
@@ -73,19 +79,51 @@ def film_settings(settings) -> SimpleNamespace:
 
 
 def needs_rebuild(updates) -> bool:
-    """Whether the depsgraph's updates change the scene content.
+    """Whether the depsgraph's updates need the scene cleared and re-synced.
 
-    A geometry, transform or shading update of any datablock does; an update with no flag (a
-    selection, probed with bpy 5.2.2) does not.
+    A geometry or shading update of any datablock does. A transform update does not: a move of a
+    synced mesh object is one core edit (:func:`incremental_edits`), and a move of anything else is
+    caught there too. An update with no flag (a selection, probed with bpy 5.2.2) does not either.
 
     Args:
         updates: ``Depsgraph.updates``, or any iterable of objects with the three
             ``is_updated_*`` flags.
     """
-    return any(
-        update.is_updated_geometry or update.is_updated_transform or update.is_updated_shading
-        for update in updates
-    )
+    return any(update.is_updated_geometry or update.is_updated_shading for update in updates)
+
+
+def incremental_edits(recorded: dict, current: dict) -> list | None:
+    """The core edits that bring the scene from the recorded instances to the current ones.
+
+    A geometry instance that moved is one ``set_object_transform``; one that is gone is one
+    ``remove_object``. Anything else (a new instance, a light or sun that moved or was removed, a
+    geometry instance the sync could not index) needs a rebuild, because the core has no edit for
+    it. A removed instance is not re-synced, so it does not come back as an edit: its key leaves
+    the recorded table, and a later instance with the same key is new.
+
+    Args:
+        recorded: the :class:`sync.SyncedInstance` of every instance the last sync put in, by key.
+        current: the same of the depsgraph now.
+
+    Returns:
+        ``None`` when the scene must be rebuilt; otherwise a list of ``(op, key, index, matrix)``
+        with ``op`` ``"set"`` (``matrix`` is the new world matrix) or ``"remove"`` (``matrix`` is
+        ``None``). The list is empty when nothing changed.
+    """
+    if current.keys() - recorded.keys():
+        return None
+    edits = []
+    for key, old in recorded.items():
+        new = current.get(key)
+        if new is not None and np.array_equal(old.matrix, new.matrix):
+            continue
+        if old.kind != "geometry" or old.index is None:
+            return None
+        if new is None:
+            edits.append(("remove", key, old.index, None))
+        else:
+            edits.append(("set", key, old.index, new.matrix))
+    return edits
 
 
 class ViewportSession:
@@ -113,6 +151,7 @@ class ViewportSession:
         self._passes = 0
         self._batch = 0
         self._sync_key: tuple | None = None
+        self._instances: dict | None = None
         self._knobs: dict[str, object] | None = None
         self._film = None
         self._settings = None
@@ -155,11 +194,16 @@ class ViewportSession:
 
         key = sync_key(settings)
         rebuilt = False
-        if not self._content_ready or key != self._sync_key or needs_rebuild(updates):
+        edits = None
+        if self._content_ready and key == self._sync_key:
+            edits = self._edits(depsgraph, updates)
+        if edits is None:
             if not self._rebuild(depsgraph, settings):
                 return
             self._sync_key = key
             rebuilt = True
+        elif edits:
+            self._apply(edits)
 
         knobs = session.integrator_knobs(settings, scene)
         if rebuilt or knobs != self._knobs:
@@ -175,6 +219,33 @@ class ViewportSession:
                 self._drop_session()
             self._restart_needed = True
 
+    def _edits(self, depsgraph, updates) -> list | None:
+        """The incremental edits for this update, or ``None`` when the content must be rebuilt.
+
+        A geometry or shading change rebuilds, and so does an instance the scene does not hold.
+        Nothing is changed here, so a rebuild is always safe.
+        """
+        if needs_rebuild(updates):
+            return None
+        try:
+            current = sync.synced_instances(depsgraph)
+        except ValueError:
+            # The rebuild syncs the same instances and reports the error.
+            return None
+        return incremental_edits(self._instances, current)
+
+    def _apply(self, edits: list) -> None:
+        """Make the core edits of :func:`incremental_edits` and restart the render."""
+        self._cancel()
+        for op, key, index, matrix in edits:
+            if op == "remove":
+                self.scene.remove_object(index)
+                del self._instances[key]
+            else:
+                self.scene.set_object_transform(index, np.ascontiguousarray(matrix, np.float32))
+                self._instances[key].matrix = matrix
+        self._restart_needed = True
+
     def _rebuild(self, depsgraph, settings) -> bool:
         """Clear the scene and sync its content, and its camera when the view is known.
 
@@ -185,8 +256,10 @@ class ViewportSession:
         self._cancel()
         self.scene.clear()
         self._content_ready = False
+        stats = sync.SyncStats()
         try:
-            sync.sync_content(self.scene, depsgraph, settings)
+            sync.sync_content(self.scene, depsgraph, settings, stats)
+            self._instances = sync.synced_instances(depsgraph, stats.object_indices)
             if self._view is not None:
                 width, height, region = self._view
                 sync_view_camera(self.scene, settings, width, height, region)
@@ -202,7 +275,14 @@ class ViewportSession:
 
     # --- view_draw ---
 
-    def set_view(self, width: int, height: int, region_data) -> None:
+    def set_view(
+        self,
+        width: int,
+        height: int,
+        region_data,
+        clip: tuple[float, float],
+        camera_view: bool,
+    ) -> None:
         """Set the camera from the region's view when it changed (``view_draw``).
 
         Blender sends no update for navigation or a resize, so ``view_draw`` checks the view on
@@ -213,18 +293,25 @@ class ViewportSession:
             height: the region height in pixels.
             region_data: the ``RegionView3D``, or any object with ``window_matrix`` and
                 ``view_matrix``.
+            clip: the region's ``(clip_start, clip_end)`` (:func:`sync.camera.view_clip`).
+            camera_view: whether the region is a camera view.
         """
         window = np.array(region_data.window_matrix, dtype=np.float64)
         view = np.array(region_data.view_matrix, dtype=np.float64)
+        clip = (float(clip[0]), float(clip[1]))
         if self._view is not None:
             old_width, old_height, old = self._view
             if (
                 (old_width, old_height) == (width, height)
                 and np.array_equal(old.window_matrix, window)
                 and np.array_equal(old.view_matrix, view)
+                and old.clip == clip
+                and old.camera_view == camera_view
             ):
                 return
-        region = SimpleNamespace(window_matrix=window, view_matrix=view)
+        region = SimpleNamespace(
+            window_matrix=window, view_matrix=view, clip=clip, camera_view=camera_view
+        )
         self._view = (width, height, region)
         if self._content_ready and not self._blocked:
             try:

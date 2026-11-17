@@ -250,6 +250,16 @@ def _batch_builder(module_file: str, name: str) -> Callable[[], bpy.types.Scene]
     return builder
 
 
+def _colour_to_float_builder(name: str) -> Callable[[], bpy.types.Scene]:
+    """A builder of the V1X-COLOUR-ROWS colour-to-float scene ``name`` (golden_colour_scenes.py)."""
+
+    def builder() -> bpy.types.Scene:
+        module = _load_beside("golden_colour_scenes.py")
+        return module.build_colour_to_float_scene(name)
+
+    return builder
+
+
 def _colour_builder(name: str) -> Callable[[], bpy.types.Scene]:
     """A builder of the V1X-COLOUR scene ``name``, loading ``golden_colour_scenes.py`` by path
     when it is called (as :func:`_batch_builder` loads a batch module)."""
@@ -350,10 +360,26 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
         "golden_batch_16_scenes.py", "separate_combine_xyz_scene"
     ),
     # Batch 17 (V1X-N17): golden_batch_17_scenes.py, loaded by path when its scene is called.
-    # blackbody, wavelength and rgb_to_bw are measured only (NODES-batch-17.md, "Golden gaps").
+    # blackbody, wavelength and rgb_to_bw under Linear Rec.709, and each again under Linear Rec.2020
+    # and ACEScg (V1X-COLOUR-ROWS, R6): their colour rows come from the working space.
     "blackbody": _batch_builder("golden_batch_17_scenes.py", "blackbody_scene"),
     "wavelength": _batch_builder("golden_batch_17_scenes.py", "wavelength_scene"),
     "rgb_to_bw": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_scene"),
+    "blackbody_rec2020": _batch_builder("golden_batch_17_scenes.py", "blackbody_rec2020_scene"),
+    "blackbody_acescg": _batch_builder("golden_batch_17_scenes.py", "blackbody_acescg_scene"),
+    "wavelength_rec2020": _batch_builder("golden_batch_17_scenes.py", "wavelength_rec2020_scene"),
+    "wavelength_acescg": _batch_builder("golden_batch_17_scenes.py", "wavelength_acescg_scene"),
+    # The dim Wavelength scenes (golden_batch_17_scenes.WAVELENGTH_DIM_STRENGTH): the three above
+    # are golden gaps and have no test.
+    "wavelength_dim": _batch_builder("golden_batch_17_scenes.py", "wavelength_dim_scene"),
+    "wavelength_dim_rec2020": _batch_builder(
+        "golden_batch_17_scenes.py", "wavelength_dim_rec2020_scene"
+    ),
+    "wavelength_dim_acescg": _batch_builder(
+        "golden_batch_17_scenes.py", "wavelength_dim_acescg_scene"
+    ),
+    "rgb_to_bw_rec2020": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_rec2020_scene"),
+    "rgb_to_bw_acescg": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_acescg_scene"),
     "vector_rotate_axis": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_axis_scene"),
     "vector_rotate_euler": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_euler_scene"),
     # Batch 20 (V1X-N20): golden_batch_20_scenes.py, loaded by path when its scene is called.
@@ -361,8 +387,33 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "attribute_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_uv_scene"),
     "attribute_generated": _batch_builder("golden_batch_20_scenes.py", "attribute_generated_scene"),
     "attribute_fac": _batch_builder("golden_batch_20_scenes.py", "attribute_fac_scene"),
+    # V1X-LIGHTPATH: golden_light_path_scenes.py, loaded by path when its scene is called.
+    "light_path_camera": _batch_builder("golden_light_path_scenes.py", "light_path_camera_scene"),
+    # V1X-BACKFACE: golden_backfacing_scenes.py, loaded by path when its scene is called.
+    "backfacing_front": _batch_builder("golden_backfacing_scenes.py", "backfacing_front_scene"),
+    "backfacing_back": _batch_builder("golden_backfacing_scenes.py", "backfacing_back_scene"),
+    "uv_map_named": _batch_builder("golden_batch_20_scenes.py", "uv_map_named_scene"),
+    "attribute_named_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_named_uv_scene"),
+    "uv_map_render_named": _batch_builder("golden_batch_20_scenes.py", "uv_map_render_named_scene"),
+    "attribute_render_named": _batch_builder(
+        "golden_batch_20_scenes.py", "attribute_render_named_scene"
+    ),
+    "vertex_color": _batch_builder("golden_batch_20_scenes.py", "vertex_color_scene"),
+    "vertex_color_named": _batch_builder("golden_batch_20_scenes.py", "vertex_color_named_scene"),
+    "attribute_point_float": _batch_builder(
+        "golden_batch_20_scenes.py", "attribute_point_float_scene"
+    ),
     # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
     "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
+    "smooth_sphere_fresnel": _batch_builder(
+        "golden_batch_18_scenes.py", "smooth_sphere_fresnel_scene"
+    ),
+    "smooth_sphere_layer_weight_fresnel": _batch_builder(
+        "golden_batch_18_scenes.py", "smooth_sphere_layer_weight_fresnel_scene"
+    ),
+    "smooth_sphere_layer_weight_facing": _batch_builder(
+        "golden_batch_18_scenes.py", "smooth_sphere_layer_weight_facing_scene"
+    ),
     "layer_weight_fresnel": _batch_builder(
         "golden_batch_18_scenes.py", "layer_weight_fresnel_scene"
     ),
@@ -373,6 +424,8 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "camera_view_distance": _batch_builder(
         "golden_batch_18_scenes.py", "camera_view_distance_scene"
     ),
+    "view_vector": _batch_builder("golden_batch_18_scenes.py", "view_vector_scene"),
+    "view_z_depth": _batch_builder("golden_batch_18_scenes.py", "view_z_depth_scene"),
     # V1X-BACKFACE: the back-face variants of two SVM scenes above (winding reversed). The Fresnel
     # back face misses the band (golden_batch_18_scenes.py's docstring, "Golden gaps").
     "layer_weight_fresnel_back_face": _batch_builder(
@@ -381,10 +434,30 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "layer_weight_facing_back_face": _batch_builder(
         "golden_batch_18_scenes.py", "layer_weight_facing_back_face_scene"
     ),
+    # Object Info's R10 outputs (V1X-OBJINFO): the same module, the scenes of its R10 block.
+    "object_info_color": _batch_builder("golden_batch_18_scenes.py", "object_info_color_scene"),
+    "object_info_alpha": _batch_builder("golden_batch_18_scenes.py", "object_info_alpha_scene"),
+    "object_info_index": _batch_builder("golden_batch_18_scenes.py", "object_info_index_scene"),
+    "object_info_material_index": _batch_builder(
+        "golden_batch_18_scenes.py", "object_info_material_index_scene"
+    ),
+    "object_info_random": _batch_builder("golden_batch_18_scenes.py", "object_info_random_scene"),
     # Batch 19 (V1X-N19): golden_batch_19_scenes.py. Only the scenes that meet the band are
     # registered; the misses are in that module's docstring (the golden gaps).
     "displacement_object": _batch_builder("golden_batch_19_scenes.py", "displacement_object_scene"),
     "displacement_bump": _batch_builder("golden_batch_19_scenes.py", "displacement_bump_scene"),
+    "normal_map_tangent": _batch_builder("golden_batch_19_scenes.py", "normal_map_tangent_scene"),
+    "normal_map_tangent_strength": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_tangent_strength_scene"
+    ),
+    "normal_map_tangent_dx": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_tangent_dx_scene"
+    ),
+    "tangent_uv_map": _batch_builder("golden_batch_19_scenes.py", "tangent_uv_map_scene"),
+    "normal_map_mirrored": _batch_builder("golden_batch_19_scenes.py", "normal_map_mirrored_scene"),
+    "normal_map_second_uv": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_second_uv_scene"
+    ),
     # Batch 16b (N16b): golden_batch_16b_scenes.py, loaded by path when its scene is called. The
     # DODGE, DIVIDE, SATURATION and VALUE colour mixes and the SMOOTHERSTEP vector Map Range are not
     # registered: they miss the band (V1X-N16b gaps table); their builders stay for EXP-016.
@@ -467,6 +540,7 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     ),
     "gabor_2d": _batch_builder("golden_batch_21_scenes.py", "gabor_2d_scene"),
     "gabor_3d": _batch_builder("golden_batch_21_scenes.py", "gabor_3d_scene"),
+    "vector_curves": _batch_builder("golden_batch_21_scenes.py", "vector_curves_scene"),
     # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
@@ -475,6 +549,13 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
 # module imports bpy only in its builder, so its table loads here without a cycle.
 GOLDEN_SCENES.update(
     {name: _colour_builder(name) for name in _load_beside("golden_colour_scenes.py").COLOUR_SCENES}
+)
+# V1X-COLOUR-ROWS: the colour-to-float scene under each working space (golden_colour_scenes.py).
+GOLDEN_SCENES.update(
+    {
+        name: _colour_to_float_builder(name)
+        for name in _load_beside("golden_colour_scenes.py").COLOUR_TO_FLOAT_SCENES
+    }
 )
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is

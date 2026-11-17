@@ -4,9 +4,9 @@ Written 2026-11-16 by Sonnet from `docs/decisions/V1X-rulings-2026-11-16.md` and
 is as of this commit; the coordinator updates the live copy after each landing and re-checks this table.
 
 Rule (Micah, 2026-11-16): every task whose prerequisites are complete has an agent on it. After each landing, re-check the
-table and dispatch every newly ready task. Workers are Haiku (one cluster at a time on this 31 GB host: it rebooted under
-parallel load); Sonnet plans and orchestrates; Opus gives rulings, makes the steward commits (SPEC, CONTRACT files) and
-lands branches.
+table and dispatch every newly ready task. Workers are Haiku (workers run in parallel: Micah lifted the limits on
+2026-11-05; the host has 125 GB; each task's checks stay fast, and the coordinator gates every head); Sonnet plans and
+orchestrates; Opus gives rulings, makes the steward commits (SPEC, CONTRACT files) and lands branches.
 
 Conventions:
 
@@ -31,6 +31,7 @@ Conventions:
 | exp018 | R9.1: experiment 018, centred references, the band re-measured with `measure_levers` | none | running | worktree `t-exp018` |
 | meshbake | R9.2: a single-user mesh's transform baked into world-space vertices in Cycles' `transform_point` order | none | running | worktree `t-meshbake` |
 | packed | R4: Cycles' `packed_normal` encoding of smooth-mesh normals at device update | none | running | worktree `t-packed` |
+| smoothflag | R4 follow-up: a per-triangle smooth flag (smooth planes packed, flat triangles use `Ng`) | steward: binding-2, packed | blocked | `SMOOTHFLAG-per-triangle-smooth.md` |
 | llmrss | Local-LLM runner peak-RSS statistic | none | running | coordinator |
 | cards | This wave: rulings, SPEC and binding proposals, cards, this table | none | done at this commit | this branch (`task/cards`) |
 | svmp | R9.3: the SVM's P from (u, v) by `triangle_point_from_uv` | meshbake | blocked | worktree `t-svmp` ready |
@@ -39,7 +40,10 @@ Conventions:
 | steward-spec-6 | Opus applies S2-1 and S6-1 to S6-4 (SPEC §2 closure hash, §6 termination, selection, layering, lobe normal, path state, back faces, extras: D3, D5 to D8, D10, R1, R2, R3, R5) | cards | blocked | same file |
 | steward-spec-7 | Opus applies S7-1 and S7-2 (SPEC §7 camera clip and deferred film alpha: R8, D7) | cards | blocked | same file |
 | steward-spec-8 | Opus applies S8-1 (SPEC §8 `transparent_max_depth`: D5) | cards | blocked | same file |
+| steward-spec-6b | Opus applies S6-1b (SPEC §6 transparent termination on the next surface: D5, Cycles' rule) | cards | blocked | `docs/proposals/spec-transparent-termination.md` |
+| steward-spec-6c | Opus applies S6-1c (SPEC §6 `max_depth` ends a path as Cycles' `max_bounce` in `bounce = cycles`) | cards | blocked | `docs/proposals/spec-max-bounce.md` |
 | steward-binding | Opus applies binding revision 1 (`_painterly.pyi` and the `python.cpp` stubs: R10, R6, R8, Vector Curves) | cards | blocked | `docs/proposals/binding-revision-1.md` |
+| steward-binding-2 | Opus applies binding revision 2 (`_painterly.pyi` `add_mesh(tri_smooth=None)` and the `python.cpp` stub) | cards | blocked | `docs/proposals/binding-revision-2.md` |
 | lobenormal | R1: each lobe carries its closure's shading normal (both modes) | steward: SPEC §6 | blocked | `LOBENORMAL-lobe-shading-normal.md` |
 | backface | R3: the SVM sees Cycles' back-face convention | steward: SPEC §6 | blocked | `BACKFACE-cycles-back-face-convention.md` |
 | lightpath | R2: the Light Path node and the path state of a node graph | steward: SPEC §6 | blocked | `LIGHTPATH-path-state.md` |
@@ -57,6 +61,8 @@ Conventions:
 | transmission | D2: Cycles-sampled glass and refraction | glossy, steward: SPEC §4 | blocked | `CLOSURES-transmission.md` |
 | sheentoon | D4: Cycles-sampled sheen, velvet, toon, translucent, Oren-Nayar | glossy, steward: SPEC §4 | blocked | `CLOSURES-sheen-toon.md` |
 | transpdepth | D5: `transparent_max_depth` and the closure hash's vertex index | steward: SPEC §6, steward: SPEC §8 | blocked | `CLOSURES-transparent-depth.md` |
+| transpdepthc | D5: the transparent budget terminates on the next surface, as Cycles (replaces the -b rule) | steward: SPEC §6 transparent termination, transpdepthb | blocked | `CLOSURES-transparent-termination.md` |
+| maxbounce | `max_depth` ends a path as Cycles' `max_bounce` in `bounce = cycles` (last hit adds emission, passes transparent) | steward: SPEC §6 max bounce, transpdepthc | blocked | `CLOSURES-max-bounce.md` |
 | volumepass | D6: a volume-only material is a transparent boundary | steward: SPEC §6 | blocked | `CLOSURES-volume-passthrough.md` |
 | holdout | D7: Holdout renders black; EEVEE-only nodes dropped as Cycles drops them | steward: SPEC §6 | blocked | `CLOSURES-holdout.md` |
 | v2warn | D10, M2: hair, subsurface and volume closures warn once per material | steward: SPEC §6 | blocked | `CLOSURES-deferred-warnings.md` |

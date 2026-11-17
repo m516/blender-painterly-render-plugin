@@ -50,9 +50,10 @@ ccl_device PainterlyDataPassSample painterly_primary_data_passes(PainterlyGlobal
       0.0, no_value, no_value, no_value, no_value, PAINTERLY_MATERIAL_INDEX_MISS};
 
   /* The unjittered ray does not depend on the pass, so pass 0 is used (as for object_id). */
-  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false);
+  double t_max = 0.0;
+  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false, &t_max);
   PainterlyIntersection isect;
-  if (!painterly_scene_intersect(kg, ray, &isect)) {
+  if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
     return sample;
   }
 
@@ -66,7 +67,9 @@ ccl_device PainterlyDataPassSample painterly_primary_data_passes(PainterlyGlobal
   const KernelPainterlyMaterial &mat = kg->materials[material_index];
   ShaderData sd;
   PainterlySvmMaterial svm;
-  const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm);
+  /* The first hit of a camera ray, so its node graph sees the camera's path state (R2). */
+  const PainterlyPathState camera = painterly_path_state_camera();
+  const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm, &camera);
 
   double3 E = hit.emission;
   if (prim != nullptr && prim->spot.enabled) {

@@ -1,0 +1,901 @@
+{
+  "band": 9.313225746154785e-10,
+  "determinism": {
+    "C-r": true,
+    "C_centre-r": true,
+    "P-r": true
+  },
+  "scenes": {
+    "gen": {
+      "P_vs_C": {
+        "values": [
+          3976,
+          4096,
+          151
+        ],
+        "band_units": 0.75
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3976,
+          4096,
+          151
+        ],
+        "band_units": 0.75
+      }
+    },
+    "gen_baked": {
+      "P_vs_C": {
+        "values": [
+          3991,
+          4096,
+          151
+        ],
+        "band_units": 0.75
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3991,
+          4096,
+          151
+        ],
+        "band_units": 0.75
+      }
+    },
+    "noise": {
+      "P_vs_C": {
+        "values": [
+          3776,
+          0,
+          0
+        ],
+        "band_units": 2.5
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3776,
+          0,
+          0
+        ],
+        "band_units": 2.5
+      }
+    },
+    "noise_baked": {
+      "P_vs_C": {
+        "values": [
+          3781,
+          0,
+          0
+        ],
+        "band_units": 2.5
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3781,
+          0,
+          0
+        ],
+        "band_units": 2.5
+      }
+    },
+    "voronoi": {
+      "P_vs_C": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      }
+    },
+    "voronoi_distance_scaled": {
+      "P_vs_C": {
+        "values": [
+          3937,
+          3937,
+          3937
+        ],
+        "band_units": 1.3125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3937,
+          3937,
+          3937
+        ],
+        "band_units": 1.3125
+      }
+    },
+    "voronoi_distance_scaled_baked": {
+      "P_vs_C": {
+        "values": [
+          3931,
+          3931,
+          3931
+        ],
+        "band_units": 1.3125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3931,
+          3931,
+          3931
+        ],
+        "band_units": 1.3125
+      }
+    },
+    "magic": {
+      "P_vs_C": {
+        "values": [
+          3975,
+          3579,
+          3834
+        ],
+        "band_units": 22.25
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3975,
+          3579,
+          3834
+        ],
+        "band_units": 22.25
+      }
+    },
+    "magic_baked": {
+      "P_vs_C": {
+        "values": [
+          3910,
+          3509,
+          3775
+        ],
+        "band_units": 19.6875
+      },
+      "P_vs_C_centre": {
+        "values": [
+          0,
+          0,
+          0
+        ],
+        "band_units": 0.0
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3910,
+          3509,
+          3775
+        ],
+        "band_units": 19.6875
+      }
+    },
+    "wave_bands": {
+      "P_vs_C": {
+        "values": [
+          3483,
+          3483,
+          3483
+        ],
+        "band_units": 4.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          632,
+          632,
+          632
+        ],
+        "band_units": 1.0625
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3446,
+          3446,
+          3446
+        ],
+        "band_units": 4.125
+      }
+    },
+    "wave_bands_baked": {
+      "P_vs_C": {
+        "values": [
+          3488,
+          3488,
+          3488
+        ],
+        "band_units": 4.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          612,
+          612,
+          612
+        ],
+        "band_units": 1.0625
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3460,
+          3460,
+          3460
+        ],
+        "band_units": 4.125
+      }
+    },
+    "wave_rings": {
+      "P_vs_C": {
+        "values": [
+          3146,
+          3146,
+          3146
+        ],
+        "band_units": 2.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          636,
+          636,
+          636
+        ],
+        "band_units": 1.125
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3100,
+          3100,
+          3100
+        ],
+        "band_units": 2.125
+      }
+    },
+    "wave_rings_baked": {
+      "P_vs_C": {
+        "values": [
+          3114,
+          3114,
+          3114
+        ],
+        "band_units": 2.125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          637,
+          637,
+          637
+        ],
+        "band_units": 1.125
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3071,
+          3071,
+          3071
+        ],
+        "band_units": 2.125
+      }
+    },
+    "hsv": {
+      "P_vs_C": {
+        "values": [
+          3758,
+          3610,
+          3776
+        ],
+        "band_units": 2.8125
+      },
+      "P_vs_C_centre": {
+        "values": [
+          261,
+          814,
+          57
+        ],
+        "band_units": 0.25
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3772,
+          3544,
+          3776
+        ],
+        "band_units": 2.8125
+      }
+    },
+    "hsl": {
+      "P_vs_C": {
+        "values": [
+          3605,
+          3364,
+          3200
+        ],
+        "band_units": 2.25
+      },
+      "P_vs_C_centre": {
+        "values": [
+          598,
+          178,
+          324
+        ],
+        "band_units": 0.125
+      },
+      "C_vs_C_centre": {
+        "values": [
+          3557,
+          3399,
+          3197
+        ],
+        "band_units": 2.25
+      }
+    }
+  },
+  "levers": {
+    "default": {
+      "deterministic": true,
+      "mode": "default",
+      "centre_jitter": null,
+      "reference": {
+        "max": 0.0038909316062927246,
+        "min": 3.063748590648174e-05,
+        "distinct_values_per_channel": [
+          146,
+          113,
+          2
+        ]
+      },
+      "levers": {
+        "L1": {
+          "name": "baked",
+          "variant": {
+            "baked": true
+          },
+          "changed": 1537,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        },
+        "L2": {
+          "name": "seed 1",
+          "variant": {
+            "seed": 1
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L3": {
+          "name": "seed 2",
+          "variant": {
+            "seed": 2
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L4": {
+          "name": "seed 3",
+          "variant": {
+            "seed": 3
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L5": {
+          "name": "vertex x +1 ulp",
+          "variant": {
+            "vertex_ulp": 1
+          },
+          "changed": 5190,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L6": {
+          "name": "vertex x -1 ulp",
+          "variant": {
+            "vertex_ulp": -1
+          },
+          "changed": 4993,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L7": {
+          "name": "camera x +1 ulp",
+          "variant": {
+            "camera_dx_ulp": 1
+          },
+          "changed": 2540,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L8": {
+          "name": "camera x -1 ulp",
+          "variant": {
+            "camera_dx_ulp": -1
+          },
+          "changed": 3455,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L9": {
+          "name": "camera y +1 ulp",
+          "variant": {
+            "camera_dy_ulp": 1
+          },
+          "changed": 3567,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L10": {
+          "name": "camera y -1 ulp",
+          "variant": {
+            "camera_dy_ulp": -1
+          },
+          "changed": 4865,
+          "max_abs_difference": 5.820766091346741e-10,
+          "values_compared": 12288
+        }
+      },
+      "not_levers": {
+        "N1": {
+          "name": "camera x +filter_width/2",
+          "variant": {
+            "camera_dx": 0.00015625
+          },
+          "changed": 5759,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N2": {
+          "name": "camera x -filter_width/2",
+          "variant": {
+            "camera_dx": -0.00015625
+          },
+          "changed": 4592,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N3": {
+          "name": "camera y +filter_width/2",
+          "variant": {
+            "camera_dy": 0.00015625
+          },
+          "changed": 5845,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N4": {
+          "name": "camera y -filter_width/2",
+          "variant": {
+            "camera_dy": -0.00015625
+          },
+          "changed": 6276,
+          "max_abs_difference": 3.0687078833580017e-07,
+          "values_compared": 12288
+        },
+        "N5": {
+          "name": "filter type BOX",
+          "variant": {
+            "filter_type": "BOX"
+          },
+          "changed": 8343,
+          "max_abs_difference": 2.9802322387695312e-08,
+          "values_compared": 12288
+        }
+      },
+      "filter_control": {
+        "F1": {
+          "name": "filter type GAUSSIAN",
+          "variant": {
+            "filter_type": "GAUSSIAN"
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        }
+      },
+      "rule": {
+        "band": 9.313225746154785e-10,
+        "values_with_spread": 8881,
+        "band_is_a_power_of_two": true,
+        "band_equals_golden_band": true,
+        "band_over_max": 2.3935722054565785e-07
+      },
+      "stand_ins": {
+        "C1": {
+          "name": "constant 0.5 grey",
+          "variant": {
+            "constant": 0.5
+          },
+          "changed": 8343,
+          "max_abs_difference": 0.0019301471766084433,
+          "values_compared": 12288,
+          "band_units": 2072479.75
+        },
+        "C2": {
+          "name": "TexCoord UV",
+          "variant": {
+            "socket": "UV"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.0038909316062927246,
+          "values_compared": 12288,
+          "band_units": 4177856.0
+        },
+        "C3": {
+          "name": "TexCoord Object",
+          "variant": {
+            "socket": "Object"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.003890931147907395,
+          "values_compared": 12288,
+          "band_units": 4177855.5078125
+        },
+        "C4": {
+          "name": "camera x +1 px",
+          "variant": {
+            "camera_dx": 0.03125
+          },
+          "changed": 4336,
+          "max_abs_difference": 0.0038909316062927246,
+          "values_compared": 12288,
+          "band_units": 4177856.0
+        }
+      }
+    },
+    "centred": {
+      "deterministic": true,
+      "mode": "centred",
+      "centre_jitter": [
+        -0.5,
+        -0.5
+      ],
+      "reference": {
+        "max": 0.003890931373462081,
+        "min": 3.063725307583809e-05,
+        "distinct_values_per_channel": [
+          122,
+          108,
+          1
+        ]
+      },
+      "levers": {
+        "L1": {
+          "name": "baked",
+          "variant": {
+            "baked": true
+          },
+          "changed": 1650,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        },
+        "L2": {
+          "name": "seed 1",
+          "variant": {
+            "seed": 1
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L3": {
+          "name": "seed 2",
+          "variant": {
+            "seed": 2
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L4": {
+          "name": "seed 3",
+          "variant": {
+            "seed": 3
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        },
+        "L5": {
+          "name": "vertex x +1 ulp",
+          "variant": {
+            "vertex_ulp": 1
+          },
+          "changed": 5066,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L6": {
+          "name": "vertex x -1 ulp",
+          "variant": {
+            "vertex_ulp": -1
+          },
+          "changed": 5102,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L7": {
+          "name": "camera x +1 ulp",
+          "variant": {
+            "camera_dx_ulp": 1
+          },
+          "changed": 5237,
+          "max_abs_difference": 6.984919309616089e-10,
+          "values_compared": 12288
+        },
+        "L8": {
+          "name": "camera x -1 ulp",
+          "variant": {
+            "camera_dx_ulp": -1
+          },
+          "changed": 1684,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        },
+        "L9": {
+          "name": "camera y +1 ulp",
+          "variant": {
+            "camera_dy_ulp": 1
+          },
+          "changed": 5309,
+          "max_abs_difference": 4.656612873077393e-10,
+          "values_compared": 12288
+        },
+        "L10": {
+          "name": "camera y -1 ulp",
+          "variant": {
+            "camera_dy_ulp": -1
+          },
+          "changed": 838,
+          "max_abs_difference": 2.3283064365386963e-10,
+          "values_compared": 12288
+        }
+      },
+      "not_levers": {
+        "N1": {
+          "name": "camera x +filter_width/2",
+          "variant": {
+            "camera_dx": 0.00015625
+          },
+          "changed": 5054,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N2": {
+          "name": "camera x -filter_width/2",
+          "variant": {
+            "camera_dx": -0.00015625
+          },
+          "changed": 5377,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N3": {
+          "name": "camera y +filter_width/2",
+          "variant": {
+            "camera_dy": 0.00015625
+          },
+          "changed": 5462,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N4": {
+          "name": "camera y -filter_width/2",
+          "variant": {
+            "camera_dy": -0.00015625
+          },
+          "changed": 4456,
+          "max_abs_difference": 3.066379576921463e-07,
+          "values_compared": 12288
+        },
+        "N5": {
+          "name": "filter type BOX",
+          "variant": {
+            "filter_type": "BOX"
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        }
+      },
+      "filter_control": {
+        "F1": {
+          "name": "filter type GAUSSIAN",
+          "variant": {
+            "filter_type": "GAUSSIAN"
+          },
+          "changed": 0,
+          "max_abs_difference": 0.0,
+          "values_compared": 12288
+        }
+      },
+      "rule": {
+        "band": 9.313225746154785e-10,
+        "values_with_spread": 8779,
+        "band_is_a_power_of_two": true,
+        "band_equals_golden_band": true,
+        "band_over_max": 2.393572348686285e-07
+      },
+      "stand_ins": {
+        "C1": {
+          "name": "constant 0.5 grey",
+          "variant": {
+            "constant": 0.5
+          },
+          "changed": 8192,
+          "max_abs_difference": 0.0019301471766084433,
+          "values_compared": 12288,
+          "band_units": 2072479.75
+        },
+        "C2": {
+          "name": "TexCoord UV",
+          "variant": {
+            "socket": "UV"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.003890931373462081,
+          "values_compared": 12288,
+          "band_units": 4177855.75
+        },
+        "C3": {
+          "name": "TexCoord Object",
+          "variant": {
+            "socket": "Object"
+          },
+          "changed": 12288,
+          "max_abs_difference": 0.0038909316062927246,
+          "values_compared": 12288,
+          "band_units": 4177856.0
+        },
+        "C4": {
+          "name": "camera x +1 px",
+          "variant": {
+            "camera_dx": 0.03125
+          },
+          "changed": 4358,
+          "max_abs_difference": 0.003890931373462081,
+          "values_compared": 12288,
+          "band_units": 4177855.75
+        }
+      }
+    }
+  },
+  "H9_N5_centred": {
+    "changed_values": 0,
+    "band_units": 0.0,
+    "in_D1": false
+  },
+  "D1": {
+    "a_centred_band_equals_golden_band": true,
+    "b_N1_N4_and_C1_C4_outside_centred_band": true,
+    "c_gen_within_band_centred_both_reps": true,
+    "d_determinism": true,
+    "switch": true
+  },
+  "D1_inputs": {
+    "non_lever_gap_band_units": {
+      "N1": 329.25,
+      "N2": 329.25,
+      "N3": 329.25,
+      "N4": 329.25
+    },
+    "stand_in_gap_band_units": {
+      "C1": 2072479.75,
+      "C2": 4177855.75,
+      "C3": 4177856.0,
+      "C4": 4177855.75
+    },
+    "gen_P_vs_C_centre_band_units": [
+      0.0,
+      0.0
+    ]
+  },
+  "D2": {
+    "reference": "C_centre",
+    "band": 9.313225746154785e-10,
+    "centred_band_measured": 9.313225746154785e-10,
+    "band_per_scene": {
+      "gen": 9.313225746154785e-10,
+      "gen_baked": 9.313225746154785e-10,
+      "noise": 9.313225746154785e-10,
+      "noise_baked": 9.313225746154785e-10,
+      "voronoi": 9.313225746154785e-10,
+      "voronoi_distance_scaled": 9.313225746154785e-10,
+      "voronoi_distance_scaled_baked": 9.313225746154785e-10,
+      "magic": 9.313225746154785e-10,
+      "magic_baked": 9.313225746154785e-10,
+      "wave_bands": 9.313225746154785e-10,
+      "wave_bands_baked": 9.313225746154785e-10,
+      "wave_rings": 9.313225746154785e-10,
+      "wave_rings_baked": 9.313225746154785e-10,
+      "hsv": 9.313225746154785e-10,
+      "hsl": 9.313225746154785e-10
+    },
+    "golden_gaps": {
+      "wave_bands": 1.0625,
+      "wave_bands_baked": 1.0625,
+      "wave_rings": 1.125,
+      "wave_rings_baked": 1.125
+    }
+  },
+  "H": {
+    "H1": true,
+    "H2": true,
+    "H3": true,
+    "H4": true,
+    "H5": true,
+    "H6": true,
+    "H7": false,
+    "H8": true,
+    "H9": true,
+    "H10": true
+  }
+}

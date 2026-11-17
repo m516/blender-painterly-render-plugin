@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -49,6 +49,11 @@ UV_FLOATS = 2
 # mapping's definition (half a unit of the unit cube), not a tuned value. It is float32, the type
 # Cycles computes the Generated coordinates in.
 TEXSPACE_HALF = np.float32(0.5)
+
+# Blender's ``Mesh.normals_domain`` of a mesh whose faces are all flat (``'FACE'``). Cycles makes
+# every triangle of such a mesh flat when the mesh has no per-face smooth attribute
+# (``intern/cycles/blender/mesh.cpp:742-752``).
+NORMALS_DOMAIN_FACE = "FACE"
 
 # Blender's ``Object.type`` for the one geometry type whose evaluated data is a mesh already
 # (``DNA_object_types.h``). Every other type goes through ``Object.to_mesh``.
@@ -94,6 +99,9 @@ class SyncStats:
             accumulated, in seconds.
         object_ids: the core ``object_id`` of every synced instance, by :data:`ObjectKey`. T5.3's
             lights continue the counter this dict's length gives.
+        object_indices: the core object index of every synced geometry instance, by
+            :data:`ObjectKey`: the index ``add_object`` returned, which ``set_object_transform``
+            and ``remove_object`` take (V1X-VIEWPORTEDITS). Lights are not listed.
         warnings: one entry per node-graph fallback to the constant mapping (BRIEF.md:230-232).
         object_pass_indices: the Blender ``Object.pass_index`` of every synced geometry object, by
             core ``object_id``, for the Object Index pass (V1X-PASSES; Cycles'
@@ -109,6 +117,7 @@ class SyncStats:
     triangles: int = 0
     seconds: float = 0.0
     object_ids: dict[ObjectKey, int] = field(default_factory=dict)
+    object_indices: dict[ObjectKey, int] = field(default_factory=dict)
     # one entry per fallback (BRIEF.md:230-232)
     warnings: list[str] = field(default_factory=list)
     object_pass_indices: dict[int, int] = field(default_factory=dict)
@@ -138,6 +147,78 @@ def object_key(inst) -> ObjectKey:
             "an instance is keyed by its parent, its object and its persistent id"
         )
     return (inst.parent.name, inst.object.name, tuple(inst.persistent_id))
+
+
+# Cycles' object Random ID (R10, V1X-OBJINFO), ported from the vendored util/hash.h. Python ints
+# are unbounded, so each step is reduced to 32 bits, as uint arithmetic wraps.
+_UINT32_MASK = 0xFFFFFFFF
+# util/hash.h:131, hash_uint2's seed: 0xdeadbeef + (2 << 2) + 13.
+_HASH_SEED_2 = (0xDEADBEEF + (2 << 2) + 13) & _UINT32_MASK
+
+
+def _rot(x: int, k: int) -> int:
+    """``rot(x, k)`` of util/hash.h:82: a 32-bit rotate left."""
+    return ((x << k) | (x >> (32 - k))) & _UINT32_MASK
+
+
+def _final(a: int, b: int, c: int) -> tuple[int, int, int]:
+    """The ``final(a, b, c)`` macro of util/hash.h:107-124, one step at a time."""
+    c ^= b
+    c = (c - _rot(b, 14)) & _UINT32_MASK
+    a ^= c
+    a = (a - _rot(c, 11)) & _UINT32_MASK
+    b ^= a
+    b = (b - _rot(a, 25)) & _UINT32_MASK
+    c ^= b
+    c = (c - _rot(b, 16)) & _UINT32_MASK
+    a ^= c
+    a = (a - _rot(c, 4)) & _UINT32_MASK
+    b ^= a
+    b = (b - _rot(a, 14)) & _UINT32_MASK
+    c ^= b
+    c = (c - _rot(b, 24)) & _UINT32_MASK
+    return a, b, c
+
+
+def cycles_hash_uint2(kx: int, ky: int) -> int:
+    """Cycles' ``hash_uint2(kx, ky)`` (util/hash.h:139-150) for two 32-bit unsigned values."""
+    a = b = c = _HASH_SEED_2
+    b = (b + ky) & _UINT32_MASK
+    a = (a + kx) & _UINT32_MASK
+    _, _, c = _final(a, b, c)
+    return c
+
+
+def cycles_hash_string(name: str) -> int:
+    """Cycles' ``hash_string(str)`` (util/hash.h:637-647) of a name's UTF-8 bytes.
+
+    The C loop reads a ``char``, which is signed on the platforms Blender builds for, so a byte
+    of 0x80 and above enters the hash as the negative value it has as a char.
+    """
+    i = 0
+    for byte in name.encode("utf-8"):
+        c = byte - 256 if byte >= 0x80 else byte
+        i = (i * 37 + c) & _UINT32_MASK
+    return i
+
+
+def object_random_id(inst, obj) -> int:
+    """The Random ID that Cycles gives an object (scene/object.cpp, blender/object.cpp:337-350).
+
+    An instance takes its duplicator's Random ID (``DepsgraphObjectInstance.random_id``, which is
+    ``DupliObject::random_id``). A real object takes ``hash_uint2(hash_string(name), 0)``, where
+    the name is the object's name without its ID prefix.
+
+    Args:
+        inst: the ``bpy.types.DepsgraphObjectInstance`` the object is synced from.
+        obj: its ``bpy.types.Object``.
+
+    Returns:
+        An unsigned 32-bit int.
+    """
+    if inst.is_instance:
+        return int(inst.random_id)
+    return cycles_hash_uint2(cycles_hash_string(obj.name), 0)
 
 
 def _visible(inst, depsgraph) -> bool:
@@ -262,25 +343,330 @@ def _corner_uvs(mesh, loop_indices: np.ndarray) -> np.ndarray | None:
     return gathered.reshape(-1, TRIANGLE_CORNERS, UV_FLOATS)
 
 
-def _mesh_arrays(mesh) -> tuple[np.ndarray, ...]:
+# The Blender node types whose geometry the core must carry as named attributes (MESHATTR; Cycles'
+# Mesh::need_attribute, blender/mesh.cpp:90-318). ``ShaderNodeVertexColor`` reads a colour layer by
+# name; the other three read a UV map, and the two tangent nodes also need its tangents.
+ATTRIBUTE_NODE = "ShaderNodeAttribute"
+UV_MAP_NODE = "ShaderNodeUVMap"
+VERTEX_COLOR_NODE = "ShaderNodeVertexColor"
+NORMAL_MAP_NODE = "ShaderNodeNormalMap"
+TANGENT_NODE = "ShaderNodeTangent"
+
+# Blender's attribute domain names (``Attribute.domain``) and the core's domain names
+# (``_painterly.pyi``: ``AttributeDomain``).
+BLENDER_DOMAINS = {"POINT": "vertex", "FACE": "face", "CORNER": "corner"}
+
+# The Blender attribute types the export reads, with the property that holds their values and how
+# many components each has. ``BYTE_COLOR`` is read through its sRGB values, because Python exposes
+# no bytes; they are converted back to bytes exactly (see :func:`_byte_values`).
+ATTRIBUTE_VALUES = {
+    "FLOAT": ("value", 1),
+    "FLOAT_VECTOR": ("vector", 3),
+    "FLOAT_COLOR": ("color", 4),
+    "BYTE_COLOR": ("color_srgb", 4),
+}
+
+# The std names of the core's default attributes (``_painterly.pyi``: ``AttributeStd``).
+STD_UV_TANGENT = "uv_tangent"
+STD_UV_TANGENT_SIGN = "uv_tangent_sign"
+STD_VERTEX_COLOR = "vertex_color"
+
+# A byte colour's 8-bit range: a byte ``b`` is read as ``b / 255`` (the sRGB value Blender reports).
+BYTE_MAX = 255
+
+# The components of a tangent (3) and of its sign (1).
+TANGENT_FLOATS = 3
+SIGN_FLOATS = 1
+
+
+@dataclass
+class AttributeRequests:
+    """What the materials of one mesh read from its geometry, by name.
+
+    Attributes:
+        uv_maps: the UV map names that a UV Map, Normal Map or Tangent node reads. ``""`` is the
+            render map, which the core takes as ``corner_uvs``.
+        tangent_maps: the UV map names whose tangents a tangent-space Normal Map or a UV-map
+            Tangent node reads (``""`` is the render map).
+        generic: the names of the geometry Attribute nodes (``attribute_type`` GEOMETRY).
+        colour_layers: the colour layer names of the Vertex Color nodes (``""`` is the default).
+    """
+
+    uv_maps: set[str] = field(default_factory=set)
+    tangent_maps: set[str] = field(default_factory=set)
+    generic: set[str] = field(default_factory=set)
+    colour_layers: set[str] = field(default_factory=set)
+
+
+def requested_attributes(materials) -> AttributeRequests:
+    """The geometry names the node trees of ``materials`` read (Cycles' ``need_attribute``).
+
+    Only the top level of each node tree is read: a node group's inner nodes are not, so a
+    geometry name read only inside a group is not exported (documented in the V1X-MESHATTR card).
+
+    Args:
+        materials: the Blender materials of one mesh's slots; ``None`` (an empty slot) is skipped,
+            and so is a material with no node tree.
+
+    Returns:
+        The :class:`AttributeRequests` of the materials.
+    """
+    requests = AttributeRequests()
+    for material in materials:
+        tree = getattr(material, "node_tree", None) if material is not None else None
+        if tree is None:
+            continue
+        for node in tree.nodes:
+            kind = node.bl_idname
+            if kind == ATTRIBUTE_NODE and node.attribute_type == "GEOMETRY":
+                requests.generic.add(str(node.attribute_name))
+            elif kind == UV_MAP_NODE:
+                requests.uv_maps.add(str(node.uv_map))
+            elif kind == VERTEX_COLOR_NODE:
+                requests.colour_layers.add(str(node.layer_name))
+            elif (kind == NORMAL_MAP_NODE and node.space == "TANGENT") or (
+                kind == TANGENT_NODE and node.direction_type == "UV_MAP"
+            ):
+                requests.uv_maps.add(str(node.uv_map))
+                requests.tangent_maps.add(str(node.uv_map))
+    return requests
+
+
+def _byte_values(srgb: np.ndarray) -> np.ndarray:
+    """The uint8 bytes of sRGB values in [0, 1], the inverse of Blender's ``byte / 255``.
+
+    Blender reports a byte colour as ``byte / 255`` in float32, so rounding ``value * 255`` gives
+    back the exact byte: the error of the division is far below 0.5.
+
+    Args:
+        srgb: a float32 array of byte values divided by :data:`BYTE_MAX`.
+
+    Returns:
+        The uint8 array of the same shape.
+    """
+    return np.rint(srgb * np.float32(BYTE_MAX)).astype(np.uint8)
+
+
+def _gather(values: np.ndarray, indices: np.ndarray) -> np.ndarray:
+    """Rows of ``values`` (an (N, k) array) at ``indices``, through numpy's row gather."""
+    return np.take(values, indices, axis=0)
+
+
+def _generic_entry(
+    attribute, loop_indices: np.ndarray, triangles, name: str, standard: str
+) -> tuple | None:
+    """One named mesh attribute of Blender's ``attribute``, in the core's entry layout.
+
+    The values are gathered to the core's element: a point attribute stays per vertex, a face
+    attribute is gathered per triangle through its polygon, and a corner attribute per triangle
+    corner through the loop indices. A type or domain the core does not take (an int, a bool, a
+    2-component float, an edge attribute) is ``None``, and is not exported.
+
+    Args:
+        attribute: the Blender ``Attribute`` (``mesh.attributes[name]``).
+        loop_indices: the (T * 3,) uint32 loop index of every triangle corner.
+        triangles: ``mesh.loop_triangles``, for the polygon of each triangle.
+        name: the name the core stores the attribute under.
+        standard: the std name (``""`` for a named attribute).
+
+    Returns:
+        ``(name, domain, standard, data)``, or ``None``.
+    """
+    if attribute.data_type not in ATTRIBUTE_VALUES or attribute.domain not in BLENDER_DOMAINS:
+        return None
+    prop, components = ATTRIBUTE_VALUES[attribute.data_type]
+    domain = BLENDER_DOMAINS[attribute.domain]
+    is_byte = attribute.data_type == "BYTE_COLOR"
+    if is_byte and domain != "corner":
+        return None
+    count = len(attribute.data)
+    raw = np.empty(count * components, dtype=np.float32)
+    _foreach_get(attribute.data, prop, raw)
+    per_element = raw.reshape(count, components)
+    if domain == "vertex":
+        values = per_element
+    elif domain == "face":
+        polygons = np.empty(len(triangles), dtype=np.int32)
+        _foreach_get(triangles, "polygon_index", polygons)
+        values = _gather(per_element, polygons)
+    else:
+        values = _gather(per_element, loop_indices).reshape(-1, TRIANGLE_CORNERS, components)
+    data = _byte_values(values) if is_byte else np.ascontiguousarray(values, dtype=np.float32)
+    return (name, domain, standard, data)
+
+
+def _tangent_entries(mesh, layer, loop_indices, render: bool) -> list[tuple]:
+    """The tangent and tangent sign of the UV map ``layer``, per triangle corner.
+
+    Cycles takes the tangents from MikkTSpace (``blender/mesh.cpp:666-690``), which Blender's
+    ``Mesh.calc_tangents`` runs for the UV map. The per-loop tangent and sign are then gathered
+    through the triangles' loop indices, as the corner normals are. The render map's tangents are
+    the standard ``uv_tangent`` entries; any other map's are named ``<map>.tangent`` and
+    ``<map>.tangent_sign``, which the Normal Map and Tangent nodes look up by name.
+
+    Args:
+        mesh: the evaluated ``Mesh``.
+        layer: the UV layer (``mesh.uv_layers``) whose tangents are computed.
+        loop_indices: the (T * 3,) uint32 loop index of every triangle corner.
+        render: whether ``layer`` is the active render map.
+
+    Returns:
+        Two entries, the tangent (corner, 3 components) and the sign (corner, 1 component).
+    """
+    loops = len(mesh.loops)
+    mesh.calc_tangents(uvmap=layer.name)
+    try:
+        tangent = np.empty(loops * TANGENT_FLOATS, dtype=np.float32)
+        _foreach_get(mesh.loops, "tangent", tangent)
+        sign = np.empty(loops, dtype=np.float32)
+        _foreach_get(mesh.loops, "bitangent_sign", sign)
+    finally:
+        mesh.free_tangents()
+    corners = len(loop_indices) // TRIANGLE_CORNERS
+    tangent_corners = _gather(tangent.reshape(loops, TANGENT_FLOATS), loop_indices)
+    sign_corners = _gather(sign.reshape(loops, SIGN_FLOATS), loop_indices)
+    # The name is the one the Normal Map and Tangent nodes look up (``<map>.tangent``), also for
+    # the render map; the std is set for the render map, so the default lookups read the same data.
+    return [
+        (
+            f"{layer.name}.tangent",
+            "corner",
+            STD_UV_TANGENT if render else "",
+            tangent_corners.reshape(corners, TRIANGLE_CORNERS, TANGENT_FLOATS).copy(),
+        ),
+        (
+            f"{layer.name}.tangent_sign",
+            "corner",
+            STD_UV_TANGENT_SIGN if render else "",
+            sign_corners.reshape(corners, TRIANGLE_CORNERS, SIGN_FLOATS).copy(),
+        ),
+    ]
+
+
+def _attribute_entries(mesh, requests: AttributeRequests, loop_indices, triangles) -> list[tuple]:
+    """The named and std attributes of ``mesh`` that ``requests`` read (MESHATTR).
+
+    The render UV map is ``corner_uvs`` (the request ``""``, the default). A request that names the
+    render map is exported as a named entry, as any other UV map is, because Cycles stores the
+    render map under its own name too (mesh.cpp, attr_create_uv_map: ``attributes.add(uv_std,
+    uv_name)`` when active_render); ``corner_uvs`` stays as it is. Each name is exported once, and a
+    name already taken (by an earlier request of the same mesh) is skipped, because the core refuses
+    duplicate names.
+
+    Args:
+        mesh: the evaluated ``Mesh`` with its loop triangles calculated.
+        requests: the mesh's :class:`AttributeRequests`.
+        loop_indices: the (T * 3,) uint32 loop index of every triangle corner.
+        triangles: ``mesh.loop_triangles``.
+
+    Returns:
+        The ``(name, domain, std, data)`` entries for ``add_mesh``.
+    """
+    render = mesh.uv_layers.active_render
+    render_name = render.name if render is not None else None
+    entries: list[tuple] = []
+    taken: set[str] = set()
+
+    def add(entry: tuple) -> None:
+        if entry[0] not in taken:
+            taken.add(entry[0])
+            entries.append(entry)
+
+    # A geometry Attribute node naming a UV layer reads that map, as a UV Map node does: Cycles
+    # exports a UV map whenever any shader asks for an attribute of its name (mesh.cpp,
+    # attr_create_uv_map: need_attribute). The FLOAT2 layer is not a generic attribute type.
+    uv_names = set(requests.uv_maps)
+    uv_names.update(name for name in requests.generic if mesh.uv_layers.get(name) is not None)
+    for name in sorted(uv_names):
+        # "" is the default: the render map, which is corner_uvs and needs no named entry. A name
+        # that names the render map is exported as a named entry too, as Cycles does.
+        if name == "":
+            continue
+        layer = mesh.uv_layers.get(name)
+        if layer is None:
+            continue
+        uv = np.empty(len(layer.data) * UV_FLOATS, dtype=np.float32)
+        _foreach_get(layer.data, "uv", uv)
+        corners = _gather(uv.reshape(-1, UV_FLOATS), loop_indices)
+        add((layer.name, "corner", "", corners.reshape(-1, TRIANGLE_CORNERS, UV_FLOATS).copy()))
+
+    for name in sorted(requests.tangent_maps):
+        layer = render if name == "" else mesh.uv_layers.get(name)
+        if layer is None:
+            continue
+        for entry in _tangent_entries(mesh, layer, loop_indices, layer.name == render_name):
+            add(entry)
+
+    active_colour = mesh.color_attributes.active_color
+    active_colour_name = active_colour.name if active_colour is not None else None
+    for name in sorted(requests.colour_layers):
+        colour = active_colour if name == "" else mesh.color_attributes.get(name)
+        if colour is None:
+            continue
+        # The default colour attribute is the std vertex_color (corner domain only, as the core
+        # takes it); any other colour layer is a named attribute.
+        is_default = colour.name == active_colour_name
+        entry = _generic_entry(
+            colour, loop_indices, triangles, colour.name, STD_VERTEX_COLOR if is_default else ""
+        )
+        if entry is not None and entry[2] == STD_VERTEX_COLOR and entry[1] != "corner":
+            entry = (entry[0], entry[1], "", entry[3])
+        if entry is not None:
+            add(entry)
+
+    for name in sorted(requests.generic):
+        attribute = mesh.attributes.get(name)
+        if attribute is None:
+            continue
+        entry = _generic_entry(attribute, loop_indices, triangles, name, "")
+        if entry is not None:
+            add(entry)
+    return entries
+
+
+def _smooth_triangles(mesh, triangles) -> np.ndarray:
+    """The per-triangle smooth flag of ``mesh``'s loop triangles, as Cycles reads it.
+
+    ``LoopTriangle.use_smooth`` is Blender's own per-triangle smooth flag (the ``sharp_face``
+    attribute of the triangle's face, inverted; an absent attribute means smooth). A mesh whose
+    normals domain is ``'FACE'`` is all flat, as Cycles' ``Mesh::smooth`` is when the mesh has no
+    ``sharp_face`` attribute (``intern/cycles/blender/mesh.cpp:742-752``).
+
+    Args:
+        mesh: an evaluated ``Mesh`` with its loop triangles calculated.
+        triangles: ``mesh.loop_triangles``.
+
+    Returns:
+        The (T,) bool array, True for a smooth triangle, in the triangles' order.
+    """
+    smooth = np.empty(len(triangles), dtype=np.bool_)
+    _foreach_get(triangles, "use_smooth", smooth)
+    if mesh.normals_domain == NORMALS_DOMAIN_FACE:
+        smooth[:] = False
+    return smooth
+
+
+def _mesh_arrays(mesh, requests: AttributeRequests | None = None) -> tuple[Any, ...]:
     """The geometry arrays of ``mesh``, in the core's exact dtypes.
 
     Every ``foreach_get`` writes straight into a preallocated array of the dtype the core takes
     (``_painterly.pyi``), with no intermediate array and no cast copy: ``co`` float32;
     ``loop_triangles``' ``vertices`` and ``loops`` uint32; its ``material_index`` int32 (a signed
-    property, so int32 is its fast path); ``corner_normals``' ``vector`` float32; the render UV
-    map's ``uv`` float32.
+    property, so int32 is its fast path); its ``use_smooth`` bool (:func:`_smooth_triangles`);
+    ``corner_normals``' ``vector`` float32; the render UV map's ``uv`` float32.
 
     Args:
         mesh: an evaluated ``Mesh``.
 
     Returns:
-        ``(vertices, triangles, triangle_material_index, corner_normals, corner_uvs, generated)``:
-        the (V, 3) float32 vertex coordinates, the (T, 3) uint32 vertex indices, the (T,) int32
-        per-triangle material slot indices (the mesh's own slots, not the scene's), the (T, 3, 3)
-        float32 corner normals gathered through the triangles' loops, the (T, 3, 2) float32 corner
-        UVs of the active render UV map (``None`` without a UV map), and the (V, 3) float32
-        Generated coordinates (:func:`_generated`).
+        ``(vertices, triangles, triangle_material_index, corner_normals, corner_uvs, generated,
+        attributes)``: the (V, 3) float32 vertex coordinates, the (T, 3) uint32 vertex indices, the
+        (T,) int32 per-triangle material slot indices (the mesh's own slots, not the scene's), the
+        (T, 3, 3) float32 corner normals gathered through the triangles' loops, the (T, 3, 2)
+        float32 corner UVs of the active render UV map (``None`` without a UV map), the (V, 3)
+        float32 Generated coordinates (:func:`_generated`), the named attributes of
+        ``requests`` (:func:`_attribute_entries`; empty when ``requests`` is ``None``), and the (T,)
+        bool smooth flag of each triangle (:func:`_smooth_triangles`).
     """
     mesh.calc_loop_triangles()
     vertices = np.empty(len(mesh.vertices) * POINT_FLOATS, dtype=np.float32)
@@ -294,6 +680,7 @@ def _mesh_arrays(mesh) -> tuple[np.ndarray, ...]:
     _foreach_get(triangles, "vertices", vertex_indices)
     material_index = np.empty(triangle_count, dtype=np.int32)
     _foreach_get(triangles, "material_index", material_index)
+    smooth = _smooth_triangles(mesh, triangles)
 
     corner_normals = np.empty(len(mesh.corner_normals) * POINT_FLOATS, dtype=np.float32)
     _foreach_get(mesh.corner_normals, "vector", corner_normals)
@@ -303,6 +690,9 @@ def _mesh_arrays(mesh) -> tuple[np.ndarray, ...]:
     per_loop_normals = corner_normals.reshape(-1, POINT_FLOATS)
     gathered = np.take(per_loop_normals, loop_indices, axis=0)
     vertices = vertices.reshape(-1, POINT_FLOATS)
+    attributes = (
+        _attribute_entries(mesh, requests, loop_indices, triangles) if requests is not None else []
+    )
     return (
         vertices,
         vertex_indices.reshape(-1, TRIANGLE_CORNERS),
@@ -310,7 +700,20 @@ def _mesh_arrays(mesh) -> tuple[np.ndarray, ...]:
         gathered.reshape(-1, TRIANGLE_CORNERS, POINT_FLOATS),
         _corner_uvs(mesh, loop_indices),
         _generated(vertices, mesh),
+        attributes,
+        smooth,
     )
+
+
+def _slot_materials(obj) -> list:
+    """The Blender material of each slot of ``obj``, in slot order (the data block's when none).
+
+    Mirrors :func:`_slot_scene_indices`, which maps the same materials to scene indices.
+    """
+    materials = [slot.material for slot in obj.material_slots]
+    if not materials:
+        materials = list(getattr(obj.original.data, "materials", ())) or [None]
+    return materials
 
 
 def _slot_scene_indices(obj, material_index_of) -> np.ndarray:
@@ -457,7 +860,9 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
                     corner_normals,
                     corner_uvs,
                     generated,
-                ) = _mesh_arrays(mesh)
+                    attributes,
+                    smooth,
+                ) = _mesh_arrays(mesh, requested_attributes(_slot_materials(obj)))
                 triangle_materials = _triangle_materials(scene_indices, slot_material_index)
                 mesh_id = scene_core.add_mesh(
                     vertices,
@@ -466,6 +871,8 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
                     corner_normals,
                     corner_uvs=corner_uvs,
                     generated=generated,
+                    attributes=attributes or None,
+                    tri_smooth=smooth,
                 )
                 mesh_ids[mesh_key] = mesh_id
                 meshes += 1
@@ -475,8 +882,19 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
                     obj.to_mesh_clear()
 
         object_id = len(stats.object_ids)
-        scene_core.add_object(mesh_id, matrix_world, object_id=object_id)
+        # Object Info's values (R10): the object's colour (RGB) and alpha, its pass index, and the
+        # Random ID that Cycles' sync gives it (blender/object.cpp:337-350, object_random_id).
+        object_index = scene_core.add_object(
+            mesh_id,
+            matrix_world,
+            object_id=object_id,
+            color=tuple(float(channel) for channel in obj.color[:3]),
+            alpha=float(obj.color[3]),
+            pass_index=int(obj.pass_index),
+            random_id=object_random_id(inst, obj),
+        )
         stats.object_ids[key] = object_id
+        stats.object_indices[key] = object_index
         stats.object_pass_indices[object_id] = obj.pass_index
         objects += 1
 

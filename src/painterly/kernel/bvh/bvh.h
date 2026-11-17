@@ -19,22 +19,25 @@ CCL_NAMESPACE_BEGIN
 /* Closest hit over triangles (Embree, tnear = ray_epsilon), then the analytic primitives in list
  * order with smallpaint's acceptance t > eps && t < best.t (smallpaint_painterly.cpp:136-141). A
  * tie resolves to the earlier primitive, and a triangle beats an analytic primitive at equal t.
- * The initial best.t is +infinity. smallpaint uses inf = 1e9 (smallpaint_painterly.cpp:38). No
- * reference ray reaches 1e9, so the two agree on every reference scene. Returns false on a miss,
+ * The initial best.t is t_max, which defaults to +infinity. smallpaint uses inf = 1e9
+ * (smallpaint_painterly.cpp:38). No reference ray reaches 1e9, so the two agree on every reference
+ * scene. t_max limits the hits to t <= t_max along the unnormalized ray.d (SPEC §7 clip: the first
+ * intersection of a camera ray); a hit beyond it is a miss. Returns false on a miss,
  * with isect reset to HIT_NONE. An analytic hit sets t, kind and index, and leaves the triangle
  * fields (prim, u, v, Ng) at their defaults. */
-ccl_device_inline bool painterly_scene_intersect(PainterlyGlobals kg,
-                                                 const PainterlyRay &ray,
-                                                 PainterlyIntersection *isect)
+ccl_device_inline bool painterly_scene_intersect(
+    PainterlyGlobals kg,
+    const PainterlyRay &ray,
+    PainterlyIntersection *isect,
+    double t_max = std::numeric_limits<double>::infinity())
 {
   const double eps = kg->data->integrator.ray_epsilon;
-  const double infinity = std::numeric_limits<double>::infinity();
   *isect = PainterlyIntersection{};
-  double best_t = infinity;
+  double best_t = t_max;
 
   if (kg->bvh) {
     PainterlyIntersection triangle;
-    if (painterly_embree_intersect_closest(kg->bvh, ray, eps, infinity, &triangle)) {
+    if (painterly_embree_intersect_closest(kg->bvh, ray, eps, t_max, &triangle)) {
       *isect = triangle;
       best_t = triangle.t;
     }

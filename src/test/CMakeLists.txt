@@ -41,8 +41,11 @@ add_executable(painterly_tests
   test_bvh.cpp
   test_path.cpp
   test_path_trace.cpp
+  test_transparent_depth.cpp
   test_data_passes.cpp
   test_scene.cpp
+  test_scene_edit.cpp
+  test_mesh_attributes.cpp
   test_triangle_diagnostics.cpp
   test_session.cpp
   smallpaint_camcr_ref.cpp)
@@ -123,6 +126,9 @@ target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
 # T6.7: closure SVM nodes, the BSDF lookup tables and the painterly closure collector (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_closures.cpp)
 
+# V1X-VOLUMEPASS (D6): a volume-only shader is one transparent lobe (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_volume_only.cpp)
+
 # M6b N11: the lobe lists of the seven BSDF and emission nodes of batch 11 (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_11.cpp)
 
@@ -139,9 +145,14 @@ target_link_libraries(painterly_tests PRIVATE cycles_svm)
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_17.cpp)
 # V1X-N18: the SVM cases of Fresnel, Layer Weight, Object Info and Camera Data (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_18.cpp)
+# V1X-ATTRS: the Vertex Color SVM case on a mesh's colour attributes (cycles_svm, painterly_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_20.cpp)
 # V1X-N21: the Normal, Light Falloff, Radial Tiling, Gabor, Curves Info and Point Info SVM cases
 # (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_21.cpp)
+target_sources(painterly_tests PRIVATE test_light_path.cpp)
+# V1X-NORMALMAP (node batch 19): the tangent-space Normal Map and the UV-map Tangent SVM cases (cycles_svm).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_19.cpp)
 
 # T6.8: image texture SVM nodes (cycles_svm) and the in-memory ImageManager (cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)
@@ -183,9 +194,16 @@ target_sources(painterly_tests PRIVATE test_cycles_sampled.cpp)
 # their constant equivalents, and the per-hit lobes against an independent SVM run (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_path.cpp)
 
+# V1X-LOBENORMAL: each lobe carries its closure normal, and the bounce uses it (SPEC §6, "Lobe normal").
+target_sources(painterly_tests PRIVATE test_lobe_normal.cpp)
+
 # M6b B5: the world shader on a miss (painterly/kernel/svm/background_shader.h): a Background or Gradient world evaluated by
 # the SVM, and the constant radiance without one (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_world.cpp)
+
+# V1X-HOLDOUT (D7): a Holdout surface has no lobe and ends its path with its emission (painterly/kernel/svm,
+# painterly/kernel/integrator/path.h), against the reference geometry (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_holdout.cpp)
 
 # Research note R2 (docs/research/R2-render-performance.md): the render benchmark. Not a test (no doctest, no add_test)
 # and not built by `make build` (EXCLUDE_FROM_ALL): `make bench` builds and runs it. It keeps NDEBUG, as the module does,

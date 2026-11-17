@@ -56,6 +56,7 @@ from . import (  # noqa: E402 - the version check above must run before this imp
     session,
     viewport,
 )
+from .sync.camera import view_clip  # noqa: E402 - after the version check, as above
 
 
 def init() -> None:
@@ -124,7 +125,8 @@ def view_draw(engine, context, depsgraph) -> None:
     if state is None:
         return
     region = context.region
-    state.set_view(region.width, region.height, context.region_data)
+    clip, camera_view = view_clip(context.space_data, context.scene, context.region_data)
+    state.set_view(region.width, region.height, context.region_data, clip, camera_view)
     state.start_if_needed()
 
     # The GPU module works only in a drawing context, so it is imported here (display.py).

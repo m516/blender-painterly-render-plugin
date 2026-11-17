@@ -165,6 +165,21 @@ def test_a_wrong_parameter_type_raises_type_error() -> None:
         _painterly.Scene().add_shader([("math", {"use_clamp": "yes"}, {})], [])
 
 
+def test_a_vector_array_parameter_takes_a_sequence_of_3_sequences() -> None:
+    """Vector Curves' `curves` (VECTOR_ARRAY, VectorCurvesNode.inc:5) takes 3-sequences, as the
+    COLOR_ARRAY of RGB Curves does; a sequence of reals or of 2-sequences raises TypeError.
+
+    Mutation: dropping VECTOR_ARRAY from the array dispatch (python.cpp) makes the first call raise
+    ValueError ("has no Python form") and fails this test.
+    """
+    curves = [(0.0, 0.25, 0.5), (1.0, 0.75, 0.5)]
+    assert _painterly.Scene().add_shader([("vector_curves", {"curves": curves}, {})], []) == 0
+    with pytest.raises(TypeError):
+        _painterly.Scene().add_shader([("vector_curves", {"curves": [0.0, 1.0]}, {})], [])
+    with pytest.raises(TypeError):
+        _painterly.Scene().add_shader([("vector_curves", {"curves": [(0.0, 1.0)]}, {})], [])
+
+
 def test_a_wrong_linkable_default_type_raises_type_error() -> None:
     """A float input given a string raises TypeError.
 

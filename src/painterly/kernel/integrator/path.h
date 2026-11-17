@@ -12,6 +12,7 @@
  * function of its arguments, apart from *K and scratch. */
 
 #include <cstdint>
+#include <limits>
 
 #include "painterly/kernel/bvh/bvh.h"
 #include "painterly/kernel/camera/camera.h"
@@ -21,6 +22,7 @@
 #include "painterly/kernel/geom/analytic.h"
 #include "painterly/kernel/geom/triangle.h"
 #include "painterly/kernel/globals.h"
+#include "painterly/kernel/integrator/path_state.h"
 #include "painterly/kernel/light/background.h"
 #include "painterly/kernel/light/spot.h"
 #include "painterly/kernel/svm/hit_material.h"
@@ -59,10 +61,31 @@ ccl_device_inline bool painterly_is_emitter(const double3 E)
   return E.x > 0 || E.y > 0 || E.z > 0;
 }
 
+/* The scratch a path needs (SPEC §6, "Termination and hits"): max_depth + 1 +
+ * max(transparent_max_depth, 1) vertices. Every caller that sizes scratch for
+ * painterly_trace_pixel uses this, in both bounce modes. */
+ccl_device_inline size_t painterly_scratch_vertices(const KernelPainterlyIntegrator &p)
+{
+  const int transparent_budget = p.transparent_max_depth > 1 ? p.transparent_max_depth : 1;
+  return size_t(p.max_depth) + 1 + size_t(transparent_budget);
+}
+
+/* SPEC §6, "Lobe normal": a lobe that carries a closure normal. Zero is the hit's normal
+ * (collect.h). */
+ccl_device_inline bool painterly_lobe_has_normal(const double3 lobe_normal)
+{
+  return lobe_normal.x != 0.0 || lobe_normal.y != 0.0 || lobe_normal.z != 0.0;
+}
+
 /* One painterly path for pixel (row, col) of `pass`, continuing the sequence counter *K (SPEC §2,
- * §6). scratch holds at least max_depth vertices: a path records at most one vertex per depth.
- * Returns the radiance and the number of K draws consumed, which equals the number of
- * VERTEX_DIFFUSE vertices recorded. */
+ * §6). scratch holds at least painterly_scratch_vertices(p) vertices. In bounce = cycles the
+ * non-transparent vertices, the one VERTEX_END included, number at most max_depth + 1: at most
+ * max_depth non-transparent vertices, then the last hit, which records a VERTEX_END or a
+ * transparent vertex only. Transparent vertices number at most max(transparent_max_depth, 1),
+ * because the count reaching that value ends the path at the next hit (SPEC §6, "Termination and
+ * hits"). In bounce = smallpaint the loop breaks at depth >= max_depth before every intersection,
+ * so it records at most max_depth non-transparent ones. Returns the radiance and the number of K
+ * draws consumed, which equals the number of VERTEX_DIFFUSE vertices recorded. */
 ccl_device PainterlyPathResult painterly_trace_pixel(
     PainterlyGlobals kg, int row, int col, int pass, uint64_t *K, PainterlyPathVertex *scratch)
 {
@@ -71,7 +94,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
   /* No radiance: the color of a VERTEX_END vertex and the start of the backward evaluation. The
    * name differs from util/simd.h:90's namespace-scope global, which -Wshadow would report. */
   const double3 black = make_double3(0.0);
-  PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, pass, true);
+  double camera_t_max = 0.0;
+  PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, pass, true, &camera_t_max);
+  /* R2 (SPEC §6, "Path state"): the path state of the ray that makes each hit. It starts as the
+   * camera ray and is updated after every sampled lobe (painterly_path_state_next). */
+  PainterlyPathState path = painterly_path_state_camera();
   int n = 0;
   /* B4: one ShaderData and one collector result per call, reused for every bounce (BRIEF.md:168).
    * The SVM writes the closures into sd, and the collector reads that same object in place: a
@@ -81,13 +108,32 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
   ShaderData sd;
   PainterlySvmMaterial svm;
 
-  /* Forward walk. depth >= max_depth returns 0 before intersecting (SPEC §6;
-   * smallpaint_painterly.cpp:190), so the loop bound is max_depth. */
-  for (int depth = 0; depth < p.max_depth; depth++) {
+  /* Forward walk. In bounce = smallpaint, depth >= max_depth returns 0 before intersecting (SPEC
+   * §6; smallpaint_painterly.cpp:190). In bounce = cycles the walk does not stop there: once
+   * depth >= max_depth the next hit is the last non-transparent one (SPEC §6, max_bounce, the
+   * S6-1c amendment). depth counts the non-transparent bounces. In bounce = cycles, a transparent
+   * vertex counts only in transparent_depth, against transparent_max_depth. Once transparent_depth
+   * reaches max(transparent_max_depth, 1), the next hit adds its emission and ends the path, and
+   * the walk does not intersect again (SPEC §6). In bounce = smallpaint every vertex counts in
+   * depth, and transparent_depth stays 0. */
+  const bool cycles_bounce = p.bounce == BOUNCE_CYCLES;
+  /* Cycles' transparent budget (SPEC §6). The max(·, 1) is Cycles' own: with a knob of 0 it still
+   * crosses one transparent surface (path_state.h:123). */
+  const int transparent_budget = p.transparent_max_depth > 1 ? p.transparent_max_depth : 1;
+  int depth = 0;
+  int transparent_depth = 0;
+  for (;;) {
+    /* smallpaint: the budget ends the walk before the intersection (SPEC §6). Cycles: nothing
+     * breaks here, and last_bounce below marks the last non-transparent hit. */
+    if (!cycles_bounce && depth >= p.max_depth) {
+      break;
+    }
     PainterlyIntersection isect;
-    if (!painterly_scene_intersect(kg, ray, &isect)) {
+    /* SPEC §7 clip: only the camera ray is limited to clip_end; later bounces have no limit. */
+    const double t_max = depth == 0 ? camera_t_max : std::numeric_limits<double>::infinity();
+    if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
       /* A miss: the background, scaled by emission_gain (SPEC §6). */
-      const double3 background = painterly_background_radiance(kg, ray.d, &sd);
+      const double3 background = painterly_background_radiance(kg, ray.d, &sd, &path);
       scratch[n++] = PainterlyPathVertex{
           VERTEX_END, painterly_emission_term(background, p.emission_gain), 0.0, black};
       break;
@@ -107,7 +153,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     /* B4: the lobes and the emission of this hit, constant or from the SVM (BRIEF.md:163-166).
      * The SVM gets the ray as it was before the hit, because painterly_svm_shader_setup computes
      * P = ray.o + ray.d * t from it (Opus ruling 2). So ray.o becomes P only after the call. */
-    const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm);
+    const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm, &path);
     ray.o = P;
 
     /* Emission. A spot ghost sphere scales it by the cone falloff at its normal (SPEC §5). The
@@ -123,10 +169,70 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
       break;
     }
+    if (hit.holdout) {
+      /* A holdout surface has no lobe: the path ends with its emission and draws nothing from K
+       * (D7; Cycles' integrate_surface_holdout, kernel/integrator/shade_surface.h:98-118, with
+       * Film Transparent off). */
+      scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+      break;
+    }
 
+    /* The transparent budget is spent (SPEC §6): the next hit of any kind adds its emission and
+     * ends the path. It selects no lobe and draws nothing, as Cycles'
+     * PATH_RAY_TERMINATE_ON_NEXT_SURFACE (path_state.h:121-130) and integrate_surface_terminate
+     * (shade_surface.h:651-660). */
+    if (cycles_bounce && transparent_depth >= transparent_budget) {
+      scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+      break;
+    }
+
+    /* The last non-transparent hit, once depth >= max_depth in bounce = cycles (SPEC §6, S6-1c;
+     * path_state.h:143-146, the PATH_RAY_TERMINATE_AFTER_TRANSPARENT flag). It selects no lobe and
+     * draws no K and no hash. Cycles leaves it no closure but a transparent one
+     * (surface_shader.h:1262-1267, bsdf_transparent.h:40-46), so the path continues straight
+     * through the transparent lobes with the raw sum of their weights, which is not divided by a
+     * selection probability, and counts a transparent vertex. A hit with no transparent lobe ends
+     * the path. */
+    const bool last_bounce = cycles_bounce && depth >= p.max_depth;
+    if (last_bounce) {
+      double3 transparent_weight = black;
+      bool has_transparent = false;
+      for (int k = 0; k < hit.num_lobes; k++) {
+        if (hit.lobes[k].kind == LOBE_TRANSPARENT) {
+          transparent_weight = transparent_weight + hit.lobes[k].weight;
+          has_transparent = true;
+        }
+      }
+      if (!has_transparent) {
+        scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+        break;
+      }
+      /* Straight continuation: ray.d is unchanged. depth is not incremented, so the next hit is
+       * also a last bounce. */
+      scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, transparent_weight};
+      transparent_depth++;
+      continue;
+    }
+
+    /* The closure hash takes the vertex index: depth + transparent_depth (SPEC §2, §6). In
+     * smallpaint mode transparent_depth is 0, so it is depth. */
     const PainterlyLobeChoice choice = painterly_choose_lobe(
-        kg, hit.lobes, hit.num_lobes, row, col, pass, depth);
+        kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth);
     const KernelPainterlyLobe lobe = choice.lobe;
+    /* The lobe normal (SPEC §6, "Lobe normal"; both bounce modes). A constant material, an
+     * analytic hit and a node closure at the SVM's default bounce about the hit normal N, as the
+     * constant path does. A node closure that carries its own N (a Normal input, Bump or a Normal
+     * Map) bounces about that N, flipped to face the incoming ray when two_sided (the test of
+     * painterly_triangle_shading_normal). Glass takes the authored normal, below. */
+    const bool node_triangle = triangle && mat.cycles_shader >= 0;
+    const bool node_normal = node_triangle && painterly_lobe_has_normal(lobe.normal);
+    double3 N_lobe = N;
+    if (node_normal) {
+      N_lobe = lobe.normal;
+      if (p.two_sided != 0 && dot(N_lobe, ray.d) > 0) {
+        N_lobe = N_lobe * -1.0;
+      }
+    }
     bool path_ends = false;
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {
@@ -137,10 +243,10 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         if (p.bounce == BOUNCE_CYCLES) {
           const uint64_t base = painterly_bounce_base(
               p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
-          cost = painterly_cycles_bounce(p, N, K, base, pass, depth, &ray);
+          cost = painterly_cycles_bounce(p, N_lobe, K, base, pass, depth, &ray);
         }
         else {
-          cost = painterly_diffuse_bounce(p, N, K, row, col, pass, depth, &ray);
+          cost = painterly_diffuse_bounce(p, N_lobe, K, row, col, pass, depth, &ray);
         }
         scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, cost, lobe.weight};
         break;
@@ -170,16 +276,20 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           }
         }
         else {
-          painterly_mirror_bounce(N, &ray);
+          painterly_mirror_bounce(N_lobe, &ray);
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         }
         break;
       }
       case LOBE_GLASS: {
-        /* The glass lobe always gets the unflipped normal (SPEC §6). */
-        const double3 N_glass = triangle ?
-                                    painterly_triangle_shading_normal(kg, isect, ray, false) :
-                                    N;
+        /* The glass lobe always gets the unflipped normal, as authored (SPEC §6, "Back faces").
+         * A node closure that carries its own N gives that N as the node wrote it: the SVM does
+         * not negate an authored Normal input on a back face, only the default N it starts from
+         * (shader_data.h), and that default is the lobe's zero, the unflipped hit normal here. */
+        double3 N_glass = triangle ? painterly_triangle_shading_normal(kg, isect, ray, false) : N;
+        if (node_normal) {
+          N_glass = lobe.normal;
+        }
         if (painterly_glass_bounce(N_glass, lobe.ior, &ray)) {
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         }
@@ -191,7 +301,8 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         break;
       }
       case LOBE_TRANSPARENT:
-        /* Straight continuation: ray.d is unchanged (SPEC §6). */
+        /* Straight continuation: ray.d is unchanged (SPEC §6). The budget is checked before the
+         * lobe is selected, so this vertex is always within it. */
         scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         break;
       default:
@@ -202,8 +313,18 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         path_ends = true;
         break;
     }
+    /* The state of the next hit's ray: the lobe that was sampled (SPEC §6, "Path state"). */
+    painterly_path_state_next(&path, lobe.kind);
     if (path_ends) {
       break;
+    }
+    /* Count the vertex against its budget (SPEC §6): in cycles mode a transparent vertex counts
+     * only as a transparent bounce, and every other vertex as a non-transparent one. */
+    if (cycles_bounce && lobe.kind == LOBE_TRANSPARENT) {
+      transparent_depth++;
+    }
+    else {
+      depth++;
     }
   }
 
@@ -240,9 +361,10 @@ constexpr int32_t PAINTERLY_OBJECT_ID_MISS = -1;
  * used. */
 ccl_device int painterly_primary_object_id(PainterlyGlobals kg, int row, int col)
 {
-  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false);
+  double t_max = 0.0;
+  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false, &t_max);
   PainterlyIntersection isect;
-  if (!painterly_scene_intersect(kg, ray, &isect)) {
+  if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
     return PAINTERLY_OBJECT_ID_MISS;
   }
   if (isect.kind == HIT_TRIANGLE) {

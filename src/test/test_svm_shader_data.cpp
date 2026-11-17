@@ -635,4 +635,116 @@ TEST_CASE("painterly svm shader data: a triangle hit on the second mesh has the 
   CHECK(sd.Ng.z == sd.N.z);
 }
 
+/* The SVM's P of a triangle hit is Cycles' triangle_point_from_uv
+ * (kernel/geom/triangle_intersect.h: 124-145), in binary32: a + u (b - a) + v (c - a) on the
+ * corners, which are world-space for a baked object and object-space for an instance, and then,
+ * for an instance, the transform_point of the object's transform. The expected values below repeat
+ * those operations in the same order. */
+TEST_CASE("painterly svm shader data: a baked triangle's P is Cycles' point from (u, v)")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const int mesh = scene.add_mesh(QUAD_VERTICES, QUAD_TRIANGLES, {material, material}, {}, {}, {});
+  /* One object: a single-user mesh, baked into world space (object (1, 2, 4)). */
+  scene.add_object(mesh, TRANSLATE_1_2_4, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* Triangle 1, corners (3, 1, 2), world (2, 3, 4), (2, 2, 4), (1, 3, 4) (all exact). The
+   * barycentrics (0.1, 0.3) are not dyadic, so the binary32 rounding of the formula shows. */
+  const float u = 0.1f;
+  const float v = 0.3f;
+  const float a[3] = {2.0f, 3.0f, 4.0f};
+  const float b[3] = {2.0f, 2.0f, 4.0f};
+  const float c[3] = {1.0f, 3.0f, 4.0f};
+  float expected[3];
+  for (int k = 0; k < 3; k++) {
+    expected[k] = a[k] + u * (b[k] - a[k]) + v * (c[k] - a[k]);
+  }
+
+  const PainterlyRay ray{make_double3(0.0, 0.0, 8.0), make_double3(0.0, 0.0, -1.0)};
+  PainterlyIntersection isect;
+  isect.t = 4.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 1;
+  isect.u = u;
+  isect.v = v;
+  isect.Ng = make_double3(0.0, 0.0, 1.0);
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+
+  CHECK(sd.P.x == expected[0]);
+  CHECK(sd.P.y == expected[1]);
+  CHECK(sd.P.z == expected[2]);
+}
+
+TEST_CASE("painterly svm shader data: an instanced triangle's P is Cycles' point, transformed")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  /* One triangle with non-dyadic coordinates, used by two objects, so both are instances. */
+  const std::vector<float> vertices = {0.5f, 0.25f, 0.0f, 1.5f, 0.25f, 0.0f, 0.5f, 1.25f, 0.0f};
+  const int mesh = scene.add_mesh(vertices, {0, 1, 2}, {material}, {}, {}, {});
+  const float translate_a[12] = {
+      1.0f, 0.0f, 0.0f, 0.1f, 0.0f, 1.0f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, 0.3f};
+  const float translate_b[12] = {
+      1.0f, 0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, -1.0f};
+  scene.add_object(mesh, translate_a, -1);
+  scene.add_object(mesh, translate_b, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* Object 0 (translate_a), triangle 0, at (u, v) = (0.1, 0.3). Its object-space point is
+   * a + u (b - a) + v (c - a) in binary32, as triangle_point_from_uv computes it. Then Cycles'
+   * transform_point (util/transform.h:86-99, SSE path): for each row r, the translation, then
+   * the z, y and x columns, each as a multiply and an add. */
+  const float u = 0.1f;
+  const float v = 0.3f;
+  float obj[3];
+  for (int k = 0; k < 3; k++) {
+    const float a = vertices[size_t(k)];
+    const float b = vertices[size_t(3 + k)];
+    const float c = vertices[size_t(6 + k)];
+    obj[k] = a + u * (b - a) + v * (c - a);
+  }
+  float expected[3];
+  for (int r = 0; r < 3; r++) {
+    const float *m = translate_a + 4 * r;
+    float acc = m[3];
+    acc = obj[2] * m[2] + acc;
+    acc = obj[1] * m[1] + acc;
+    acc = obj[0] * m[0] + acc;
+    expected[r] = acc;
+  }
+
+  const PainterlyRay ray{make_double3(0.0, 0.0, 5.0), make_double3(0.0, 0.0, -1.0)};
+  PainterlyIntersection isect;
+  isect.t = 5.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 0;
+  isect.u = u;
+  isect.v = v;
+  isect.Ng = make_double3(0.0, 0.0, 1.0);
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+
+  CHECK(sd.P.x == expected[0]);
+  CHECK(sd.P.y == expected[1]);
+  CHECK(sd.P.z == expected[2]);
+  CHECK(sd.object == 0);
+  CHECK(sd.prim == 0);
+}
+
 CCL_NAMESPACE_END

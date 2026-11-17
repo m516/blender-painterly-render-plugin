@@ -227,13 +227,32 @@ hit iff t_sphere > eps                       # Scene::intersect, painterly.cpp:1
 The path follows `trace()` (`painterly.cpp:189-239`).
 
 **Termination and hits.**
-- `if depth ≥ max_depth: return 0` *before* intersecting. `max_depth` is a knob, reference value 20.
+- In `bounce = smallpaint`: `if depth ≥ max_depth: return 0` *before* intersecting. `max_depth` is a knob, reference value
+  20. In `bounce = cycles` the budget works as the next bullet says.
 - In `bounce = cycles`, a vertex whose lobe is `transparent` (including a volume-only material, D6, and a ray portal)
   does not count against `max_depth`. It counts against `transparent_max_depth` (knob, default 8: Cycles'
-  `transparent_max_bounces`, `intern/cycles/blender/addon/properties.py:784-789`). The path ends with 0 when either
-  budget is exhausted before intersecting. `depth` in §2, §4 and §6 means the non-transparent bounce count, except that
-  the `PURPOSE_CLOSURE` hash takes the vertex index `depth + transparent_depth`. In `bounce = smallpaint` every vertex
-  counts against `max_depth`, as before, and `transparent_max_depth` is unused.
+  `transparent_max_bounces`, `intern/cycles/blender/addon/properties.py:784-789`). `depth` in §2, §4 and §6 means the
+  non-transparent bounce count, except that the `PURPOSE_CLOSURE` hash takes the vertex index
+  `depth + transparent_depth`. The transparent budget ends a path as Cycles ends it: once a transparent vertex has
+  brought the path's transparent count to `max(transparent_max_depth, 1)` or more, the next hit, whatever its material
+  and lobes, adds its emission and ends the path (it selects no lobe and draws nothing), exactly as `path_state_next`
+  sets `PATH_RAY_TERMINATE_ON_NEXT_SURFACE` (`intern/cycles/kernel/integrator/path_state.h:121-130`) and
+  `integrate_surface_terminate` ends the path after the emission (`shade_surface.h:651-660`, called at `:827`). A miss
+  still returns the background. The `max(·, 1)` is Cycles' own (the FIXME at `path_state.h:123`): with
+  `transparent_max_depth = 0` one transparent vertex is still crossed, and a hit with no transparent vertex before it is
+  shaded normally. The transparent count is cumulative over the path. A path therefore records at most
+  `max(transparent_max_depth, 1)` transparent vertices. The `max_depth` budget ends a path as Cycles ends it at
+  `max_bounce`: nothing returns 0 before intersecting. Once `depth ≥ max_depth` (the non-transparent count) the next hit is
+  the path's last non-transparent one, as `path_state_next` sets `PATH_RAY_TERMINATE_AFTER_TRANSPARENT` when the bounce count
+  reaches `max_bounce` (`intern/cycles/kernel/integrator/path_state.h:143-146`; Cycles stores `max_bounce + 1`,
+  `scene/integrator.cpp:222`, so `max_depth = D` is `max_bounce = D - 1`). At that hit the path adds its emission, as
+  `integrate_surface` writes it first (`shade_surface.h:~820`), and selects no lobe from the hit's lobes: the flag leaves no
+  closure but a transparent one (`surface_shader.h:1262-1267`, `bsdf_transparent.h:40-46`). If the hit has transparent
+  lobes, the path continues straight through them with weight the sum of their weights (not divided by a selection
+  probability: it is the only closure) and counts it as a transparent vertex, so the transparent budget above still
+  applies. If it has none, the path ends there. A miss still returns the background. Transparent surfaces and emission
+  therefore still pass after the last bounce; the non-transparent lobes of the last hit contribute nothing and draw nothing.
+  In `bounce = smallpaint` every vertex counts against `max_depth`, as before, and `transparent_max_depth` is unused.
 - A miss returns the world/background radiance. The reference scene is closed and never misses.
 - On a hit the path first adds emission, `L = 0 + (E·emission_gain)` per channel, with reference `emission_gain = 2`
   (`painterly.cpp:200`). Then it continues by the material type:
@@ -281,8 +300,11 @@ of the Principled BSDF's lower layers under its coat, sheen and specular albedo 
 unsupported node graphs (`material.py`) keeps its own additive three-lobe split.
 
 **Lobe normal (both modes).** Each lobe carries its closure's shading normal `N_c`: the `N` that the SVM wrote for that
-closure, which is the hit's shading normal unless a node (Bump, Normal Map, a BSDF's Normal input) changed it. A
-constant lobe carries the hit's shading normal. The diffuse, mirror and transparent bounces use the lobe's normal
+closure, which is the hit's shading normal unless a node (Bump, Normal Map, a BSDF's Normal input) changed it. Cycles'
+valid-specular-reflection correction of a glossy or glass closure's normal (`maybe_ensure_valid_specular_reflection`,
+`kernel/closure/bsdf_util.h:399-409`) is not a node change: such a lobe carries the hit's shading normal, and in
+`bounce = cycles` the Cycles sampler of that closure applies the correction itself, as Cycles does. A constant lobe
+carries the hit's shading normal. The diffuse, mirror and transparent bounces use the lobe's normal
 (flipped to face the incoming ray when `two_sided`, as the next paragraph and "Triangles" say), and the glass lobe uses
 its authored, unflipped normal. In `bounce = smallpaint` on the reference scene, whose closures have no normal node,
 `N_c` equals the hit's normal and every value is unchanged.

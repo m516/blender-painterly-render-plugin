@@ -144,3 +144,122 @@ def attribute_fac_scene() -> bpy.types.Scene:
     scene, tree = _plane_tree()
     _through_mapping(tree, _attribute(tree, "uv").outputs["Fac"])
     return scene
+
+
+# V1X-ATTRS (card step 5): the named maps, the named colour layers and a point float. A colour
+# corner is one dyadic rational per channel (exact in float32), and the Emission's Strength is 1.0
+# (the default), so the plane seen directly has radiance equal to the interpolated colour, below
+# 0.875.
+# Those scenes need no Mapping: the colours' own variation in every channel is the non-degeneracy.
+#
+# The corners of golden_scenes.PLANE, in order, for each colour layer and for the point float.
+BASE_COLOURS = (
+    (0.25, 0.5, 0.75, 1.0),
+    (0.75, 0.25, 0.5, 1.0),
+    (0.5, 0.75, 0.25, 1.0),
+    (0.125, 0.375, 0.625, 1.0),
+)
+PAINT_COLOURS = (
+    (0.875, 0.0, 0.125, 1.0),
+    (0.0, 0.625, 0.25, 1.0),
+    (0.5, 0.125, 0.875, 1.0),
+    (0.375, 0.75, 0.0, 1.0),
+)
+BASE_LAYER = "Base"
+PAINT_LAYER = "Paint"
+POINT_FLOAT = "weight"
+POINT_FLOAT_VALUES = (0.125, 0.375, 0.625, 0.875)
+
+
+def _emission_to_output(tree: bpy.types.NodeTree, socket: bpy.types.NodeSocket) -> None:
+    """``socket`` → Emission (Strength 1.0, the default) → Material Output, seen directly."""
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    emit = _node(tree, "ShaderNodeEmission", "emit")
+    tree.links.new(socket, emit.inputs["Color"])
+    tree.links.new(emit.outputs["Emission"], output.inputs["Surface"])
+
+
+def _colour_layer(mesh: bpy.types.Mesh, name: str, colours: tuple) -> bpy.types.Attribute:
+    """A float colour layer on ``mesh``'s corners, whose every loop takes its vertex's colour."""
+    layer = mesh.color_attributes.new(name=name, type="FLOAT_COLOR", domain="CORNER")
+    for loop in mesh.loops:
+        layer.data[loop.index].color = colours[loop.vertex_index]
+    return layer
+
+
+def _vertex_color(tree: bpy.types.NodeTree, layer_name: str) -> bpy.types.Node:
+    """A Color Attribute node reading the colour layer ``layer_name`` ("" is the default)."""
+    node = _node(tree, "ShaderNodeVertexColor", "vertex_color")
+    node.layer_name = layer_name
+    return node
+
+
+def uv_map_named_scene() -> bpy.types.Scene:
+    """A UV Map node naming the first map (not the active render map) drives the Mapping."""
+    scene, tree = _plane_tree()
+    uv_map = _node(tree, "ShaderNodeUVMap", "uv_map")
+    uv_map.uv_map = FIRST_UV
+    _through_mapping(tree, uv_map.outputs["UV"])
+    return scene
+
+
+# A GEOMETRY Attribute naming a UV map reads that map (V1X-ATTRS: Cycles exports a UV map for any
+# attribute request of its name, mesh.cpp attr_create_uv_map), as a UV Map node does.
+def attribute_named_uv_scene() -> bpy.types.Scene:
+    """An Attribute node of the first map's name (GEOMETRY): its Vector drives the Mapping."""
+    scene, tree = _plane_tree()
+    _through_mapping(tree, _attribute(tree, FIRST_UV).outputs["Vector"])
+    return scene
+
+
+# A request that names the render map (RENDER_UV, the second map) is exported as a named entry too:
+# Cycles stores the render map under its own name (mesh.cpp, attr_create_uv_map:
+# attributes.add(uv_std, uv_name) when active_render). The corner_uvs entry stays as it is, so the
+# render map reads the same values through either path.
+def uv_map_render_named_scene() -> bpy.types.Scene:
+    """A UV Map node naming the render map (the second map, active_render) drives the Mapping."""
+    scene, tree = _plane_tree()
+    uv_map = _node(tree, "ShaderNodeUVMap", "uv_map")
+    uv_map.uv_map = RENDER_UV
+    _through_mapping(tree, uv_map.outputs["UV"])
+    return scene
+
+
+def attribute_render_named_scene() -> bpy.types.Scene:
+    """A GEOMETRY Attribute node naming the render map: its Vector drives the Mapping."""
+    scene, tree = _plane_tree()
+    _through_mapping(tree, _attribute(tree, RENDER_UV).outputs["Vector"])
+    return scene
+
+
+def vertex_color_scene() -> bpy.types.Scene:
+    """A Color Attribute node of the default layer ("", the std vertex_color) into Emission."""
+    scene, tree = _plane_tree()
+    mesh = scene.objects["GoldenPlane"].data
+    _colour_layer(mesh, BASE_LAYER, BASE_COLOURS)
+    mesh.color_attributes.active_color_index = mesh.color_attributes.find(BASE_LAYER)
+    _emission_to_output(tree, _vertex_color(tree, "").outputs["Color"])
+    return scene
+
+
+def vertex_color_named_scene() -> bpy.types.Scene:
+    """A Color Attribute node naming the second layer: the default layer is the other one, so the
+    node reads the named layer and not the active default."""
+    scene, tree = _plane_tree()
+    mesh = scene.objects["GoldenPlane"].data
+    _colour_layer(mesh, BASE_LAYER, BASE_COLOURS)
+    _colour_layer(mesh, PAINT_LAYER, PAINT_COLOURS)
+    mesh.color_attributes.active_color_index = mesh.color_attributes.find(BASE_LAYER)
+    _emission_to_output(tree, _vertex_color(tree, PAINT_LAYER).outputs["Color"])
+    return scene
+
+
+def attribute_point_float_scene() -> bpy.types.Scene:
+    """A point-domain float attribute, read by an Attribute node's Fac into Emission (grey)."""
+    scene, tree = _plane_tree()
+    mesh = scene.objects["GoldenPlane"].data
+    attribute = mesh.attributes.new(name=POINT_FLOAT, type="FLOAT", domain="POINT")
+    for vertex, value in zip(mesh.vertices, POINT_FLOAT_VALUES, strict=True):
+        attribute.data[vertex.index].value = value
+    _emission_to_output(tree, _attribute(tree, POINT_FLOAT).outputs["Fac"])
+    return scene

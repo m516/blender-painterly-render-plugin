@@ -3,6 +3,8 @@
 
 #include "painterly/scene/device_scene.h"
 
+#include <algorithm>
+#include <array>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -15,11 +17,18 @@
 #include "scene/image.h"
 #include "scene/scene.h"
 #include "util/transform.h"
+#include "util/types_normal.h"
 #include "util/types_uint3.h"
 
 CCL_NAMESPACE_BEGIN
 
 namespace {
+
+/* V1X-COLOUR-ROWS: the matrix of a row-major 3x3 as a Cycles Transform (rows x, y, z). */
+Transform colour_matrix_transform(const std::array<float, 9> &m)
+{
+  return make_transform(m[0], m[1], m[2], 0.0f, m[3], m[4], m[5], 0.0f, m[6], m[7], m[8], 0.0f);
+}
 
 /* Row-major 3x3 product a * b. */
 void painterly_matmul_3x3(const double a[9], const double b[9], double out[9])
@@ -46,6 +55,16 @@ void painterly_euler_rotation(const float3 euler, double out[9])
   out[6] = double(t.z.x);
   out[7] = double(t.z.y);
   out[8] = double(t.z.z);
+}
+
+/* A smooth mesh's corner normal as the kernel sees it. Cycles stores each corner normal packed
+ * (packed_normal: an octahedral encoding, 16 bits per axis, written at
+ * blender/mesh.cpp:755-767) and decodes it in the kernel (util/types_normal.h:26-40). Painterly
+ * does the same round trip at device update, so the shading normal of the SVM and the bounce
+ * equals Cycles'. */
+float3 painterly_packed_corner_normal(const float *n)
+{
+  return packed_normal(make_float3(n[0], n[1], n[2])).decode();
 }
 
 }  // namespace
@@ -98,6 +117,7 @@ void PainterlyDeviceScene::bind_globals()
   globals_.num_meshes = int(meshes.size());
   globals_.tri_material = array_or_null(tri_material);
   globals_.tri_corner_normals = array_or_null(tri_corner_normals);
+  globals_.tri_flat = array_or_null(tri_flat);
   globals_.bvh = bvh_;
 
   /* Cycles' arrays (M6b B3). The writes go to the Cycles globals this device scene owns. */
@@ -115,6 +135,12 @@ void PainterlyDeviceScene::bind_globals()
   cycles_.attributes_float2.width = int(cycles_attributes_float2.size());
   cycles_.attributes_float3.data = array_or_null(cycles_attributes_float3);
   cycles_.attributes_float3.width = int(cycles_attributes_float3.size());
+  cycles_.attributes_float.data = array_or_null(cycles_attributes_float);
+  cycles_.attributes_float.width = int(cycles_attributes_float.size());
+  cycles_.attributes_float4.data = array_or_null(cycles_attributes_float4);
+  cycles_.attributes_float4.width = int(cycles_attributes_float4.size());
+  cycles_.attributes_uchar4.data = array_or_null(cycles_attributes_uchar4);
+  cycles_.attributes_uchar4.width = int(cycles_attributes_uchar4.size());
   /* The image arrays (CORE-1): the device scene's copies, never the host manager's vectors. */
   cycles_.image_textures.data = array_or_null(cycles_image_textures);
   cycles_.image_textures.width = int(cycles_image_textures.size());
@@ -152,6 +178,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<KernelPainterlyMesh> new_meshes;
   std::vector<int> new_tri_material;
   std::vector<float> new_tri_corner_normals;
+  std::vector<uint8_t> new_tri_flat;
   std::vector<KernelPainterlyObject> new_objects;
   std::vector<KernelPainterlySun> new_suns;
   KernelPainterlyData new_data{};
@@ -160,6 +187,9 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<packed_uint3> new_cycles_tri_vindex;
   std::vector<float2> new_cycles_attributes_float2;
   std::vector<packed_float3> new_cycles_attributes_float3;
+  std::vector<float> new_cycles_attributes_float;
+  std::vector<float4> new_cycles_attributes_float4;
+  std::vector<uchar4> new_cycles_attributes_uchar4;
   std::vector<AttributeMap> new_cycles_attributes_map;
   std::vector<KernelObject> new_cycles_objects;
   std::vector<uint> new_cycles_object_flag;
@@ -308,6 +338,130 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
                                                        0});
       new_cycles_attributes_map.push_back(AttributeMap{});
     }
+    /* The named attributes (MESHATTR), in the order the mesh gives them. Each block starts at the
+     * current size of its array, and the map offset is corrected by the mesh's first element, so a
+     * kernel index (a global triangle, or a mesh-local vertex) lands in the block: upstream's
+     * corrections (scene/geometry_attributes.cpp:417-421). A mesh without attributes adds nothing.
+     */
+    const int num_verts = mesh.num_vertices();
+    for (const PainterlyMeshAttribute &attribute : mesh.attributes) {
+      const int element = attribute.domain == PainterlyAttributeDomain::Corner ?
+                              (attribute.is_byte ? int(ATTR_ELEMENT_CORNER_BYTE) :
+                                                   int(ATTR_ELEMENT_CORNER)) :
+                          attribute.domain == PainterlyAttributeDomain::Face ?
+                              int(ATTR_ELEMENT_FACE) :
+                              int(ATTR_ELEMENT_VERTEX);
+      /* The element's first index in its own array, and the offset that maps a kernel index to
+       * it: a corner index is 3 * the global triangle, a face index the global triangle, and a
+       * vertex index the mesh-local vertex. */
+      int base = 0;
+      int type = NODE_ATTR_FLOAT;
+      if (attribute.is_byte) {
+        base = int(new_cycles_attributes_uchar4.size());
+        type = NODE_ATTR_FLOAT4;
+        const size_t count = attribute.bytes.size() / 4;
+        for (size_t i = 0; i < count; i++) {
+          new_cycles_attributes_uchar4.push_back(make_uchar4(attribute.bytes[4 * i],
+                                                             attribute.bytes[4 * i + 1],
+                                                             attribute.bytes[4 * i + 2],
+                                                             attribute.bytes[4 * i + 3]));
+        }
+      }
+      else {
+        switch (attribute.components) {
+          case 1:
+            base = int(new_cycles_attributes_float.size());
+            type = NODE_ATTR_FLOAT;
+            new_cycles_attributes_float.insert(new_cycles_attributes_float.end(),
+                                               attribute.values.begin(),
+                                               attribute.values.end());
+            break;
+          case 2:
+            base = int(new_cycles_attributes_float2.size());
+            type = NODE_ATTR_FLOAT2;
+            for (size_t i = 0; i < attribute.values.size(); i += 2) {
+              new_cycles_attributes_float2.push_back(
+                  make_float2(attribute.values[i], attribute.values[i + 1]));
+            }
+            break;
+          case 3:
+            base = int(new_cycles_attributes_float3.size());
+            type = NODE_ATTR_FLOAT3;
+            for (size_t i = 0; i < attribute.values.size(); i += 3) {
+              new_cycles_attributes_float3.push_back(packed_float3(make_float3(
+                  attribute.values[i], attribute.values[i + 1], attribute.values[i + 2])));
+            }
+            break;
+          default:
+            base = int(new_cycles_attributes_float4.size());
+            type = NODE_ATTR_FLOAT4;
+            for (size_t i = 0; i < attribute.values.size(); i += 4) {
+              new_cycles_attributes_float4.push_back(make_float4(attribute.values[i],
+                                                                 attribute.values[i + 1],
+                                                                 attribute.values[i + 2],
+                                                                 attribute.values[i + 3]));
+            }
+            break;
+        }
+      }
+      int offset = base;
+      if (attribute.domain == PainterlyAttributeDomain::Corner) {
+        offset = base - PAINTERLY_TRIANGLE_CORNERS * tri_offset;
+      }
+      else if (attribute.domain == PainterlyAttributeDomain::Face) {
+        offset = base - tri_offset;
+      }
+      const AttributeMap entry{0, offset, uint16_t(element), uint8_t(type), 0};
+      /* The name's id is the one the SVM's lookup uses (get_attribute_id, shader.cpp:483-497). */
+      const uint64_t name_id = static_cast<PainterlyShaderManager &>(*cycles_->shader_manager)
+                                   .get_attribute_id(ustring(attribute.name.c_str()));
+      AttributeMap named = entry;
+      named.id = name_id;
+      new_cycles_attributes_map.push_back(named);
+      new_cycles_attributes_map.push_back(AttributeMap{});
+      /* The std pair, which the std id's kernel lookup reads (kernel/types.h AttributeStandard).
+       */
+      if (attribute.standard != ATTR_STD_NONE) {
+        AttributeMap std_entry = entry;
+        std_entry.id = uint64_t(attribute.standard);
+        new_cycles_attributes_map.push_back(std_entry);
+        new_cycles_attributes_map.push_back(AttributeMap{});
+        /* The undisplaced twins are equal to the displaced tangents (Painterly has no true
+         * displacement, and Cycles registers both ids from one array when there is none). */
+        if (attribute.standard == ATTR_STD_UV_TANGENT) {
+          AttributeMap twin = entry;
+          twin.id = uint64_t(ATTR_STD_UV_TANGENT_UNDISPLACED);
+          new_cycles_attributes_map.push_back(twin);
+          new_cycles_attributes_map.push_back(AttributeMap{});
+        }
+        if (attribute.standard == ATTR_STD_UV_TANGENT_SIGN) {
+          AttributeMap twin = entry;
+          twin.id = uint64_t(ATTR_STD_UV_TANGENT_SIGN_UNDISPLACED);
+          new_cycles_attributes_map.push_back(twin);
+          new_cycles_attributes_map.push_back(AttributeMap{});
+        }
+      }
+      /* A name ending .tangent or .tangent_sign is also the undisplaced name (Cycles'
+       * shader_nodes.cpp:7737-7799 looks up both for a Normal Map). */
+      for (const auto &[suffix, twin_name] :
+           {std::pair<const char *, const char *>{".tangent", ".undisplaced_tangent"},
+            std::pair<const char *, const char *>{".tangent_sign", ".undisplaced_tangent_sign"}})
+      {
+        const std::string name = attribute.name;
+        const std::string suffix_str = suffix;
+        if (name.size() > suffix_str.size() &&
+            name.compare(name.size() - suffix_str.size(), suffix_str.size(), suffix_str) == 0)
+        {
+          AttributeMap twin = entry;
+          twin.id =
+              static_cast<PainterlyShaderManager &>(*cycles_->shader_manager)
+                  .get_attribute_id(ustring(
+                      (name.substr(0, name.size() - suffix_str.size()) + twin_name).c_str()));
+          new_cycles_attributes_map.push_back(twin);
+          new_cycles_attributes_map.push_back(AttributeMap{});
+        }
+      }
+    }
     new_cycles_attributes_map.push_back(AttributeMap{});
     new_cycles_attributes_map.push_back(AttributeMap{});
 
@@ -319,11 +473,33 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
       const size_t block = size_t(num_tris) * size_t(PAINTERLY_TRIANGLE_CORNERS) *
                            size_t(PAINTERLY_POINT_FLOATS);
       if (mesh.has_corner_normals()) {
-        new_tri_corner_normals.insert(
-            new_tri_corner_normals.end(), mesh.corner_normals.begin(), mesh.corner_normals.end());
+        const size_t per_tri = size_t(PAINTERLY_TRIANGLE_CORNERS) * size_t(PAINTERLY_POINT_FLOATS);
+        for (size_t t = 0; t < mesh.corner_normals.size(); t += per_tri) {
+          const float *corners = &mesh.corner_normals[t];
+          const size_t triangle = t / per_tri;
+          /* Cycles packs a smooth triangle's normals only; a flat one keeps the geometric normal
+           * (primitive.h:69-75). With the smooth flag given (tri_smooth), that flag decides, and a
+           * flat triangle's corner normals are stored unchanged and unused (tri_flat). Without
+           * it, a triangle whose three corner normals are bitwise equal is taken as flat, and
+           * tri_flat stays 0, so the kernel interpolates as before. */
+          const bool inferred_flat = std::equal(corners, corners + 3, corners + 3) &&
+                                     std::equal(corners, corners + 3, corners + 6);
+          const bool flagged = mesh.has_tri_smooth();
+          const bool flat = flagged ? mesh.tri_smooth[triangle] == 0 : inferred_flat;
+          new_tri_flat.push_back(flagged && flat ? 1 : 0);
+          for (size_t c = 0; c < size_t(PAINTERLY_TRIANGLE_CORNERS); c++) {
+            const float *n = corners + c * size_t(PAINTERLY_POINT_FLOATS);
+            const float3 out = flat ? make_float3(n[0], n[1], n[2]) :
+                                      painterly_packed_corner_normal(n);
+            new_tri_corner_normals.push_back(out.x);
+            new_tri_corner_normals.push_back(out.y);
+            new_tri_corner_normals.push_back(out.z);
+          }
+        }
       }
       else {
         new_tri_corner_normals.insert(new_tri_corner_normals.end(), block, 0.0f);
+        new_tri_flat.insert(new_tri_flat.end(), size_t(num_tris), uint8_t(0));
       }
     }
     tri_offset += num_tris;
@@ -354,9 +530,18 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
     cycles_object.normal_offset = int(ATTR_STD_NOT_FOUND);
     cycles_object.numverts = meshes[size_t(object.mesh)].num_vertices();
     cycles_object.numprims = meshes[size_t(object.mesh)].num_triangles();
+    /* Object Info's values, as Cycles' device update writes them (scene/object.cpp:577-592): the
+     * colour and alpha, pass_id from the pass index, and random_number = random_id scaled by
+     * 1 / 0xFFFFFFFF in float arithmetic (the float of 0xFFFFFFFF is 2^32). */
+    for (int i = 0; i < 3; i++) {
+      cycles_object.color[i] = object.color[i];
+    }
+    cycles_object.alpha = object.alpha;
+    cycles_object.pass_id = float(object.pass_index);
+    cycles_object.random_number = float(object.random_id) * (1.0f / (float)0xFFFFFFFF);
     new_cycles_objects.push_back(cycles_object);
     new_cycles_object_flag.push_back(0);
-    if (meshes[size_t(object.mesh)].num_triangles() > 0) {
+    if (!object.removed && meshes[size_t(object.mesh)].num_triangles() > 0) {
       /* Throws std::invalid_argument when the 3x3 part is singular, as
        * painterly_embree_scene_create does for an object whose mesh has triangles. */
       painterly_normal_matrix(object.object_to_world, kernel_object.normal_to_world);
@@ -364,7 +549,8 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
     else {
       /* A mesh without triangles cannot be hit, so the kernel never reads this matrix; it stays
        * zero, exactly as painterly_embree_scene_create skips such an object before computing its
-       * own (T3.13 review finding, M3-fixups-reviews.json; Opus ruling, 2026-10-18). */
+       * own (T3.13 review finding, M3-fixups-reviews.json; Opus ruling, 2026-10-18). A removed
+       * object is never hit either (V1X-VIEWPORTEDITS), so its slot stays zero too. */
       for (double &entry : kernel_object.normal_to_world) {
         entry = 0.0;
       }
@@ -449,6 +635,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
       PainterlyEmbreeObjectInput input{};
       input.mesh = object.mesh;
       input.object_to_world = object.object_to_world;
+      input.removed = object.removed;
       object_inputs.push_back(input);
     }
     new_bvh.reset(painterly_embree_scene_create(
@@ -492,9 +679,19 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
    * untouched, which is the strong guarantee. The manager runs on every update, so a
    * constant-material scene still carries Cycles' closure budget and film members, and its three
    * Cycles arrays stay empty. --- */
+  /* V1X-COLOUR-ROWS: the colour rows are the ones set_colour_rows gave, or the textbook ones
+   * after clear() or before any call. They are set before device_update_pre reads rgb_to_y. */
+  PainterlyShaderManager &shader_manager = static_cast<PainterlyShaderManager &>(
+      *cycles_->shader_manager);
+  if (colour_rows_set_) {
+    shader_manager.set_xyz_transforms(colour_matrix_transform(colour_xyz_to_rgb_),
+                                      colour_matrix_transform(colour_rec709_to_rgb_));
+  }
+  else {
+    shader_manager.reset_xyz_transforms();
+  }
   Progress progress;
-  static_cast<PainterlyShaderManager &>(*cycles_->shader_manager)
-      .device_update(&cycles_->dscene, cycles_.get(), progress);
+  shader_manager.device_update(&cycles_->dscene, cycles_.get(), progress);
 
   /* --- Commit. Nothing below throws: a vector move assignment is noexcept, set_bvh only swaps
    * pointers and bind_globals only stores pointers and sizes. --- */
@@ -504,6 +701,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.meshes = std::move(new_meshes);
   ds.tri_material = std::move(new_tri_material);
   ds.tri_corner_normals = std::move(new_tri_corner_normals);
+  ds.tri_flat = std::move(new_tri_flat);
   ds.objects = std::move(new_objects);
   ds.suns = std::move(new_suns);
   ds.cycles_objects = std::move(new_cycles_objects);
@@ -513,6 +711,9 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.cycles_attributes_map = std::move(new_cycles_attributes_map);
   ds.cycles_attributes_float2 = std::move(new_cycles_attributes_float2);
   ds.cycles_attributes_float3 = std::move(new_cycles_attributes_float3);
+  ds.cycles_attributes_float = std::move(new_cycles_attributes_float);
+  ds.cycles_attributes_float4 = std::move(new_cycles_attributes_float4);
+  ds.cycles_attributes_uchar4 = std::move(new_cycles_attributes_uchar4);
   ds.cycles_image_textures = std::move(new_image_textures);
   ds.cycles_image_info = std::move(new_image_info);
   ds.cycles_image_pixels = std::move(new_image_pixels);

@@ -22,9 +22,10 @@ CCL_NAMESPACE_BEGIN
 class PainterlyPathTrace {
  public:
   /* Throws std::invalid_argument when the chain is unknown, lane_length < 1 for CHAIN_LANE,
-   * k0_phase_lock_bits is outside [0, PAINTERLY_K0_BITS], max_depth < 1, or buffers do not have
-   * the camera's size. A lane_length above the width is valid: its lane is the whole row (SPEC
-   * §3). kg (and the arrays it points to), the buffers and the pool must outlive this object. */
+   * k0_phase_lock_bits is outside [0, PAINTERLY_K0_BITS], max_depth < 1, transparent_max_depth <
+   * 0, or buffers do not have the camera's size. A lane_length above the width is valid: its lane
+   * is the whole row (SPEC §3). kg (and the arrays it points to), the buffers and the pool must
+   * outlive this object. */
   PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
                      PainterlyRenderBuffers &buffers,
                      PainterlyThreadPool &pool);
@@ -52,6 +53,14 @@ class PainterlyPathTrace {
    * data-pass flag set it does nothing. */
   void render_data_passes();
 
+  /* The vertices of each worker's path scratch: max_depth + 1 + max(transparent_max_depth, 1)
+   * (SPEC §6, "Termination and hits"; painterly_scratch_vertices). Every worker's scratch has this
+   * size. */
+  size_t scratch_vertices() const
+  {
+    return scratch_.empty() ? 0 : scratch_.front().size();
+  }
+
  private:
   void check_buffers() const;
   bool render_image_chain(int pass_begin, int pass_end, const std::atomic<bool> &cancel);
@@ -60,7 +69,8 @@ class PainterlyPathTrace {
   const PainterlyGlobalsCPU *kg_;
   PainterlyRenderBuffers &buffers_;
   PainterlyThreadPool &pool_;
-  /* Scratch of one path per worker: scratch_[worker] holds max_depth vertices (SPEC §6). */
+  /* Scratch of one path per worker: scratch_[worker] holds max_depth + 1 +
+   * max(transparent_max_depth, 1) vertices (SPEC §6). */
   std::vector<std::vector<PainterlyPathVertex>> scratch_;
   /* The K of CHAIN_IMAGE, carried across render_passes calls (SPEC §3). */
   uint64_t image_chain_K_ = 0;

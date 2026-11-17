@@ -9,8 +9,10 @@ import hashlib
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 
@@ -518,3 +520,133 @@ def test_committed_units(tmp_path: Path, unit: str) -> None:
         assert found == anchors
     else:
         assert "painterly_cycles_shader_node_types" not in text
+
+
+def test_depfile_names_every_input(tmp_path: Path) -> None:
+    """--depfile lists the manifest, VENDORED.toml and every fragment .inc file of the unit."""
+    units, vendored, _ = _setup(tmp_path)
+    out = tmp_path / "out" / "toy.cpp"
+    depfile = tmp_path / "out" / "toy.cpp.d"
+    result = _run(
+        [
+            "--manifest",
+            str(units),
+            "--vendored",
+            str(vendored),
+            "--unit",
+            "toy",
+            "--output",
+            str(out),
+            "--depfile",
+            str(depfile),
+        ],
+        tmp_path,
+    )
+    assert result.returncode == 0, result.stderr
+    fragments = sorted((vendored.parent / "fragments").rglob("*.inc"))
+    assert len(fragments) == 5
+    text = depfile.read_text(encoding="utf-8")
+    assert text.split()[0] == f"{out}:"
+    assert sorted(text.split()[1:]) == sorted(str(path) for path in [units, vendored, *fragments])
+
+
+def test_depfile_is_only_written_with_output(tmp_path: Path) -> None:
+    """--depfile without --output, or with --check, is a usage error (exit status 2)."""
+    units, vendored, _ = _setup(tmp_path)
+    same = tmp_path / "same.cpp"
+    same.write_bytes(EXPECTED.encode("utf-8"))
+    base = ["--manifest", str(units), "--vendored", str(vendored), "--unit", "toy"]
+    depfile = str(tmp_path / "toy.cpp.d")
+    assert _run([*base, "--check", str(same), "--depfile", depfile], tmp_path).returncode == 2
+    assert _run([*base, "--depfile", depfile], tmp_path).returncode == 2
+    assert not Path(depfile).exists()
+
+
+def test_depfile_escapes_spaces_dollars_and_hashes() -> None:
+    """Make and Ninja read a depfile's paths with these escapes, so a path keeps its spaces."""
+    text = gen.depfile_text(Path("/b d/$x.cpp"), [Path("/c/#e f.inc")])
+    assert text == "/b\\ d/$$x.cpp: /c/\\#e\\ f.inc\n"
+
+
+@pytest.mark.skipif(
+    shutil.which("cmake") is None or shutil.which("ninja") is None,
+    reason="needs cmake and ninja on PATH, as the build does",
+)
+def test_touching_a_fragment_rebuilds_the_unit(tmp_path: Path) -> None:
+    """A custom command with DEPFILE re-runs the generator when a fragment file changes.
+
+    The project below uses the same add_custom_command shape as src/cycles/CMakeLists.txt. The
+    generator and its inputs are the real ones; only the project around them is a toy.
+    """
+    manifest, vendored, _ = _setup(tmp_path)
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.28)\n"
+        "project(fragdeps NONE)\n"
+        "set(OUT ${CMAKE_BINARY_DIR}/toy.cpp)\n"
+        "add_custom_command(\n"
+        "  OUTPUT ${OUT}\n"
+        "  COMMAND ${PY} -I ${GEN} --manifest ${MANIFEST} --vendored ${VENDORED}\n"
+        "          --unit toy --output ${OUT} --depfile ${OUT}.d\n"
+        "  DEPENDS ${GEN} ${MANIFEST} ${VENDORED}\n"
+        "  DEPFILE ${OUT}.d\n"
+        '  COMMENT "Generating toy.cpp"\n'
+        "  VERBATIM)\n"
+        "add_custom_target(gen ALL DEPENDS ${OUT})\n",
+        encoding="utf-8",
+    )
+    build = project / "build"
+    configure = subprocess.run(
+        [
+            "cmake",
+            "-S",
+            str(project),
+            "-B",
+            str(build),
+            "-G",
+            "Ninja",
+            f"-DPY={sys.executable}",
+            f"-DGEN={GEN_TOOL}",
+            f"-DMANIFEST={manifest}",
+            f"-DVENDORED={vendored}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert configure.returncode == 0, configure.stderr
+
+    def build_once() -> str:
+        result = subprocess.run(
+            ["ninja", "-C", str(build)], capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout
+
+    assert "Generating toy.cpp" in build_once()
+    assert "Generating toy.cpp" not in build_once()
+    # Touch one fragment (its contents are unchanged, so the unit is unchanged too): its mtime
+    # becomes newer than the output's, so the generator must run. Then its mtime goes back before
+    # the output's, so the next build finds the unit current.
+    fragment = next((vendored.parent / "fragments").rglob("*.inc"))
+    later = time.time() + 120
+    os.utime(fragment, (later, later))
+    assert "Generating toy.cpp" in build_once()
+    earlier = time.time() - 120
+    os.utime(fragment, (earlier, earlier))
+    assert "Generating toy.cpp" not in build_once()
+
+
+def test_cmake_writes_a_depfile_for_every_fragment_unit() -> None:
+    """Each fragment unit's custom command passes --depfile and DEPFILE for the same file."""
+    text = (REPO_ROOT / "src" / "cycles" / "CMakeLists.txt").read_text(encoding="utf-8")
+    outputs = text.count("--output ${PAINTERLY_FRAGMENT_UNITS_DIR}/")
+    assert outputs == 4  # shader_nodes and svm share one foreach command; time, transform, tables
+    assert text.count("--depfile ${PAINTERLY_FRAGMENT_UNITS_DIR}/") == outputs
+    assert text.count("DEPFILE ${PAINTERLY_FRAGMENT_UNITS_DIR}/") == outputs
+    for unit in ("time", "transform", "tables"):
+        assert f"--depfile ${{PAINTERLY_FRAGMENT_UNITS_DIR}}/{unit}.cpp.d" in text
+        assert f"DEPFILE ${{PAINTERLY_FRAGMENT_UNITS_DIR}}/{unit}.cpp.d" in text
+    assert "--depfile ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp.d" in text
+    assert "DEPFILE ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp.d" in text

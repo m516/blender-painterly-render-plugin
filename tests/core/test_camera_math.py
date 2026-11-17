@@ -316,6 +316,8 @@ def test_the_camera_fit_rejects_a_name_blender_does_not_have() -> None:
 # it); ORTHO_CLIP_END is a value of View3D.clip_end, the window half-side is 1.
 ORTHO_CLIP_END = 100.0
 ORTHO_HALF_SIDE = 1.0
+# The near clip of a view in these tests (SPEC §7, R8), any value 0 < clip_start < clip_end.
+VIEW_CLIP_START = 0.5
 # A view matrix with an exact inverse: a translation by integers (world → camera).
 VIEW_TRANSLATION = (-1.0, 2.0, -3.0)
 
@@ -352,10 +354,12 @@ def translation_view() -> np.ndarray:
 def test_a_perspective_view_is_the_window_matrix_and_the_inverse_view() -> None:
     projection = square_projection()
     view = translation_view()
-    kind, raster, camera_to_world, fit = camera_math.view_camera(
-        projection, view, NON_SQUARE_WIDTH, NON_SQUARE_HEIGHT
+    kind, raster, camera_to_world, fit, clip = camera_math.view_camera(
+        projection, view, NON_SQUARE_WIDTH, NON_SQUARE_HEIGHT, VIEW_CLIP_START, ORTHO_CLIP_END
     )
     assert kind == "perspective"
+    # SPEC §7 (R8): a perspective view passes its clip through unchanged.
+    assert clip == (VIEW_CLIP_START, ORTHO_CLIP_END)
     # Exact: the same function on the same input.
     np.testing.assert_array_equal(
         raster, camera_math.raster_to_camera(projection, NON_SQUARE_WIDTH, NON_SQUARE_HEIGHT)
@@ -372,11 +376,13 @@ def test_a_perspective_view_is_the_window_matrix_and_the_inverse_view() -> None:
 def test_an_orthographic_view_starts_its_rays_on_the_near_plane() -> None:
     near = -ORTHO_CLIP_END / 2.0
     projection = orthographic_projection(ORTHO_HALF_SIDE, near, ORTHO_CLIP_END / 2.0)
-    kind, _, camera_to_world, fit = camera_math.view_camera(
-        projection, np.identity(4), SQUARE_SIDE, NON_SQUARE_HEIGHT
+    kind, _, camera_to_world, fit, clip = camera_math.view_camera(
+        projection, np.identity(4), SQUARE_SIDE, NON_SQUARE_HEIGHT, VIEW_CLIP_START, ORTHO_CLIP_END
     )
     assert kind == "orthographic"
     assert fit == "horizontal"
+    # Not a camera view: the near plane is behind the view point, so the clip is (0, clip_end).
+    assert clip == (0.0, ORTHO_CLIP_END)
     # The rotation is untouched and the origin moved to camera z = -near = clip_end / 2 (behind
     # the view point along +Z_cam). The near plane comes out of a float64 4x4 inverse, so the
     # derived bound of this module applies, scaled by the value's size.
@@ -387,9 +393,34 @@ def test_an_orthographic_view_starts_its_rays_on_the_near_plane() -> None:
     )
 
 
+def test_an_orthographic_camera_view_keeps_its_origin_and_clip() -> None:
+    """In camera view the window matrix holds the camera's near plane, so nothing is shifted: the
+    origin stays at the view point and the clip is the camera's (SPEC §7, R8)."""
+    projection = orthographic_projection(ORTHO_HALF_SIDE, -0.25, 40.0)
+    kind, _, camera_to_world, _, clip = camera_math.view_camera(
+        projection,
+        translation_view(),
+        SQUARE_SIDE,
+        NON_SQUARE_HEIGHT,
+        VIEW_CLIP_START,
+        ORTHO_CLIP_END,
+        camera_view=True,
+    )
+    assert kind == "orthographic"
+    assert clip == (VIEW_CLIP_START, ORTHO_CLIP_END)
+    expected = np.identity(4)
+    expected[:3, 3] = [-value for value in VIEW_TRANSLATION]
+    np.testing.assert_array_equal(camera_to_world, expected)
+
+
 def test_a_tall_region_fits_its_height() -> None:
-    _, _, _, fit = camera_math.view_camera(
-        square_projection(), np.identity(4), NON_SQUARE_HEIGHT, NON_SQUARE_WIDTH
+    _, _, _, fit, _ = camera_math.view_camera(
+        square_projection(),
+        np.identity(4),
+        NON_SQUARE_HEIGHT,
+        NON_SQUARE_WIDTH,
+        VIEW_CLIP_START,
+        ORTHO_CLIP_END,
     )
     assert fit == "vertical"
 
@@ -398,7 +429,9 @@ def test_a_projection_of_neither_kind_is_refused() -> None:
     projection = square_projection()
     projection[3] = [0.0, 0.0, -1.0, 1.0]
     try:
-        camera_math.view_camera(projection, np.identity(4), SQUARE_SIDE, SQUARE_SIDE)
+        camera_math.view_camera(
+            projection, np.identity(4), SQUARE_SIDE, SQUARE_SIDE, VIEW_CLIP_START, ORTHO_CLIP_END
+        )
     except ValueError as error:
         assert "neither perspective" in str(error)
     else:

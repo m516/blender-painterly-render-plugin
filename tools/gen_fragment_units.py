@@ -9,6 +9,13 @@ get_node_type(), so that linking it links every node type.
 
 Usage:
   gen_fragment_units.py --manifest PATH --vendored PATH --unit NAME (--output PATH | --check PATH)
+                        [--depfile PATH]
+
+With --depfile (only with --output), the command also writes a Makefile-style depfile,
+"OUTPUT: INPUT...", that names every file the unit was built from: the manifest, VENDORED.toml and
+the .inc file of each fragment of the unit. CMake reads it through add_custom_command(DEPFILE), so
+the build rebuilds the unit when any of them changes. The list is the one this script derives, not
+a second copy of it.
 
 Exit status: 0 on success; 1, with "gen_fragment_units: <message>" on stderr, on any error.
 Stdlib only (argparse, hashlib, pathlib, re, sys, tomllib).
@@ -143,10 +150,15 @@ def _fragments(vendored: dict, upstream_path: str) -> list[dict]:
     return mine
 
 
+def _fragment_path(directory: Path, table: dict) -> Path:
+    """The .inc file of one fragment entry, under the fragments directory."""
+    return directory / f"{table['name']}.inc"
+
+
 def _fragment_bytes(directory: Path, table: dict) -> bytes:
     """The bytes of one fragment's .inc file, checked against the entry's sha256."""
     name = table["name"]
-    path = directory / f"{name}.inc"
+    path = _fragment_path(directory, table)
     try:
         data = path.read_bytes()
     except OSError as err:
@@ -159,8 +171,12 @@ def _fragment_bytes(directory: Path, table: dict) -> bytes:
     return data
 
 
-def generate(manifest: Path, vendored: Path, unit: str) -> str:
-    """The text of one generated translation unit. Raises GenError on any broken input."""
+def generate(manifest: Path, vendored: Path, unit: str, reads: list[Path] | None = None) -> str:
+    """The text of one generated translation unit. Raises GenError on any broken input.
+
+    When reads is a list, the files the unit was built from are appended to it: manifest, vendored
+    and the .inc file of each fragment, in that order. They are appended only on success.
+    """
     units = _load_toml(manifest, "manifest")
     upstream_path, includes, node_registry = _unit(units, unit, manifest)
     tables = _fragments(_load_toml(vendored, "vendored manifest"), upstream_path)
@@ -183,6 +199,8 @@ def generate(manifest: Path, vendored: Path, unit: str) -> str:
         parts.append(f"/* {upstream_path}:{first}-{last} */\n")
         parts.append(_fragment_bytes(directory, table).decode("utf-8"))
         parts.append("\n")
+    if reads is not None:
+        reads.extend([manifest, vendored, *(_fragment_path(directory, table) for table in tables)])
     if node_registry:
         anchor_lines = "".join(
             f"      {table['anchor']}::get_node_type(),\n"
@@ -193,6 +211,18 @@ def generate(manifest: Path, vendored: Path, unit: str) -> str:
         parts.append("\n")
     parts.append("CCL_NAMESPACE_END\n")
     return "".join(parts)
+
+
+def depfile_text(output: Path, inputs: list[Path]) -> str:
+    """A Makefile-style depfile, "OUTPUT: INPUT...", that CMake's DEPFILE and Ninja read.
+
+    Spaces, "$" and "#" are escaped as make and Ninja expect them.
+    """
+
+    def escape(path: Path) -> str:
+        return str(path).replace("$", "$$").replace(" ", "\\ ").replace("#", "\\#")
+
+    return f"{escape(output)}: {' '.join(escape(path) for path in inputs)}\n"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -207,14 +237,21 @@ def build_parser() -> argparse.ArgumentParser:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--output", type=Path, help="write the unit here, creating parents")
     group.add_argument("--check", type=Path, help="compare an existing file with the unit")
+    parser.add_argument(
+        "--depfile", type=Path, help="with --output, also write the inputs as a depfile here"
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run one command and return its exit status: 0 on success, 1 on any GenError."""
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.depfile is not None and args.output is None:
+        parser.error("--depfile needs --output")
     try:
-        text = generate(args.manifest, args.vendored, args.unit)
+        reads: list[Path] = []
+        text = generate(args.manifest, args.vendored, args.unit, reads)
         data = text.encode("utf-8")
         if args.output is not None:
             try:
@@ -222,6 +259,12 @@ def main(argv: list[str] | None = None) -> int:
                 args.output.write_bytes(data)
             except OSError as err:
                 raise GenError(f"cannot write {args.output}: {err}") from err
+            if args.depfile is not None:
+                try:
+                    args.depfile.parent.mkdir(parents=True, exist_ok=True)
+                    args.depfile.write_text(depfile_text(args.output, reads), encoding="utf-8")
+                except OSError as err:
+                    raise GenError(f"cannot write {args.depfile}: {err}") from err
         else:
             try:
                 existing = args.check.read_bytes()

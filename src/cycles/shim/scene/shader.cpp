@@ -55,9 +55,15 @@ ShaderManager::ShaderManager() : thin_film_table_offset_(TABLE_OFFSET_INVALID)
 {
   /* Upstream's constructor calls init_xyz_transforms() (scene/shader.cpp:455-460, 995-1023).
    * Built without OCIO, ColorSpaceManager::get_xyz_to_scene_linear_rgb() returns
-   * get_xyz_to_rec709() (util/colorspace.cpp:739, 792), the matrix below
-   * (util/colorspace.cpp:687-703). This shim keeps only rgb_to_y, the Y row of its inverse
-   * (scene/shader.cpp:1018-1019), and the thin-film table (scene/shader.cpp:1022). */
+   * get_xyz_to_rec709() (util/colorspace.cpp:739, 792), the matrix of reset_xyz_transforms().
+   * Painterly's add-on passes the working space's rows instead (V1X-COLOUR-ROWS). */
+  reset_xyz_transforms();
+}
+
+/* V1X-COLOUR-ROWS: the rows of a build without OCIO (util/colorspace.cpp:687-703 and the
+ * lin_rec709_scene identity of scene/shader.cpp:1001-1007). */
+void ShaderManager::reset_xyz_transforms()
+{
   const Transform xyz_to_rgb = make_transform(3.2404542f,
                                               -1.5371385f,
                                               -0.4985314f,
@@ -70,17 +76,31 @@ ShaderManager::ShaderManager() : thin_film_table_offset_(TABLE_OFFSET_INVALID)
                                               -0.2040259f,
                                               1.0572252f,
                                               0.0f);
-  const Transform rgb_to_xyz = transform_inverse(xyz_to_rgb);
-  rgb_to_y = make_float3(rgb_to_xyz.y);
+  const Transform rec709_to_rgb = make_transform(
+      1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+  set_xyz_transforms(xyz_to_rgb, rec709_to_rgb);
+}
 
-  /* scene/shader.cpp:1001-1007 (lin_rec709_scene) and :1014-1019. The identity rows are the
-   * definition of the Rec.709 working space: rec709_to_* maps Rec.709 to itself. */
+/* V1X-COLOUR-ROWS: scene/shader.cpp:995-1023 (init_xyz_transforms) after its two matrices are
+ * known. The shim has no OCIO, so the caller supplies the matrices. */
+void ShaderManager::set_xyz_transforms(const Transform &xyz_to_rgb, const Transform &rec709_to_rgb)
+{
+  /* scene/shader.cpp:1001-1019: the rec709_to_* rows and the xyz_to_* rows. */
+  rec709_to_r = make_float3(rec709_to_rgb.x);
+  rec709_to_g = make_float3(rec709_to_rgb.y);
+  rec709_to_b = make_float3(rec709_to_rgb.z);
+  is_rec709 = (rec709_to_r.x == 1.0f && rec709_to_r.y == 0.0f && rec709_to_r.z == 0.0f &&
+               rec709_to_g.x == 0.0f && rec709_to_g.y == 1.0f && rec709_to_g.z == 0.0f &&
+               rec709_to_b.x == 0.0f && rec709_to_b.y == 0.0f && rec709_to_b.z == 1.0f);
+
   xyz_to_r = make_float3(xyz_to_rgb.x);
   xyz_to_g = make_float3(xyz_to_rgb.y);
   xyz_to_b = make_float3(xyz_to_rgb.z);
-  rec709_to_r = make_float3(1.0f, 0.0f, 0.0f);
-  rec709_to_g = make_float3(0.0f, 1.0f, 0.0f);
-  rec709_to_b = make_float3(0.0f, 0.0f, 1.0f);
+
+  /* scene/shader.cpp:1020-1021: the Y row of the inverse, and the XYZ of RGB white. */
+  const Transform rgb_to_xyz = transform_inverse(xyz_to_rgb);
+  rgb_to_y = make_float3(rgb_to_xyz.y);
+  white_xyz = transform_direction(&rgb_to_xyz, one_float3());
 
   compute_thin_film_table(xyz_to_rgb);
 }

@@ -112,17 +112,20 @@ class _RecordingScene:
         self.orthographic: dict[str, object] | None = None
         self.spiral_object: np.ndarray | None = None
 
-    def set_camera_perspective(self, width, height, raster_to_camera, camera_to_world, fit) -> None:
+    def set_camera_perspective(
+        self, width, height, raster_to_camera, camera_to_world, fit, clip=(0.0, 1.0e30)
+    ) -> None:
         self.perspective = {
             "width": width,
             "height": height,
             "raster_to_camera": raster_to_camera,
             "camera_to_world": camera_to_world,
             "fit": fit,
+            "clip": clip,
         }
 
     def set_camera_orthographic(
-        self, width, height, raster_to_camera, camera_to_world, fit
+        self, width, height, raster_to_camera, camera_to_world, fit, clip=(0.0, 1.0e30)
     ) -> None:
         self.orthographic = {
             "width": width,
@@ -130,6 +133,7 @@ class _RecordingScene:
             "raster_to_camera": raster_to_camera,
             "camera_to_world": camera_to_world,
             "fit": fit,
+            "clip": clip,
         }
 
     def set_spiral_object(self, rotation) -> None:
@@ -284,6 +288,27 @@ def test_the_perspective_camera_reaches_the_core_as_the_card_says(camera_scene) 
         camera["camera_to_world"],
         np.array(scene.camera.matrix_world.normalized(), dtype=np.float64),
     )
+
+
+def test_the_camera_clip_reaches_the_core_for_both_projections(camera_scene) -> None:
+    """SPEC §7 (R8): the camera's clip_start and clip_end are the core's clip, in both types.
+
+    Blender's default clip (0.1, 1000) is replaced here by (0.5, 50), so the test sees the values
+    the camera data holds and not a default.
+    """
+    camera_data = camera_scene["data"]
+    camera_data.clip_start = 0.5
+    camera_data.clip_end = 50.0
+    recorded = _RecordingScene()
+    sync.sync_camera(recorded, _depsgraph(), camera_scene["settings"], WIDTH, HEIGHT)
+    assert recorded.perspective is not None
+    assert recorded.perspective["clip"] == (0.5, 50.0)
+
+    camera_data.type = "ORTHO"
+    recorded = _RecordingScene()
+    sync.sync_camera(recorded, _depsgraph(), camera_scene["settings"], WIDTH, HEIGHT)
+    assert recorded.orthographic is not None
+    assert recorded.orthographic["clip"] == (0.5, 50.0)
 
 
 def test_the_four_outer_frame_corners_match_view_frame(camera_scene) -> None:

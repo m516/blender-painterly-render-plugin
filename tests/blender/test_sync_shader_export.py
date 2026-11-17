@@ -16,7 +16,12 @@ import bpy
 import pytest
 from mathutils import Matrix
 from painterly.sync import image as sync_image
-from painterly.sync.shader.export import _export_images, export_graph
+from painterly.sync.shader.export import (
+    BUMP_MESSAGE,
+    _export_images,
+    batch_19_messages,
+    export_graph,
+)
 from painterly.sync.shader.flatten import (
     OUTPUT_NODE,
     FlatLink,
@@ -326,3 +331,90 @@ def test_a_shared_image_with_two_extensions_is_added_once_per_extension(monkeypa
         assert core.extensions == ["repeat", "clip"]
     finally:
         bpy.data.images.remove(image)
+
+
+def _principled_plane(tmp_path, name: str, *, hair: bool):
+    """A Principled BSDF on the surface, and, when ``hair``, an unconnected Hair BSDF beside it."""
+    material = _material(name)
+    tree = material.node_tree
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
+    tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    if hair:
+        _node(tree, "ShaderNodeBsdfHair", "hair")
+    return _reload(tmp_path, material).materials[0].node_tree
+
+
+def test_an_unconnected_hair_bsdf_is_dropped_and_the_principled_graph_exports(tmp_path) -> None:
+    """E17: a Hair BSDF with no link to the output has no row, and Cycles removes it unchecked.
+
+    Cycles' ShaderGraph::clean removes every node the output does not reach
+    (shader_graph.cpp:801-860), so the export is the export of the same material without the Hair
+    BSDF, and nothing raises.
+    """
+    with_hair = _export(_principled_plane(tmp_path, "e17 hair", hair=True))
+    assert with_hair == _export(_principled_plane(tmp_path, "e17 control", hair=False))
+    nodes, links = with_hair
+    assert len(nodes) == 1
+    assert links == [(0, "BSDF", -1, "Surface")]
+
+
+def test_an_unconnected_unknown_node_inside_a_group_is_dropped(tmp_path) -> None:
+    """E18: a group whose Hair BSDF feeds nothing exports the Emission the output reaches, as E9.
+
+    The group's Hair BSDF is never linked to its Group Output, so the output does not reach it; the
+    instance's Shader is the Emission, and the export is E9's emission with its links.
+    """
+    _fresh(bpy.data.node_groups, "e18 group")
+    group = bpy.data.node_groups.new("e18 group", "ShaderNodeTree")
+    group.interface.new_socket("Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
+    emit = _node(group, "ShaderNodeEmission", "emit")
+    _node(group, "ShaderNodeBsdfHair", "hair")
+    group_output = _node(group, "NodeGroupOutput", "group output")
+    group.links.new(emit.outputs["Emission"], group_output.inputs["Shader"])
+    material = _material("e18 plane")
+    tree = material.node_tree
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    instance = _node(tree, "ShaderNodeGroup", "grp")
+    instance.node_tree = group
+    tree.links.new(instance.outputs["Shader"], output.inputs["Surface"])
+    loaded = _reload(tmp_path, material).materials[0].node_tree
+    assert _export(loaded) == (
+        [("emission", {}, {"Color": (1.0, 1.0, 1.0), "Strength": 1.0})],
+        [(0, "Emission", -1, "Surface")],
+    )
+
+
+def test_a_reached_unknown_node_still_raises_beside_an_unreached_one(tmp_path) -> None:
+    """E19: the Hair BSDF is created first, so a walk that ignored reachability would name it.
+
+    The Sheen BSDF feeds the surface, so the output reaches it and the export raises naming Sheen.
+    """
+    material = _material("e19 plane")
+    tree = material.node_tree
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    _node(tree, "ShaderNodeBsdfHair", "hair")
+    sheen = _node(tree, "ShaderNodeBsdfSheen", "sheen")
+    tree.links.new(sheen.outputs["BSDF"], output.inputs["Surface"])
+    loaded = _reload(tmp_path, material).materials[0].node_tree
+    with pytest.raises(PainterlyUnknownNode) as error:
+        _export(loaded)
+    assert error.value.node_name == "sheen"
+
+
+def test_an_unreached_bump_gives_no_batch_19_warning(tmp_path) -> None:
+    """E20: the Bump warning is for a node the output reaches; an unlinked Bump gives none."""
+    material = _material("e20 plane")
+    tree = material.node_tree
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
+    tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+    _node(tree, "ShaderNodeBump", "bump")
+    loaded = _reload(tmp_path, material).materials[0].node_tree
+    assert batch_19_messages(flatten_tree(loaded), "e20 plane") == []
+    bump = tree.nodes["bump"]
+    tree.links.new(bump.outputs["Normal"], principled.inputs["Normal"])
+    loaded = _reload(tmp_path, material).materials[0].node_tree
+    assert batch_19_messages(flatten_tree(loaded), "e20 plane") == [
+        BUMP_MESSAGE.format(material="e20 plane", node="bump")
+    ]

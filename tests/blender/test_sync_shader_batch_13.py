@@ -575,7 +575,15 @@ def test_every_enum_value_exports_its_cycles_name(
 ) -> None:
     """Each enum value of the three nodes exports as its Cycles NodeEnum name."""
     tree = _reloaded_tree(tmp_path, getattr(_load_batch_module(), builder))
-    setattr(tree.nodes[name], prop, identifier)
+    node = tree.nodes[name]
+    setattr(node, prop, identifier)
+    # The output must reach the texture, or Cycles' clean removes it. A feature can make the scene's
+    # output socket unavailable (DISTANCE_TO_EDGE, N_SPHERE_RADIUS have no Color), so the texture's
+    # first available output feeds the output's Displacement, which the export keeps by name.
+    output = next(item for item in tree.nodes if item.bl_idname == "ShaderNodeOutputMaterial")
+    tree.links.new(
+        next(s for s in node.outputs if not s.is_unavailable), output.inputs["Displacement"]
+    )
     nodes, _ = export_graph(flatten_tree(tree))
     texture = next(
         node

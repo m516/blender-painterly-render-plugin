@@ -28,7 +28,12 @@ from .material import (
     rgb,
     scaled,
 )
-from .shader.export import export_world, tiled_image_messages, unprovided_output_messages
+from .shader.export import (
+    animated_image_messages,
+    export_world,
+    tiled_image_messages,
+    unprovided_output_messages,
+)
 from .shader.flatten import PainterlyUnsupportedNode, flatten_tree
 from .shader.node_table import PainterlyUnknownNode
 
@@ -119,7 +124,11 @@ def sync_world(scene_core, scene, world_override=None, stats=None, images=None) 
         if _has_cycles_output(world):
             try:
                 flat = flatten_tree(world.node_tree)
-                pending = tiled_image_messages(flat, images) + unprovided_output_messages(flat)
+                pending = (
+                    tiled_image_messages(flat, images)
+                    + animated_image_messages(flat)
+                    + unprovided_output_messages(flat)
+                )
                 export_world(scene_core, flat, images)
             except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
                 record(fallback_message(error, f"the world {world.name!r}"))

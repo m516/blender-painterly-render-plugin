@@ -60,7 +60,9 @@ struct PainterlyLobeChoice {
  * rng_unit(seed, PURPOSE_CLOSURE, depth, row, col, pass). When every s is 0 the choice is uniform.
  * The returned weight is w_k / p_k. `lobes` is the hit's lobe list, `num_lobes` >= 1: a constant
  * material's (kg->lobes + lobe_offset) or a node material's, from the SVM at the hit
- * (painterly/kernel/integrator/path.h). kg is read for the seed and for the bounce knob. */
+ * (painterly/kernel/integrator/path.h). kg is read for the seed and for the bounce knob.
+ * `depth` is the vertex index of the hit: the non-transparent depth plus the transparent depth in
+ * bounce = cycles (SPEC §6), which is the non-transparent depth in smallpaint mode. */
 ccl_device_inline PainterlyLobeChoice painterly_choose_lobe(PainterlyGlobals kg,
                                                             const KernelPainterlyLobe *lobes,
                                                             const int num_lobes,

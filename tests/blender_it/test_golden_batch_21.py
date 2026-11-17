@@ -171,14 +171,16 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
     )
 
 
-# The scenes that meet the band (NODES-batch-21.md, "Results"). The other seven registered scenes
-# (mix_legacy_overlay, mix_legacy_add_clamp, radial_tiling, light_falloff_linear,
-# light_falloff_constant_smooth, gabor_2d, gabor_3d) miss it and are in its "Golden gaps" table.
+# The scenes that meet the band (NODES-batch-21.md "Results"; Light Falloff Linear since CAMCLIP).
+# The other seven registered scenes (mix_legacy_overlay, mix_legacy_add_clamp, radial_tiling,
+# light_falloff_constant_smooth, gabor_2d, gabor_3d, and vector_curves, V1X-VECCURVES) miss it and
+# are in the "Golden gaps" table of their commit messages.
 PASSING_SCENES = (
     "float_curve",
     "mix_legacy_multiply",
     "mix_legacy_hue",
     "normal",
+    "light_falloff_linear",
 )
 
 

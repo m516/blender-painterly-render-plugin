@@ -55,10 +55,13 @@ includes = [
   # svm_node_normal_map and svm_node_tangent are in kernel/svm/tex_coord.h, and svm_node_set_normal in
   # kernel/svm/closure.h, both already included.
   "kernel/svm/displace.h",
+  # V1X-ATTRS: the Vertex Color evaluator (kernel/svm/svm.h:75, the Color Attribute node).
+  "kernel/svm/vertex_color.h",
   # V1X-N21: the Gabor, Light Falloff, Normal and Radial Tiling evaluators, in the order of kernel/svm/svm.h:49-65.
-  # light_path.h also defines svm_node_light_path, a template that no case instantiates (NODE_LIGHT_PATH stays in
-  # `unsupported`).
   "kernel/svm/gabor.h",
+  # V1X-LIGHTPATH: the path state a node graph sees (SPEC §6, R2). Its integrator_state_* overloads must precede
+  # light_path.h, because svm_node_light_path calls them with a nullptr state (path_state.h, "The include order").
+  "painterly/kernel/integrator/path_state.h",
   "kernel/svm/light_path.h",
   "kernel/svm/normal.h",
   "kernel/svm/radial_tiling.h",
@@ -115,6 +118,8 @@ cases = [
   "NODE_TEX_COORD_DERIVATIVE",
   "NODE_ATTR",
   "NODE_ATTR_DERIVATIVE",
+  # V1X-ATTRS: the Color Attribute node (VertexColorNode::compile emits NODE_VERTEX_COLOR only).
+  "NODE_VERTEX_COLOR",
   "NODE_TEX_NOISE",
   "NODE_TEX_GRADIENT",
   "NODE_TEX_VORONOI",
@@ -129,6 +134,9 @@ cases = [
   "NODE_CLOSURE_BACKGROUND",
   "NODE_CLOSURE_WEIGHT",
   "NODE_MIX_CLOSURE",
+  # V1X-HOLDOUT: the Holdout closure (HoldoutNode::compile, scene/shader_nodes.cpp:3193-3206). Its
+  # NODE_CLOSURE_SET_WEIGHT is already a case above.
+  "NODE_CLOSURE_HOLDOUT",
   # T6.8: Image Texture (flat and box projection) and Environment Texture, with their derivative variants.
   "NODE_TEX_IMAGE",
   "NODE_TEX_IMAGE_DERIVATIVE",
@@ -165,6 +173,8 @@ cases = [
   "NODE_NORMAL",
   "NODE_LIGHT_FALLOFF",
   "NODE_RADIAL_TILING",
+  # V1X-LIGHTPATH: Light Path (kernel/svm/svm.h:391-399), the Geometry Backfacing output included.
+  "NODE_LIGHT_PATH",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).
@@ -172,7 +182,6 @@ cases = [
 # Each reason says who emits the type. tools/gen_svm_switch.py checks this list and emits nothing for it;
 # tests/core/test_svm_nodes_manifest.py checks it against the emit sites in third_party/cycles.
 unsupported = [
-  { node = "NODE_LIGHT_PATH", reason = "GeometryNode::compile, for the Backfacing output" },
   { node = "NODE_VECTOR_TRANSFORM", reason = "VectorTransformNode::compile" },
   { node = "NODE_ENTER_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },
   { node = "NODE_LEAVE_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },

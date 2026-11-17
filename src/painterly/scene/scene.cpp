@@ -3,6 +3,7 @@
 
 #include "painterly/scene/scene.h"
 
+#include <algorithm>
 #include <climits>
 #include <cstdint>
 #include <mutex>
@@ -52,6 +53,14 @@ size_t PainterlyScene::lock_acquisitions() const
   return lock_acquisitions_;
 }
 
+void PainterlyScene::set_colour_rows(const float xyz_to_rgb[9], const float rec709_to_rgb[9])
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  std::copy(xyz_to_rgb, xyz_to_rgb + 9, colour_xyz_to_rgb_.begin());
+  std::copy(rec709_to_rgb, rec709_to_rgb + 9, colour_rec709_to_rgb_.begin());
+  colour_rows_set_ = true;
+}
+
 void PainterlyScene::clear()
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
@@ -65,6 +74,7 @@ void PainterlyScene::clear()
   next_object_id_ = 0;
   has_spiral_object_ = false;
   spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
+  colour_rows_set_ = false;
   /* A material index must not outlive the shaders it names. The next device update frees and
    * rebuilds cycles_->dscene. */
   cycles_->shaders.clear();
@@ -210,10 +220,12 @@ ImageHandle PainterlyScene::image_handle(const int image) const
   return image_handles_[size_t(image)];
 }
 
-int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph)
+int PainterlyScene::add_shader(std::unique_ptr<ShaderGraph> graph, const int pass_index)
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
   unique_ptr<Shader> shader = make_unique<Shader>();
+  /* Cycles' Shader::pass_id (scene/shader.cpp:79), which device_update writes to KernelShader. */
+  shader->set_pass_id(pass_index);
   /* A null graph is stored as is: the shader manager reports it at device_update (TQ.4 F5).
    * Shader::set_graph would dereference it (scene/shader.cpp:283-312 reads graph->output()). */
   if (graph != nullptr) {
@@ -280,7 +292,9 @@ int PainterlyScene::add_mesh(const std::vector<float> &vertices,
                              const std::vector<int> &tri_material,
                              const std::vector<float> &corner_normals,
                              const std::vector<float> &corner_uvs,
-                             const std::vector<float> &generated)
+                             const std::vector<float> &generated,
+                             const std::vector<PainterlyMeshAttribute> &attributes,
+                             const std::vector<uint8_t> &tri_smooth)
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
   PainterlyMesh mesh;
@@ -290,6 +304,8 @@ int PainterlyScene::add_mesh(const std::vector<float> &vertices,
   mesh.corner_normals = corner_normals;
   mesh.corner_uvs = corner_uvs;
   mesh.generated = generated;
+  mesh.attributes = attributes;
+  mesh.tri_smooth = tri_smooth;
   mesh.validate();
   meshes.push_back(std::move(mesh));
   return int(meshes.size()) - 1;
@@ -297,7 +313,11 @@ int PainterlyScene::add_mesh(const std::vector<float> &vertices,
 
 int PainterlyScene::add_object(const int mesh,
                                const float object_to_world[12],
-                               const int object_id)
+                               const int object_id,
+                               const double3 color,
+                               const double alpha,
+                               const int pass_index,
+                               const uint32_t random_id)
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
   if (mesh < 0 || size_t(mesh) >= meshes.size()) {
@@ -309,8 +329,50 @@ int PainterlyScene::add_object(const int mesh,
     object.object_to_world[i] = object_to_world[i];
   }
   object.object_id = painterly_resolve_object_id(object_id, next_object_id_);
+  object.color[0] = float(color.x);
+  object.color[1] = float(color.y);
+  object.color[2] = float(color.z);
+  object.alpha = float(alpha);
+  object.pass_index = pass_index;
+  object.random_id = random_id;
   objects.push_back(object);
   return int(objects.size()) - 1;
+}
+
+/* The live object an index of set_object_transform or remove_object names (V1X-VIEWPORTEDITS).
+ * Throws for an index add_object did not return, and for a removed object. The caller holds the
+ * scene's mutex. */
+static PainterlyObject &painterly_live_object(std::vector<PainterlyObject> &objects,
+                                              const int object,
+                                              const char *caller)
+{
+  if (object < 0 || size_t(object) >= objects.size()) {
+    throw std::invalid_argument(std::string(caller) + ": object index " + std::to_string(object) +
+                                " is out of range");
+  }
+  PainterlyObject &target = objects[size_t(object)];
+  if (target.removed) {
+    throw std::invalid_argument(std::string(caller) + ": object " + std::to_string(object) +
+                                " was removed");
+  }
+  return target;
+}
+
+void PainterlyScene::set_object_transform(const int object, const float object_to_world[12])
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  PainterlyObject &target = painterly_live_object(
+      objects, object, "PainterlyScene::set_object_transform");
+  /* The same 3x4 layout add_object stores; device_update reads it at the next update. */
+  for (int i = 0; i < 12; i++) {
+    target.object_to_world[i] = object_to_world[i];
+  }
+}
+
+void PainterlyScene::remove_object(const int object)
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  painterly_live_object(objects, object, "PainterlyScene::remove_object").removed = true;
 }
 
 void PainterlyScene::set_camera_smallpaint(const int width, const int height)
@@ -319,26 +381,58 @@ void PainterlyScene::set_camera_smallpaint(const int width, const int height)
   camera.set_smallpaint(width, height);
 }
 
+namespace {
+
+/* SPEC §7 (R8): the clip must satisfy 0 <= clip_start < clip_end. NaN fails both comparisons,
+ * so it is refused too. */
+void check_camera_clip(const double clip_start, const double clip_end)
+{
+  if (!(0.0 <= clip_start && clip_start < clip_end)) {
+    throw std::invalid_argument(
+        "Scene.set_camera: the clip must satisfy 0 <= clip_start < clip_end");
+  }
+}
+
+}  // namespace
+
 void PainterlyScene::set_camera_perspective(const int width,
                                             const int height,
                                             const double raster_to_camera[16],
                                             const double camera_to_world[12],
-                                            const PainterlyCameraFit fit)
+                                            const PainterlyCameraFit fit,
+                                            const double clip_start,
+                                            const double clip_end)
 {
+  check_camera_clip(clip_start, clip_end);
   const std::unique_lock<std::mutex> lock = lock_scene();
-  camera.set_projective(
-      PAINTERLY_CAMERA_PERSPECTIVE, width, height, raster_to_camera, camera_to_world, fit);
+  camera.set_projective(PAINTERLY_CAMERA_PERSPECTIVE,
+                        width,
+                        height,
+                        raster_to_camera,
+                        camera_to_world,
+                        fit,
+                        clip_start,
+                        clip_end);
 }
 
 void PainterlyScene::set_camera_orthographic(const int width,
                                              const int height,
                                              const double raster_to_camera[16],
                                              const double camera_to_world[12],
-                                             const PainterlyCameraFit fit)
+                                             const PainterlyCameraFit fit,
+                                             const double clip_start,
+                                             const double clip_end)
 {
+  check_camera_clip(clip_start, clip_end);
   const std::unique_lock<std::mutex> lock = lock_scene();
-  camera.set_projective(
-      PAINTERLY_CAMERA_ORTHOGRAPHIC, width, height, raster_to_camera, camera_to_world, fit);
+  camera.set_projective(PAINTERLY_CAMERA_ORTHOGRAPHIC,
+                        width,
+                        height,
+                        raster_to_camera,
+                        camera_to_world,
+                        fit,
+                        clip_start,
+                        clip_end);
 }
 
 void PainterlyScene::set_background(const double3 radiance)

@@ -100,12 +100,21 @@ PainterlyPathTrace::PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
   if (p.max_depth < 1) {
     throw std::invalid_argument("PainterlyPathTrace: max_depth must be >= 1");
   }
+  /* transparent_max_depth >= 0 (SPEC §6, §8). A negative budget would size the scratch below zero.
+   */
+  if (p.transparent_max_depth < 0) {
+    throw std::invalid_argument("PainterlyPathTrace: transparent_max_depth must be >= 0");
+  }
   check_buffers();
   /* Each worker sizes its own scratch in place. Copying one vector into all of them would also
    * copy it through the allocator, and GCC 13 warns about that copy (-Wstringop-overread). */
   scratch_.resize(size_t(pool.num_threads()));
   for (std::vector<PainterlyPathVertex> &worker_scratch : scratch_) {
-    worker_scratch.resize(size_t(p.max_depth));
+    /* SPEC §6: a path records at most max_depth + 1 + max(transparent_max_depth, 1) vertices
+     * (painterly_scratch_vertices, path.h). The max(·, 1) is Cycles' one crossing at a knob of 0
+     * (path_state.h:123). The +1 is the last non-transparent hit's VERTEX_END (bounce = cycles).
+     */
+    worker_scratch.resize(painterly_scratch_vertices(p));
   }
 }
 

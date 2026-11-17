@@ -1,6 +1,6 @@
 """The golden tests of node batch 18 (V1X-N18): Fresnel, Layer Weight, Object Info, Camera Data.
 
-Each test renders one of the five scenes of ``golden_batch_18_scenes.py``, registered in
+Each test renders one of the seven scenes of ``golden_batch_18_scenes.py``, registered in
 ``golden_scenes.GOLDEN_SCENES`` under its node's name, with B9's ``render_golden.py``, and decides
 it with B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no
 zip from ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``.
@@ -193,6 +193,36 @@ def test_the_camera_data_view_distance_matches_cycles(tmp_path: Path) -> None:
 
 
 @pytest.mark.slow
+def test_the_camera_data_view_vector_matches_cycles(tmp_path: Path) -> None:
+    """Camera Data's View Vector through a Mapping (view_vector_scene) meets the rule."""
+    _render_and_decide(tmp_path, "view_vector")
+
+
+@pytest.mark.slow
+def test_the_camera_data_view_z_depth_matches_cycles(tmp_path: Path) -> None:
+    """Camera Data's View Z Depth on the tilted plane (view_z_depth_scene) meets the rule."""
+    _render_and_decide(tmp_path, "view_z_depth")
+
+
+@pytest.mark.slow
+def test_the_smooth_sphere_fresnel_matches_cycles(tmp_path: Path) -> None:
+    """Fresnel's Fac on the smooth sphere (N varies over the frame, R4 packing) meets the rule."""
+    _render_and_decide(tmp_path, "smooth_sphere_fresnel")
+
+
+@pytest.mark.slow
+def test_the_smooth_sphere_layer_weight_fresnel_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Fresnel output on the smooth sphere meets the rule."""
+    _render_and_decide(tmp_path, "smooth_sphere_layer_weight_fresnel")
+
+
+@pytest.mark.slow
+def test_the_smooth_sphere_layer_weight_facing_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Facing on the smooth sphere (powf branch, Blend 0.3) meets the rule."""
+    _render_and_decide(tmp_path, "smooth_sphere_layer_weight_facing")
+
+
+@pytest.mark.slow
 def test_the_layer_weight_fresnel_back_face_matches_cycles(tmp_path: Path) -> None:
     """Layer Weight's Fresnel seen from the back of the plane meets the rule."""
     _render_and_decide(tmp_path, "layer_weight_fresnel_back_face")
@@ -202,3 +232,33 @@ def test_the_layer_weight_fresnel_back_face_matches_cycles(tmp_path: Path) -> No
 def test_the_layer_weight_facing_back_face_matches_cycles(tmp_path: Path) -> None:
     """Layer Weight's Facing seen from the back of the plane meets the rule."""
     _render_and_decide(tmp_path, "layer_weight_facing_back_face")
+
+
+@pytest.mark.slow
+def test_the_object_info_color_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Color plus the varying term (R10, V1X-OBJINFO) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_color")
+
+
+@pytest.mark.slow
+def test_the_object_info_alpha_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Alpha as an Emission Strength (R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_alpha")
+
+
+@pytest.mark.slow
+def test_the_object_info_index_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Object Index (the object's pass_index, R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_index")
+
+
+@pytest.mark.slow
+def test_the_object_info_material_index_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Material Index (the material's pass_index, R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_material_index")
+
+
+@pytest.mark.slow
+def test_the_object_info_random_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Random (Cycles' hash of the object's name, R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_random")

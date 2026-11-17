@@ -356,7 +356,15 @@ class PainterlyShaderManager : public ShaderManager {
     kfilm->rec709_to_r = make_float4(rec709_to_r);
     kfilm->rec709_to_g = make_float4(rec709_to_g);
     kfilm->rec709_to_b = make_float4(rec709_to_b);
-    kfilm->is_rec709 = 1;
+    /* V1X-COLOUR-ROWS: is_rec709 and white_xyz follow the rows set by set_xyz_transforms
+     * (scene/shader.cpp:747, :1021). */
+    kfilm->is_rec709 = is_rec709 ? 1 : 0;
+    kfilm->white_xyz = make_float4(white_xyz);
+    /* film: of the color space (scene/shader.cpp:736-747), only rgb_to_y (:742). The shim
+     * ShaderManager keeps no other color-space member (card T6.4); NODE_CONVERT reads rgb_to_y
+     * (kernel/util/colorspace.h:34-37). Written before the early return below, as the other
+     * colour-space members are (card V1X-COLOUR-ROWS: the early return skipped it). */
+    kfilm->rgb_to_y = make_float4(rgb_to_y);
     dscene->data.max_closures = MAX_CLOSURE;
 
     if (scene->shaders.empty()) {
@@ -425,10 +433,12 @@ class PainterlyShaderManager : public ShaderManager {
         flag |= SD_HAS_LIGHT_PATH_NODE;
       }
 
-      /* regular shader. Left out: pass_id, constant_emission and cryptomatte_id (:699-708),
-       * which no painterly pass uses; they stay 0. */
+      /* regular shader (:699-708). pass_id is the Material Index of Object Info (R10): the
+       * shader's Cycles pass_id. Left out: constant_emission and cryptomatte_id, which no
+       * painterly pass uses; they stay 0. */
       *kshader = KernelShader{};
       kshader->flags = flag;
+      kshader->pass_id = shader->get_pass_id();
       kshader++;
 
       has_transparent_shadow |= (flag & SD_HAS_TRANSPARENT_SHADOW) != 0;
@@ -448,11 +458,6 @@ class PainterlyShaderManager : public ShaderManager {
      * 785-796). */
     kintegrator->caustics_reflective = true;
     kintegrator->caustics_refractive = true;
-
-    /* film: of the color space (:736-747), only rgb_to_y (:742). The shim ShaderManager keeps
-     * no other color-space member (card T6.4); NODE_CONVERT reads rgb_to_y
-     * (kernel/util/colorspace.h:34-37). */
-    kfilm->rgb_to_y = make_float4(rgb_to_y);
   }
 };
 

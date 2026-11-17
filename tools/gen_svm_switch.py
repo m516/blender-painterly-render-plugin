@@ -19,6 +19,14 @@ Usage:
                               write the switch to PATH, creating missing directories
   gen_svm_switch.py --manifest PATH --vendored PATH --check PATH
                               compare PATH with the switch that would be generated
+  gen_svm_switch.py --manifest PATH --vendored PATH --output PATH --depfile PATH
+                              as --output, and also write a Makefile-style depfile
+
+With --depfile (only with --output), the command also writes "OUTPUT: INPUT...", naming every file
+the switch was built from: the manifest, VENDORED.toml, and each .inc file the switch reads (the
+macro, head and tail fragments and the case fragment of each case). CMake reads it through
+add_custom_command(DEPFILE), so the build rebuilds the switch when any of them changes. The list
+is the one this script derives, not a second copy of it.
 
 Exit status: 0 on success, 1 when an input cannot produce the switch (with
 `gen_svm_switch: <message>` on stderr), 2 on a usage error. The output depends only on its two
@@ -171,6 +179,11 @@ def _fragments(vendored: Path) -> dict[str, dict[str, object]]:
     return entries
 
 
+def _fragment_path(directory: Path, name: str) -> Path:
+    """The .inc file of one fragment, under the fragments directory."""
+    return directory / f"{name}.inc"
+
+
 def _fragment_text(
     name: str, entries: dict[str, dict[str, object]], directory: Path
 ) -> tuple[str, str, int, int]:
@@ -178,7 +191,7 @@ def _fragment_text(
     if name not in entries:
         raise GenerateError(f"{name}: no [[fragment]] entry in third_party/cycles/VENDORED.toml")
     table = entries[name]
-    path = directory / f"{name}.inc"
+    path = _fragment_path(directory, name)
     try:
         data = path.read_bytes()
     except OSError as err:
@@ -210,8 +223,13 @@ def _provenance(text: str, upstream_path: str, first: int, last: int) -> str:
     return f"/* {upstream_path}:{first}-{last} */\n{text}"
 
 
-def generate(manifest: Path, vendored: Path) -> str:
-    """The switch text of these two inputs. Every failure raises GenerateError."""
+def generate(manifest: Path, vendored: Path, reads: list[Path] | None = None) -> str:
+    """The switch text of these two inputs. Every failure raises GenerateError.
+
+    When reads is a list, the files the switch was built from are appended to it: manifest,
+    vendored, then the .inc file of the macro, head, each case in upstream order, and tail
+    fragment. They are appended only on success.
+    """
     includes, cases = _manifest(manifest)
     entries = _fragments(vendored)
     directory = vendored.parent / "fragments"
@@ -239,7 +257,25 @@ def generate(manifest: Path, vendored: Path) -> str:
     parts += [f"  table[{case}] = true;\n" for case, _ in blocks]
     parts.append(TABLE_CLOSE)
     parts.append("\nCCL_NAMESPACE_END\n")
+    if reads is not None:
+        fragment_names = [MACRO_FRAGMENT, HEAD_FRAGMENT]
+        fragment_names += [CASE_FRAGMENT_PREFIX + case for case, _ in blocks]
+        fragment_names.append(TAIL_FRAGMENT)
+        fragment_paths = [_fragment_path(directory, name) for name in fragment_names]
+        reads.extend([manifest, vendored, *fragment_paths])
     return "".join(parts)
+
+
+def depfile_text(output: Path, inputs: list[Path]) -> str:
+    """A Makefile-style depfile, "OUTPUT: INPUT...", that CMake's DEPFILE and Ninja read.
+
+    Spaces, "$" and "#" are escaped as make and Ninja expect them.
+    """
+
+    def escape(path: Path) -> str:
+        return str(path).replace("$", "$$").replace(" ", "\\ ").replace("#", "\\#")
+
+    return f"{escape(output)}: {' '.join(escape(path) for path in inputs)}\n"
 
 
 def _write(output: Path, text: str) -> None:
@@ -249,6 +285,15 @@ def _write(output: Path, text: str) -> None:
         output.write_bytes(text.encode("utf-8"))
     except OSError as err:
         raise GenerateError(f"cannot write {output}: {err}") from err
+
+
+def _write_depfile(depfile: Path, output: Path, reads: list[Path]) -> None:
+    """Write the depfile of output, creating missing parent directories."""
+    try:
+        depfile.parent.mkdir(parents=True, exist_ok=True)
+        depfile.write_text(depfile_text(output, reads), encoding="utf-8")
+    except OSError as err:
+        raise GenerateError(f"cannot write {depfile}: {err}") from err
 
 
 def _check(path: Path, text: str) -> None:
@@ -272,16 +317,25 @@ def build_parser() -> argparse.ArgumentParser:
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--output", type=Path, metavar="PATH", help="write the switch here")
     target.add_argument("--check", type=Path, metavar="PATH", help="compare this file with it")
+    parser.add_argument(
+        "--depfile", type=Path, metavar="PATH", help="with --output, also write the inputs here"
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the generator and return its exit status."""
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.depfile is not None and args.output is None:
+        parser.error("--depfile needs --output")
     try:
-        text = generate(args.manifest, args.vendored)
+        reads: list[Path] = []
+        text = generate(args.manifest, args.vendored, reads)
         if args.output is not None:
             _write(args.output, text)
+            if args.depfile is not None:
+                _write_depfile(args.depfile, args.output, reads)
         else:
             _check(args.check, text)
     except GenerateError as err:

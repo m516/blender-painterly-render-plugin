@@ -250,6 +250,55 @@ channel; the Wave scenes are grey, so their three channels are equal.
 The effect of the Wave findings on the Conclusion is in the Conclusion's addendum below. The pre-registered Hypothesis
 H1-H5 and the Method are not changed by this addition.
 
+**Addendum, 2026-11-17: acceptance of meshbake (670df8f) and svmp (c46fb7b) (exploratory; the Results above are
+unchanged).** Prediction: with Cycles' choices (single-user mesh baked into world space, Cycles' intersect filter, and
+P from (u, v) by `triangle_point_from_uv`), Painterly equals `C_centre` bit for bit on `gen`, `gen_baked`, `pos` and
+`pos_baked`. Measured on the branch `task/svmp` at c46fb7b, the 017 scripts unchanged (`render.py prepare cycles`,
+`render.py painterly`, `render.py extra`, `wave_check.py`, `analyse.py`).
+
+- Build: `make.sh extension` at c46fb7b; `dist/painterly-1.0.0-linux_x64.zip`, sha256 `22cc2925…ae93d9`
+  (`out/sha256.txt`), installed into a new profile `out/profile` with `extension install-file -r user_default -e`.
+- Cycles: unchanged scenes and variants; SSE4.2 kernel (`Using default CPU kernels.`). Painterly: this build, units
+  "blender". Every render done twice; both repetitions bit-identical (`results.json:determinism`).
+
+Painterly vs `C_centre` (values differing per channel R/G/B; max |difference| in band units, BAND = 2^-30). The 017
+column is the Results table above, unchanged; the 2026-11-17 column is this build:
+
+| scene | 017 (46ea3d6) | 2026-11-17 (c46fb7b) |
+|---|---|---|
+| gen | 1226/1773/530; 0.251 | 0/0/0; 0 |
+| gen_baked | 0/10/0; 0.125 (1 ulp) | 0/0/0; 0 |
+| pos (Object) | 2762/2688/0; 1.004 | 0/0/0; 0 |
+| pos_baked (Object) | 3235/2688/0; 1.004 | 0/0/0; 0 |
+| magic | 1528/1425/1486; 11.55 | 0/0/0; 0 |
+
+All four predicted comparisons hold: Painterly is bit-identical to `C_centre` on `gen`, `gen_baked`, `pos` and
+`pos_baked`, so Painterly's `P` from `(u, v)` (`pos`, `pos_baked`) and its Generated (`gen`, `gen_baked`) are Cycles'.
+`P` vs `C` (default sample) now has exactly the counts of `C` vs `C_centre` (`gen` 3976/4096/151, 0.753; `pos`
+4096/3925/0, 1.506): the whole Painterly-vs-Cycles difference is the sample position, which the reference's `C` keeps.
+Magic (main stage, and `magic_baked` in the extra stage) also matches `C_centre` bit for bit.
+
+Extra stage (the Wave and Noise scenes, same Generated as their main-stage scenes, now bit-identical for all 4096
+pixels):
+
+| scene | 017 (46ea3d6) P vs C_centre | 2026-11-17 P vs C_centre |
+|---|---|---|
+| noise | 1380/0/0; 1.631 | 0/0/0; 0 |
+| noise_baked | 7/0/0; 0.188 | 0/0/0; 0 |
+| wave_bands | 1372 each; 3.012 | 632 each; 1.004 |
+| wave_bands_baked | 614 each; 1.004 | 612 each; 1.004 |
+| wave_rings | 1294 each; 1.506 | 636 each; 1.004 |
+| wave_rings_baked | 638 each; 1.004 | 637 each; 1.004 |
+
+Noise is now exact. Wave is not: `wave_check.py` puts the residual on the division-versus-reciprocal form again.
+Painterly's Wave render matches the division form on 0 pixels and the reciprocal form differs on 612-637 pixels, the
+same counts as the P vs `C_centre` row, while Cycles' `C_centre` shows the reciprocal pattern (division differs on
+612-637). The Wave residual (1.004 band units) is therefore untouched by meshbake and svmp, and remains Opus's ruling
+from the 2026-11-16 addendum.
+
+Not run: `emulate.py` and `build_emulate.sh` (the emulation in Results is not re-measured on this build).
+No product code was changed; `out/` (renders, profile, logs) is git-ignored.
+
 ## Conclusion
 
 Painterly's Generated differs from Cycles' for two reasons, and the vendored evaluation is not one of them.

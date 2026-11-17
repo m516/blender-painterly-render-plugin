@@ -47,6 +47,9 @@ class PainterlyDeviceScene {
   std::vector<KernelPainterlyMesh> meshes;
   std::vector<int> tri_material;
   std::vector<float> tri_corner_normals;
+  /* One byte per triangle, 1 for a flat triangle whose mesh gave the smooth flag (SMOOTHFLAG);
+   * empty when no mesh has corner normals. Read by painterly_triangle_shading_normal. */
+  std::vector<uint8_t> tri_flat;
 
   /* Cycles' triangle and attribute arrays (BRIEF.md section 1, decision 6; T6.6:259-281): the
    * layout the vendored triangle, attribute and texture-coordinate code reads through kg->cycles.
@@ -58,6 +61,12 @@ class PainterlyDeviceScene {
   std::vector<AttributeMap> cycles_attributes_map;
   std::vector<float2> cycles_attributes_float2;
   std::vector<packed_float3> cycles_attributes_float3;
+  /* The arrays of the named mesh attributes (MESHATTR): one float per element for a k = 1
+   * attribute, a float4 for k = 4, and a uchar4 per corner for a byte colour. A k = 2 or k = 3
+   * attribute uses cycles_attributes_float2 and cycles_attributes_float3. */
+  std::vector<float> cycles_attributes_float;
+  std::vector<float4> cycles_attributes_float4;
+  std::vector<uchar4> cycles_attributes_uchar4;
   /* The Cycles image arrays (CORE-1): copies of the host scene's image_textures and image_info,
    * taken by device_update. The kernel reads these copies and never the host manager's vectors,
    * which a later Scene.add_image may reallocate. cycles_image_pixels holds shared ownership of

@@ -32,6 +32,7 @@
 #include "cycles/shader_node_registry.h"
 #include "graph/node.h"
 #include "graph/node_type.h"
+#include "kernel/types.h"
 #include "painterly/integrator/buffers.h"
 #include "painterly/kernel/sample/sampler.h"
 #include "painterly/kernel/types.h"
@@ -358,6 +359,10 @@ void check_integrator_precondition(const std::string &name, const long long valu
   if (name == "max_depth" && value < 1) {
     throw nb::value_error("set_integrator: max_depth must be >= 1");
   }
+  // SPEC §6, §8: the transparent budget is N >= 0.
+  if (name == "transparent_max_depth" && value < 0) {
+    throw nb::value_error("set_integrator: transparent_max_depth must be >= 0");
+  }
 }
 
 // One knob of a set_integrator call, converted but not yet stored. set_integrator looks up and
@@ -522,6 +527,141 @@ nb::ndarray<nb::numpy, const T, nb::c_contig> cast_array(nb::handle value, const
   return array;
 }
 
+// The domain and std spellings of add_mesh's attributes (_painterly.pyi, AttributeDomain and
+// AttributeStd), with the element and standard they name (kernel/types.h).
+PainterlyAttributeDomain attribute_domain_from_python(const std::string &name)
+{
+  if (name == "vertex") {
+    return PainterlyAttributeDomain::Vertex;
+  }
+  if (name == "face") {
+    return PainterlyAttributeDomain::Face;
+  }
+  if (name == "corner") {
+    return PainterlyAttributeDomain::Corner;
+  }
+  throw nb::value_error(
+      "Scene.add_mesh: an attribute domain is \"vertex\", \"face\" or \"corner\"");
+}
+
+int attribute_standard_from_python(const std::string &name)
+{
+  if (name.empty()) {
+    return ATTR_STD_NONE;
+  }
+  if (name == "uv") {
+    return ATTR_STD_UV;
+  }
+  if (name == "vertex_color") {
+    return ATTR_STD_VERTEX_COLOR;
+  }
+  if (name == "uv_tangent") {
+    return ATTR_STD_UV_TANGENT;
+  }
+  if (name == "uv_tangent_sign") {
+    return ATTR_STD_UV_TANGENT_SIGN;
+  }
+  throw nb::value_error(
+      "Scene.add_mesh: an attribute std is \"\", \"uv\", \"vertex_color\", \"uv_tangent\" or "
+      "\"uv_tangent_sign\"");
+}
+
+// One attribute entry (name, domain, std, data) of add_mesh (MESHATTR, _painterly.pyi). The data
+// is float32 (V, k), (T, k) or (T, 3, k), or uint8 (T, 3, 4) for a byte colour on the corner
+// domain. A wrong dtype raises TypeError and a wrong shape or name ValueError (the pyi's rules).
+PainterlyMeshAttribute mesh_attribute_from_python(nb::handle entry,
+                                                  const size_t num_verts,
+                                                  const size_t num_tris)
+{
+  nb::sequence fields;
+  if (PyUnicode_Check(entry.ptr()) || !nb::try_cast<nb::sequence>(entry, fields) ||
+      nb::len(fields) != 4)
+  {
+    throw nb::type_error("Scene.add_mesh: an attribute is (name, domain, std, data)");
+  }
+  nb::object name_value = fields[0];
+  nb::object domain_value = fields[1];
+  nb::object std_value = fields[2];
+  nb::object data = fields[3];
+  if (!PyUnicode_Check(name_value.ptr()) || !PyUnicode_Check(domain_value.ptr()) ||
+      !PyUnicode_Check(std_value.ptr()))
+  {
+    throw nb::type_error("Scene.add_mesh: an attribute's name, domain and std are strings");
+  }
+  PainterlyMeshAttribute attribute;
+  attribute.name = nb::cast<std::string>(name_value);
+  attribute.domain = attribute_domain_from_python(nb::cast<std::string>(domain_value));
+  attribute.standard = attribute_standard_from_python(nb::cast<std::string>(std_value));
+  const std::string what = "Scene.add_mesh: attribute \"" + attribute.name + "\"";
+
+  nb::ndarray<nb::numpy, const uint8_t, nb::c_contig> bytes;
+  if (nb::try_cast<nb::ndarray<nb::numpy, const uint8_t, nb::c_contig>>(data, bytes, false)) {
+    if (attribute.domain != PainterlyAttributeDomain::Corner) {
+      throw nb::type_error((what + ": a uint8 (byte) array is a corner colour").c_str());
+    }
+    if (bytes.ndim() != 3 || bytes.shape(0) != num_tris ||
+        bytes.shape(1) != PAINTERLY_TRIANGLE_CORNERS || bytes.shape(2) != 4)
+    {
+      throw nb::value_error((what + ": a byte colour has shape (T, 3, 4)").c_str());
+    }
+    attribute.is_byte = true;
+    attribute.components = 4;
+    attribute.bytes.assign(bytes.data(), bytes.data() + bytes.size());
+    return attribute;
+  }
+  const auto values = cast_array<float>(data, what);
+  const size_t rows = attribute.domain == PainterlyAttributeDomain::Vertex ? num_verts : num_tris;
+  const bool corner = attribute.domain == PainterlyAttributeDomain::Corner;
+  if (values.ndim() != (corner ? 3u : 2u) || values.shape(0) != rows ||
+      (corner && values.shape(1) != PAINTERLY_TRIANGLE_CORNERS))
+  {
+    throw nb::value_error((what + ": the data has the wrong shape for its domain").c_str());
+  }
+  attribute.components = int(values.shape(values.ndim() - 1));
+  if (attribute.components < 1 || attribute.components > 4) {
+    throw nb::value_error((what + ": 1 to 4 components").c_str());
+  }
+  attribute.values.assign(values.data(), values.data() + values.size());
+  return attribute;
+}
+
+// A (T,) per-triangle flag array of bool or uint8 (nonzero is set), as 0 or 1 bytes. A wrong
+// dtype or rank is a TypeError, a length other than `count` a ValueError (_painterly.pyi).
+std::vector<uint8_t> smooth_flags_from_python(nb::handle value,
+                                              const size_t count,
+                                              const std::string &what)
+{
+  std::vector<uint8_t> flags;
+  nb::ndarray<nb::numpy, const bool, nb::c_contig> bools;
+  nb::ndarray<nb::numpy, const uint8_t, nb::c_contig> bytes;
+  if (nb::try_cast<nb::ndarray<nb::numpy, const bool, nb::c_contig>>(value, bools, false)) {
+    if (bools.ndim() != 1) {
+      throw nb::type_error((what + ": must have shape (T,)").c_str());
+    }
+    if (bools.shape(0) != count) {
+      throw nb::value_error((what + ": needs one entry per triangle").c_str());
+    }
+    for (size_t t = 0; t < count; t++) {
+      flags.push_back(bools.data()[t] ? 1 : 0);
+    }
+    return flags;
+  }
+  if (nb::try_cast<nb::ndarray<nb::numpy, const uint8_t, nb::c_contig>>(value, bytes, false)) {
+    if (bytes.ndim() != 1) {
+      throw nb::type_error((what + ": must have shape (T,)").c_str());
+    }
+    if (bytes.shape(0) != count) {
+      throw nb::value_error((what + ": needs one entry per triangle").c_str());
+    }
+    for (size_t t = 0; t < count; t++) {
+      flags.push_back(bytes.data()[t] != 0 ? 1 : 0);
+    }
+    return flags;
+  }
+  throw nb::type_error(
+      (what + ": expected a C-contiguous numpy array of dtype bool or uint8").c_str());
+}
+
 // A (rows, cols) array of `T`, row-major and C-contiguous, as `std::vector<T>`.
 template<typename T>
 std::vector<T> matrix_from_python(nb::handle value,
@@ -621,6 +761,20 @@ ExtensionType image_extension_from_python(const std::string &name)
     return EXTENSION_MIRROR;
   }
   throw nb::value_error(("Scene.add_image: unknown extension \"" + name + "\"").c_str());
+}
+
+// Scene.set_colour_rows' matrices: a C-contiguous float32 (3, 3) array, row-major. A wrong dtype
+// or rank is a TypeError (the pyi's contract, as above); a wrong shape is a ValueError.
+std::vector<float> colour_matrix_from_python(nb::handle value, const std::string &what)
+{
+  const auto array = cast_array<float>(value, what);
+  if (array.ndim() != 2) {
+    throw nb::type_error((what + ": expected a 2-D float32 array").c_str());
+  }
+  if (array.shape(0) != 3 || array.shape(1) != 3) {
+    throw std::invalid_argument(what + ": expected shape (3, 3)");
+  }
+  return std::vector<float>(array.data(), array.data() + 9);
 }
 
 // Scene.add_image's pixels: a C-contiguous (H, W, 4) array, uint8 for a byte image or float32 for
@@ -737,6 +891,32 @@ PainterlyCameraFit camera_fit_from_python(nb::handle value)
   throw nb::value_error(("Scene: unknown fit \"" + fit + "\"").c_str());
 }
 
+// A Python integer that must fit in a C int (a signed 32-bit value): a ValueError otherwise.
+int int_from_python(nb::handle value, const std::string &what)
+{
+  const long long converted = as_integer(value, what);
+  if (converted < std::numeric_limits<int>::min() || converted > std::numeric_limits<int>::max()) {
+    throw nb::value_error((what + " must fit in 32 bits").c_str());
+  }
+  return int(converted);
+}
+
+// The camera clip (clip_start, clip_end) of SPEC §7 (R8): a pair of reals with 0 <= clip_start <
+// clip_end, else ValueError. NaN fails both comparisons and is refused too.
+std::pair<double, double> camera_clip_from_python(nb::handle value, const std::string &what)
+{
+  nb::sequence sequence;
+  if (!nb::try_cast<nb::sequence>(value, sequence) || nb::len(sequence) != 2) {
+    throw nb::type_error((what + ": clip must be a (clip_start, clip_end) pair").c_str());
+  }
+  const double clip_start = as_real(sequence[0], what);
+  const double clip_end = as_real(sequence[1], what);
+  if (!(0.0 <= clip_start && clip_start < clip_end)) {
+    throw nb::value_error((what + ": clip must satisfy 0 <= clip_start < clip_end").c_str());
+  }
+  return {clip_start, clip_end};
+}
+
 // A (x, y, z) sequence of real numbers as a double3, converted as PyFloat_AsDouble does.
 double3 double3_from_python(nb::handle value, const std::string &what)
 {
@@ -819,9 +999,10 @@ Transform transform_socket_from_python(nb::handle value, const std::string &what
                         cells[11]);
 }
 
-// The value of one array parameter (N5, card "## Interface"; the two array types of Cycles' node
-// definitions, RGBRampNode.inc:5-6 and RGBCurvesNode.inc:5): a sequence of reals for FLOAT_ARRAY,
-// a sequence of (r, g, b) sequences for COLOR_ARRAY. A str is a sequence too and is refused. Each
+// The value of one array parameter (N5, card "## Interface"; the three array types of Cycles' node
+// definitions, RGBRampNode.inc:5-6, RGBCurvesNode.inc:5 and VectorCurvesNode.inc:5): a sequence of
+// reals for FLOAT_ARRAY, a sequence of (r, g, b) sequences for COLOR_ARRAY and VECTOR_ARRAY (both
+// are array<packed_float3>, graph/node_type.h). A str is a sequence too and is refused. Each
 // element converts as the scalar and COLOR cases convert one. Any other shape is a TypeError.
 void set_array_parameter_from_python(ShaderNode &node,
                                      const SocketType &socket,
@@ -841,7 +1022,7 @@ void set_array_parameter_from_python(ShaderNode &node,
     node.set(socket, values);
     return;
   }
-  // COLOR_ARRAY: the caller's dispatch admits no other array type.
+  // COLOR_ARRAY and VECTOR_ARRAY: the caller's dispatch admits no other array type.
   array<packed_float3> values(count);
   for (size_t index = 0; index < count; index++) {
     nb::sequence channels;
@@ -912,6 +1093,7 @@ void set_parameter_from_python(ShaderNode &node,
       return;
     case SocketType::FLOAT_ARRAY:
     case SocketType::COLOR_ARRAY:
+    case SocketType::VECTOR_ARRAY:
       set_array_parameter_from_python(node, socket, value, what);
       return;
     default:
@@ -1101,6 +1283,15 @@ std::array<float, 12> object_to_world_from_python(nb::handle value, const std::s
   return transform;
 }
 
+// The stubs of the wave-4 cards (OBJINFO, VIEWPORT-EDITS, COLOUR-ROWS) raise NotImplementedError,
+// which nanobind has no builtin for, so the Python error is set here and rethrown.
+[[noreturn]] void raise_not_implemented(const char *what)
+{
+  PyErr_SetString(PyExc_NotImplementedError,
+                  (std::string(what) + " is not implemented yet").c_str());
+  throw nb::python_error();
+}
+
 // A (4, 4) or (3, 4) row-major float64 matrix as a 3x4 affine (camera_to_world of the pyi).
 std::array<double, 12> affine_3x4_from_python(nb::handle value, const std::string &what)
 {
@@ -1266,13 +1457,17 @@ void bind_module(nb::module_ &m)
           nb::arg("emission") = nb::make_tuple(0.0, 0.0, 0.0))
       .def(
           "add_shader",
-          [](PainterlyScene &self, nb::object nodes, nb::object links) {
+          [](PainterlyScene &self, nb::object nodes, nb::object links, nb::object pass_index) {
+            /* The pass index is checked before the graph, so a rejected call adds no shader. It
+             * is signed, as Blender's Material.pass_index is (R10). */
+            const int pass = int_from_python(pass_index, "Scene.add_shader: pass_index");
             /* The whole graph is built and validated before the scene sees it, so a rejected call
              * adds no shader (BRIEF.md:204-205, and the dense indices of pyi:7). */
-            return self.add_shader(shader_graph_from_python(self, nodes, links));
+            return self.add_shader(shader_graph_from_python(self, nodes, links), pass);
           },
           nb::arg("nodes"),
-          nb::arg("links"))
+          nb::arg("links"),
+          nb::arg("pass_index") = 0)
       .def(
           "add_node_material",
           [](PainterlyScene &self, const int shader) { return self.add_node_material(shader); },
@@ -1340,7 +1535,10 @@ void bind_module(nb::module_ &m)
              nb::object tri_material,
              nb::object corner_normals,
              nb::object corner_uvs,
-             nb::object generated) {
+             nb::object generated,
+             nb::object attributes,
+             nb::object tri_smooth) {
+            // The entries are parsed once the counts are known, below (MESHATTR).
             const auto vertex_array = cast_array<float>(vertices, "Scene.add_mesh: vertices");
             if (vertex_array.ndim() != 2 || vertex_array.shape(1) != PAINTERLY_POINT_FLOATS) {
               throw nb::type_error("Scene.add_mesh: vertices must have shape (V, 3)");
@@ -1368,6 +1566,16 @@ void bind_module(nb::module_ &m)
               }
               corner_normal_values.assign(normal_array.data(),
                                           normal_array.data() + normal_array.size());
+            }
+            // tri_smooth: the per-triangle smooth flag (SMOOTHFLAG). Nonzero is smooth; a flag
+            // needs corner normals, as nothing else is shaded per triangle.
+            std::vector<uint8_t> smooth_values;
+            if (!tri_smooth.is_none()) {
+              if (corner_normals.is_none()) {
+                throw nb::value_error("Scene.add_mesh: tri_smooth needs corner_normals");
+              }
+              smooth_values = smooth_flags_from_python(
+                  tri_smooth, size_t(triangle_array.shape(0)), "Scene.add_mesh: tri_smooth");
             }
             std::vector<float> corner_uv_values;
             if (!corner_uvs.is_none()) {
@@ -1398,19 +1606,37 @@ void bind_module(nb::module_ &m)
                                                   triangle_array.data() + triangle_array.size());
             std::vector<int> material_values(material_array.data(),
                                              material_array.data() + material_array.size());
+            std::vector<PainterlyMeshAttribute> attribute_values;
+            if (!attributes.is_none()) {
+              nb::sequence entries;
+              if (PyUnicode_Check(attributes.ptr()) ||
+                  !nb::try_cast<nb::sequence>(attributes, entries)) {
+                throw nb::type_error(
+                    "Scene.add_mesh: attributes must be a sequence of (name, domain, std, data)");
+              }
+              for (size_t i = 0; i < nb::len(entries); i++) {
+                nb::object entry = entries[i];
+                attribute_values.push_back(mesh_attribute_from_python(
+                    entry, vertex_array.shape(0), triangle_array.shape(0)));
+              }
+            }
             return self.add_mesh(vertex_values,
                                  triangle_values,
                                  material_values,
                                  corner_normal_values,
                                  corner_uv_values,
-                                 generated_values);
+                                 generated_values,
+                                 attribute_values,
+                                 smooth_values);
           },
           nb::arg("vertices"),
           nb::arg("triangles"),
           nb::arg("tri_material"),
           nb::arg("corner_normals") = nb::none(),
           nb::arg("corner_uvs") = nb::none(),
-          nb::arg("generated") = nb::none())
+          nb::arg("generated") = nb::none(),
+          nb::arg("attributes") = nb::none(),
+          nb::arg("tri_smooth") = nb::none())
       .def(
           "add_image",
           [](PainterlyScene &self,
@@ -1479,14 +1705,59 @@ void bind_module(nb::module_ &m)
           [](PainterlyScene &self,
              const int mesh,
              nb::object object_to_world,
-             const int object_id) {
+             const int object_id,
+             nb::object color,
+             nb::object alpha,
+             nb::object pass_index,
+             nb::object random_id) {
             const std::array<float, 12> transform = object_to_world_from_python(
                 object_to_world, "Scene.add_object: object_to_world");
-            return self.add_object(mesh, transform.data(), object_id);
+            // Object Info's values (R10): a colour of three reals, an alpha real, a signed
+            // pass_index, and an unsigned random_id (Cycles' Random ID, a 32-bit uint).
+            const double3 colour = double3_from_python(color, "Scene.add_object: color");
+            const double alpha_value = as_real(alpha, "Scene.add_object: alpha");
+            const int pass = int_from_python(pass_index, "Scene.add_object: pass_index");
+            const long long random = as_integer(random_id, "Scene.add_object: random_id");
+            if (random < 0) {
+              throw nb::value_error("Scene.add_object: random_id must not be negative");
+            }
+            if (random > std::numeric_limits<uint32_t>::max()) {
+              throw nb::value_error("Scene.add_object: random_id must fit in 32 bits");
+            }
+            return self.add_object(
+                mesh, transform.data(), object_id, colour, alpha_value, pass, uint32_t(random));
           },
           nb::arg("mesh"),
           nb::arg("object_to_world"),
-          nb::arg("object_id") = -1)
+          nb::arg("object_id") = -1,
+          nb::arg("color") = nb::make_tuple(0.0, 0.0, 0.0),
+          nb::arg("alpha") = 0.0,
+          nb::arg("pass_index") = 0,
+          nb::arg("random_id") = 0)
+      .def(
+          "set_object_transform",
+          [](PainterlyScene &self, const int object, nb::object object_to_world) {
+            const std::array<float, 12> transform = object_to_world_from_python(
+                object_to_world, "Scene.set_object_transform: object_to_world");
+            self.set_object_transform(object, transform.data());
+          },
+          nb::arg("object"),
+          nb::arg("object_to_world"))
+      .def(
+          "remove_object",
+          [](PainterlyScene &self, const int object) { self.remove_object(object); },
+          nb::arg("object"))
+      .def(
+          "set_colour_rows",
+          [](PainterlyScene &self, nb::object xyz_to_rgb, nb::object rec709_to_rgb) {
+            const std::vector<float> xyz = colour_matrix_from_python(
+                xyz_to_rgb, "Scene.set_colour_rows: xyz_to_rgb");
+            const std::vector<float> rec709 = colour_matrix_from_python(
+                rec709_to_rgb, "Scene.set_colour_rows: rec709_to_rgb");
+            self.set_colour_rows(xyz.data(), rec709.data());
+          },
+          nb::arg("xyz_to_rgb"),
+          nb::arg("rec709_to_rgb"))
       .def(
           "set_camera_smallpaint",
           [](PainterlyScene &self, const int width, const int height) {
@@ -1501,19 +1772,28 @@ void bind_module(nb::module_ &m)
              const int height,
              nb::object raster_to_camera,
              nb::object camera_to_world,
-             nb::object fit) {
+             nb::object fit,
+             nb::object clip) {
             const std::vector<double> raster = matrix_from_python<double>(
                 raster_to_camera, "Scene.set_camera_perspective: raster_to_camera", 4, 4);
             const std::array<double, 12> world = affine_3x4_from_python(
                 camera_to_world, "Scene.set_camera_perspective: camera_to_world");
-            self.set_camera_perspective(
-                width, height, raster.data(), world.data(), camera_fit_from_python(fit));
+            const std::pair<double, double> range = camera_clip_from_python(
+                clip, "Scene.set_camera_perspective");
+            self.set_camera_perspective(width,
+                                        height,
+                                        raster.data(),
+                                        world.data(),
+                                        camera_fit_from_python(fit),
+                                        range.first,
+                                        range.second);
           },
           nb::arg("width"),
           nb::arg("height"),
           nb::arg("raster_to_camera"),
           nb::arg("camera_to_world"),
-          nb::arg("fit"))
+          nb::arg("fit"),
+          nb::arg("clip") = nb::make_tuple(0.0, 1.0e30))
       .def(
           "set_camera_orthographic",
           [](PainterlyScene &self,
@@ -1521,19 +1801,28 @@ void bind_module(nb::module_ &m)
              const int height,
              nb::object raster_to_camera,
              nb::object camera_to_world,
-             nb::object fit) {
+             nb::object fit,
+             nb::object clip) {
             const std::vector<double> raster = matrix_from_python<double>(
                 raster_to_camera, "Scene.set_camera_orthographic: raster_to_camera", 4, 4);
             const std::array<double, 12> world = affine_3x4_from_python(
                 camera_to_world, "Scene.set_camera_orthographic: camera_to_world");
-            self.set_camera_orthographic(
-                width, height, raster.data(), world.data(), camera_fit_from_python(fit));
+            const std::pair<double, double> range = camera_clip_from_python(
+                clip, "Scene.set_camera_orthographic");
+            self.set_camera_orthographic(width,
+                                         height,
+                                         raster.data(),
+                                         world.data(),
+                                         camera_fit_from_python(fit),
+                                         range.first,
+                                         range.second);
           },
           nb::arg("width"),
           nb::arg("height"),
           nb::arg("raster_to_camera"),
           nb::arg("camera_to_world"),
-          nb::arg("fit"))
+          nb::arg("fit"),
+          nb::arg("clip") = nb::make_tuple(0.0, 1.0e30))
       .def(
           "set_background",
           [](PainterlyScene &self, nb::object radiance) {

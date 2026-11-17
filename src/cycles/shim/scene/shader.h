@@ -75,6 +75,17 @@ class Shader {
   VolumeSampling volume_sampling_method = VOLUME_SAMPLING_MULTIPLE_IMPORTANCE;
   int volume_interpolation_method = VOLUME_INTERPOLATION_LINEAR;
   DisplacementMethod displacement_method = DISPLACE_BUMP;
+  /* Cycles' pass_id socket (scene/shader.cpp:79): the Material Index of Object Info (R10). */
+  int pass_id = 0;
+
+  int get_pass_id() const
+  {
+    return pass_id;
+  }
+  void set_pass_id(const int id)
+  {
+    pass_id = id;
+  }
 
   bool get_use_transparent_shadow() const
   {
@@ -185,6 +196,19 @@ class ShaderManager {
   /* V1X-N17: scene/shader.h:220, for BlackbodyNode::constant_fold (shader_nodes.cpp:6537). */
   float3 rec709_to_scene_linear(const float3 c);
 
+  /* V1X-COLOUR-ROWS (R6): the colour rows of the scene-linear working space, as upstream's
+   * ShaderManager::init_xyz_transforms (scene/shader.cpp:995-1023) computes them after
+   * ColorSpaceManager::get_xyz_to_scene_linear_rgb() and get_xyz_to_rec709() return. xyz_to_rgb
+   * and rec709_to_rgb are the matrices of Cycles' xyz_to_* and rec709_to_* rows (row i is
+   * xyz_to_r, xyz_to_g, xyz_to_b for i = 0, 1, 2); the caller passes them, as the add-on does
+   * through Scene.set_colour_rows. This sets rgb_to_y, white_xyz, the thin-film table and
+   * is_rec709 (true when rec709_to_rgb is the identity, the lin_rec709_scene branch at
+   * :1001-1007). */
+  void set_xyz_transforms(const Transform &xyz_to_rgb, const Transform &rec709_to_rgb);
+  /* The rows of a build without OCIO: the textbook Rec.709 matrix (util/colorspace.cpp:687-703)
+   * and the identity. The constructor calls it. */
+  void reset_xyz_transforms();
+
   /* Card T6.7: the lookup-table lines of ShaderManager::device_update_common
    * (scene/shader.cpp:714-729) as a member of its own. They name the static arrays of
    * scene/shader.tables, which scene/shader.cpp includes; PainterlyShaderManager ports the rest of
@@ -211,6 +235,10 @@ class ShaderManager {
   float3 xyz_to_r, xyz_to_g, xyz_to_b;
   float3 rec709_to_r, rec709_to_g, rec709_to_b;
   float3 rgb_to_y;
+  float3 white_xyz;
+  /* scene/shader.cpp:747: scene_linear_interop_id == "lin_rec709_scene", set by
+   * set_xyz_transforms. */
+  bool is_rec709 = true;
   vector<float> thin_film_table;
 
   template<std::size_t n>

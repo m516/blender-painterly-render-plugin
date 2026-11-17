@@ -19,6 +19,19 @@ material, the node and the fallback. (A volume-only material is V1X-VOLUMEPASS's
   (`MaterialTable._record`, the once-per-material rule), `src/blender/addon/sync/shader/node_table.py` (rows of the Principled
   BSDF, Subsurface-using BSDFs, Hair BSDFs, Volume nodes), `tests/blender/test_sync_node_materials.py` (message style).
 
+## Amendment (Opus rulings, 2026-11-16, V1X-V2WARN-b)
+
+1. The rules fire for any use in the graph: a closure that the Material Output reaches through any input (behind Add
+   Shader or Mix Shader, or inside a node group after flattening), once per (material, rule), naming the first such node.
+   A volume-only material is still V1X-VOLUMEPASS's (D6).
+2. The volume rule covers all four volume nodes: Volume Scatter, Volume Absorption, Volume Coefficients
+   (`ShaderNodeVolumeCoefficients`, `intern/cycles/blender/shader.cpp:807`) and Principled Volume (`ShaderNodeVolumePrincipled`).
+3. The messages say what happens. A Principled BSDF with Subsurface Weight keeps the node path and "renders its Subsurface
+   Weight as its diffuse limit". Hair BSDFs, the Subsurface Scattering node and the volume nodes have no node-table row, so
+   the whole material takes the constant fallback, and the message says the closure is not rendered in v1.x and the
+   material uses constant values. A Principled in such a material gets the fallback wording, not the diffuse-limit one.
+4. Idname: `ShaderNodeVolumePrincipled`.
+
 ## Create / Modify
 
 - Modify: `src/blender/addon/sync/shader/export.py` (a `deferred_closure_messages(tree)` returning one message per
@@ -30,7 +43,7 @@ material, the node and the fallback. (A volume-only material is V1X-VOLUMEPASS's
 ## Steps
 
 1. Preconditions (quote): the bpy identifiers of the nodes involved: `ShaderNodeBsdfHair`, `ShaderNodeBsdfHairPrincipled`,
-   `ShaderNodeSubsurfaceScattering`, `ShaderNodeVolumeScatter`, `ShaderNodeVolumeAbsorption`, `ShaderNodePrincipledVolume`,
+   `ShaderNodeSubsurfaceScattering`, `ShaderNodeVolumeScatter`, `ShaderNodeVolumeAbsorption`, `ShaderNodeVolumePrincipled`,
    and Principled BSDF's `Subsurface Weight` input; which of them have rows in `node_table.py`.
 2. Rules. Hair nodes (any hair BSDF in the surface graph): "hair is not rendered; it uses the fallback lobe". Subsurface
    Scattering node, or Principled with a linked or non-zero `Subsurface Weight`: "subsurface is not rendered; it renders as

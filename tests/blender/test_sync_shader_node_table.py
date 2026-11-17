@@ -60,12 +60,16 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
             [],
             ["Generated", "Normal", "UV", "Object", "Camera", "Window", "Reflection"],
         ),
+        # V1X-HOLDOUT: no linkable input (both mix weights are SVM_INTERNAL); the output is the
+        # closure.
+        "ShaderNodeHoldout": ("holdout", [], ["Holdout"]),
     }
     definitions = {
         "ShaderNodeOutputMaterial": "OutputNode",
         "ShaderNodeOutputWorld": "OutputNode",
         "ShaderNodeEmission": "EmissionNode",
         "ShaderNodeTexCoord": "TextureCoordinateNode",
+        "ShaderNodeHoldout": "HoldoutNode",
     }
     for idname, (cycles, inputs, outputs) in expected.items():
         kind, _, filtered, found_outputs = _definition(definitions[idname])
@@ -77,6 +81,8 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
     # The unfiltered list of Emission keeps its two mix weights, so a vendored change shows here.
     _, emission_unfiltered, _, _ = _definition("EmissionNode")
     assert emission_unfiltered == ["Color", "Strength", "SurfaceMixWeight", "VolumeMixWeight"]
+    _, holdout_unfiltered, _, _ = _definition("HoldoutNode")
+    assert holdout_unfiltered == ["SurfaceMixWeight", "VolumeMixWeight"]
     _, output_unfiltered, _, _ = _definition("OutputNode")
     assert output_unfiltered == ["Surface", "Volume", "Displacement", "Normal"]
 
@@ -148,19 +154,21 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Sixty-five idnames and sixty-four Cycles rows: B8's four, batch 1's four (N1), batch 5's
-    two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image Texture), batch 11's six
-    (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix Shader, Add Shader and
-    Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14:
-    Gradient, Checker, Brick, Magic and Wave), batch 15's two (N15: Geometry and Environment
-    Texture), batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation,
-    Separate and Combine Color, Separate and Combine XYZ), batch
-    17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength, Blackbody) and batch 20's two
-    (V1X-N20: Attribute and UV Map) and batch 18's four (V1X-N18: Fresnel, Layer Weight, Object Info
+    """Sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH adds Light Path): B8's four,
+    batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image
+    Texture), batch 11's six (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix
+    Shader, Add Shader and Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi),
+    batch 14's five (N14: Gradient, Checker, Brick, Magic and Wave), batch 15's two (N15: Geometry
+    and Environment Texture), batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast,
+    Hue/Saturation, Separate and Combine Color, Separate and Combine XYZ), batch 17's four (V1X-N17:
+    RGB to BW, Vector Rotate, Wavelength, Blackbody) and batch 20's two (V1X-N20: Attribute and UV
+    Map), V1X-ATTRS's Vertex Color, and batch 18's four (V1X-N18: Fresnel, Layer Weight, Object Info
     and Camera Data), batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement), and
     batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
     Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
-    Curves Info, Point Info, Volume Info).
+    Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), V1X-HOLDOUT's one
+    (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), and the Vector
+    Curves row (V1X-VECCURVES, batch 21's deviation 1).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -171,6 +179,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeOutputWorld",
         "ShaderNodeEmission",
         "ShaderNodeTexCoord",
+        "ShaderNodeHoldout",
         "ShaderNodeValue",
         "ShaderNodeRGB",
         "ShaderNodeMath",
@@ -213,10 +222,12 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeBlackbody",
         "ShaderNodeAttribute",
         "ShaderNodeUVMap",
+        "ShaderNodeVertexColor",
         "ShaderNodeFresnel",
         "ShaderNodeLayerWeight",
         "ShaderNodeObjectInfo",
         "ShaderNodeCameraData",
+        "ShaderNodeLightPath",
         "ShaderNodeBump",
         "ShaderNodeNormalMap",
         "ShaderNodeTangent",
@@ -232,10 +243,12 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeHairInfo",
         "ShaderNodePointInfo",
         "ShaderNodeVolumeInfo",
+        "ShaderNodeVectorCurve",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
         "emission",
+        "holdout",
         "texture_coordinate",
         "value",
         "color",
@@ -279,10 +292,12 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "blackbody",
         "attribute",
         "uvmap",
+        "vertex_color",
         "fresnel",
         "layer_weight",
         "object_info",
         "camera_info",
+        "light_path",
         "bump",
         "normal_map",
         "tangent",
@@ -298,15 +313,17 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "hair_info",
         "point_info",
         "volume_info",
+        "vector_curves",
     }
 
 
 def test_an_unknown_idname_raises_with_its_name() -> None:
     """A node with no row raises at cycles_type and socket_name; a socket with no name is None.
 
-    ShaderNodeLightPath is a Cycles node with no row in any batch (batch 11's Opus ruling 3).
+    ShaderNodeScript (OSL Script) is a Blender node with no row: Painterly has no OSL (batch 11's
+    Opus ruling 3).
     """
-    idname = "ShaderNodeLightPath"
+    idname = "ShaderNodeScript"
     message = f"{idname}: the node type {idname} is not in the node table"
     with pytest.raises(PainterlyUnknownNode, match=re.escape(message)) as by_type:
         cycles_type(idname)

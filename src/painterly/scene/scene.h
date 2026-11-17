@@ -72,8 +72,9 @@ class PainterlyScene {
   PainterlyScene &operator=(const PainterlyScene &) = delete;
 
   /* Empties every list, the shaders and the camera, the background, the integrator, the spiral
-   * object and the automatic object-id counter. Images are cleared too, but a device scene that
-   * was updated before keeps the pixels it copied (CORE-1). */
+   * object, the colour rows (back to Linear Rec.709) and the automatic object-id counter. Images
+   * are cleared too, but a device scene that was updated before keeps the pixels it copied
+   * (CORE-1). */
   void clear();
 
   /* A material with at least one lobe (SPEC §6). Validated by PainterlyMaterial::validate().
@@ -102,8 +103,9 @@ class PainterlyScene {
 
   /* A shader graph, compiled at the next device_update (BRIEF.md section 2, "B2"). Returns the
    * shader index, which is also Cycles' shader id (sd->shader). The scene takes ownership of the
-   * graph. */
-  int add_shader(std::unique_ptr<ShaderGraph> graph);
+   * graph. pass_index is the shader's Material Index (Cycles' Shader::pass_id, R10): 0 unless
+   * the caller passes one. */
+  int add_shader(std::unique_ptr<ShaderGraph> graph, int pass_index = 0);
 
   /* A material whose lobes and emission come from shader `shader` per hit (BRIEF.md section 1,
    * decision 3). Calls Shader::reference(), because Cycles compiles only a referenced shader.
@@ -122,30 +124,58 @@ class PainterlyScene {
   int add_plane(const double3 normal, double d, int material, int object_id);
 
   /* A triangle mesh (see PainterlyMesh for the layouts). corner_uvs and generated are the two
-   * optional arrays of M6b B3: a mesh without them has no UV and no Generated attribute. Validated
-   * by PainterlyMesh::validate(). Returns its index. */
+   * optional arrays of M6b B3: a mesh without them has no UV and no Generated attribute.
+   * tri_smooth is the per-triangle smooth flag (SMOOTHFLAG; 1 smooth, 0 flat, empty to infer it
+   * from the corner normals, PainterlyMesh::tri_smooth). Validated by PainterlyMesh::validate().
+   * Returns its index. */
   int add_mesh(const std::vector<float> &vertices,
                const std::vector<uint32_t> &triangles,
                const std::vector<int> &tri_material,
                const std::vector<float> &corner_normals,
                const std::vector<float> &corner_uvs,
-               const std::vector<float> &generated);
+               const std::vector<float> &generated,
+               const std::vector<PainterlyMeshAttribute> &attributes = {},
+               const std::vector<uint8_t> &tri_smooth = {});
   /* An instance of `mesh`: a row-major 3x4 affine object_to_world of 12 floats, exactly as
-   * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index. */
-  int add_object(int mesh, const float object_to_world[12], int object_id);
+   * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index.
+   * color, alpha, pass_index and random_id are what Object Info reads (R10, V1X-OBJINFO): the
+   * defaults are Cycles' socket defaults, which read zero. random_id is unsigned (Cycles' Random
+   * ID). */
+  int add_object(int mesh,
+                 const float object_to_world[12],
+                 int object_id,
+                 double3 color = make_double3(0.0, 0.0, 0.0),
+                 double alpha = 0.0,
+                 int pass_index = 0,
+                 uint32_t random_id = 0);
+  /* Incremental edits for the viewport (V1X-VIEWPORTEDITS, R10). Both take an index that
+   * add_object returned: an unknown index, or a removed one, throws std::invalid_argument.
+   * set_object_transform replaces the object's object_to_world (the row-major 3x4 of add_object).
+   * remove_object is a tombstone: the object is no longer intersected, and its index is never
+   * reused, so no other index moves and add_object keeps returning one more than the largest index
+   * so far. Removing a removed object throws. Both take the scene's mutex (CORE-2). */
+  void set_object_transform(int object, const float object_to_world[12]);
+  void remove_object(int object);
 
-  /* SPEC §7 cameras. The smallpaint camera has no fit and no matrices (D19). */
+  /* SPEC §7 cameras. The smallpaint camera has no fit and no matrices (D19). The perspective and
+   * orthographic cameras take the clip (clip_start, clip_end) of SPEC §7 (R8): throws
+   * std::invalid_argument unless 0 <= clip_start < clip_end. The defaults (0, 1e30) clip nothing.
+   */
   void set_camera_smallpaint(int width, int height);
   void set_camera_perspective(int width,
                               int height,
                               const double raster_to_camera[16],
                               const double camera_to_world[12],
-                              PainterlyCameraFit fit);
+                              PainterlyCameraFit fit,
+                              double clip_start = 0.0,
+                              double clip_end = 1.0e30);
   void set_camera_orthographic(int width,
                                int height,
                                const double raster_to_camera[16],
                                const double camera_to_world[12],
-                               PainterlyCameraFit fit);
+                               PainterlyCameraFit fit,
+                               double clip_start = 0.0,
+                               double clip_end = 1.0e30);
 
   /* The constant world radiance seen on a miss (SPEC §6). */
   void set_background(const double3 radiance);
@@ -158,6 +188,14 @@ class PainterlyScene {
   /* A sun: `direction` toward the sun, normalized here; `angle` the angular diameter in radians
    * (SPEC §6). Returns its index. */
   int add_sun(const double3 direction, double angle, const double3 radiance);
+
+  /* V1X-COLOUR-ROWS (R6): the scene-linear working space's colour rows, row-major 3x3, as
+   * Cycles derives them from OCIO (scene/shader.cpp:995-1023). xyz_to_rgb[i] is xyz_to_r,
+   * xyz_to_g, xyz_to_b (i = 0, 1, 2) and rec709_to_rgb[i] is rec709_to_r, rec709_to_g,
+   * rec709_to_b. The core derives rgb_to_y, white_xyz and the thin-film table from them at
+   * device_update. Until a call and after clear(), the rows are the textbook Linear Rec.709 ones.
+   * The values are copied. */
+  void set_colour_rows(const float xyz_to_rgb[9], const float rec709_to_rgb[9]);
 
   /* SPEC §1: the rotation R_obj of spiral_frame `object`, row-major 3x3, double. The caller
    * passes an orthonormal rotation (Blender's matrix_world.to_quaternion().to_matrix(), M5); the
@@ -195,6 +233,11 @@ class PainterlyScene {
    * caller passes object_id < 0. */
   int next_object_id_ = 0;
   bool has_spiral_object_ = false;
+  /* The colour rows of set_colour_rows (V1X-COLOUR-ROWS); colour_rows_set_ false keeps the
+   * textbook rows of the shim's constructor. */
+  bool colour_rows_set_ = false;
+  std::array<float, 9> colour_xyz_to_rgb_{};
+  std::array<float, 9> colour_rec709_to_rgb_{};
   /* Row-major 3x3, the identity until set_spiral_object is called. */
   std::array<double, 9> spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
 };

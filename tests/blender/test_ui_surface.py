@@ -545,8 +545,8 @@ def test_the_display_settings_operator_runs_through_blender(
 def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     addon: ModuleType, settings
 ) -> None:
-    """Applying the shipped preset sets ``chain``, ``reference_scene`` and ``units``, and nothing
-    else.
+    """Applying the shipped preset sets ``chain``, ``reference_scene``, ``units`` and
+    ``output_mode`` (R7), and nothing else.
 
     The preset panel's ``reset_cb`` runs before the file (Blender 5.2.2
     ``bl_operators/presets.py:299``), so the knobs the file does not name are unset and read their
@@ -560,6 +560,15 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     settings.alpha = 0.5
     settings.lane_length = 4
     settings.passes = 7
+    view = bpy.context.scene.view_settings
+    view.view_transform = "AgX"
+    view.look = "AgX - Punchy"
+    view.exposure = 0.5
+    view.gamma = 2.0
+    view.use_curve_mapping = True
+    view.use_white_balance = True
+    bpy.context.scene.display_settings.display_device = "Display P3"
+    bpy.context.scene.render.dither_intensity = 1.0
     try:
         assert bpy.ops.script.execute_preset(
             filepath=str(preset_file()), menu_idname="PAINTERLY_PT_render_presets"
@@ -572,12 +581,25 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
         "chain",
         "reference_scene",
         "units",
+        "output_mode",
     }
     assert settings.units == "smallpaint"
+    # R7: the preset's output is scene-linear, shown with Blender's Raw view transform, and the
+    # display settings that keep the Raw view's bytes are pinned (the preset's own comments).
+    assert settings.output_mode == "scene_linear"
+    view = bpy.context.scene.view_settings
+    assert view.view_transform == "Raw"
+    assert view.look == "None"
+    assert view.exposure == 0.0
+    assert view.gamma == 1.0
+    assert view.use_curve_mapping is False
+    assert view.use_white_balance is False
+    assert bpy.context.scene.display_settings.display_device == "sRGB"
+    assert bpy.context.scene.render.dither_intensity == 0.0
 
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
     for name in stored:
-        if name in ("chain", "reference_scene", "units"):
+        if name in ("chain", "reference_scene", "units", "output_mode"):
             continue
         if name in reflected:
             expected = reflected[name]
@@ -642,6 +664,7 @@ def test_the_add_preset_operator_round_trips_every_setting(
         "k0_phase_lock_bits": 3,
         "alpha": 0.25,
         "max_depth": 12,
+        "transparent_max_depth": 5,
         "diffuse_gain": 0.5,
         "emission_gain": 4.0,
         "continue_after_emitter": False,

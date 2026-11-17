@@ -22,10 +22,12 @@
 #include <vector>
 
 #include "graph/node_type.h"
+#include "painterly/kernel/geom/triangle.h"
 #include "painterly/scene/device_scene.h"
 #include "painterly/scene/scene.h"
 #include "painterly/util/math_double3.h"
 #include "util/types.h"
+#include "util/types_normal.h"
 
 #include "bitwise.h"
 
@@ -46,6 +48,7 @@ const char *const SOCKET_NAMES[] = {"chain",
                                     "k0_phase_lock_bits",
                                     "alpha",
                                     "max_depth",
+                                    "transparent_max_depth",
                                     "diffuse_gain",
                                     "emission_gain",
                                     "continue_after_emitter",
@@ -245,6 +248,8 @@ TEST_CASE("painterly integrator: the SPEC §8 socket defaults")
   CHECK(integrator.get_k0_phase_lock_bits() == 0);
   CHECK(integrator.get_alpha() == 0.0f);
   CHECK(integrator.get_max_depth() == 20);
+  // SPEC §8: Cycles' transparent_max_bounces default (V1X-TRANSPDEPTH, ruling D5).
+  CHECK(integrator.get_transparent_max_depth() == 8);
   CHECK(integrator.get_diffuse_gain() == 1.0f);
   CHECK(integrator.get_emission_gain() == 2.0f);
   CHECK(integrator.get_continue_after_emitter());
@@ -359,6 +364,7 @@ TEST_CASE("painterly integrator: device_update fills every kernel-consumed field
   /* Floats become doubles with double(float): exact for every float value. */
   CHECK(kernel.alpha == double(0.5f));
   CHECK(kernel.max_depth == 4);
+  CHECK(kernel.transparent_max_depth == 8);
   CHECK(kernel.diffuse_gain == double(0.25f));
   CHECK(kernel.emission_gain == double(8.0f));
   CHECK(kernel.continue_after_emitter == 0);
@@ -533,6 +539,34 @@ TEST_CASE("painterly scene: tri_corner_normals stays null without corner normals
   scene.add_plane(make_double3(0.0, 0.0, 1.0), 1.0, 0, -1);
   scene.device_update(ds);
   CHECK(ds.globals().bvh == nullptr);
+}
+
+TEST_CASE("painterly scene: smooth corner normals are packed as Cycles packs them (R4)")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  /* A smooth triangle: its three corner normals differ, so each is packed (types_normal.h). */
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<int> tri_material = {material};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.6f, 0.0f, 0.8f, 0.0f, 0.6f, 0.8f};
+  const int mesh = scene.add_mesh(vertices, triangles, tri_material, normals, {}, {});
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1);
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  REQUIRE(ds.tri_corner_normals.size() == 9u);
+  /* Each decoded corner is unit length and within a few 16-bit quanta of its input. */
+  for (size_t c = 0; c < 3; c++) {
+    const float *in = normals.data() + 3 * c;
+    const float *out = ds.tri_corner_normals.data() + 3 * c;
+    for (size_t k = 0; k < 3; k++) {
+      CHECK(std::abs(out[k] - in[k]) <= 1e-4f);
+    }
+    CHECK(std::abs(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] - 1.0f) <= 1e-5f);
+  }
+  /* The 0.6 corner is not exact after the round trip, so the packing took effect. */
+  CHECK(ds.tri_corner_normals[3] != 0.6f);
 }
 
 TEST_CASE("painterly scene: normal_to_world is painterly_normal_matrix of object_to_world")
@@ -1121,6 +1155,266 @@ TEST_CASE("painterly background: add_sun normalizes the direction and stores cos
   CHECK(same_vec(suns[0].direction, make_double3(0.0, 0.0, 1.0)));
   CHECK(suns[0].cos_half_angle == std::cos(0.25));
   CHECK(same_vec(suns[0].radiance, make_double3(1.0, 2.0, 3.0)));
+}
+
+TEST_CASE("painterly object info: device_update stores each object's values as Cycles does (R10)")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  int mesh = -1;
+  add_triangle_mesh(scene, false, material, mesh);
+  /* An object added with no Object Info values: Cycles' socket defaults, which read zero. */
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1);
+  /* 2^30 * 2^-32 = 0.25 exactly; a negative pass_index is stored as the signed int it is. */
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1, make_double3(0.25, 0.5, 0.75), 0.5, -3, 1u << 30);
+  /* 0xFFFFFFFF reads as 1.0: the float of 0xFFFFFFFF is 2^32 (scene/object.cpp:579). */
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1, make_double3(1.0), 1.0, 7, 0xFFFFFFFFu);
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  REQUIRE(ds.cycles_objects.size() == 3u);
+  const KernelObject &zero = ds.cycles_objects[0];
+  CHECK(zero.color[0] == 0.0f);
+  CHECK(zero.color[1] == 0.0f);
+  CHECK(zero.color[2] == 0.0f);
+  CHECK(zero.alpha == 0.0f);
+  CHECK(zero.pass_id == 0.0f);
+  CHECK(zero.random_number == 0.0f);
+
+  const KernelObject &middle = ds.cycles_objects[1];
+  CHECK(middle.color[0] == 0.25f);
+  CHECK(middle.color[1] == 0.5f);
+  CHECK(middle.color[2] == 0.75f);
+  CHECK(middle.alpha == 0.5f);
+  CHECK(middle.pass_id == -3.0f);
+  CHECK(middle.random_number == 0.25f);
+
+  const KernelObject &last = ds.cycles_objects[2];
+  CHECK(last.color[0] == 1.0f);
+  CHECK(last.alpha == 1.0f);
+  CHECK(last.pass_id == 7.0f);
+  CHECK(last.random_number == 1.0f);
+}
+
+TEST_CASE(
+    "painterly camera: the clip reaches the kernel camera, and 0 <= clip_start < clip_end "
+    "is required (R8)")
+{
+  const double raster_to_camera[16] = {
+      0.5, 0.0, 0.0, -1.0, 0.0, -0.5, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0};
+  const double camera_to_world[12] = {1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+
+  PainterlyScene scene;
+  scene.set_camera_perspective(
+      4, 4, raster_to_camera, camera_to_world, PainterlyCameraFit::FIT_HORIZONTAL, 0.25, 9.0);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  CHECK(ds.data.cam.clip_start == 0.25);
+  CHECK(ds.data.cam.clip_end == 9.0);
+
+  /* The default clip is (0, 1e30): it clips nothing (SPEC §7). */
+  scene.set_camera_orthographic(
+      4, 4, raster_to_camera, camera_to_world, PainterlyCameraFit::FIT_HORIZONTAL);
+  scene.device_update(ds);
+  CHECK(ds.data.cam.clip_start == 0.0);
+  CHECK(ds.data.cam.clip_end == 1.0e30);
+
+  /* Refused: a negative start, an empty range, a reversed range and a NaN. */
+  const double bad[][2] = {{-0.1, 1.0}, {1.0, 1.0}, {2.0, 1.0}, {std::nan(""), 1.0}};
+  for (const auto &range : bad) {
+    CHECK_THROWS_AS(scene.set_camera_perspective(4,
+                                                 4,
+                                                 raster_to_camera,
+                                                 camera_to_world,
+                                                 PainterlyCameraFit::FIT_HORIZONTAL,
+                                                 range[0],
+                                                 range[1]),
+                    std::invalid_argument);
+  }
+}
+
+namespace {
+
+/* The shading normal of triangle `prim` of a one-mesh scene with the identity object transform,
+ * at barycentrics (u, v), read through the device scene that device_update builds (ds). Ng is the
+ * object-space geometric normal (v1 - v0) x (v2 - v0), which Embree returns for the triangle. */
+double3 smooth_flag_shading_normal(PainterlyDeviceScene &ds,
+                                   const std::vector<float> &vertices,
+                                   const std::vector<uint32_t> &triangles,
+                                   const std::vector<float> &normals,
+                                   const std::vector<uint8_t> &tri_smooth,
+                                   const int prim,
+                                   const float u,
+                                   const float v)
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const std::vector<int> tri_material(triangles.size() / 3, material);
+  const int mesh = scene.add_mesh(
+      vertices, triangles, tri_material, normals, {}, {}, {}, tri_smooth);
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1);
+  scene.device_update(ds);
+
+  const auto vertex = [&](const uint32_t i) {
+    return make_double3(vertices[3 * i], vertices[3 * i + 1], vertices[3 * i + 2]);
+  };
+  const uint32_t *corners = &triangles[3 * size_t(prim)];
+  PainterlyIntersection isect;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = prim;
+  isect.u = u;
+  isect.v = v;
+  isect.Ng = cross(vertex(corners[1]) - vertex(corners[0]),
+                   vertex(corners[2]) - vertex(corners[0]));
+  const PainterlyRay ray{make_double3(0.0, 0.0, 0.0), make_double3(0.0, 0.0, -1.0)};
+  const PainterlyGlobalsCPU globals = ds.globals();
+  return painterly_triangle_shading_normal(&globals, isect, ray, false);
+}
+
+}  // namespace
+
+TEST_CASE("painterly scene: a smooth plane with the smooth flag is packed, as Cycles packs it")
+{
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};
+  PainterlyDeviceScene flagged_ds;
+  PainterlyDeviceScene inferred_ds;
+  const double3 flagged = smooth_flag_shading_normal(
+      flagged_ds, vertices, triangles, normals, {1}, 0, 0.25f, 0.125f);
+  const double3 inferred = smooth_flag_shading_normal(
+      inferred_ds, vertices, triangles, normals, {}, 0, 0.25f, 0.125f);
+
+  /* The packed decode of (0, 0, 1), as the kernel's interpolation of three equal corners returns
+   * it: the weights 0.625, 0.25 and 0.125 are exact, so the sum is the decode bit for bit. */
+  const float3 decoded = packed_normal(make_float3(0.0f, 0.0f, 1.0f)).decode();
+  const double3 expected = normalize(make_double3(decoded.x, decoded.y, decoded.z));
+  CHECK(flagged.x == expected.x);
+  CHECK(flagged.y == expected.y);
+  CHECK(flagged.z == expected.z);
+  /* Without the flag the plane is flat (inferred), so its normal is the geometric (0, 0, 1)
+   * exactly, and the packed one differs from it: the test fails on the inferred rule alone. */
+  CHECK(inferred.x == 0.0);
+  CHECK(inferred.y == 0.0);
+  CHECK(inferred.z == 1.0);
+  CHECK((flagged.x != inferred.x || flagged.y != inferred.y || flagged.z != inferred.z));
+  CHECK(flagged_ds.tri_flat == std::vector<uint8_t>{0});
+  CHECK(flagged_ds.tri_corner_normals.size() == 9u);
+}
+
+TEST_CASE("painterly scene: a flat triangle with the smooth flag shades with Ng, not its corners")
+{
+  /* Geometric normal (2, 0, 0) x (0, 2, 1) = (0, -2, 4); the corners are distinct and lean away
+   * from it, so an interpolation would differ from Ng. */
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 0.0f, 2.0f, 1.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.6f, 0.0f, 0.8f, 0.0f, 0.6f, 0.8f};
+  PainterlyDeviceScene ds;
+  const double3 shading = smooth_flag_shading_normal(
+      ds, vertices, triangles, normals, {0}, 0, 0.25f, 0.125f);
+
+  const double3 expected = normalize(make_double3(0.0, -2.0, 4.0));
+  CHECK(shading.x == expected.x);
+  CHECK(shading.y == expected.y);
+  CHECK(shading.z == expected.z);
+  /* A flat triangle's corner normals are stored unchanged and unused. */
+  REQUIRE(ds.tri_corner_normals.size() == 9u);
+  CHECK(std::memcmp(ds.tri_corner_normals.data(), normals.data(), 9 * sizeof(float)) == 0);
+  CHECK(ds.tri_flat == std::vector<uint8_t>{1});
+}
+
+TEST_CASE("painterly scene: a smooth triangle with distinct corners and the flag is unchanged")
+{
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.6f, 0.0f, 0.8f, 0.0f, 0.6f, 0.8f};
+  PainterlyDeviceScene flagged_ds;
+  PainterlyDeviceScene inferred_ds;
+  const double3 flagged = smooth_flag_shading_normal(
+      flagged_ds, vertices, triangles, normals, {1}, 0, 0.25f, 0.125f);
+  const double3 inferred = smooth_flag_shading_normal(
+      inferred_ds, vertices, triangles, normals, {}, 0, 0.25f, 0.125f);
+
+  CHECK(flagged.x == inferred.x);
+  CHECK(flagged.y == inferred.y);
+  CHECK(flagged.z == inferred.z);
+  CHECK(flagged_ds.tri_corner_normals == inferred_ds.tri_corner_normals);
+  CHECK(flagged_ds.tri_flat == std::vector<uint8_t>{0});
+  CHECK(inferred_ds.tri_flat == std::vector<uint8_t>{0});
+}
+
+TEST_CASE("painterly scene: without the flag a flat plane is not packed (inference unchanged)")
+{
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};
+  PainterlyDeviceScene ds;
+  smooth_flag_shading_normal(ds, vertices, triangles, normals, {}, 0, 0.25f, 0.125f);
+  REQUIRE(ds.tri_corner_normals.size() == 9u);
+  CHECK(std::memcmp(ds.tri_corner_normals.data(), normals.data(), 9 * sizeof(float)) == 0);
+  CHECK(ds.tri_flat == std::vector<uint8_t>{0});
+}
+
+TEST_CASE("painterly scene: a mixed mesh reads each triangle's own smooth flag")
+{
+  /* Two triangles of a unit square: triangle 0 flat with distinct corners, triangle 1 smooth with
+   * equal corners. Both have the geometric normal (0, 0, 1). */
+  const std::vector<float> vertices = {
+      0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2, 1, 3, 2};
+  const std::vector<float> normals = {0.0f,
+                                      0.0f,
+                                      1.0f,
+                                      0.6f,
+                                      0.0f,
+                                      0.8f,
+                                      0.0f,
+                                      0.6f,
+                                      0.8f,
+                                      0.0f,
+                                      0.0f,
+                                      1.0f,
+                                      0.0f,
+                                      0.0f,
+                                      1.0f,
+                                      0.0f,
+                                      0.0f,
+                                      1.0f};
+  const std::vector<uint8_t> flags = {0, 1};
+  PainterlyDeviceScene ds;
+  const double3 flat = smooth_flag_shading_normal(
+      ds, vertices, triangles, normals, flags, 0, 0.25f, 0.125f);
+  CHECK(ds.tri_flat == std::vector<uint8_t>{1, 0});
+  const double3 flat_expected = normalize(make_double3(0.0, 0.0, 1.0));
+  CHECK(flat.x == flat_expected.x);
+  CHECK(flat.y == flat_expected.y);
+  CHECK(flat.z == flat_expected.z);
+
+  const double3 smooth = smooth_flag_shading_normal(
+      ds, vertices, triangles, normals, flags, 1, 0.25f, 0.125f);
+  CHECK(ds.tri_flat == std::vector<uint8_t>{1, 0});
+  const float3 decoded = packed_normal(make_float3(0.0f, 0.0f, 1.0f)).decode();
+  const double3 smooth_expected = normalize(make_double3(decoded.x, decoded.y, decoded.z));
+  CHECK(smooth.x == smooth_expected.x);
+  CHECK(smooth.y == smooth_expected.y);
+  CHECK(smooth.z == smooth_expected.z);
+}
+
+TEST_CASE("painterly scene: tri_smooth needs corner normals and one entry per triangle")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};
+  /* A flag without corner normals. */
+  CHECK_THROWS_AS(scene.add_mesh(vertices, {0, 1, 2}, {material}, {}, {}, {}, {}, {1}),
+                  std::invalid_argument);
+  /* A flag with the wrong length: one triangle, two entries. */
+  CHECK_THROWS_AS(scene.add_mesh(vertices, {0, 1, 2}, {material}, normals, {}, {}, {}, {1, 1}),
+                  std::invalid_argument);
+  CHECK(scene.add_mesh(vertices, {0, 1, 2}, {material}, normals, {}, {}, {}, {1}) == 0);
 }
 
 CCL_NAMESPACE_END

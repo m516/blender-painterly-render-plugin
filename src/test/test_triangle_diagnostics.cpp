@@ -518,7 +518,8 @@ TEST_CASE("painterly scene: the quad scene's paths match the analytic scene's, b
   Walk a;
   Walk t;
   std::vector<int> first_different(size_t(MAX_DEPTH) + 1, 0);
-  std::vector<PainterlyPathVertex> scratch{std::vector<PainterlyPathVertex>(size_t(MAX_DEPTH))};
+  std::vector<PainterlyPathVertex> scratch{
+      std::vector<PainterlyPathVertex>(painterly_scratch_vertices(analytic_kg->data->integrator))};
   /* The tracer's own counters, summed over the walk: the walk above must consume the same. */
   uint64_t trace_K_a = 0;
   uint64_t trace_K_t = 0;

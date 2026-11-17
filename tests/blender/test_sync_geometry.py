@@ -25,6 +25,7 @@ import _painterly
 import bpy
 import numpy as np
 import pytest
+from painterly.sync.geometry import cycles_hash_string, cycles_hash_uint2
 
 from painterly import sync
 
@@ -102,6 +103,8 @@ class RecordingScene:
         corner_normals=None,
         corner_uvs=None,
         generated=None,
+        attributes=None,
+        tri_smooth=None,
     ) -> int:
         self.meshes.append(
             {
@@ -111,13 +114,32 @@ class RecordingScene:
                 "corner_normals": corner_normals,
                 "corner_uvs": corner_uvs,
                 "generated": generated,
+                "attributes": attributes,
+                "tri_smooth": tri_smooth,
             }
         )
         return len(self.meshes) - 1
 
-    def add_object(self, mesh, object_to_world, object_id=-1) -> int:
+    def add_object(
+        self,
+        mesh,
+        object_to_world,
+        object_id=-1,
+        color=(0.0, 0.0, 0.0),
+        alpha=0.0,
+        pass_index=0,
+        random_id=0,
+    ) -> int:
         self.objects.append(
-            {"mesh": mesh, "object_to_world": object_to_world, "object_id": object_id}
+            {
+                "mesh": mesh,
+                "object_to_world": object_to_world,
+                "object_id": object_id,
+                "color": color,
+                "alpha": alpha,
+                "pass_index": pass_index,
+                "random_id": random_id,
+            }
         )
         return object_id
 
@@ -224,6 +246,7 @@ def test_every_foreach_get_reads_its_card_dtype(geometry_scene, monkeypatch) -> 
         "loops": np.uint32,
         "vertices": np.uint32,
         "material_index": np.int32,
+        "use_smooth": np.bool_,
         "vector": np.float32,
     }
     assert sorted(attribute for attribute, _ in recorded) == sorted(expected)
@@ -284,12 +307,77 @@ def test_the_exported_arrays_are_the_core_dtypes_and_shapes(geometry_scene) -> N
         "triangles": (np.uint32, (triangle_count, 3)),
         "tri_material": (np.int32, (triangle_count,)),
         "corner_normals": (np.float32, (triangle_count, 3, 3)),
+        "tri_smooth": (np.bool_, (triangle_count,)),
     }
     for name, (dtype, shape) in expected.items():
         array = exported[name]
         assert array.dtype == dtype, name
         assert array.shape == shape, name
         assert array.flags["C_CONTIGUOUS"], name
+
+
+def test_a_smooth_face_and_a_flat_face_export_their_own_flag(geometry_scene) -> None:
+    """Only the first face of a cube is smooth: its two triangles are smooth, the other ten flat.
+
+    The truth is Blender's own: each loop triangle takes the ``use_smooth`` of its face
+    (``polygon_index``), and a quad face's two triangles get the same value.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    cube.data.attributes["sharp_face"].data[0].value = False
+    depsgraph = _depsgraph()
+    mesh = _evaluated_mesh(cube, depsgraph)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    expected = [mesh.polygons[tri.polygon_index].use_smooth for tri in mesh.loop_triangles]
+    assert exported["tri_smooth"].tolist() == expected
+    assert expected.count(True) == 2
+
+
+def test_an_all_smooth_mesh_exports_all_ones(geometry_scene) -> None:
+    """Every face smooth: every triangle is smooth, the array is (T,) bool of ones."""
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    for face in cube.data.attributes["sharp_face"].data:
+        face.value = False
+    depsgraph = _depsgraph()
+    triangle_count = len(_evaluated_mesh(cube, depsgraph).loop_triangles)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    assert exported["tri_smooth"].dtype == np.bool_
+    assert exported["tri_smooth"].shape == (triangle_count,)
+    assert exported["tri_smooth"].all()
+
+
+def test_the_binding_checks_the_smooth_flag() -> None:
+    """``add_mesh``'s ``tri_smooth``: a (T,) bool or uint8 array; a flag needs corner normals.
+
+    A wrong rank or dtype is a TypeError and a wrong length a ValueError (``_painterly.pyi``).
+    """
+    scene = _painterly.Scene()
+    vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
+    triangles = np.array([[0, 1, 2]], dtype=np.uint32)
+    materials = np.zeros(1, dtype=np.int32)
+    normals = np.tile(np.array([0, 0, 1], dtype=np.float32), (1, 3, 1))
+    with pytest.raises(ValueError):
+        scene.add_mesh(vertices, triangles, materials, tri_smooth=np.array([True]))
+    with pytest.raises(ValueError):
+        scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([True, False]))
+    with pytest.raises(TypeError):
+        scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([1.0]))
+    with pytest.raises(TypeError):
+        scene.add_mesh(
+            vertices, triangles, materials, normals, tri_smooth=np.ones((1, 1), np.uint8)
+        )
+    assert scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([True])) == 0
+    assert (
+        scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([7], np.uint8))
+        == 1
+    )
 
 
 def test_the_exported_vertices_and_triangles_are_the_meshs_own(geometry_scene) -> None:
@@ -1017,3 +1105,47 @@ def test_a_mesh_without_a_uv_map_passes_no_corner_uvs(geometry_scene) -> None:
     (exported,) = scene_core.meshes
     assert exported["corner_uvs"] is None
     assert exported["generated"] is not None
+
+
+def test_the_object_info_values_are_the_objects_colour_alpha_and_pass_index(geometry_scene) -> None:
+    """R10 (V1X-OBJINFO): add_object gets Blender's colour (RGB), alpha and pass_index, as float32.
+
+    The cube has colour (0.2, 0.4, 0.6, 0.5) and pass_index 3; the values are read back as the
+    float32 Blender stores them, so the expectation is Blender's own, not a decimal literal.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    cube.color = (0.2, 0.4, 0.6, 0.5)
+    cube.pass_index = 3
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (entry,) = scene_core.objects
+    stored = np.array(cube.color, dtype=np.float32)
+    assert entry["color"] == tuple(float(channel) for channel in stored[:3])
+    assert entry["alpha"] == float(stored[3])
+    assert entry["pass_index"] == 3
+    assert isinstance(entry["pass_index"], int)
+
+
+def test_the_random_id_of_a_real_object_is_cycles_hash_of_its_name(geometry_scene) -> None:
+    """R10: a real object's Random ID is hash_uint2(hash_string(name), 0) (blender/object.cpp:350).
+
+    The name is the object's name without its ID prefix. The literals are the ported hashes of
+    util/hash.h, for "GoldenPlane" (the golden scene's object) and "T5.2 cube".
+    """
+    assert cycles_hash_string("ab") == 3687
+    assert cycles_hash_string("") == 0
+    assert cycles_hash_uint2(cycles_hash_string("T5.2 cube"), 0) == 4040383259
+    assert cycles_hash_uint2(cycles_hash_string("GoldenPlane"), 0) == 1682948387
+
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    depsgraph = _depsgraph()
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (entry,) = scene_core.objects
+    assert entry["random_id"] == 4040383259
+    assert cube.name == "T5.2 cube"
