@@ -204,6 +204,38 @@ def test_stage_extension_empties_the_directory_and_stages_every_file(tmp_path: P
         assert (staging / relative).read_bytes() == path.read_bytes()
 
 
+def test_stage_extension_writes_build_id_with_lf_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The staged build_id.py is LF on every platform, so release.py's byte check passes.
+
+    `Path.write_text` translates "\\n" to `os.linesep`, which is CRLF on Windows. The patch below
+    is that translation on any host: every text write through `Path.write_text` gets CRLF endings.
+    The staged bytes must still hold no b"\\r" and equal the generated stamp, encoded as UTF-8.
+    """
+    original_write_text = Path.write_text
+
+    def crlf_write_text(self: Path, data: str, *args: object, **kwargs: object) -> int:
+        return original_write_text(self, data.replace("\n", "\r\n"), *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", crlf_write_text)
+    wheels = standard_wheels(tmp_path / "wheelhouse")
+    staging = tmp_path / "staging"
+    build_extension.stage_extension(wheels, staging)
+
+    source = build_extension.ADDON_DIR / build_extension.BUILD_ID_MODULE
+    staged = (staging / build_extension.BUILD_ID_MODULE).read_bytes()
+    assert b"\r" not in staged
+    expected = build_extension.stamp_build_id_text(
+        source, source.read_bytes().decode("utf-8"), VERSION
+    ).encode("utf-8")
+    assert staged == expected
+    # The manifest is rewritten as text too: it has no CRLF either, and it still parses.
+    manifest = (staging / "blender_manifest.toml").read_bytes()
+    assert b"\r" not in manifest
+    assert tomllib.loads(manifest.decode("utf-8"))["platforms"] == list(release.RELEASE_PLATFORMS)
+
+
 def test_stage_extension_packs_the_demo_library_only_when_it_is_built(tmp_path: Path) -> None:
     """`make extension` does not need `make demo-assets`: no build/assets, no assets/ folder."""
     wheels = standard_wheels(tmp_path / "wheelhouse")

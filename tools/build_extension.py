@@ -214,6 +214,16 @@ def _is_key(line: str, keys: tuple[str, ...]) -> bool:
     return any(text.startswith(f"{key} ") or text.startswith(f"{key}=") for key in keys)
 
 
+def _write_text_lf(path: Path, text: str) -> None:
+    """Write ``text`` as UTF-8 with LF line endings, whatever the platform.
+
+    ``Path.write_text`` translates "\\n" to ``os.linesep`` (CRLF on Windows), and ``release.py``
+    compares the packaged ``build_id.py`` byte for byte with ``stamp_build_id_text``, which is LF.
+    Writing the encoded bytes keeps the staged files equal to the generated text on every platform.
+    """
+    path.write_bytes(text.encode("utf-8"))
+
+
 def _write_manifest_platforms(
     manifest: Path, platforms: Sequence[str], wheel_names: Sequence[str]
 ) -> dict[str, object]:
@@ -252,7 +262,7 @@ def _write_manifest_platforms(
         "",
     ]
     text = "\n".join([*lines[:first_table], *written, *lines[first_table:]]) + "\n"
-    manifest.write_text(text, encoding="utf-8")
+    _write_text_lf(manifest, text)
 
     parsed = tomllib.loads(text)
     expected_wheels = [f"./{WHEEL_DIR_NAME}/{name}" for name in wheel_names]
@@ -362,7 +372,7 @@ def _stamp_build_id(module: Path, wheels: Sequence[Path]) -> str:
         )
     (version,) = versions
     text = module.read_text(encoding="utf-8")
-    module.write_text(stamp_build_id_text(module, text, version), encoding="utf-8")
+    _write_text_lf(module, stamp_build_id_text(module, text, version))
     return version
 
 
