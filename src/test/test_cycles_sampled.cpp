@@ -504,4 +504,106 @@ TEST_CASE(
   CHECK(chosen_other > 0);
 }
 
+// Cycles widens a sampled bounce's dD with the average roughness squared of all the hit's closures
+// (kernel/integrator/shade_surface.h:585-591, kernel/integrator/surface_shader.h:270-313), not the
+// sampled closure's own. The material is a Mix Shader (Fac 0.5) of a rough GGX glossy (roughness
+// 0.5) and a sharp one (roughness 0.05), so the two closures differ and the average lies between
+// their squared roughnesses. Each sampled draw computes Cycles' average in Cycles' order (the
+// sampled closure first, with its sampler's pdf, the others by painterly_closure_pdf in closure
+// order) and compares the widened dD bit for bit.
+TEST_CASE("cycles-sampled bounce widens dD with the closures' average roughness, as Cycles")
+{
+  const unique_ptr<Scene> scene = make_scene();
+  {
+    unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+    ShaderNode *mix = create_node_by_name(*graph, "mix_closure");
+    ShaderNode *rough = create_node_by_name(*graph, "glossy_bsdf");
+    ShaderNode *sharp = create_node_by_name(*graph, "glossy_bsdf");
+    set_enum(rough, "distribution", "ggx");
+    set_enum(sharp, "distribution", "ggx");
+    rough->input("Color")->set(make_float3(1.0f, 1.0f, 1.0f));
+    rough->input("Roughness")->set(0.5f);
+    sharp->input("Color")->set(make_float3(1.0f, 1.0f, 1.0f));
+    sharp->input("Roughness")->set(0.05f);
+    mix->input("Fac")->set(0.5f);
+    graph->connect(rough->output("BSDF"), mix->input("Closure1"));
+    graph->connect(sharp->output("BSDF"), mix->input("Closure2"));
+    graph->connect(mix->output("Closure"), graph->output()->input("Surface"));
+    add_shader(*scene, std::move(graph));
+  }
+  compile(*scene);
+
+  const KernelPainterlyIntegrator p = test_integrator();
+  const double p_k = 0.5;
+  Evaluation e;
+  evaluate(*scene, 0, false, e);
+  REQUIRE(e.sd.num_closure == 2);
+  REQUIRE(e.sd.closure[0].type == CLOSURE_BSDF_MICROFACET_GGX_ID);
+  REQUIRE(e.sd.closure[1].type == CLOSURE_BSDF_MICROFACET_GGX_ID);
+
+  int sampled = 0;
+  int differs_from_single = 0;
+  for (int k = 0; k < 2; k++) {
+    const ccl_private ShaderClosure *sc = &e.sd.closure[k];
+    for (int row = 0; row < 4; row++) {
+      for (int pass = 0; pass < 2; pass++) {
+        for (int depth = 0; depth < 2; depth++) {
+          const uint64_t base = painterly_bounce_base(p, 0, 0, row, row + 1, pass);
+          const uint64_t k_f = base + uint64_t(depth) + 1;
+          const float3 rand = expected_rand(p, k_f, pass, depth);
+
+          // The sampler of the sampled closure, with the same draw: its pdf and direction wo.
+          Spectrum eval = zero_spectrum();
+          float3 wo = make_float3(0.0f);
+          float pdf = 0.0f;
+          const int label = painterly_sample_cycles_closure(
+              e.globals.get(), &e.sd, sc, rand, &eval, &wo, &pdf);
+          const bool ok = label != LABEL_NONE && pdf != 0.0f &&
+                          (eval.x != 0.0f || eval.y != 0.0f || eval.z != 0.0f);
+          if (!ok) {
+            continue;
+          }
+
+          // Cycles' average: the sampled closure first with its sampler's pdf, then the others.
+          float sum_pdf = pdf * sc->sample_weight;
+          float sum_pdf_roughness_squared = sum_pdf * bsdf_get_specular_roughness_squared(sc);
+          for (int i = 0; i < e.sd.num_closure; i++) {
+            const ccl_private ShaderClosure *other = &e.sd.closure[i];
+            if (other == sc) {
+              continue;
+            }
+            const float other_pdf = painterly_closure_pdf(e.globals.get(), &e.sd, other, wo);
+            if (other_pdf != 0.0f) {
+              const float weight = other_pdf * other->sample_weight;
+              sum_pdf += weight;
+              sum_pdf_roughness_squared += weight * bsdf_get_specular_roughness_squared(other);
+            }
+          }
+          const float avg = sum_pdf > 0.0f ? sum_pdf_roughness_squared / sum_pdf : 0.0f;
+
+          PainterlyRay ray;
+          ray.o = make_double3(0.0);
+          ray.d = make_double3(0.0);
+          ray.dP = 0.0f;
+          ray.dD = 0.0f;
+          double3 color = make_double3(0.0);
+          REQUIRE(painterly_cycles_sampled_bounce(
+              e.globals.get(), p, &e.sd, sc, p_k, base, pass, depth, &ray, &color));
+          sampled++;
+          // Cycles' bsdf_widen_dD with the average, scale 1: dD = sqrt(avg) from dD = 0.
+          CHECK(ray.dD == std::sqrt(avg));
+          CHECK(ray.dD == painterly_widen_dD(0.0f, avg));
+          if (avg != bsdf_get_specular_roughness_squared(sc)) {
+            differs_from_single++;
+          }
+        }
+      }
+    }
+  }
+  // Both closures are sampled on some draws, and on some of them the average differs from the
+  // sampled closure's own roughness squared, so the comparison is not vacuous.
+  CHECK(sampled > 0);
+  CHECK(differs_from_single > 0);
+}
+
 CCL_NAMESPACE_END

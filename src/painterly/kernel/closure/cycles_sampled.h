@@ -93,15 +93,158 @@ ccl_device_inline int painterly_sample_cycles_closure(KernelGlobals kg,
   }
 }
 
+/* Cycles' filter-glossy widening scale of the ray differentials:
+ * integrator.differential_widen_scale = min(1, filter_glossy)
+ * (intern/cycles/scene/integrator.cpp:270), with Blender's default Filter Glossy of 1.0
+ * (scene/integrator.cpp:121 is 0.0 only in the SOCKET default; Blender's scene default is 1.0).
+ * Painterly has no Filter Glossy socket, so the default is the value. */
+constexpr float PAINTERLY_DIFFERENTIAL_WIDEN_SCALE = 1.0f;
+
+/* Cycles' bsdf_widen_dD (kernel/closure/bsdf.h:77-87): a non-specular bounce widens the direction
+ * differential to at least scale * sqrt(roughness squared). A zero roughness leaves it as it is.
+ */
+ccl_device_inline float painterly_widen_dD(const float prev_dD, const float avg_roughness_squared)
+{
+  if (!(avg_roughness_squared > 0.0f)) {
+    return prev_dD;
+  }
+  return max(prev_dD, PAINTERLY_DIFFERENTIAL_WIDEN_SCALE * sqrtf(avg_roughness_squared));
+}
+
+/* The pdf of closure `sc` at direction wo, as Cycles' bsdf_eval (kernel/closure/bsdf.h) returns
+ * it, for the closures' own pdfs. bsdf_eval also multiplies the evaluation by a shadow terminator
+ * read from the hit's object (kernel_data_fetch(objects, sd->object)), and an analytic hit has no
+ * object (OBJECT_NONE, shader_data.h), so this helper omits that read. The shadow terminator
+ * scales only the evaluation, never the pdf, so the pdf is Cycles'. The bump shadowing term still
+ * zeroes it, as bsdf_eval does (bsdf.h, its early return). The switch repeats bsdf_eval's cases
+ * one for one. Like bsdf_sample() in D2, the per-object data is not read. */
+ccl_device_inline float painterly_closure_pdf(KernelGlobals kg,
+                                              ccl_private ShaderData *sd,
+                                              const ccl_private ShaderClosure *sc,
+                                              const float3 wo)
+{
+  float pdf = 0.0f;
+  if (bump_shadowing_term(sd, sc, wo, true) == 0.0f) {
+    return 0.0f;
+  }
+  switch (sc->type) {
+    case CLOSURE_BSDF_DIFFUSE_ID:
+      bsdf_diffuse_eval(sc, sd->wi, wo, &pdf);
+      break;
+#if defined(__SVM__) || defined(__OSL__)
+    case CLOSURE_BSDF_OREN_NAYAR_ID:
+      bsdf_oren_nayar_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_ROUGH_TRANSLUCENT_ID:
+      bsdf_rough_translucent_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_TRANSLUCENT_ID:
+      bsdf_translucent_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_TRANSPARENT_ID:
+      bsdf_transparent_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_RAY_PORTAL_ID:
+      bsdf_ray_portal_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_MICROFACET_GGX_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID:
+      bsdf_microfacet_ggx_eval(kg, sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_THIN_GLASS_TRANSMISSION_ID:
+      bsdf_thin_glass_transmission_eval(kg, sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID:
+      bsdf_microfacet_beckmann_eval(kg, sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
+      bsdf_ashikhmin_shirley_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_ASHIKHMIN_VELVET_ID:
+      bsdf_ashikhmin_velvet_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_DIFFUSE_TOON_ID:
+      bsdf_diffuse_toon_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_GLOSSY_TOON_ID:
+      bsdf_glossy_toon_eval(sc, sd->wi, wo, &pdf);
+      break;
+#  ifdef __PRINCIPLED_HAIR__
+    case CLOSURE_BSDF_HAIR_CHIANG_ID:
+      bsdf_hair_chiang_eval(kg, sd, sc, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_HAIR_HUANG_ID:
+      bsdf_hair_huang_eval(kg, sd, sc, wo, &pdf);
+      break;
+#  endif
+    case CLOSURE_BSDF_HAIR_REFLECTION_ID:
+      bsdf_hair_reflection_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_HAIR_TRANSMISSION_ID:
+      bsdf_hair_transmission_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_SHEEN_ID:
+      bsdf_sheen_eval(sc, sd->wi, wo, &pdf);
+      break;
+#endif
+    default:
+      break;
+  }
+  return pdf;
+}
+
+/* The average roughness squared that Cycles widens a sampled bounce's dD with (the forward
+ * sample's bsdf_avg_roughness_squared, kernel/integrator/surface_shader.h:513-629 and
+ * _surface_shader_bsdf_eval_mis, :270-313). With one closure it is that closure's
+ * bsdf_get_specular_roughness_squared. With several, it is the pdf-weighted average over every
+ * BSDF closure: weight_i = pdf_i * sample_weight_i, over the closures with pdf_i != 0 at the
+ * sampled direction wo, of weight_i * roughness_squared_i, divided by the sum of weight_i. The
+ * sampled closure contributes first, with the pdf its own sampler returned (sampled_pdf); the
+ * others, in closure order, with painterly_closure_pdf (Cycles' bsdf_eval pdf, see there). Float
+ * throughout, in Cycles' order of operations. */
+ccl_device_inline float painterly_cycles_sampled_avg_roughness_squared(
+    KernelGlobals kg,
+    ccl_private ShaderData *sd,
+    const ccl_private ShaderClosure *sc,
+    const float sampled_pdf,
+    const float3 wo)
+{
+  if (sd->num_closure <= 1) {
+    return bsdf_get_specular_roughness_squared(sc);
+  }
+  const float sampled_weight = sampled_pdf * sc->sample_weight;
+  float sum_pdf = sampled_weight;
+  float sum_pdf_roughness_squared = sampled_weight * bsdf_get_specular_roughness_squared(sc);
+  for (int i = 0; i < sd->num_closure; i++) {
+    const ccl_private ShaderClosure *other = &sd->closure[i];
+    if (other == sc || !CLOSURE_IS_BSDF(other->type)) {
+      continue;
+    }
+    const float other_pdf = painterly_closure_pdf(kg, sd, other, wo);
+    if (other_pdf != 0.0f) {
+      const float weight = other_pdf * other->sample_weight;
+      sum_pdf += weight;
+      sum_pdf_roughness_squared += weight * bsdf_get_specular_roughness_squared(other);
+    }
+  }
+  return (sum_pdf > 0.0f) ? sum_pdf_roughness_squared / sum_pdf : 0.0f;
+}
+
 /* One cycles-sampled bounce (SPEC §4, §6): draws the lobe's direction from the cycles-mode draw
- * with draw index k_f = base + depth + 1, sets ray->d to the sampler's wo, and returns the vertex
+ * with draw index k_f = base + depth + 1, sets ray->d to the sampler's wo, widens ray->dD with the
+ * average roughness squared of the hit's closures (painterly_cycles_sampled_avg_roughness_squared;
+ * Cycles' shade_surface.h:585-591 with the forward sample's average), and returns the vertex
  * colour (sc->weight / p_k) * eval / pdf per channel, in double from the float results. p_k is
  * the lobe's selection probability (painterly_choose_lobe). Returns false when the sample has
  * pdf = 0 or eval = 0, or the sampler rejects it: the path then ends with the hit's emission
- * (SPEC §4). K is not touched: a mirror lobe does not advance it (SPEC §6). */
+ * (SPEC §4), and ray is left unchanged. K is not touched: a mirror lobe does not advance it (SPEC
+ * §6). The caller sets ray->dP to the hit. */
 ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                                                        const KernelPainterlyIntegrator &p,
-                                                       const ccl_private ShaderData *sd,
+                                                       ccl_private ShaderData *sd,
                                                        const ccl_private ShaderClosure *sc,
                                                        const double p_k,
                                                        const uint64_t base,
@@ -126,6 +269,8 @@ ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                         double(sc->weight.y) / p_k * double(eval.y) / pdf_d,
                         double(sc->weight.z) / p_k * double(eval.z) / pdf_d);
   ray->d = make_double3(double(wo.x), double(wo.y), double(wo.z));
+  ray->dD = painterly_widen_dD(
+      ray->dD, painterly_cycles_sampled_avg_roughness_squared(kg, sd, sc, pdf, wo));
   return true;
 }
 

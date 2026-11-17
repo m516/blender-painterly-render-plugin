@@ -77,24 +77,6 @@ ccl_device_inline bool painterly_lobe_has_normal(const double3 lobe_normal)
   return lobe_normal.x != 0.0 || lobe_normal.y != 0.0 || lobe_normal.z != 0.0;
 }
 
-/* Cycles' filter-glossy widening scale of the ray differentials:
- * integrator.differential_widen_scale = min(1, filter_glossy)
- * (intern/cycles/scene/integrator.cpp:270), with Blender's default Filter Glossy of 1.0
- * (scene/integrator.cpp:121 is 0.0 only in the SOCKET default; Blender's scene default is 1.0).
- * Painterly has no Filter Glossy socket, so the default is the value. */
-constexpr float PAINTERLY_DIFFERENTIAL_WIDEN_SCALE = 1.0f;
-
-/* Cycles' bsdf_widen_dD (kernel/closure/bsdf.h:77-87): a non-specular bounce widens the direction
- * differential to at least scale * sqrt(roughness squared). A zero roughness leaves it as it is.
- */
-ccl_device_inline float painterly_widen_dD(const float prev_dD, const float avg_roughness_squared)
-{
-  if (!(avg_roughness_squared > 0.0f)) {
-    return prev_dD;
-  }
-  return max(prev_dD, PAINTERLY_DIFFERENTIAL_WIDEN_SCALE * sqrtf(avg_roughness_squared));
-}
-
 /* Cycles' shade_surface.h:580-595: the next ray's dP is the hit's dP, and its dD is the incoming
  * dD widened by the bounced lobe's roughness squared. The transparent continuation keeps the
  * direction, so its roughness is 0 and only dP moves to the new origin (the hit). */
@@ -327,11 +309,10 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           if (painterly_cycles_sampled_bounce(
                   kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color))
           {
-            /* Cycles widens the sampled bounce's dD with the sampled closure's roughness squared
-             * (kernel/integrator/shade_surface.h:585-591). lobe_roughness_squared is that value,
-             * bsdf_get_specular_roughness_squared(sc), collected for this lobe (collect.h). The
-             * dP moves to the hit. */
-            painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
+            /* The sampled bounce widens dD with the average roughness squared of the hit's
+             * closures, as Cycles does (painterly_cycles_sampled_bounce, cycles_sampled.h). Only
+             * dP moves to the hit here. */
+            ray.dP = hit_dP;
             scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
           }
           else {
