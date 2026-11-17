@@ -63,10 +63,11 @@ GEOMETRY_OUTPUTS = (
 )
 # The outputs Painterly's ShaderData provides (shader_data.h, painterly_svm_shader_setup): P
 # (Position),
-# N (Normal), dPdu-free Tangent from the Generated attribute (primitive_tangent), wi (Incoming) and
-# the barycentrics (Parametric). The other four are UNPROVIDED_OUTPUTS.
-PROVIDED_OUTPUTS = ("Position", "Normal", "Tangent", "Incoming", "Parametric")
-UNPROVIDED = ("True Normal", "Backfacing", "Pointiness", "Random Per Island")
+# N (Normal), dPdu-free Tangent from the Generated attribute (primitive_tangent), wi (Incoming),
+# the barycentrics (Parametric) and Backfacing (NODE_LIGHT_PATH, SD_BACKFACING, V1X-BACKFACE). The
+# other three are UNPROVIDED_OUTPUTS.
+PROVIDED_OUTPUTS = ("Position", "Normal", "Tangent", "Incoming", "Parametric", "Backfacing")
+UNPROVIDED = ("True Normal", "Pointiness", "Random Per Island")
 # Probed on bpy 5.2.2: a fresh ShaderNodeTexEnvironment has the outputs ['Color'] (no Alpha), the
 # inputs ['Vector'], the enum items below, and the defaults EQUIRECTANGULAR and Linear.
 ENVIRONMENT_PROJECTIONS = {"EQUIRECTANGULAR": "equirectangular", "MIRROR_BALL": "mirror_ball"}
@@ -172,7 +173,7 @@ def test_the_geometry_row_is_the_vendored_node_definition() -> None:
 
 
 def test_the_geometry_outputs_are_provided_or_named_as_unprovided() -> None:
-    """The four unprovided outputs are the Geometry keys of UNPROVIDED_OUTPUTS, and no other
+    """The three unprovided outputs are the Geometry keys of UNPROVIDED_OUTPUTS, and no other
     output is.
 
     Other nodes' keys (V1X-N18's Object Info and Camera Data) are not this card's to check.
@@ -219,40 +220,40 @@ def test_an_unprovided_geometry_output_drops_its_link(output: str) -> None:
 
 
 def test_the_unprovided_warning_is_once_per_output_per_material() -> None:
-    """Two links from Backfacing and one from Pointiness give two warnings, once each.
+    """Two links from True Normal and one from Pointiness give two warnings, once each.
 
-    Backfacing feeds two Strength inputs (one output, two links): one warning. Pointiness feeds one
+    True Normal feeds two Strength inputs (one output, two links): one warning. Pointiness feeds one
     Color input: one warning. The warnings name the node, the output and the reason (the
-    NODE_LIGHT_PATH of the Backfacing output, quoted in UNPROVIDED_OUTPUTS). The message is the
-    export's, with the material's name appended by the sync.
+    True Normal reason quoted in UNPROVIDED_OUTPUTS). The message is the export's, with the
+    material's name appended by the sync.
     """
     material = _material("n15-warn")
     try:
         tree = material.node_tree
         geometry = tree.nodes.new("ShaderNodeNewGeometry")
-        emit_a = _emission_to_output(tree, geometry.outputs["Backfacing"], "Strength")
+        emit_a = _emission_to_output(tree, geometry.outputs["True Normal"], "Strength")
         emit_b = tree.nodes.new("ShaderNodeEmission")
-        tree.links.new(geometry.outputs["Backfacing"], emit_b.inputs["Strength"])
+        tree.links.new(geometry.outputs["True Normal"], emit_b.inputs["Strength"])
         tree.links.new(geometry.outputs["Pointiness"], emit_a.inputs["Color"])
         messages = unprovided_output_messages(flatten_tree(tree))
     finally:
         bpy.data.materials.remove(material)
     assert len(messages) == 2
-    backfacing, pointiness = messages
+    true_normal, pointiness = messages
     head = (
         "Painterly: the output {!r} of the node 'Geometry' (ShaderNodeNewGeometry) is not provided"
     )
-    assert backfacing.startswith(head.format("Backfacing") + ", so its link is dropped: ")
+    assert true_normal.startswith(head.format("True Normal") + ", so its link is dropped: ")
     assert pointiness.startswith(head.format("Pointiness") + ", so its link is dropped: ")
-    assert "NODE_LIGHT_PATH" in backfacing
+    assert "shading normal N" in true_normal
     assert "ATTR_STD_POINTINESS" in pointiness
 
 
 def test_the_material_sync_records_the_unprovided_warning_once(classes) -> None:
     """MaterialTable records one warning per unprovided output per material, and no repeat sync.
 
-    The first material has Backfacing linked to two inputs (one warning) and the second has its
-    own Backfacing (one more, naming the second material). A second ``material_index_of`` of the
+    The first material has True Normal linked to two inputs (one warning) and the second has its
+    own True Normal (one more, naming the second material). A second ``material_index_of`` of the
     first material adds nothing, because the table caches its index.
     """
     scene = RecordingScene()
@@ -264,9 +265,9 @@ def test_the_material_sync_records_the_unprovided_warning_once(classes) -> None:
         for material in (first, second):
             tree = material.node_tree
             geometry = tree.nodes.new("ShaderNodeNewGeometry")
-            emit = _emission_to_output(tree, geometry.outputs["Backfacing"], "Strength")
+            emit = _emission_to_output(tree, geometry.outputs["True Normal"], "Strength")
             other = tree.nodes.new("ShaderNodeEmission")
-            tree.links.new(geometry.outputs["Backfacing"], other.inputs["Strength"])
+            tree.links.new(geometry.outputs["True Normal"], other.inputs["Strength"])
             emit.name = "emit"
         table.material_index_of(first)
         table.material_index_of(first)
