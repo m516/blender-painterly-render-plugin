@@ -17,14 +17,16 @@ window (``pytest -m slow tests/blender_it/test_cycles_light_paths.py -k <name>``
 - **C, the caustics toggles off on both sides.** A floor under a light plate, with a rough metal
   sphere and a glass sphere on it (black world, so the floor is lit only through the spheres and
   the caustic paths). ``caustics_reflective`` and ``caustics_refractive`` are off in the blend, so
-  both sides read them off. ``bounce = cycles`` must not be rejected on the floor. The metal and
-  glass keys are recorded gaps (below). Power check: Painterly with both toggles on against Cycles
-  with them off must be rejected on at least one key.
+  both sides read them off. ``bounce = cycles`` must not be rejected on any of the three keys.
+  Power check: Painterly with both toggles on against Cycles with them off must be rejected on at
+  least one key.
 
-  The one run of C is shared by four tests. The floor must not be rejected, and the power check
-  must reject a key. The metal and the glass key are recorded baseline gaps, not tolerances: their
-  tests are strict xfails with the measured ratios and p-values in their reasons (causticsgap owns
-  the diagnosis), so a gap that closes turns them into failures.
+  The one run of C is shared by four tests. C compares on a matched pixel footprint (experiment
+  021, SPEC §7): Painterly's ``jitter`` is 0.5/F of the image side (a uniform half-pixel footprint)
+  and Cycles' pixel filter is BOX of width 1 px, so both sides integrate the pixel area. On the
+  default footprint (Painterly's jitter 1/1400, Cycles GAUSSIAN 1.5 px, which point-samples the
+  pixel centres) the metal and glass keys were recorded gaps (ratios 0.9062 and 1.5034); experiment
+  021 showed that the footprint is the cause, and on the matched footprint both keys agree.
 
 The decision is the one of test_cycles_glass.py: ``ensemble.decide`` at alpha 0.01, Holm-corrected
 over the keys, with 16 renders per side (seeds 1 to 16), 200 px, Painterly 256 passes, Cycles 512
@@ -67,9 +69,24 @@ ENSEMBLE_SIZE = glass.ENSEMBLE_SIZE
 RESOLUTION = glass.RESOLUTION
 PAINTERLY_PASSES = glass.PAINTERLY_PASSES
 CYCLES_SAMPLES = glass.CYCLES_SAMPLES
+CYCLES_MAX_BOUNCES = glass.CYCLES_MAX_BOUNCES
+CYCLES_CLAMP = glass.CYCLES_CLAMP
 GRID_VIEW = glass.GRID_VIEW
 MASK_ERODE_ITERATIONS = glass.MASK_ERODE_ITERATIONS
 ALL_KEYS = glass.ALL_KEYS
+
+# Configuration C's pixel footprint (experiment 021, SPEC §7). Painterly's jitter is a fraction of
+# the image side, so 0.5/F is a uniform half-pixel footprint at F pixels; Cycles' BOX filter of
+# width 1 px integrates the pixel area. A and B are uniform furnaces and keep their own footprint.
+CAUSTICS_JITTER = 0.5 / RESOLUTION
+CAUSTICS_FILTER_TYPE = "BOX"
+CAUSTICS_FILTER_WIDTH = 1.0
+
+_PAINTERLY_BOUNCE_LINE = "    s.bounce = args.bounce\n"
+assert select.PAINTERLY_RENDER_SCRIPT.count(_PAINTERLY_BOUNCE_LINE) == 1
+CAUSTICS_PAINTERLY_SCRIPT = select.PAINTERLY_RENDER_SCRIPT.replace(
+    _PAINTERLY_BOUNCE_LINE, _PAINTERLY_BOUNCE_LINE + f"    s.jitter = {CAUSTICS_JITTER!r}\n", 1
+)
 
 # The one line of the furnace scene that the three configurations differ by: the blend's Filter
 # Glossy. It is set on the scene before the world, so the furnace sphere's blend carries it.
@@ -325,6 +342,39 @@ def _cycles_keys(base, env, cycles_script, blend, out_dir, key, mask, what):
     return glossy._keys_of(out_dir, key, mask)
 
 
+def _caustics_cycles_keys(base, env, cycles_script, blend, out_dir, key, mask, what):
+    """Configuration C's Cycles side: the matched BOX footprint (else as glass._render_cycles)."""
+    select._run(
+        base
+        + [
+            "--python",
+            str(cycles_script),
+            "--",
+            "--blend",
+            str(blend),
+            "--out-dir",
+            str(out_dir),
+            "--seeds",
+            select._seeds(ENSEMBLE_SIZE),
+            "--samples",
+            str(CYCLES_SAMPLES),
+            "--filter-width",
+            str(CAUSTICS_FILTER_WIDTH),
+            "--filter-type",
+            CAUSTICS_FILTER_TYPE,
+            "--max-bounces",
+            str(CYCLES_MAX_BOUNCES),
+            "--clamp",
+            str(CYCLES_CLAMP),
+            "--resolution",
+            str(RESOLUTION),
+        ],
+        env,
+        what,
+    )
+    return glossy._keys_of(out_dir, key, mask)
+
+
 def _report(name: str, comparison, power, ratios: dict, seconds: dict) -> dict:
     report = {
         "configuration": name,
@@ -470,7 +520,7 @@ def _caustics_run(tmp_path: Path) -> dict:
     cycles_script = tmp_path / "render_cycles_select.py"
     cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
     painterly_script = tmp_path / "render_painterly_select.py"
-    painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
+    painterly_script.write_text(CAUSTICS_PAINTERLY_SCRIPT, encoding="utf-8")
 
     def scene_blend(caustics: bool) -> Path:
         out = tmp_path / ("scene-on" if caustics else "scene-off")
@@ -523,7 +573,7 @@ def _caustics_run(tmp_path: Path) -> dict:
     started = time.perf_counter()
     for key in CAUSTICS_KEYS:
         cycles_per_key.append(
-            _cycles_keys(
+            _caustics_cycles_keys(
                 base,
                 env,
                 cycles_script,
@@ -579,6 +629,10 @@ def _caustics_run(tmp_path: Path) -> dict:
         _ratios(painterly_per_key, cycles_per_key, keys),
         seconds,
     )
+    report["footprint"] = {
+        "painterly_jitter": CAUSTICS_JITTER,
+        "cycles_filter": [CAUSTICS_FILTER_TYPE, CAUSTICS_FILTER_WIDTH],
+    }
     return {"comparison": comparison, "power": power, "report": report}
 
 
@@ -596,28 +650,23 @@ def test_configuration_c_floor_is_not_rejected(caustics_run: dict) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason="configuration C metal key, a recorded baseline gap (not a tolerance): ratio of means "
-    "0.9062, p 3.1e-5 (Holm, 16 renders per side). Both toggles off and the Filter Glossy blur "
-    "do not move this key on either side, so it is not the caustics; diagnosed by the "
-    "causticsgap task.",
-)
-def test_configuration_c_metal_gap(caustics_run: dict) -> None:
-    """C, the metal sphere: a recorded baseline gap, strict xfail (the causticsgap task owns it)."""
+def test_configuration_c_metal_key(caustics_run: dict) -> None:
+    """C, the metal sphere: bounce = cycles is not rejected on the matched footprint (exp. 021).
+
+    Was a strict xfail on the default footprint (ratio of means 0.9062, p 3.1e-5); on the matched
+    footprint (Painterly jitter 0.5/F, Cycles BOX 1 px) the ratio is 0.9988, p 0.798.
+    """
     comparison = caustics_run["comparison"]
     assert not comparison.rejected["metal"], f"C metal: {caustics_run['report']}"
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason="configuration C glass key with caustics off, a recorded gap (not a tolerance): ratio "
-    "of means 1.5034, p 0.0034 (Holm, 16 renders per side). Painterly is brighter than Cycles "
-    "on the glass key with both toggles off; diagnosed by the causticsgap task.",
-)
-def test_configuration_c_glass_gap(caustics_run: dict) -> None:
-    """C, the glass sphere with caustics off: a recorded gap, strict xfail (causticsgap owns it)."""
+def test_configuration_c_glass_key(caustics_run: dict) -> None:
+    """C, the glass sphere with caustics off: bounce = cycles not rejected on the matched footprint.
+
+    Was a strict xfail on the default footprint (ratio of means 1.5034, p 0.0034); on the matched
+    footprint (Painterly jitter 0.5/F, Cycles BOX 1 px) the ratio is 0.9766, p 0.813.
+    """
     comparison = caustics_run["comparison"]
     assert not comparison.rejected["glass"], f"C glass: {caustics_run['report']}"
 
