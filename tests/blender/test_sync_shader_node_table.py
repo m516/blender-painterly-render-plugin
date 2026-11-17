@@ -16,6 +16,8 @@ from pathlib import Path
 import bpy
 import pytest
 from painterly.sync.shader.node_table import (
+    CYCLES_DROPPED_NODES,
+    EEVEE_ONLY_NODES,
     ENUM_ALIASES,
     NODE_TABLE,
     PainterlyUnknownNode,
@@ -343,3 +345,15 @@ def test_an_unknown_idname_raises_with_its_name() -> None:
     assert str(by_socket.value) == message
     assert (by_socket.value.node_name, by_socket.value.idname) == (idname, idname)
     assert socket_name("ShaderNodeEmission", "Weight", "in") is None
+
+
+def test_the_dropped_tables_are_disjoint_from_the_rows_and_name_bpy_shader_nodes() -> None:
+    """NODES-batch-22: CYCLES_DROPPED_NODES, EEVEE_ONLY_NODES and NODE_TABLE are pairwise disjoint,
+    and every key of the two dropped tables is a bpy 5.2.2 ShaderNode class."""
+    assert not set(CYCLES_DROPPED_NODES) & set(NODE_TABLE)
+    assert not set(EEVEE_ONLY_NODES) & set(NODE_TABLE)
+    assert not set(CYCLES_DROPPED_NODES) & set(EEVEE_ONLY_NODES)
+    for idname in (*CYCLES_DROPPED_NODES, *EEVEE_ONLY_NODES):
+        node_class = getattr(bpy.types, idname, None)
+        assert node_class is not None, idname
+        assert issubclass(node_class, bpy.types.ShaderNode), idname

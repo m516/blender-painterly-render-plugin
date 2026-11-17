@@ -402,6 +402,12 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "attribute_point_float": _batch_builder(
         "golden_batch_20_scenes.py", "attribute_point_float_scene"
     ),
+    # Batch 22 (V1X-NODES-22): golden_batch_22_scenes.py, loaded by path when its scene is called.
+    "script_dropped": _batch_builder("golden_batch_22_scenes.py", "script_dropped_scene"),
+    "squeeze_dropped": _batch_builder("golden_batch_22_scenes.py", "squeeze_dropped_scene"),
+    "aov_output_unaffected": _batch_builder(
+        "golden_batch_22_scenes.py", "aov_output_unaffected_scene"
+    ),
     # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
     "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
     "smooth_sphere_fresnel": _batch_builder(

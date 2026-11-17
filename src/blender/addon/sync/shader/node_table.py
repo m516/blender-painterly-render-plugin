@@ -68,6 +68,40 @@ EEVEE_ONLY_NODES: Final[Mapping[str, str]] = {
     ),
 }
 
+# The nodes Cycles 5.2.2 does not sync for a material (NODES-batch-22, V1X-NODES-22): no branch of
+# ``add_node`` creates them, so ``node == nullptr`` in ``add_nodes_inlined`` (shader.cpp:1449-1452).
+# Like EEVEE_ONLY_NODES, each is absent from the export, its links are dropped, a consumer keeps its
+# socket default, and each warns once (export.py). Script's branch (shader.cpp:878-893) builds an
+# OSL node only under WITH_OSL and use_osl(); the SVM has no OSL. AOV Output has a branch
+# (shader.cpp:1180-1185), but Painterly writes no AOV pass, so the surface is unaffected.
+CYCLES_DROPPED_NODES: Final[Mapping[str, str]] = {
+    "ShaderNodeScript": (
+        "not in Cycles' SVM: Cycles builds a Script node only with OSL, which Painterly does not "
+        "have; its links are dropped (the consumer's default is used)"
+    ),
+    "ShaderNodeSqueeze": (
+        "not in Cycles' SVM: Cycles has no node for it; its links are dropped "
+        "(the consumer's default is used)"
+    ),
+    "ShaderNodeOutputLineStyle": (
+        "not in Cycles' SVM: a Freestyle node that Cycles does not sync; its links are dropped"
+    ),
+    "ShaderNodeUVAlongStroke": (
+        "not in Cycles' SVM: a Freestyle node that Cycles does not sync; its links are dropped "
+        "(the consumer's default is used)"
+    ),
+    "ShaderNodeOutputLight": (
+        "not in Cycles' SVM: only a light's tree reads a Light Output, so a material's tree drops "
+        "it; its links are dropped (the consumer's default is used)"
+    ),
+    "ShaderNodeOutputAOV": (
+        "an AOV Output: its AOV pass is not written; the surface is unaffected"
+    ),
+}
+
+# Every node a material's export drops without a row: the EEVEE-only and the Cycles-dropped nodes.
+DROPPED_NODES: Final[Mapping[str, str]] = {**EEVEE_ONLY_NODES, **CYCLES_DROPPED_NODES}
+
 # The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
 # map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
 # this type is never exported as a node (export.py).

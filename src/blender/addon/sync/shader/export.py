@@ -35,7 +35,7 @@ from ..image import TILED_SOURCE, export_image
 from .flatten import OUTPUT_NODE, FlattenedTree, reached_nodes
 from .node_table import (
     CYCLES_OUTPUT,
-    EEVEE_ONLY_NODES,
+    DROPPED_NODES,
     NODE_TABLE,
     UNPROVIDED_OUTPUTS,
     PainterlyUnknownNode,
@@ -147,7 +147,7 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
     """
     released: dict[int, set[str]] = {}
     for link in tree.links:
-        if tree.nodes[link.from_node].idname in EEVEE_ONLY_NODES:
+        if tree.nodes[link.from_node].idname in DROPPED_NODES:
             released.setdefault(link.to_node, set()).add(link.to_socket)
 
     reached = reached_nodes(tree)
@@ -156,8 +156,8 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
     for index, flat_node in enumerate(tree.nodes):
         if index not in reached:
             continue
-        if flat_node.idname in EEVEE_ONLY_NODES:
-            continue  # Cycles does not sync it (node_table.EEVEE_ONLY_NODES); its links go below.
+        if flat_node.idname in DROPPED_NODES:
+            continue  # Cycles does not sync it (node_table.DROPPED_NODES); its links go below.
         row = NODE_TABLE.get(flat_node.idname)
         if row is None:
             raise PainterlyUnknownNode(flat_node.name, flat_node.idname)
@@ -232,23 +232,25 @@ def _export_images(
 
 
 def eevee_only_messages(tree: FlattenedTree) -> list[str]:
-    """The warnings for the EEVEE-only nodes of ``tree``, one per node (V1X-HOLDOUT, D7).
+    """The warnings for the dropped nodes of ``tree``, one per node (V1X-HOLDOUT, D7; batch 22).
 
-    Each such node is absent from the export and its links are dropped (:func:`export_graph`), as
-    Cycles drops them (intern/cycles/blender/shader.cpp:1449-1452). The caller records the messages
-    once per material, as for :func:`unprovided_output_messages`.
+    The dropped nodes are :data:`~sync.shader.node_table.DROPPED_NODES`: the EEVEE-only nodes and
+    the nodes Cycles 5.2.2 does not sync. Each such node is absent from the export and its links are
+    dropped (:func:`export_graph`), as Cycles drops them
+    (intern/cycles/blender/shader.cpp:1449-1452).
+    The caller records the messages once per material, as for :func:`unprovided_output_messages`.
 
     Args:
         tree: the flattened tree of a material.
 
     Returns:
-        One message per EEVEE-only node, in node order, naming the node and its idname.
+        One message per dropped node, in node order, naming the node and its idname.
     """
     return [
         f"Painterly: the node {flat_node.name!r} ({flat_node.idname}) is "
-        f"{EEVEE_ONLY_NODES[flat_node.idname]}"
+        f"{DROPPED_NODES[flat_node.idname]}"
         for flat_node in tree.nodes
-        if flat_node.idname in EEVEE_ONLY_NODES
+        if flat_node.idname in DROPPED_NODES
     ]
 
 
@@ -609,7 +611,10 @@ def deferred_closure_messages(tree: FlattenedTree, material_name: str) -> list[s
     """
     messages: list[str] = []
     reach = sorted(reached_nodes(tree))
-    exports = all(flat_node.idname in NODE_TABLE for flat_node in tree.nodes)
+    exports = all(
+        flat_node.idname in NODE_TABLE or flat_node.idname in DROPPED_NODES
+        for flat_node in tree.nodes
+    )
 
     hair = next((index for index in reach if tree.nodes[index].idname in HAIR_IDNAMES), None)
     if hair is not None:
