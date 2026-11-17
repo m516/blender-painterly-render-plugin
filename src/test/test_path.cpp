@@ -548,11 +548,14 @@ TEST_CASE(
 // A transparent sheet at depth sheet_depth and an emitter at depth emitter_depth, both planes
 // facing the camera, which is the 32 px pinhole of MirrorBounceScene with clip (0, clip_end). A
 // plane at depth D is z = -D, so along any unit camera ray the distance to it is D / |dz| = D *
-// z_inv, and the camera clip (0, clip_end) limits the depth to clip_end. bounce = cycles,
-// continue_after_emitter = 0, transparent_max_depth = 4. Every pixel's camera ray crosses the
-// sheet.
+// z_inv, and the camera clip (0, clip_end) limits the depth to clip_end. The bounce mode is a
+// parameter (both modes take the same camera path clip, SPEC §7), continue_after_emitter = 0,
+// transparent_max_depth = 4. Every pixel's camera ray crosses the sheet.
 struct SheetClipScene : SmallpaintSceneFixture {
-  SheetClipScene(const double sheet_depth, const double emitter_depth, const double clip_end)
+  SheetClipScene(const double sheet_depth,
+                 const double emitter_depth,
+                 const double clip_end,
+                 const int bounce)
       : SmallpaintSceneFixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH)
   {
     analytic.clear();
@@ -596,7 +599,7 @@ struct SheetClipScene : SmallpaintSceneFixture {
     data.cam.clip_start = 0.0;
     data.cam.clip_end = clip_end;
 
-    data.integrator.bounce = BOUNCE_CYCLES;
+    data.integrator.bounce = bounce;
     data.integrator.transparent_max_depth = 4;
     data.integrator.continue_after_emitter = 0;
     data.background.radiance = make_double3(1.0, 2.0, 3.0);
@@ -608,31 +611,36 @@ TEST_CASE(
     "painterly camera clip through a transparent sheet: the clip is measured from the camera "
     "(Cycles, shade_surface.h:573-576), so an emitter past clip_end is not seen (R8)")
 {
-  // Sheet at depth 1, emitter at depth 2, clip_end 1.5. The sheet is inside the clip, the emitter
-  // is outside it (2 > 1.5), and the emitter is 1 past the sheet (1 < 1.5). A per-segment clip
-  // would see the emitter, so this fails if the clip restarts at each transparent continuation.
-  const SheetClipScene sheet(1.0, 2.0, 1.5);
-  // The same camera with no analytic primitives: every ray misses, which gives the background.
-  SheetClipScene miss(1.0, 2.0, 1.5);
-  miss.globals.num_analytic = 0;
+  // Both bounce modes: in smallpaint the sheet counts against max_depth, so depth 1 at the
+  // emitter, and the camera path is tracked by a flag, not by depth (SPEC §7).
+  for (const int bounce : {BOUNCE_CYCLES, BOUNCE_SMALLPAINT}) {
+    // Sheet at depth 1, emitter at depth 2, clip_end 1.5. The sheet is inside the clip, the
+    // emitter is outside it (2 > 1.5), and the emitter is 1 past the sheet (1 < 1.5). A
+    // per-segment clip would see the emitter, so this fails if the clip restarts at each
+    // transparent continuation.
+    const SheetClipScene sheet(1.0, 2.0, 1.5, bounce);
+    // The same camera with no analytic primitives: every ray misses, which gives the background.
+    SheetClipScene miss(1.0, 2.0, 1.5, bounce);
+    miss.globals.num_analytic = 0;
 
-  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(sheet.data.integrator));
-  uint64_t K = 0;
-  const PainterlyPathResult background = painterly_trace_pixel(
-      miss.kg(), 0, 0, 0, &K, scratch.data());
-  // A miss gives background * emission_gain (SPEC §6): (1, 2, 3) * 2.
-  CHECK(background.radiance.x == 1.0 * Fixture::EMISSION_GAIN);
-  CHECK(background.radiance.y == 2.0 * Fixture::EMISSION_GAIN);
-  CHECK(background.radiance.z == 3.0 * Fixture::EMISSION_GAIN);
+    std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(sheet.data.integrator));
+    uint64_t K = 0;
+    const PainterlyPathResult background = painterly_trace_pixel(
+        miss.kg(), 0, 0, 0, &K, scratch.data());
+    // A miss gives background * emission_gain (SPEC §6): (1, 2, 3) * 2.
+    CHECK(background.radiance.x == 1.0 * Fixture::EMISSION_GAIN);
+    CHECK(background.radiance.y == 2.0 * Fixture::EMISSION_GAIN);
+    CHECK(background.radiance.z == 3.0 * Fixture::EMISSION_GAIN);
 
-  for (int row = 0; row < Fixture::HEIGHT; row++) {
-    for (int col = 0; col < Fixture::WIDTH; col++) {
-      uint64_t K_sheet = 0;
-      const PainterlyPathResult r = painterly_trace_pixel(
-          sheet.kg(), row, col, 0, &K_sheet, scratch.data());
-      CHECK(r.radiance.x == background.radiance.x);
-      CHECK(r.radiance.y == background.radiance.y);
-      CHECK(r.radiance.z == background.radiance.z);
+    for (int row = 0; row < Fixture::HEIGHT; row++) {
+      for (int col = 0; col < Fixture::WIDTH; col++) {
+        uint64_t K_sheet = 0;
+        const PainterlyPathResult r = painterly_trace_pixel(
+            sheet.kg(), row, col, 0, &K_sheet, scratch.data());
+        CHECK(r.radiance.x == background.radiance.x);
+        CHECK(r.radiance.y == background.radiance.y);
+        CHECK(r.radiance.z == background.radiance.z);
+      }
     }
   }
 }
@@ -641,28 +649,31 @@ TEST_CASE(
     "painterly camera clip through a transparent sheet: an emitter inside clip_end behind the "
     "sheet is seen (R8)")
 {
-  // Sheet at depth 1, emitter at depth 1.2, clip_end 1.5: the emitter is inside the clip.
-  const SheetClipScene seen(1.0, 1.2, 1.5);
+  // Both bounce modes. Sheet at depth 1, emitter at depth 1.2, clip_end 1.5: the emitter is inside
+  // the clip.
   const double emitted = Fixture::LIGHT_EMISSION * Fixture::EMISSION_GAIN;
+  for (const int bounce : {BOUNCE_CYCLES, BOUNCE_SMALLPAINT}) {
+    const SheetClipScene seen(1.0, 1.2, 1.5, bounce);
 
-  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(seen.data.integrator));
-  int reached = 0;
-  for (int row = 0; row < Fixture::HEIGHT; row++) {
-    for (int col = 0; col < Fixture::WIDTH; col++) {
-      uint64_t K_seen = 0;
-      const PainterlyPathResult r = painterly_trace_pixel(
-          seen.kg(), row, col, 0, &K_seen, scratch.data());
-      // The sheet passes its lobe weight (1) times the emitter's emission, unchanged.
-      CHECK(r.radiance.x == emitted);
-      CHECK(r.radiance.y == emitted);
-      CHECK(r.radiance.z == emitted);
-      if (r.radiance.x == emitted) {
-        reached++;
+    std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(seen.data.integrator));
+    int reached = 0;
+    for (int row = 0; row < Fixture::HEIGHT; row++) {
+      for (int col = 0; col < Fixture::WIDTH; col++) {
+        uint64_t K_seen = 0;
+        const PainterlyPathResult r = painterly_trace_pixel(
+            seen.kg(), row, col, 0, &K_seen, scratch.data());
+        // The sheet passes its lobe weight (1) times the emitter's emission, unchanged.
+        CHECK(r.radiance.x == emitted);
+        CHECK(r.radiance.y == emitted);
+        CHECK(r.radiance.z == emitted);
+        if (r.radiance.x == emitted) {
+          reached++;
+        }
       }
     }
+    // Every pixel crosses the sheet and reaches the emitter, so the equality above is not trivial.
+    CHECK(reached == Fixture::WIDTH * Fixture::HEIGHT);
   }
-  // Every pixel crosses the sheet and reaches the emitter, so the equality above is not trivial.
-  CHECK(reached == Fixture::WIDTH * Fixture::HEIGHT);
 }
 
 TEST_CASE(

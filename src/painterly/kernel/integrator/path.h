@@ -102,6 +102,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
    * (intern/cycles/kernel/integrator/shade_surface.h:573-576). A non-transparent bounce leaves the
    * camera path, and then the walk has no limit. */
   double camera_t_left = camera_t_max;
+  /* True from the camera ray until the first non-transparent bounce (SPEC §7). It is set by the
+   * lobe that the path takes, not by depth, so it holds in both bounce modes: in bounce =
+   * smallpaint a transparent vertex counts against max_depth, so depth does not identify the
+   * camera path. */
+  bool on_camera_path = true;
   /* R2 (SPEC §6, "Path state"): the path state of the ray that makes each hit. It starts as the
    * camera ray and is updated after every sampled lobe (painterly_path_state_next). */
   PainterlyPathState path = painterly_path_state_camera();
@@ -135,11 +140,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       break;
     }
     PainterlyIntersection isect;
-    /* SPEC §7 clip: the camera path (the camera ray and its transparent continuations, which
-     * keep depth at 0) is limited to clip_end, measured from the camera; the first
-     * non-transparent bounce has no limit. In smallpaint mode depth 0 is the first segment only,
-     * so the limit is camera_t_max there, as before. */
-    const double t_max = depth == 0 ? camera_t_left : std::numeric_limits<double>::infinity();
+    /* SPEC §7 clip: the camera path (the camera ray and its transparent continuations, which keep
+     * the camera's origin and direction) is limited to clip_end, measured from the camera; the
+     * first non-transparent bounce has no limit. on_camera_path tracks this in both bounce modes.
+     */
+    const double t_max = on_camera_path ? camera_t_left : std::numeric_limits<double>::infinity();
     if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
       /* A miss: the background, scaled by emission_gain (SPEC §6). */
       const double3 background = painterly_background_radiance(kg, ray.d, &sd, &path);
@@ -302,6 +307,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     painterly_path_state_next(&path, lobe.kind);
     if (path_ends) {
       break;
+    }
+    /* A non-transparent lobe leaves the camera path (SPEC §7): the rest of the walk has no clip. A
+     * transparent lobe keeps the ray's origin and direction, so the path stays on it. */
+    if (lobe.kind != LOBE_TRANSPARENT) {
+      on_camera_path = false;
     }
     /* Count the vertex against its budget (SPEC §6): in cycles mode a transparent vertex counts
      * only as a transparent bounce, and every other vertex as a non-transparent one. */
