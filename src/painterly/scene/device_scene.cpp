@@ -134,6 +134,12 @@ void PainterlyDeviceScene::bind_globals()
   cycles_.attributes_float2.width = int(cycles_attributes_float2.size());
   cycles_.attributes_float3.data = array_or_null(cycles_attributes_float3);
   cycles_.attributes_float3.width = int(cycles_attributes_float3.size());
+  cycles_.attributes_float.data = array_or_null(cycles_attributes_float);
+  cycles_.attributes_float.width = int(cycles_attributes_float.size());
+  cycles_.attributes_float4.data = array_or_null(cycles_attributes_float4);
+  cycles_.attributes_float4.width = int(cycles_attributes_float4.size());
+  cycles_.attributes_uchar4.data = array_or_null(cycles_attributes_uchar4);
+  cycles_.attributes_uchar4.width = int(cycles_attributes_uchar4.size());
   /* The image arrays (CORE-1): the device scene's copies, never the host manager's vectors. */
   cycles_.image_textures.data = array_or_null(cycles_image_textures);
   cycles_.image_textures.width = int(cycles_image_textures.size());
@@ -179,6 +185,9 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<packed_uint3> new_cycles_tri_vindex;
   std::vector<float2> new_cycles_attributes_float2;
   std::vector<packed_float3> new_cycles_attributes_float3;
+  std::vector<float> new_cycles_attributes_float;
+  std::vector<float4> new_cycles_attributes_float4;
+  std::vector<uchar4> new_cycles_attributes_uchar4;
   std::vector<AttributeMap> new_cycles_attributes_map;
   std::vector<KernelObject> new_cycles_objects;
   std::vector<uint> new_cycles_object_flag;
@@ -326,6 +335,130 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
                                                        uint8_t(NODE_ATTR_FLOAT2),
                                                        0});
       new_cycles_attributes_map.push_back(AttributeMap{});
+    }
+    /* The named attributes (MESHATTR), in the order the mesh gives them. Each block starts at the
+     * current size of its array, and the map offset is corrected by the mesh's first element, so a
+     * kernel index (a global triangle, or a mesh-local vertex) lands in the block: upstream's
+     * corrections (scene/geometry_attributes.cpp:417-421). A mesh without attributes adds nothing.
+     */
+    const int num_verts = mesh.num_vertices();
+    for (const PainterlyMeshAttribute &attribute : mesh.attributes) {
+      const int element = attribute.domain == PainterlyAttributeDomain::Corner ?
+                              (attribute.is_byte ? int(ATTR_ELEMENT_CORNER_BYTE) :
+                                                   int(ATTR_ELEMENT_CORNER)) :
+                          attribute.domain == PainterlyAttributeDomain::Face ?
+                              int(ATTR_ELEMENT_FACE) :
+                              int(ATTR_ELEMENT_VERTEX);
+      /* The element's first index in its own array, and the offset that maps a kernel index to
+       * it: a corner index is 3 * the global triangle, a face index the global triangle, and a
+       * vertex index the mesh-local vertex. */
+      int base = 0;
+      int type = NODE_ATTR_FLOAT;
+      if (attribute.is_byte) {
+        base = int(new_cycles_attributes_uchar4.size());
+        type = NODE_ATTR_FLOAT4;
+        const size_t count = attribute.bytes.size() / 4;
+        for (size_t i = 0; i < count; i++) {
+          new_cycles_attributes_uchar4.push_back(make_uchar4(attribute.bytes[4 * i],
+                                                             attribute.bytes[4 * i + 1],
+                                                             attribute.bytes[4 * i + 2],
+                                                             attribute.bytes[4 * i + 3]));
+        }
+      }
+      else {
+        switch (attribute.components) {
+          case 1:
+            base = int(new_cycles_attributes_float.size());
+            type = NODE_ATTR_FLOAT;
+            new_cycles_attributes_float.insert(new_cycles_attributes_float.end(),
+                                               attribute.values.begin(),
+                                               attribute.values.end());
+            break;
+          case 2:
+            base = int(new_cycles_attributes_float2.size());
+            type = NODE_ATTR_FLOAT2;
+            for (size_t i = 0; i < attribute.values.size(); i += 2) {
+              new_cycles_attributes_float2.push_back(
+                  make_float2(attribute.values[i], attribute.values[i + 1]));
+            }
+            break;
+          case 3:
+            base = int(new_cycles_attributes_float3.size());
+            type = NODE_ATTR_FLOAT3;
+            for (size_t i = 0; i < attribute.values.size(); i += 3) {
+              new_cycles_attributes_float3.push_back(packed_float3(make_float3(
+                  attribute.values[i], attribute.values[i + 1], attribute.values[i + 2])));
+            }
+            break;
+          default:
+            base = int(new_cycles_attributes_float4.size());
+            type = NODE_ATTR_FLOAT4;
+            for (size_t i = 0; i < attribute.values.size(); i += 4) {
+              new_cycles_attributes_float4.push_back(make_float4(attribute.values[i],
+                                                                 attribute.values[i + 1],
+                                                                 attribute.values[i + 2],
+                                                                 attribute.values[i + 3]));
+            }
+            break;
+        }
+      }
+      int offset = base;
+      if (attribute.domain == PainterlyAttributeDomain::Corner) {
+        offset = base - PAINTERLY_TRIANGLE_CORNERS * tri_offset;
+      }
+      else if (attribute.domain == PainterlyAttributeDomain::Face) {
+        offset = base - tri_offset;
+      }
+      const AttributeMap entry{0, offset, uint16_t(element), uint8_t(type), 0};
+      /* The name's id is the one the SVM's lookup uses (get_attribute_id, shader.cpp:483-497). */
+      const uint64_t name_id = static_cast<PainterlyShaderManager &>(*cycles_->shader_manager)
+                                   .get_attribute_id(ustring(attribute.name.c_str()));
+      AttributeMap named = entry;
+      named.id = name_id;
+      new_cycles_attributes_map.push_back(named);
+      new_cycles_attributes_map.push_back(AttributeMap{});
+      /* The std pair, which the std id's kernel lookup reads (kernel/types.h AttributeStandard).
+       */
+      if (attribute.standard != ATTR_STD_NONE) {
+        AttributeMap std_entry = entry;
+        std_entry.id = uint64_t(attribute.standard);
+        new_cycles_attributes_map.push_back(std_entry);
+        new_cycles_attributes_map.push_back(AttributeMap{});
+        /* The undisplaced twins are equal to the displaced tangents (Painterly has no true
+         * displacement, and Cycles registers both ids from one array when there is none). */
+        if (attribute.standard == ATTR_STD_UV_TANGENT) {
+          AttributeMap twin = entry;
+          twin.id = uint64_t(ATTR_STD_UV_TANGENT_UNDISPLACED);
+          new_cycles_attributes_map.push_back(twin);
+          new_cycles_attributes_map.push_back(AttributeMap{});
+        }
+        if (attribute.standard == ATTR_STD_UV_TANGENT_SIGN) {
+          AttributeMap twin = entry;
+          twin.id = uint64_t(ATTR_STD_UV_TANGENT_SIGN_UNDISPLACED);
+          new_cycles_attributes_map.push_back(twin);
+          new_cycles_attributes_map.push_back(AttributeMap{});
+        }
+      }
+      /* A name ending .tangent or .tangent_sign is also the undisplaced name (Cycles'
+       * shader_nodes.cpp:7737-7799 looks up both for a Normal Map). */
+      for (const auto &[suffix, twin_name] :
+           {std::pair<const char *, const char *>{".tangent", ".undisplaced_tangent"},
+            std::pair<const char *, const char *>{".tangent_sign", ".undisplaced_tangent_sign"}})
+      {
+        const std::string name = attribute.name;
+        const std::string suffix_str = suffix;
+        if (name.size() > suffix_str.size() &&
+            name.compare(name.size() - suffix_str.size(), suffix_str.size(), suffix_str) == 0)
+        {
+          AttributeMap twin = entry;
+          twin.id =
+              static_cast<PainterlyShaderManager &>(*cycles_->shader_manager)
+                  .get_attribute_id(ustring(
+                      (name.substr(0, name.size() - suffix_str.size()) + twin_name).c_str()));
+          new_cycles_attributes_map.push_back(twin);
+          new_cycles_attributes_map.push_back(AttributeMap{});
+        }
+      }
     }
     new_cycles_attributes_map.push_back(AttributeMap{});
     new_cycles_attributes_map.push_back(AttributeMap{});
@@ -568,6 +701,9 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.cycles_attributes_map = std::move(new_cycles_attributes_map);
   ds.cycles_attributes_float2 = std::move(new_cycles_attributes_float2);
   ds.cycles_attributes_float3 = std::move(new_cycles_attributes_float3);
+  ds.cycles_attributes_float = std::move(new_cycles_attributes_float);
+  ds.cycles_attributes_float4 = std::move(new_cycles_attributes_float4);
+  ds.cycles_attributes_uchar4 = std::move(new_cycles_attributes_uchar4);
   ds.cycles_image_textures = std::move(new_image_textures);
   ds.cycles_image_info = std::move(new_image_info);
   ds.cycles_image_pixels = std::move(new_image_pixels);

@@ -10,11 +10,48 @@
 
 #include <cstdint>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
+#include "kernel/types.h"
 #include "painterly/kernel/globals.h"
 
 CCL_NAMESPACE_BEGIN
+
+/* The element a named attribute is stored per: the Blender domain of add_mesh (_painterly.pyi,
+ * AttributeDomain), which the kernel reads as ATTR_ELEMENT_VERTEX, ATTR_ELEMENT_FACE and
+ * ATTR_ELEMENT_CORNER (kernel/types.h:742-744). */
+enum class PainterlyAttributeDomain : int { Vertex, Face, Corner };
+
+/* One named mesh attribute of add_mesh (MESHATTR, R10; Cycles' blender/mesh.cpp:90-318).
+ * `standard` is the AttributeStandard (kernel/types.h) it is also registered under (ATTR_STD_NONE
+ * for a plain name), and `components` is 1 to 4. A byte colour (`is_byte`, corner domain only)
+ * keeps its uint8 values in `bytes`, and every other entry keeps its float32 values in `values`.
+ * Each vector holds elements * components values, in element order. */
+struct PainterlyMeshAttribute {
+  std::string name;
+  PainterlyAttributeDomain domain = PainterlyAttributeDomain::Vertex;
+  int standard = 0;
+  int components = 1;
+  bool is_byte = false;
+  std::vector<float> values;
+  std::vector<uint8_t> bytes;
+
+  /* The number of elements the entry holds for a mesh of `num_verts` vertices and `num_tris`
+   * triangles: vertices, triangles or corners (three per triangle). */
+  size_t num_elements(int num_verts, int num_tris) const
+  {
+    switch (domain) {
+      case PainterlyAttributeDomain::Vertex:
+        return size_t(num_verts);
+      case PainterlyAttributeDomain::Face:
+        return size_t(num_tris);
+      case PainterlyAttributeDomain::Corner:
+        return size_t(num_tris) * size_t(PAINTERLY_TRIANGLE_CORNERS);
+    }
+    return 0;
+  }
+};
 
 class PainterlyMesh {
  public:
@@ -34,6 +71,9 @@ class PainterlyMesh {
   /* PAINTERLY_POINT_FLOATS floats (x, y, z) per vertex, Blender's Generated texture coordinates,
    * object space, or empty for a mesh without them. */
   std::vector<float> generated;
+  /* The named attributes of add_mesh (MESHATTR), in the order given. Each name and each std is
+   * unique within the mesh. */
+  std::vector<PainterlyMeshAttribute> attributes;
 
   int num_vertices() const
   {
@@ -58,8 +98,14 @@ class PainterlyMesh {
 
   /* Checks the shapes and the index bounds, and throws std::invalid_argument with the reason
    * otherwise. Called by PainterlyScene::add_mesh and by PainterlyScene::device_update, so a mesh
-   * filled directly is checked too. */
+   * filled directly is checked too. The attributes are checked as the binding documents them
+   * (_painterly.pyi): unique names and stds, a std's domain, component count and dtype, and a std
+   * "uv" next to corner_uvs. */
   void validate() const;
+
+ private:
+  /* The attribute checks of validate(), given the mesh's counts. */
+  void validate_attributes(int num_verts, int num_tris) const;
 };
 
 CCL_NAMESPACE_END
