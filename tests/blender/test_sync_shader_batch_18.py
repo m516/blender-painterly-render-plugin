@@ -35,9 +35,8 @@ NODE_TYPE = re.compile(r'NodeType::add\("([a-z_]+)"')
 # (docs/tasks/V1X/NODES-batch-18.md).
 NO_OBJECT_DATA = "the core's objects carry no colour, pass index or random id (Scene.add_object)"
 NO_PASS_INDEX = "the core's shaders carry no pass index (Scene.add_shader)"
-FLIPPED_CAMERA_Z = "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
-# The N18 keys of UNPROVIDED_OUTPUTS: (idname, output identifier) -> reason
-# (V1X-N15's flat contract).
+# The N18 keys of UNPROVIDED_OUTPUTS: (idname, output identifier) -> reason (V1X-N15's flat
+# contract). Camera Data has none: View Vector and View Z Depth are provided since M8-FIX-CAMZ.
 N18_IDNAMES = ("ShaderNodeObjectInfo", "ShaderNodeCameraData")
 N18_UNPROVIDED = {
     ("ShaderNodeObjectInfo", "Color"): NO_OBJECT_DATA,
@@ -45,8 +44,6 @@ N18_UNPROVIDED = {
     ("ShaderNodeObjectInfo", "Object Index"): NO_OBJECT_DATA,
     ("ShaderNodeObjectInfo", "Material Index"): NO_PASS_INDEX,
     ("ShaderNodeObjectInfo", "Random"): NO_OBJECT_DATA,
-    ("ShaderNodeCameraData", "View Vector"): FLIPPED_CAMERA_Z,
-    ("ShaderNodeCameraData", "View Z Depth"): FLIPPED_CAMERA_Z,
 }
 
 
@@ -134,10 +131,13 @@ def test_the_partial_rows_leave_out_exactly_the_unprovided_outputs() -> None:
         [],
         ["View Vector", "View Z Depth", "View Distance"],
     )
-    assert _row("ShaderNodeCameraData") == ("camera_info", [], ["View Distance"])
-    assert {
-        key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[1]
-    } == {key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[1]}
+    # Camera Data's row is the whole definition, so no output of it is unprovided.
+    assert _row("ShaderNodeCameraData") == (
+        "camera_info",
+        [],
+        ["View Vector", "View Z Depth", "View Distance"],
+    )
+    assert {key for key in UNPROVIDED_OUTPUTS if key[0] == N18_IDNAMES[1]} == set()
     assert {key for key in UNPROVIDED_OUTPUTS if key[0] in N18_IDNAMES} == set(N18_UNPROVIDED)
 
 
@@ -212,6 +212,50 @@ def test_the_camera_data_scene_exports_these_lists(tmp_path: Path) -> None:
     )
 
 
+def test_the_view_vector_scene_exports_these_lists(tmp_path: Path) -> None:
+    """view_vector_scene: View Vector through a POINT Mapping into the Emission's Color."""
+    tree = _reloaded_tree(tmp_path, _load_batch_module().view_vector_scene)
+    assert export_graph(flatten_tree(tree)) == (
+        [
+            ("camera_info", {}, {}),
+            (
+                "mapping",
+                {"mapping_type": "point"},
+                {
+                    "Rotation": (0.0, 0.0, 0.0),
+                    "Scale": (0.5, 0.5, 0.25),
+                    "Location": (0.5, 0.5, 0.5),
+                },
+            ),
+            ("emission", {}, {"Strength": 1.0}),
+        ],
+        [
+            (0, "View Vector", 1, "Vector"),
+            (1, "Vector", 2, "Color"),
+            (2, "Emission", -1, "Surface"),
+        ],
+    )
+
+
+def test_the_view_z_depth_scene_exports_these_lists(tmp_path: Path) -> None:
+    """view_z_depth_scene: View Z Depth times 1/16, plus 1/4, into the Emission's Color."""
+    tree = _reloaded_tree(tmp_path, _load_batch_module().view_z_depth_scene)
+    assert export_graph(flatten_tree(tree)) == (
+        [
+            ("camera_info", {}, {}),
+            ("math", {"math_type": "multiply", "use_clamp": False}, {"Value2": 0.0625}),
+            ("math", {"math_type": "add", "use_clamp": False}, {"Value2": 0.25}),
+            ("emission", {}, {"Strength": 1.0}),
+        ],
+        [
+            (0, "View Z Depth", 1, "Value1"),
+            (1, "Value", 2, "Value1"),
+            (2, "Value", 3, "Color"),
+            (3, "Emission", -1, "Surface"),
+        ],
+    )
+
+
 def _tree_with(idname: str, outputs: list[str]) -> bpy.types.NodeTree:
     """A material tree: one ``idname`` node named "info"; each output in ``outputs`` is linked into
     its own Emission's Strength, and the first Emission is the surface."""
@@ -249,13 +293,13 @@ def test_an_unprovided_output_drops_its_link_and_warns_once() -> None:
     )
 
 
-def test_two_unprovided_outputs_give_two_messages_in_link_order() -> None:
-    """Camera Data's View Vector then View Z Depth: two messages, in the order of the links."""
-    flat = flatten_tree(_tree_with("ShaderNodeCameraData", ["View Z Depth", "View Vector"]))
-    assert unprovided_output_messages(flat) == [
-        _message(name, "ShaderNodeCameraData", FLIPPED_CAMERA_Z)
-        for name in ("View Z Depth", "View Vector")
-    ]
+def test_the_camera_data_outputs_are_all_provided_and_warn_nothing() -> None:
+    """Camera Data's three outputs keep their links, in any order, and no message is given."""
+    outputs = ["View Z Depth", "View Vector", "View Distance"]
+    flat = flatten_tree(_tree_with("ShaderNodeCameraData", outputs))
+    _, links = export_graph(flat)
+    assert sorted(link[1] for link in links if link[0] == 0) == sorted(outputs)
+    assert unprovided_output_messages(flat) == []
 
 
 class _ShaderScene:

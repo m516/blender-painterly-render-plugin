@@ -1,6 +1,6 @@
 """The golden tests of node batch 18 (V1X-N18): Fresnel, Layer Weight, Object Info, Camera Data.
 
-Each test renders one of the five scenes of ``golden_batch_18_scenes.py``, registered in
+Each test renders one of the seven scenes of ``golden_batch_18_scenes.py``, registered in
 ``golden_scenes.GOLDEN_SCENES`` under its node's name, with B9's ``render_golden.py``, and decides
 it with B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no
 zip from ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``.
@@ -190,3 +190,15 @@ def test_the_object_info_location_matches_cycles(tmp_path: Path) -> None:
 def test_the_camera_data_view_distance_matches_cycles(tmp_path: Path) -> None:
     """Camera Data's View Distance, scaled by 1/8, meets the rule."""
     _render_and_decide(tmp_path, "camera_view_distance")
+
+
+@pytest.mark.slow
+def test_the_camera_data_view_vector_matches_cycles(tmp_path: Path) -> None:
+    """Camera Data's View Vector through a Mapping (view_vector_scene) meets the rule."""
+    _render_and_decide(tmp_path, "view_vector")
+
+
+@pytest.mark.slow
+def test_the_camera_data_view_z_depth_matches_cycles(tmp_path: Path) -> None:
+    """Camera Data's View Z Depth on the tilted plane (view_z_depth_scene) meets the rule."""
+    _render_and_decide(tmp_path, "view_z_depth")
