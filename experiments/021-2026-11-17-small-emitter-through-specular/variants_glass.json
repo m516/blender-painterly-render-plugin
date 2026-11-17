@@ -1,0 +1,125 @@
+{
+ "glass_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r25_seg256": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "segments": 256,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r25_flat": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "smooth": false,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r25_bounce2": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "max_bounces": 2,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r25_floor": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "floor": "emissive",
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r25_up": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "plate_down": false,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "glass_r25_nolight": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "plate_sampling": "NONE",
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ }
+}

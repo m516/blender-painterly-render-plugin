@@ -1,0 +1,186 @@
+{
+ "scan_default__glossy_x0.8": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   0.8,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15
+ },
+ "scan_default__glossy_x1.0": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15
+ },
+ "scan_default__glossy_x1.2": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.2,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15
+ },
+ "scan_default__glossy_x1.5": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.5,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15
+ },
+ "scan_default__glass_x0.8": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   0.8,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15
+ },
+ "scan_default__glass_x1.0": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15
+ },
+ "scan_default__glass_x1.2": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.2,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15
+ },
+ "scan_default__glass_x1.5": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.5,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15
+ },
+ "scan_box__glossy_x0.8": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   0.8,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "scan_box__glossy_x1.0": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "scan_box__glossy_x1.2": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.2,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "scan_box__glossy_x1.5": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.5,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "scan_box__glass_x0.8": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   0.8,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "scan_box__glass_x1.0": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "scan_box__glass_x1.2": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.2,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "scan_box__glass_x1.5": {
+  "plate_size": 0.3,
+  "plate_pos": [
+   1.5,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.15,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ }
+}

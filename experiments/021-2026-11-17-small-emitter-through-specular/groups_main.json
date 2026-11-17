@@ -1,0 +1,61 @@
+{
+ "lobes_default": [
+  "lobes_default__metal_r10",
+  "lobes_default__metal_r25",
+  "lobes_default__metal_r50",
+  "lobes_default__glossy_r10",
+  "lobes_default__glossy_r25",
+  "lobes_default__glossy_r50",
+  "lobes_default__glass_r10",
+  "lobes_default__glass_r25",
+  "lobes_default__glass_r50",
+  "lobes_default__rough_r10",
+  "lobes_default__rough_r25",
+  "lobes_default__rough_r50"
+ ],
+ "lobes_box": [
+  "lobes_box__metal_r10",
+  "lobes_box__metal_r25",
+  "lobes_box__metal_r50",
+  "lobes_box__glossy_r10",
+  "lobes_box__glossy_r25",
+  "lobes_box__glossy_r50",
+  "lobes_box__glass_r10",
+  "lobes_box__glass_r25",
+  "lobes_box__glass_r50",
+  "lobes_box__rough_r10",
+  "lobes_box__rough_r25",
+  "lobes_box__rough_r50"
+ ],
+ "shading_default": [
+  "shading_default__smooth",
+  "shading_default__flat"
+ ],
+ "shading_box": [
+  "shading_box__smooth",
+  "shading_box__flat"
+ ],
+ "dose": [
+  "dose__jit_0.00000",
+  "dose__jit_0.00071",
+  "dose__jit_0.00063",
+  "dose__jit_0.00125",
+  "dose__jit_0.00250",
+  "dose__jit_0.00500"
+ ],
+ "emitter": [
+  "emitter__AUTO_down",
+  "emitter__AUTO_up",
+  "emitter__NONE_down",
+  "emitter__NONE_up"
+ ],
+ "emitter_size": [
+  "emitter_size__plate_0.1",
+  "emitter_size__plate_0.5",
+  "emitter_size__plate_1.0"
+ ],
+ "emitter_floor": [
+  "emitter_floor__glossy_floor",
+  "emitter_floor__glass_floor"
+ ]
+}
