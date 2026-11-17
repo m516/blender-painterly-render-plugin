@@ -135,6 +135,13 @@ class Scene:
         # its domain, component count and dtype (a mismatch is a ValueError). Shapes and dtypes are
         # validated as `corner_uvs` is: TypeError for a wrong dtype or rank, ValueError otherwise.
         attributes: Sequence[MeshAttribute] | None = None,
+        # Per-triangle smooth flag (Cycles' Mesh::smooth, blender/mesh.cpp:719-752): a (T,) bool or
+        # uint8 array, nonzero = smooth. Needs `corner_normals` (a ValueError without them). A
+        # smooth triangle shades with its corner normals as Cycles packs them; a flat one with its
+        # geometric normal (kernel/geom/primitive.h:69-75), whatever its corner normals say. None
+        # (the default) infers the flag per triangle: a triangle whose three corner normals are
+        # bitwise equal is flat, any other is smooth.
+        tri_smooth: npt.NDArray[np.bool_] | npt.NDArray[np.uint8] | None = None,
     ) -> int: ...
     # --- images for shader graphs (BRIEF.md:259-262) ---
     # `pixels` is (H, W, 4): uint8 for a byte image, float32 for a float image, row 0 at v = 0,
