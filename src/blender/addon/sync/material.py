@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 from .image import begin_sync
 from .shader.export import (
+    batch_19_messages,
     export_material,
     tiled_image_messages,
     unprovided_output_messages,
@@ -330,6 +331,8 @@ class MaterialTable:
             self._record(f"{error}; {material.name} uses the constant mapping")
             return None
         for message in pending:
+            self._record(message)
+        for message in batch_19_messages(flat, material.name, material.displacement_method):
             self._record(message)
         return index
 

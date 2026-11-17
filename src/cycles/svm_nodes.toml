@@ -51,6 +51,10 @@ includes = [
   # svm_node_object_info is in kernel/svm/geometry.h, already above.
   "kernel/svm/camera.h",
   "kernel/svm/fresnel.h",
+  # V1X-N19: the bump and displacement evaluators (kernel/svm/svm.h:36-80 includes kernel/svm/displace.h).
+  # svm_node_normal_map and svm_node_tangent are in kernel/svm/tex_coord.h, and svm_node_set_normal in
+  # kernel/svm/closure.h, both already included.
+  "kernel/svm/displace.h",
 ]
 cases = [
   "NODE_END",
@@ -134,6 +138,18 @@ cases = [
   "NODE_LAYER_WEIGHT",
   "NODE_OBJECT_INFO",
   "NODE_CAMERA",
+  # V1X-N19: Bump (BumpNode::compile), the set normal of a displacement-as-bump graph
+  # (ShaderGraph::bump_from_displacement, SetNormalNode::compile), Displacement, Normal Map and Tangent.
+  "NODE_SET_BUMP",
+  "NODE_CLOSURE_SET_NORMAL",
+  "NODE_DISPLACEMENT",
+  "NODE_NORMAL_MAP",
+  "NODE_TANGENT",
+  "NODE_TANGENT_DERIVATIVE",
+  # V1X-N19: OutputNode::compile emits it in the displacement program of a shader whose Output
+  # Displacement is linked (SVMCompiler::compile). Painterly evaluates only the surface program,
+  # so the case is never reached, but the shader must not be refused.
+  "NODE_SET_DISPLACEMENT",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).
@@ -143,10 +159,7 @@ cases = [
 unsupported = [
   { node = "NODE_LIGHT_PATH", reason = "GeometryNode::compile, for the Backfacing output" },
   { node = "NODE_VECTOR_TRANSFORM", reason = "VectorTransformNode::compile" },
-  { node = "NODE_SET_BUMP", reason = "BumpNode::compile" },
-  { node = "NODE_CLOSURE_SET_NORMAL", reason = "SetNormalNode::compile" },
   { node = "NODE_ENTER_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },
   { node = "NODE_LEAVE_BUMP_EVAL", reason = "SVMCompiler::compile_type, for the bump program of a shader whose displacement method is both" },
-  { node = "NODE_SET_DISPLACEMENT", reason = "OutputNode::compile, for the displacement program, when Output.Displacement is linked" },
   { node = "NODE_AOV_START", reason = "SVMCompiler::compile_type, when the graph has AOV Output nodes; no such node type is registered" },
 ]

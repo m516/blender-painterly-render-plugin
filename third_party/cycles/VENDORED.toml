@@ -1478,6 +1478,14 @@ upstream_sha256 = "51c67768868271d9e5b56ec168e48c056eeb93f13baef97f0d24a54a15b23
 sha256 = "51c67768868271d9e5b56ec168e48c056eeb93f13baef97f0d24a54a15b23748"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/displace.h"
+dest = "kernel/svm/displace.h"
+upstream_sha256 = "5d4962453ca81950065fe76b1a38e73d49f954739ff5c6fd80455b210d1aaa2c"
+sha256 = "5d4962453ca81950065fe76b1a38e73d49f954739ff5c6fd80455b210d1aaa2c"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -5737,3 +5745,207 @@ anchor = "CameraNode::compile"
 params = "OSLCompiler"
 upstream_lines = [6349, 6352]
 sha256 = "515d21bb2391d34c4fbf0f0eaf97208f7175c0e682387755666e9ab2e2217a23"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/NormalMapNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "NormalMapNode"
+upstream_lines = [7703, 7733]
+sha256 = "f395c613d89a8b87a208b677f1ace8d4c5550547481ea5d90300b50e8f7a941b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/TangentNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "TangentNode"
+upstream_lines = [7897, 7917]
+sha256 = "d279f0420bfd335db62f387be42a73ccce89aa6dcd57f9defdd00bd7777d5e97"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/DisplacementNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "DisplacementNode"
+upstream_lines = [8023, 8041]
+sha256 = "03a8bbfd8b45a5f38ba0f3d7ed6099810bc1d93f37fa9b831dc76c4e61e5f8f4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/NormalMapNode.NormalMapNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "NormalMapNode::NormalMapNode"
+upstream_lines = [7735, 7735]
+sha256 = "08abb3b1feca6dc81dc02f77900fea6d364e640b9a0e047fa72e0219b28920a9"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/NormalMapNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "NormalMapNode::attributes"
+upstream_lines = [7737, 7769]
+sha256 = "9e019b72d8c1d843e646a9fd3290843e00b963f06cfd96cf404229c382cc0f48"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/TangentNode.TangentNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "TangentNode::TangentNode"
+upstream_lines = [7919, 7919]
+sha256 = "1b6de33af15b0d51d4f601adc710ad041b4d4c813fb892b060815de15ba02b5a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/TangentNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "TangentNode::attributes"
+upstream_lines = [7921, 7941]
+sha256 = "2e7be1286a6798cd34e6439f6d34c7c7498446a38d12d11819800d2b8d0b5606"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/DisplacementNode.DisplacementNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "DisplacementNode::DisplacementNode"
+upstream_lines = [8043, 8043]
+sha256 = "93d4bed1dd84b39dcfc9efbf0e0aa42eb47002edbe000c9dc0c8b927d77f79a5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/NormalMapNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "NormalMapNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7771, 7814]
+sha256 = "f72e5401a119e4d7868de1feaa40c0076729e5d2e53ce2d61e20569e9d4ffe4a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/TangentNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "TangentNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7943, 7967]
+sha256 = "42dd084c57bd456a010822e88b6cb402664eb3de0c523ddc0563d64a5e7d350d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/DisplacementNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "DisplacementNode::compile"
+params = "SVMCompiler"
+upstream_lines = [8054, 8064]
+sha256 = "17a31685b8eabaf95f7055ad6604031808f732b8d0b3b72c5f38ad965c8a9ddd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/NormalMapNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "NormalMapNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7816, 7850]
+sha256 = "024b18f336758bfae84af3e0fd147e11899135fddb6d479b398aebb2ef213a0b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/TangentNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "TangentNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7969, 7983]
+sha256 = "8d5e390f1885cce4054eb2d7d99fba0e34d183449b1abf8b8c1288067ed823c1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/DisplacementNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "DisplacementNode::compile"
+params = "OSLCompiler"
+upstream_lines = [8066, 8070]
+sha256 = "4aa9bce3d5be7d9ff704cee7c295a31e9ca79d9a5f8ba4bc2c87e7c773e20f91"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/DisplacementNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "DisplacementNode::constant_fold"
+upstream_lines = [8045, 8052]
+sha256 = "ee383162b4385057f038d32eea4435fcf9d5cb01f22338599eb1f776dc084b64"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_SET_BUMP"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_SET_BUMP"
+upstream_lines = [303, 306]
+sha256 = "49ab6656c56aba19b1043c2365c294737df39008231d0b190e58b5423d8444e9"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_CLOSURE_SET_NORMAL"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_CLOSURE_SET_NORMAL"
+upstream_lines = [307, 312]
+sha256 = "2c04f22b692e1171cabcd0fe8ea508848e3dcbfdaf4c9874591f2b7088036949"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_DISPLACEMENT"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_DISPLACEMENT"
+upstream_lines = [273, 276]
+sha256 = "dc33de2d8be688e3d3b15cdabad03c2b8afd79840e813e738c13fda68492e8ec"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_NORMAL_MAP"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_NORMAL_MAP"
+upstream_lines = [505, 507]
+sha256 = "785f589fb06df997bbff959816dd340b94c95559ce3fe3318e9ccb4e55de3f49"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_TANGENT"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_TANGENT"
+upstream_lines = [496, 498]
+sha256 = "5fe0927d2219c82ef0472eb32de2f95f208da0862d26f1442513347f5afe9900"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_TANGENT_DERIVATIVE"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_TANGENT_DERIVATIVE"
+upstream_lines = [499, 504]
+sha256 = "20630638b82ac13892e7120716a1cb1354a5190c1e99af8478dedb253109143d"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_SET_DISPLACEMENT"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_SET_DISPLACEMENT"
+upstream_lines = [269, 272]
+sha256 = "223f2be85baffcf42830c539f9bc85c5f8ef57d210f82a9a4e9393960f34b589"

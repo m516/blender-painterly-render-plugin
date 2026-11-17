@@ -366,6 +366,10 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "camera_view_distance": _batch_builder(
         "golden_batch_18_scenes.py", "camera_view_distance_scene"
     ),
+    # Batch 19 (V1X-N19): golden_batch_19_scenes.py. Only the scenes that meet the band are
+    # registered; the misses are in that module's docstring (the golden gaps).
+    "displacement_object": _batch_builder("golden_batch_19_scenes.py", "displacement_object_scene"),
+    "displacement_bump": _batch_builder("golden_batch_19_scenes.py", "displacement_bump_scene"),
 }
 # V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
 # module imports bpy only in its builder, so its table loads here without a cycle.

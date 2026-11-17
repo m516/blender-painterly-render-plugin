@@ -6,7 +6,8 @@
  * their sizes.
  *
  * The refusal has four causes that the vendored compiler can reach: a node type without a case
- * (NODE_LIGHT_PATH, NODE_VECTOR_TRANSFORM, NODE_CLOSURE_SET_NORMAL, NODE_SET_BUMP), a shader whose
+ * (NODE_LIGHT_PATH, NODE_VECTOR_TRANSFORM; V1X-N19 gave NODE_CLOSURE_SET_NORMAL and NODE_SET_BUMP
+ * their cases, so their two graphs below now update), a shader whose
  * live values overflow the SVM stack (SVMCompiler::stack_find_offset logs an error and
  * compile_type clears the program), and a usage mark that a previous update left behind. Each case
  * builds its graph and updates a scene through the public device_update.
@@ -160,6 +161,27 @@ unique_ptr<ShaderGraph> bump_graph()
   return graph;
 }
 
+/* Displacement as bump (V1X-N19): an emitter whose Material Output Displacement is a Displacement
+ * node driven by Generated. With the default method DISPLACE_BUMP the update finalizes the graph
+ * with ShaderGraph::bump_from_displacement (NODE_SET_BUMP, NODE_CLOSURE_SET_NORMAL), and
+ * SVMCompiler::compile also emits the displacement program, whose OutputNode emits
+ * NODE_SET_DISPLACEMENT. */
+unique_ptr<ShaderGraph> displacement_graph()
+{
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *coords = create_node_by_name(*graph, "texture_coordinate");
+  ShaderNode *dot = create_node_by_name(*graph, "vector_math");
+  set_enum(dot, "math_type", "dot_product");
+  ShaderNode *displacement = create_node_by_name(*graph, "displacement");
+  ShaderNode *emission = create_node_by_name(*graph, "emission");
+  graph->connect(coords->output("Generated"), dot->input("Vector1"));
+  graph->connect(coords->output("Normal"), dot->input("Vector2"));
+  graph->connect(dot->output("Value"), displacement->input("Height"));
+  graph->connect(displacement->output("Displacement"), graph->output()->input("Displacement"));
+  emission_to_surface(*graph, emission);
+  return graph;
+}
+
 /* The live-values graph of length `n` (TQ.4 F2, F14, the stack case). Geometry Position and Normal
  * give a dot product that is not constant. A chain of `n` "add" nodes adds 1 to the previous
  * value, so each value is kept until the second chain reaches it. The second chain sums the
@@ -239,8 +261,32 @@ TEST_CASE(
    * comment). */
   expect_refused(backfacing_graph(), "backfacing", "NODE_LIGHT_PATH");
   expect_refused(vector_transform_graph(), "vector_transform", "NODE_VECTOR_TRANSFORM");
-  expect_refused(set_normal_graph(), "set_normal", "NODE_CLOSURE_SET_NORMAL");
-  expect_refused(bump_graph(), "bump", "NODE_SET_BUMP");
+}
+
+TEST_CASE(
+    "cycles svm unsupported: the set-normal, bump and displacement graphs update since V1X-N19")
+{
+  /* V1X-N19 moved NODE_CLOSURE_SET_NORMAL, NODE_SET_BUMP and NODE_SET_DISPLACEMENT from
+   * src/cycles/svm_nodes.toml's unsupported list to its cases, so these graphs update. */
+  for (const char *name : {"set_normal", "bump", "displacement"}) {
+    unique_ptr<Scene> scene = make_scene();
+    const std::string which(name);
+    add_shader(*scene,
+               name,
+               which == "bump"         ? bump_graph() :
+               which == "displacement" ? displacement_graph() :
+                                         set_normal_graph());
+    CHECK(!update_error(*scene).has_value());
+    CHECK(!scene->dscene.svm_nodes.empty());
+  }
+  /* The displacement graph's program uses the three bump-path types. */
+  unique_ptr<Scene> scene = make_scene();
+  add_shader(*scene, "displacement", displacement_graph());
+  REQUIRE(!update_error(*scene).has_value());
+  const int *usage = reinterpret_cast<const int *>(&scene->dscene.data.svm_usage);
+  CHECK(usage[NODE_SET_BUMP]);
+  CHECK(usage[NODE_CLOSURE_SET_NORMAL]);
+  CHECK(usage[NODE_SET_DISPLACEMENT]);
 }
 
 TEST_CASE(
@@ -286,14 +332,15 @@ TEST_CASE(
 
 TEST_CASE("cycles svm unsupported: the case table and the node names follow the enum")
 {
-  /* painterly_svm_has_case is true for the types that svm_eval_nodes() has a case for, and false
-   * for the four refusal types and for NODE_PAD1 (node_types_template.h), which no shader emits.
-   */
+  /* painterly_svm_has_case is true for the types that svm_eval_nodes() has a case for (since
+   * V1X-N19 also NODE_SET_BUMP), and false for the refusal types of the first case and for
+   * NODE_PAD1 (node_types_template.h), which no shader emits. */
   CHECK(painterly_svm_has_case[NODE_END]);
   CHECK(painterly_svm_has_case[NODE_MATH]);
   CHECK(painterly_svm_has_case[NODE_TEX_IMAGE_BOX_DERIVATIVE]);
   CHECK(!painterly_svm_has_case[NODE_LIGHT_PATH]);
-  CHECK(!painterly_svm_has_case[NODE_SET_BUMP]);
+  CHECK(painterly_svm_has_case[NODE_SET_BUMP]);
+  CHECK(!painterly_svm_has_case[NODE_VECTOR_TRANSFORM]);
   CHECK(!painterly_svm_has_case[NODE_PAD1]);
 
   CHECK(std::string(painterly_svm_node_name(NODE_LIGHT_PATH)) == "NODE_LIGHT_PATH");

@@ -35,6 +35,9 @@ class OSLCompiler {
   void parameter(const char * /*name*/, const int /*f*/) {}
   void parameter(const char * /*name*/, const char * /*s*/) {}
   void parameter(const char * /*name*/, const Transform & /*tfm*/) {}
+  /* Upstream scene/osl.h:182, which the vendored TangentNode::compile(OSLCompiler &) calls
+   * (V1X-N19). */
+  void parameter(const char * /*name*/, ustring /*str*/) {}
 
   /* The array forms (upstream scene/osl.h:185-186) that the vendored RGBRampNode and CurvesNode
    * OSL compile members call. Painterly compiles no OSL, so these are no-ops too. */
