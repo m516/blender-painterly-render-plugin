@@ -63,3 +63,21 @@ scenes ran in 3.4 s; the two gaps in 4.8 s, each in the foreground).
 
 The world scenes' gap is a few float32 ulps at radiance near 0.03 (Painterly's camera rays are double precision,
 Cycles' are float). The band is not widened.
+
+### Mutations
+
+Each mutant was applied, its test run, and the file restored with `git checkout` and `touch` in one shell command. The
+C++ mutants were rebuilt with `make build` after the mutation and again after the restore. The three card mutants (M1-M3)
+and the three enum and getter mutants (M4-M6) are Python mutants of `src/blender/addon/sync/shader/node_table.py`; M7 and
+M8 are C++ mutants. No test was strengthened: every mutant was caught by the first test named below.
+
+| mutant | change | failing test | restored, test passes again |
+|---|---|---|---|
+| M1 (card) | export `sun_disc` as the constant `False` | `test_a_fresh_node_exports_blenders_defaults` | yes |
+| M2 (card) | `air_density` reads `aerosol_density`, and `aerosol_density` reads `air_density` | `test_each_nishita_type_exports_every_member[SINGLE_SCATTERING]` | yes |
+| M3 (card) | `sun_rotation` reads `sun_elevation` | `test_a_fresh_node_exports_blenders_defaults` | yes |
+| M4 (enum) | `sky_type` is the constant `'multiple_scattering'` | `test_each_nishita_type_exports_every_member[SINGLE_SCATTERING]` | yes |
+| M5 (socket name) | the row's outputs become `("Colour",)` | `test_the_row_is_the_vendored_node_definition` | yes |
+| M6 (getter) | `sun_size` reads `sun_intensity` | `test_a_fresh_node_exports_blenders_defaults` | yes |
+| M7 (shim conform) | the first `data[i * 4 + 3] = 1.0f;` in `src/cycles/shim/scene/image.cpp` (the RGB-to-RGBA loop) becomes `0.0f` | `cycles svm batch 28: the sky texture is SkyLoader's texels, RGB with alpha 1` (131072 mismatches) | yes, rebuilt |
+| M8 (device update order) | `src/painterly/scene/device_scene.cpp` replaced by its f120c34 version (copy before compile) | `painterly svm world sky: the device update holds the texture that compile adds` (`REQUIRE(ds.cycles_image_textures.size() == 1)`, got 0) | yes, rebuilt |
