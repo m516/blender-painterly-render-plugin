@@ -15,6 +15,7 @@
 #include "kernel/types.h"
 #include "kernel/util/differential.h"
 
+#include "painterly/bvh/embree.h"
 #include "painterly/kernel/geom/analytic.h"
 #include "painterly/kernel/geom/triangle.h"
 #include "painterly/kernel/globals.h"
@@ -85,7 +86,9 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
   sd->dPdv = zero_float3();
 #endif
 
-  /* The hit point, the incoming direction (unit length) and the length of the ray (t * |d|). */
+  /* The hit point, the incoming direction (unit length) and the length of the ray (t * |d|). The
+   * smallpaint path keeps the binary64 point; the SVM's P is the one Cycles computes from (u, v)
+   * (triangle_point_from_uv), for a triangle hit with a scene (B3 card, experiment 017 step 3). */
   const double3 P = ray.o + ray.d * isect.t;
   sd->P = make_float3(P);
   sd->wi = make_float3(normalize(ray.d) * -1.0);
@@ -102,6 +105,12 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
     sd->object_flag = cycles->object_flag.fetch(sd->object);
     sd->u = isect.u;
     sd->v = isect.v;
+    float3 P_uv;
+    if (kg->bvh && painterly_embree_triangle_point_from_uv(
+                       kg->bvh, isect.index, isect.prim, isect.u, isect.v, &P_uv))
+    {
+      sd->P = P_uv;
+    }
     /* The authored normal, unflipped: SD_BACKFACING stays clear, so the glass lobe sees the IOR
      * Cycles inverts on back faces (collect.h:17-23, SPEC §6). */
     const double3 N = painterly_triangle_shading_normal(kg, isect, ray, false);
