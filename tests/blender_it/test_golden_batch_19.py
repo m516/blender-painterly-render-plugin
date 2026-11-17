@@ -179,6 +179,7 @@ SCENES = (
     "tangent_uv_map",
     "normal_map_mirrored",
     "normal_map_second_uv",
+    "normal_map_render_second_uv",
 )
 
 
