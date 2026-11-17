@@ -106,6 +106,11 @@ The knob `chain` selects how K is carried between samples:
     the top 40 rows on three seeds (experiment 027), against 1.47 and 48.0 for `image`, whose continuous K never
     restarts.
   - In `bounce = cycles` the draw-index base of §4 is the `row` chain's; the GUI schedule then drives only the K counter.
+  - Passes are independent (every virtual thread restarts K each pass), so the core traces a window of
+    `max(1, min(pool workers, floor(gui_window_memory_mb · 2^20 / (width · height · 32))))` passes at once, 32 being the bytes
+    of one pixel's path result, and folds each window into the film in pass order, so the output is bit-identical for any
+    window. The session's batch for this chain is at least the window. `gui_window_memory_mb` (knob, default 1024) is a
+    performance knob: it never changes the image.
     The reference preset uses `bounce = smallpaint`.
   - The oracle's `--chain omp-dynamic:T --dyn-cost k --dyn-noise E` is this chain (`--dyn-cost vertices` and
     `--dyn-noise uniform` are oracle-only variants for experiments).
@@ -539,7 +544,7 @@ equals the reference behaviour unless noted:
 
 | Group | Knobs |
 |---|---|
-| Sampling | `chain` (Blender default `row`: same fidelity as `image`, 0.590 vs 0.589 pattern correlation, and parallel over rows; experiment 003. The reference uses `image`), `lane_length` (16; only for `chain=lane`, an artistic stroke-length control: correlation 0.13 at L=1 to 0.57 at L=128), `seed`, `seed_per_frame` (false), `passes` |
+| Sampling | `chain` (Blender default `row`: same fidelity as `image`, 0.590 vs 0.589 pattern correlation, and parallel over rows; experiment 003. The reference uses `image`), `lane_length` (16; only for `chain=lane`, an artistic stroke-length control: correlation 0.13 at L=1 to 0.57 at L=128), `seed`, `seed_per_frame` (false), `passes` , `gui_threads` (8), `gui_timing_noise` (4) and `gui_window_memory_mb` (1024; performance only) for `chain = smallpaint_gui` (§3) |
 | Brush | `bounce` (`smallpaint` default, or `cycles`: §4), `spiral_frame`, `spiral_rotation`, `u2_mode`, `k0_phase_lock_bits` (0; when q > 0, K0 ← K0 with its low q bits cleared) |
 | Path | `alpha` (0), `max_depth` (20), `transparent_max_depth` (8; `bounce = cycles` only, §6), `filter_glossy` (1.0; `bounce = cycles` only, §6), `caustics_reflective` and `caustics_refractive` (true; `bounce = cycles` only, §6; the add-on writes all three from `scene.cycles`), `diffuse_gain` (1.0 for Blender albedos; the reference uses 0.1 with smallpaint `cl`), `emission_gain` (2), `continue_after_emitter` (true), `ray_epsilon` (1e-4), `two_sided` (true) |
 | Lights | `emission_scale` (1.0: Blender light power in W is used as smallpaint emission, so a 120 W point light of radius 0.5 is the reference light; Blender's default 1000 W clips in `display_referred`, §6), `ghost_lights` (true) |
