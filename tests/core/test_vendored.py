@@ -299,3 +299,29 @@ def test_object_paths_with_a_root_and_at_the_repository_top(tree: Tree) -> None:
         vs.upstream_blob(tree.upstream, tree.checkout, "util")
     commit = tree.upstream.commit
     assert str(directory.value) == f"util is not a file in upstream cycles at {commit}"
+
+
+def test_add_upstream_pins_a_second_root_that_shares_the_checkout(
+    tree: Tree, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """add-upstream pins sky at the fixture's commit with the root intern; add --upstream sky then
+    vendors from the same checkout (CHECKOUT_PREFIX maps sky and cycles to blender), and the
+    offline check passes. A second pin of the name and a name without a checkout prefix are
+    refused, and VENDORED.toml stays as it was."""
+    pin = ["--repo", tree.upstream.repo, "--tag", "v0", "--commit", tree.upstream.commit]
+    assert vs.main(["add-upstream", "sky", *pin, "--root", "intern"]) == 0
+    sky = vs.load_manifest().upstreams["sky"]
+    assert sky == vs.Upstream(
+        name="sky", repo=tree.upstream.repo, commit=tree.upstream.commit, root="intern", tag="v0"
+    )
+    assert vs.checkout_dir(sky) == tree.checkout
+    assert vs.main(["add", "--upstream", "sky", "--dest-prefix", "sky", "cycles/util/b.h"]) == 0
+    assert (tree.vendor_dir / "sky" / "b.h").read_bytes() == B_H
+    assert vs.main(["check"]) == 0
+    before = vs.MANIFEST.read_bytes()
+    capsys.readouterr()
+    assert vs.main(["add-upstream", "sky", *pin, "--root", "intern"]) == 1
+    assert "upstream 'sky' is already pinned" in capsys.readouterr().err
+    assert vs.main(["add-upstream", "nosuch", *pin, "--root", "intern"]) == 1
+    assert "unknown upstream 'nosuch'" in capsys.readouterr().err
+    assert vs.MANIFEST.read_bytes() == before
