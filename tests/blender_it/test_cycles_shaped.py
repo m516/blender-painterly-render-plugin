@@ -14,10 +14,12 @@ sphere. The seven materials, each one closure of a Blender node:
 - Translucent BSDF (CLOSURE_BSDF_TRANSLUCENT);
 - Diffuse BSDF at roughness 0.5, which is Oren-Nayar (CLOSURE_BSDF_OREN_NAYAR).
 
-Rough translucent and Burley are not here: the vendored SVM never writes their closures (SPEC §4,
-V1X-SHEENTOON), so no scene can carry them. The translucent key is a sphere, as the other keys
-are, not the thin plane in front of a light panel that the card's step 4 names: the furnace is the
-pattern of test_cycles_glossy.py, and a plane would need its own mask and its own world.
+Burley is not here: the vendored SVM never writes it (its sampler is __OSL__ only). Rough
+translucent is reachable only through a thin-walled Principled BSDF with subsurface and diffuse
+roughness, which no key here builds; the C++ test_cycles_shaped covers its sampler. The translucent
+key is a sphere, as the other keys are, not the thin plane in front of a light panel that the
+card's step 4 names: the furnace is the pattern of test_cycles_glossy.py, and a plane would need
+its own mask and its own world.
 
 The decision compares, per material, the ensemble of per-seed means of the sphere's eroded mask
 (the mean of the RGB channels over the mask) between
