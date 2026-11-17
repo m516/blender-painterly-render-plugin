@@ -384,14 +384,8 @@ def _paired_power(
     perturbs the normal of a diffuse surface lit from one side, and Cycles' flat-minus-bumped
     lit-square mean is positive. The exact sign-flip p-value over n = 8 pairs has minimum 1/256.
     """
-    assert len(flat) == len(bumped), "paired test needs equal ensembles"
-    pvalues = {}
-    for key in KEYS:
-        diffs = np.array(
-            [f[key] - b[key] for f, b in zip(flat, bumped, strict=True)], dtype=np.float64
-        )
-        pvalues[key] = ensemble.sign_flip_pvalue(diffs, "greater")
-    return pvalues, ensemble.holm(pvalues, ALPHA)
+    comparison = ensemble.paired_sign_flip_pvalues(flat, bumped, KEYS, "greater", alpha=ALPHA)
+    return comparison.pvalues, comparison.rejected
 
 
 def test_paired_power_detects_a_consistent_small_difference() -> None:

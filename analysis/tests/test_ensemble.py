@@ -14,6 +14,7 @@ from painterly_analysis import (
     diffuse_key_family,
     holm,
     min_attainable_pvalue,
+    paired_sign_flip_pvalues,
     permutation_pvalue,
     separated,
     sign_flip_pvalue,
@@ -55,6 +56,69 @@ def test_sign_flip_one_sided_all_positive_gives_one_over_256() -> None:
     # least 0.125.
     x = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]
     assert sign_flip_pvalue(x, "greater") == 1 / 256
+
+
+def test_paired_sign_flip_exact_p_by_enumeration() -> None:
+    # Differences [1, 2, 4] (a - b). The 8 sign patterns give sums 7, -1, 3, -5, 5, -3, 1, -7.
+    # Observed is all plus, sum 7. One-sided "greater": only 7 reaches it, p = 1/8.
+    # Two-sided: 7 and -7 reach |sum| = 7, p = 2/8. "less": every sum is <= 7, p = 1.
+    a = [{"k": 1.0}, {"k": 2.0}, {"k": 4.0}]
+    b = [{"k": 0.0}, {"k": 0.0}, {"k": 0.0}]
+    assert paired_sign_flip_pvalues(a, b, ["k"], "greater", alpha=0.5).pvalues == {"k": 1 / 8}
+    assert paired_sign_flip_pvalues(a, b, ["k"], "two-sided", alpha=0.5).pvalues == {"k": 2 / 8}
+    assert paired_sign_flip_pvalues(a, b, ["k"], "less", alpha=0.5).pvalues == {"k": 1.0}
+
+
+def test_paired_sign_flip_direction_is_fixed_by_the_argument() -> None:
+    # The same differences with the sign reversed: a - b = [-1, -2, -4]. The one-sided test in
+    # the wrong direction sees nothing (p = 1), and the right direction gives 1/8.
+    a = [{"k": 0.0}, {"k": 0.0}, {"k": 0.0}]
+    b = [{"k": 1.0}, {"k": 2.0}, {"k": 4.0}]
+    assert paired_sign_flip_pvalues(a, b, ["k"], "less", alpha=0.5).pvalues == {"k": 1 / 8}
+    assert paired_sign_flip_pvalues(a, b, ["k"], "greater", alpha=0.5).pvalues == {"k": 1.0}
+
+
+def test_paired_sign_flip_null_gives_p_one_and_no_rejection() -> None:
+    # Identical ensembles: every difference is 0, so every sign pattern ties the observed mean.
+    ensemble_values = [{"k": 0.5 + 0.01 * i, "j": 0.2 + 0.01 * i} for i in range(8)]
+    for alternative in ("greater", "less", "two-sided"):
+        result = paired_sign_flip_pvalues(
+            ensemble_values,
+            [dict(v) for v in ensemble_values],
+            ["k", "j"],
+            alternative,
+            alpha=0.5,
+        )
+        assert result.pvalues == {"k": 1.0, "j": 1.0}
+        assert result.indistinguishable
+
+
+def test_paired_sign_flip_holm_and_power_guard() -> None:
+    # Eight pairs, all positive: p = 1/256 one-sided, which is below the first Holm threshold
+    # 0.01 / 2 = 0.005 for two keys, so the key with all positive differences is rejected.
+    a = [{"k": float(i + 1), "j": 0.0} for i in range(8)]
+    b = [{"k": 0.0, "j": 0.0} for _ in range(8)]
+    result = paired_sign_flip_pvalues(a, b, ["k", "j"], "greater")
+    assert result.pvalues["k"] == 1 / 256
+    assert result.rejected == {"k": True, "j": False}
+    assert result.min_attainable_p == 1 / 256
+    # Three pairs: the smallest one-sided p is 1/8, above the threshold 0.01, so the call raises.
+    with pytest.raises(ValueError) as info:
+        paired_sign_flip_pvalues(a[:3], b[:3], ["k"], "greater")
+    assert str(info.value) == (
+        "1 keys at alpha=0.01: the smallest attainable sign-flip p 0.125 exceeds the first Holm "
+        "threshold 0.01, so no key can be rejected"
+    )
+
+
+def test_paired_sign_flip_rejects_unequal_and_non_finite_input() -> None:
+    a = [{"k": 1.0}, {"k": 2.0}]
+    with pytest.raises(ValueError, match="equal ensembles"):
+        paired_sign_flip_pvalues(a, [{"k": 0.0}], ["k"], "greater")
+    bad = [{"k": 1.0}, {"k": math.nan}]
+    with pytest.raises(ValueError) as info:
+        paired_sign_flip_pvalues(bad, [{"k": 0.0}, {"k": 0.0}], ["k"], "greater")
+    assert str(info.value) == f"k: {NON_FINITE_MESSAGE}"
 
 
 def test_permutation_rejects_nan_in_x() -> None:
