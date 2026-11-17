@@ -167,7 +167,7 @@ def build_colour_scene(name: str):
         image.pack()
         return image
 
-    batch._image_texture_scene(make_image)
+    batch._image_texture_scene(make_image, batch.BYTE_UV_SCALE)
     # The operator cancels when the file is already in the requested space (measured: Linear
     # Rec.709 after the factory reset), so it runs only for a change.
     if bpy.data.colorspace.working_space != working_space:
