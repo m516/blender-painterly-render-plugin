@@ -495,7 +495,11 @@ TEST_CASE(
 
   const double3 N = painterly_triangle_shading_normal(&kg, isect, ray, true);
   /* sd->Ng of a triangle hit is the unflipped shading normal (shader_data.h:157-158), so the
-   * bump's tangent frame comes from N, not from the geometric normal isect.Ng. */
+   * bump's tangent frame comes from N, not from the geometric normal isect.Ng.
+   * This pins the pre-backface shading normal of this branch. The batch-6 integrator (after the
+   * V1X backface task merges) sets sd->Ng to the geometric normal normalize(isect.Ng), as Cycles
+   * does, so it must update this assertion (the frame and the expected value) to the geometric
+   * normal at that merge. Do not change the value here. */
   double3 Ng = painterly_triangle_shading_normal(&kg, isect, ray, false);
   if (dot3(Ng, ray.d) > 0.0) {
     Ng = Ng * -1.0;

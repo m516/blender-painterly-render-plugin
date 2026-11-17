@@ -22,8 +22,9 @@ mean (R, G, B), Holm-corrected at ``ALPHA = 0.01``. Three decisions are made, an
 
 - the displaced Painterly image is not rejected against the displaced Cycles image on any key (the
   claim of the card);
-- power, in Painterly: the displaced image is rejected against the flat control (the same plane with
-  Displacement Scale 0, so the bump is zero) on at least one key;
+- power, in Painterly: the flat control (the same plane with Displacement Scale 0, so the bump is
+  zero) is rejected against the displaced image on at least one key, by a one-sided paired
+  sign-flip test over the same seeds 1 to 8 (flat minus displaced, direction fixed in advance);
 - power, in Cycles: the same rejection on Cycles' own renders.
 
 The power decisions show that the test can see the displacement in each engine. Without them a pass
@@ -31,6 +32,14 @@ on
 the claim would mean nothing: a Painterly that dropped the bump would give the flat image, and the
 claim
 would then reject it.
+
+Painterly is deterministic per (seed, pass), so the displaced and flat renders of one seed share
+their random numbers. An independent-ensemble comparison of the two Painterly ensembles could not
+see the displacement: in the first run (commit 8964efb) Painterly's interior means were 0.014077
+displaced and 0.014386 flat, a shift of about 0.0003, the same as Cycles' (0.014329 and 0.014640).
+So the Painterly power decision pairs the renders by seed with
+``ensemble.paired_sign_flip_pvalues``, as test_bump_it.py does. The direction ("flat greater than
+displaced") is fixed here, before the renders of this test are seen, from Cycles' sign in that run.
 
 Nothing here is a tolerance: ``ALPHA``, ``ENSEMBLE_SIZE`` and the passes are the card's and the
 experiment's, and ``compare_ensembles`` raises when a design cannot reject at ``ALPHA``.
@@ -394,6 +403,18 @@ def _rejected_keys(result: ensemble.Comparison) -> list[str]:
     return [key for key, hit in result.rejected.items() if hit]
 
 
+def _paired_power(
+    flat: list[dict[str, float]], displaced: list[dict[str, float]]
+) -> ensemble.Comparison:
+    """One-sided paired sign-flip test of 'flat is brighter than displaced', per key, Holm at ALPHA.
+
+    ``flat[i]`` and ``displaced[i]`` are renders of the same seed (seed i + 1), so they share their
+    random numbers and the per-seed difference cancels the sampling noise. The direction is fixed in
+    advance, from Cycles' sign and the physics (see the module docstring).
+    """
+    return ensemble.paired_sign_flip_pvalues(flat, displaced, KEYS, "greater", alpha=ALPHA)
+
+
 @pytest.mark.slow
 def test_displacement_as_bump_matches_cycles_and_the_flat_control_is_seen(tmp_path: Path) -> None:
     """The displaced plane matches Cycles; the flat control (Scale 0) is seen in both engines."""
@@ -545,9 +566,7 @@ def test_displacement_as_bump_matches_cycles_and_the_flat_control_is_seen(tmp_pa
     claim = ensemble.compare_ensembles(
         painterly_keys["displaced"], cycles_keys["displaced"], KEYS, alpha=ALPHA
     )
-    power_painterly = ensemble.compare_ensembles(
-        painterly_keys["displaced"], painterly_keys["flat"], KEYS, alpha=ALPHA
-    )
+    power_painterly = _paired_power(painterly_keys["flat"], painterly_keys["displaced"])
     power_cycles = ensemble.compare_ensembles(
         cycles_keys["displaced"], cycles_keys["flat"], KEYS, alpha=ALPHA
     )
@@ -574,12 +593,12 @@ def test_displacement_as_bump_matches_cycles_and_the_flat_control_is_seen(tmp_pa
         },
         "pvalues": {
             "claim_painterly_vs_cycles": claim.pvalues,
-            "power_painterly_displaced_vs_flat": power_painterly.pvalues,
+            "power_painterly_flat_minus_displaced_paired": power_painterly.pvalues,
             "power_cycles_displaced_vs_flat": power_cycles.pvalues,
         },
         "rejected": {
             "claim_painterly_vs_cycles": claim.rejected,
-            "power_painterly_displaced_vs_flat": power_painterly.rejected,
+            "power_painterly_flat_minus_displaced_paired": power_painterly.rejected,
             "power_cycles_displaced_vs_flat": power_cycles.rejected,
         },
     }
@@ -590,7 +609,8 @@ def test_displacement_as_bump_matches_cycles_and_the_flat_control_is_seen(tmp_pa
         f"displaced Painterly differs from Cycles on {rejected_claim}: {report}"
     )
     assert _rejected_keys(power_painterly), (
-        f"Painterly does not see the displacement (flat control not rejected): {report}"
+        "Painterly does not see the displacement (flat control not rejected, paired by seed): "
+        f"{report}"
     )
     assert _rejected_keys(power_cycles), (
         f"Cycles' flat control is not rejected either, so the power check is void: {report}"
