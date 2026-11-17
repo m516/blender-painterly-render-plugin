@@ -95,7 +95,9 @@ ccl_device_inline PainterlyRay painterly_camera_smallpaint_ray(const KernelPaint
  * ends at clip_end. If t_max is not null it receives the ray's parametric limit along the unit
  * direction, measured from the (moved) origin: (clip_end - clip_start) * z_inv for perspective and
  * clip_end - clip_start for orthographic (z_inv = 1). The smallpaint camera has no clip, so its
- * limit is +infinity. Only the first intersection of a path uses the limit; later bounces do not.
+ * limit is +infinity. The limit applies to the camera path: the camera ray and its transparent
+ * continuations, which keep the camera's origin-relative distance (integrator/path.h). A
+ * non-transparent bounce has no limit.
  */
 ccl_device_inline PainterlyRay painterly_camera_generate_ray(
     PainterlyGlobals kg, int row, int col, int pass, bool jittered, double *t_max = nullptr)
