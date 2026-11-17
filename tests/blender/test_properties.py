@@ -13,6 +13,7 @@ from types import ModuleType
 
 import _painterly
 import bpy
+import numpy as np
 import pytest
 
 from painterly import operators, presets, properties, ui, version_update
@@ -487,13 +488,22 @@ def test_the_shipped_preset_exists() -> None:
 
 def test_the_shipped_preset_sets_the_reference_configuration(settings) -> None:
     """The preset selects smallpaint's image chain and reference scene, the scene-linear output mode
-    with the Raw view (R7), and resets the pass count to its default."""
+    with the Raw view (R7), the display settings that keep the Raw view's bytes (R7), and resets
+    the pass count to its default."""
     settings.chain = "lane"
     settings.reference_scene = False
     settings.output_mode = "display_referred"
     settings.passes = 3
     settings.units = "blender"
-    bpy.context.scene.view_settings.view_transform = "AgX"
+    view = bpy.context.scene.view_settings
+    view.view_transform = "AgX"
+    view.look = "AgX - Punchy"
+    view.exposure = 0.5
+    view.gamma = 2.0
+    view.use_curve_mapping = True
+    view.use_white_balance = True
+    bpy.context.scene.display_settings.display_device = "Display P3"
+    bpy.context.scene.render.dither_intensity = 1.0
 
     path = preset_file()
     exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
@@ -505,11 +515,112 @@ def test_the_shipped_preset_sets_the_reference_configuration(settings) -> None:
     # R7 (Micah, 2026-11-16): scene-linear output, shown with Blender's Raw view transform.
     assert settings.is_property_set("output_mode")
     assert settings.output_mode == "scene_linear"
-    assert bpy.context.scene.view_settings.view_transform == "Raw"
+    assert view.view_transform == "Raw"
+    # R7: the other display settings the Raw view's bytes depend on (see the preset's comments).
+    assert view.look == "None"
+    assert view.exposure == 0.0
+    assert view.gamma == 1.0
+    assert view.use_curve_mapping is False
+    assert view.use_white_balance is False
+    assert bpy.context.scene.display_settings.display_device == "sRGB"
+    assert bpy.context.scene.render.dither_intensity == 0.0
     # `property_unset()` restores the generated default, so the preset does not pin a pass count.
     assert not settings.is_property_set("passes")
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
     assert settings.passes == reflected["passes"]
+
+
+def test_the_shipped_preset_display_transform_is_the_identity_on_the_unit_range(
+    settings, tmp_path: Path
+) -> None:
+    """With the preset applied, an 8-bit write of scene-linear values in [0, 1] is the identity:
+    the value k/255 is written as byte k for every k in 0..255 (R7: the screen shows smallpaint's
+    bytes).
+
+    Blender's ``Image.save_render`` writes an image through the scene's view settings, as it writes
+    a render result, so this tests the display path itself. OCIO is not imported directly, because
+    the project's bpy has no PyOpenColorIO (``test_sync_image.py``). The file is read back by
+    Blender, whose 8-bit pixels are the stored bytes divided by 255.
+    """
+    scene = bpy.context.scene
+    view = scene.view_settings
+    display = scene.display_settings
+    image_settings = scene.render.image_settings
+    saved = (
+        view.view_transform,
+        view.look,
+        view.exposure,
+        view.gamma,
+        view.use_curve_mapping,
+        view.use_white_balance,
+        view.white_balance_temperature,
+        display.display_device,
+        scene.render.dither_intensity,
+        image_settings.file_format,
+        image_settings.color_depth,
+    )
+    # A display state that differs from the preset in every setting it pins, so the test fails
+    # if the preset leaves any of them as they were. White Balance is on at a non-neutral
+    # temperature, so a lost White Balance pin changes the written bytes. The display device is
+    # not sRGB, but Image.save_render writes the Raw view's bytes whatever the device (checked
+    # with the bundled Blender: sRGB, Display P3, Rec.1886 and Rec.2020 all write the identity
+    # ramp), so the device is checked by its value only; the bytes test cannot see that pin.
+    view.view_transform = "AgX"
+    view.look = "AgX - Punchy"
+    view.exposure = 0.5
+    view.gamma = 2.0
+    view.use_curve_mapping = True
+    view.use_white_balance = True
+    view.white_balance_temperature = 3000.0
+    display.display_device = "Display P3"
+    scene.render.dither_intensity = 1.0
+    ramp = bpy.data.images.new("painterly_identity_ramp", width=256, height=1, float_buffer=True)
+    loaded = None
+    try:
+        path = preset_file()
+        exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
+        assert view.view_transform == "Raw"
+        assert view.look == "None"
+        assert view.exposure == 0.0
+        assert view.gamma == 1.0
+        assert view.use_curve_mapping is False
+        assert view.use_white_balance is False
+        assert display.display_device == "sRGB"
+        assert scene.render.dither_intensity == 0.0
+
+        levels = np.arange(256, dtype=np.float32) / np.float32(255.0)
+        pixels = np.stack([levels, levels, levels, np.ones_like(levels)], axis=1)
+        ramp.pixels.foreach_set(pixels.ravel())
+        image_settings.file_format = "PNG"
+        image_settings.color_depth = "8"
+        written = tmp_path / "identity_ramp.png"
+        ramp.save_render(str(written), scene=scene)
+
+        loaded = bpy.data.images.load(str(written), check_existing=False)
+        read = np.array(loaded.pixels[:], dtype=np.float32).reshape(-1, 4)
+        bytes_out = np.rint(read[:, :3] * 255.0).astype(np.int64)
+        for channel in range(3):
+            assert np.array_equal(bytes_out[:, channel], np.arange(256)), (
+                channel,
+                bytes_out[:, channel].tolist(),
+            )
+    finally:
+        if loaded is not None:
+            bpy.data.images.remove(loaded)
+        bpy.data.images.remove(ramp)
+        (
+            view.view_transform,
+            view.look,
+            view.exposure,
+            view.gamma,
+            view.use_curve_mapping,
+            view.use_white_balance,
+            view.white_balance_temperature,
+            display.display_device,
+            scene.render.dither_intensity,
+            image_settings.file_format,
+            image_settings.color_depth,
+        ) = saved
 
 
 def test_the_shipped_preset_touches_no_lights(settings) -> None:

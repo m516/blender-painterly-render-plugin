@@ -27,6 +27,25 @@ painterly.output_mode = "scene_linear"
 # R7: Blender's Raw view transform (`datafiles/colormanagement/config.ocio`, the `Raw` view), which
 # passes the scene-linear values to the sRGB display unchanged, so the display encodes them as
 # smallpaint's PPM does. The Film panel's display-settings operator is for display_referred only.
-bpy.context.scene.view_settings.view_transform = "Raw"
+# The other display settings are pinned too, because any of them changes the displayed bytes (the
+# values are the ones `operators.DISPLAY_SETTINGS` names for smallpaint's display):
+#   - look "None": no look is applied on top of the view (Blender 5.2.2's enum name is "None").
+#     Setting the Raw view also clears the look in 5.2.2, so this pin states the intent rather than
+#     adding an effect.
+#   - exposure 0.0 and gamma 1.0: no extra scale or power on the displayed values.
+#   - use_curve_mapping False: the view's Curves are not applied.
+#   - use_white_balance False: the White Balance is not applied to the displayed values.
+#   - display_device "sRGB": the display encodes with sRGB, the device smallpaint's PPM assumes.
+#   - dither_intensity 0.0: an 8-bit write adds no dither noise (Blender's default of 1.0 does).
+scene = bpy.context.scene
+view_settings = scene.view_settings
+view_settings.view_transform = "Raw"
+view_settings.look = "None"
+view_settings.exposure = 0.0
+view_settings.gamma = 1.0
+view_settings.use_curve_mapping = False
+view_settings.use_white_balance = False
+scene.display_settings.display_device = "sRGB"
+scene.render.dither_intensity = 0.0
 
 painterly.property_unset("passes")
