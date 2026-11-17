@@ -2,7 +2,7 @@
 
 Status: results recorded (2026-11-05). Background, Hypothesis and Method were committed before any render of this
 experiment (3091754) and are unchanged. Paths without a prefix are this repository's; `cycles/` is Blender v5.2.2's `intern/cycles`
-(`.cache/vendor/blender-v5.2.2/intern/cycles`).
+(`.cache/vendor/blender-v5.2.2/intern/cycles`). An exploratory addendum of 2026-11-16 is in Results.
 
 ## Background
 
@@ -204,6 +204,52 @@ difference is the instance's Generated difference amplified (not measured separa
    rather than rebuilding `scene/camera.cpp:246-278`'s matrix chain; the bit-for-bit validation covers this scene only.
 4. The host restarted (~14:17) before any render; nothing was lost (the pre-registration was committed after it).
 
+**Added after the results, 2026-11-16 (exploratory).** The Results above are unchanged. This addition came from the
+`extra` stage (`render.py extra`: `magic_baked`, `wave_bands`, `wave_bands_baked`, `wave_rings`, `wave_rings_baked`,
+`noise`, `noise_baked`, each rendered by Cycles `C` and `C_centre` and by Painterly, twice, into `out/*-extra-r{1,2}`),
+`analyse.py` (`results.json:extra`) and `wave_check.py` (`results.json:wave_check`). Magic's main-stage renders are
+reused. Determinism holds for every scene and render. Re-running all three scripts on 2026-11-16 gave the same `.npy`
+renders bit for bit and the same `results.json`.
+
+"Identical" means the pixels whose Generated (all three channels) is bit-identical between Painterly and `C_centre` in
+the matching main-stage scene: 2323 of 4096 pixels for the unbaked scenes, 4086 for the baked ones. Values are per
+channel; the Wave scenes are grey, so their three channels are equal.
+
+| scene | P vs C_centre, all pixels | identical Generated | different Generated |
+|---|---|---|---|
+| magic | 1528/1425/1486; 11.55 band | 0/0/0 | 1528/1425/1486; 11.55 |
+| magic_baked | 0/0/0 | 0/0/0 | 0/0/0 |
+| wave_bands | 1372 each; 3.012 | 346 each; 1.004 | 1026 each; 3.012 |
+| wave_bands_baked | 614 each; 1.004 | 611 each; 1.004 | 3 each; 1.004 |
+| wave_rings | 1294 each; 1.506 | 373 each; 1.004 | 921 each; 1.506 |
+| wave_rings_baked | 638 each; 1.004 | 637 each; 1.004 | 1 each; 0.502 |
+| noise | 1380/0/0; 1.631 | 0/0/0 | 1380/0/0; 1.631 |
+| noise_baked | 7/0/0; 0.188 | 0/0/0 | 7/0/0; 0.188 |
+
+1. **Magic and Noise are explained by Generated alone.** Where Generated agrees bit for bit, Painterly and `C_centre`
+   agree on every value (Magic and Noise, baked or not). This measures the case the "Exploratory: magic" paragraph
+   above left unattributed: the remaining 11.55 band units of Magic are all on pixels whose Generated differs.
+2. **Wave has a second difference on identical input.** `wave_check.py` evaluates `svm_wave` (`cycles/kernel/svm/wave.h:15-77`)
+   in binary32 on each engine's own rendered Generated, in two forms: `n /= M_2PI_F` as written (`wave.h:71`, `:75`),
+   and `n * (1 / M_2PI_F)` with the reciprocal rounded to binary32. Against each engine's own Wave render:
+   - Painterly's render matches the division form on 0 pixels differing, in all four Wave scenes; the reciprocal form
+     differs on 612-649 pixels.
+   - Cycles' render (`C` and `C_centre`) matches the reciprocal form on 0 pixels differing, in all four scenes; the
+     division form differs on 606-695 pixels.
+
+   On the identical-Generated pixels, the number of pixels where the two forms differ is 346 (bands) and 373 (rings),
+   equal to the Painterly-vs-`C_centre` counts above. The residual on identical input is therefore the division versus
+   reciprocal choice. The data show this and nothing more. That `-freciprocal-math` produces the reciprocal form in
+   the Cycles build is the suspected cause (experiment 016's review); it was not checked by compiling the kernel with
+   and without the flag.
+3. **Packed normals do not arise here.** `render.py` now records each mesh's polygon and smooth-polygon counts in
+   `out/*/facts.json`. Every Painterly extra-stage scene has 2 polygons and 0 smooth polygons (`out/P-extra-r1/facts.json`),
+   so Cycles reads no vertex normal in these scenes. The 16-bit packing of smooth normals is not tested here and is
+   not in these results.
+
+The effect of the Wave findings on the Conclusion is in the Conclusion's addendum below. The pre-registered Hypothesis
+H1-H5 and the Method are not changed by this addition.
+
 ## Conclusion
 
 Painterly's Generated differs from Cycles' for two reasons, and the vendored evaluation is not one of them.
@@ -244,3 +290,15 @@ units on Object coordinates even with identical `(u, v)`.
 Steps 1 and 2 are what this experiment measured; step 3 is the P difference, measured on Object coordinates only.
 Whether Magic, Wave and Noise then meet the band is inferred from experiment 016 (their constant-input evaluation is
 bit for bit), not measured.
+
+**Added after the results, 2026-11-16 (exploratory; see Results).** The sentence above, that whether Magic, Wave and
+Noise meet the band "is inferred from experiment 016 ... not measured", still stands for the Painterly-vs-Cycles
+evaluation as a whole. The addition measured two things about it:
+- Magic and Noise: no evaluation difference is measured. Their whole residual against `C_centre` lies on pixels with
+  different Generated (Results, addendum item 1). Fixing the Generated and instance differences (the card section
+  above, steps 1-2) is what those two scenes need.
+- Wave: a separate, measured evaluation difference exists on pixels with identical Generated (346 and 373 values
+  per channel on the unbaked scenes, up to 1.004 band units). Painterly divides by `M_2PI_F` where the Cycles reference
+  effectively multiplies by its binary32 reciprocal (Results, addendum item 2). The proposed card section does not cover
+  this. Opus must rule on whether Painterly's Wave should use the reciprocal form to match the reference, and on whether
+  that choice is correct in general or only for this reference build.

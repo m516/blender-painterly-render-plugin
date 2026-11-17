@@ -92,12 +92,36 @@ def scene_builders() -> dict[str, object]:
     }
 
 
-def _worker_prepare(out_dir: Path) -> None:
+def extra_scene_builders() -> dict[str, object]:
+    """The ``extra`` stage's scenes, added after the results commit (2026-11-05, the coordinator's
+    note on compile flags and packed normals; README Results, "Added after the results"): N14's
+    gap scenes, also baked. Their plane and camera are B9's, so their Generated input per pixel is
+    ``gen``'s or ``gen_baked``'s, which the main stages measured."""
+    batch14 = GOLDEN_DIR / "golden_batch_14_scenes.py"
+    batch13 = GOLDEN_DIR / "golden_batch_13_scenes.py"
+
+    def module() -> ModuleType:
+        return _load("golden_batch_14_scenes", batch14)
+
+    return {
+        "magic_baked": lambda: module().magic_scene(baked=True),
+        "wave_bands": lambda: module().wave_scene(),
+        "wave_bands_baked": lambda: module().wave_scene(baked=True),
+        "wave_rings": lambda: module().wave_rings_scene(),
+        "wave_rings_baked": lambda: module().wave_rings_scene(baked=True),
+        # Noise (golden_batch_13_scenes.py:noise_scene, 3D fBM at defaults).
+        "noise": lambda: _load("golden_batch_13_scenes", batch13).noise_scene(),
+        "noise_baked": lambda: _load("golden_batch_13_scenes", batch13).noise_scene(baked=True),
+    }
+
+
+def _worker_prepare(out_dir: Path, scene_set: str = "main") -> None:
     import bpy
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    builders = scene_builders() if scene_set == "main" else extra_scene_builders()
     names = []
-    for name, builder in scene_builders().items():
+    for name, builder in builders.items():
         builder()
         bpy.ops.wm.save_as_mainfile(filepath=str(out_dir / f"{name}.blend"))
         names.append(name)
@@ -131,6 +155,10 @@ def _geometry_facts(scene) -> dict[str, object]:
         "generated": arrays[5].astype(np.float64).tolist(),
         "texspace_location": list(map(float, mesh.texspace_location)),
         "texspace_size": list(map(float, mesh.texspace_size)),
+        # The packed-normal question (README Results, "Added after the results"): a flat face
+        # makes Cycles read no vertex normal.
+        "polygons": len(mesh.polygons),
+        "smooth_polygons": int(sum(bool(p.use_smooth) for p in mesh.polygons)),
     }
     obj.to_mesh_clear()
     return facts
@@ -180,8 +208,8 @@ def _worker_render(mode: str, scenes_dir: Path, out_dir: Path, centre: bool) -> 
 
 
 def blender_main(argv: list[str]) -> int:
-    if argv[:1] == ["prepare"] and len(argv) == 2:
-        _worker_prepare(Path(argv[1]))
+    if argv[:1] == ["prepare"] and len(argv) in (2, 3):
+        _worker_prepare(Path(argv[1]), argv[2] if len(argv) == 3 else "main")
     elif argv[:1] == ["cycles"] and len(argv) == 4:
         _worker_render("cycles", Path(argv[1]), Path(argv[2]), argv[3] == "1")
     elif argv[:1] == ["painterly"] and len(argv) == 3:
@@ -238,6 +266,30 @@ def host_main(stages: list[str]) -> int:
                 run_blender(
                     ["painterly", str(scenes_dir), str(OUT / f"P-r{rep}")],
                     OUT / "logs" / f"P-r{rep}.log",
+                    env,
+                )
+        elif stage == "extra":
+            # Not part of the default stages: the extra scenes into their own directories, so the
+            # main stages' renders stay as the Results measured them.
+            extra_dir = OUT / "scenes_extra"
+            run_blender(["prepare", str(extra_dir), "extra"], OUT / "logs" / "prepare-extra.log")
+            for variant, centre in CYCLES_VARIANTS.items():
+                for rep in range(1, REPETITIONS + 1):
+                    run_blender(
+                        [
+                            "cycles",
+                            str(extra_dir),
+                            str(OUT / f"{variant}-extra-r{rep}"),
+                            "1" if centre else "0",
+                        ],
+                        OUT / "logs" / f"{variant}-extra-r{rep}.log",
+                    )
+            env = dict(os.environ)
+            env["BLENDER_USER_RESOURCES"] = str(PROFILE)
+            for rep in range(1, REPETITIONS + 1):
+                run_blender(
+                    ["painterly", str(extra_dir), str(OUT / f"P-extra-r{rep}")],
+                    OUT / "logs" / f"P-extra-r{rep}.log",
                     env,
                 )
         else:

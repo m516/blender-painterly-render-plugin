@@ -24,6 +24,19 @@ BYTE_MAX = 255.0  # golden_rule.scene_linear's /255
 SCENES = ("gen", "gen_baked", "pos", "pos_baked", "magic")
 RENDERS = ("C", "C_centre", "P")
 PAIRS = (("C", "C_centre"), ("P", "C"), ("P", "C_centre"))
+# The ``extra`` stage (render.py), added after the results commit: each scene with the Generated
+# scene that has its plane and camera, whose P-vs-C_centre agreement gives the pixels where both
+# engines fed the node a bit-identical Generated.
+EXTRA_SCENES = {
+    "magic": "gen",
+    "magic_baked": "gen_baked",
+    "wave_bands": "gen",
+    "wave_bands_baked": "gen_baked",
+    "wave_rings": "gen",
+    "wave_rings_baked": "gen_baked",
+    "noise": "gen",
+    "noise_baked": "gen_baked",
+}
 
 
 def load(run: str, scene: str) -> np.ndarray:
@@ -45,6 +58,53 @@ def compare(a: np.ndarray, b: np.ndarray) -> dict[str, object]:
     }
 
 
+def extra() -> dict[str, object]:
+    """Node scenes driven by Generated, split by whether the node's input agreed.
+
+    For each scene: P vs C and P vs C_centre over every pixel, then P vs C_centre over the pixels
+    whose Generated (all three channels) was bit-identical between P and C_centre in the
+    matching Generated scene (``EXTRA_SCENES``), and over the others. A difference on the first
+    set is a difference of the node's evaluation alone.
+    """
+    out: dict[str, object] = {}
+    for scene, generated_scene in EXTRA_SCENES.items():
+        main_set = scene == "magic"
+        runs = {
+            r: (f"{r}-r1", f"{r}-r2") if main_set else (f"{r}-extra-r1", f"{r}-extra-r2")
+            for r in RENDERS
+        }
+        for render, (r1, r2) in runs.items():
+            if not np.array_equal(load(r1, scene).view(np.int32), load(r2, scene).view(np.int32)):
+                raise SystemExit(f"analyse: {render} not deterministic on {scene}")
+        p, c, cc = (load(runs[r][0], scene) for r in ("P", "C", "C_centre"))
+        g_p = load("P-r1", generated_scene)
+        g_c = load("C_centre-r1", generated_scene)
+        same_input = (g_p.view(np.int32) == g_c.view(np.int32)).all(axis=-1)
+        row: dict[str, object] = {
+            "deterministic": True,
+            "pixels_with_identical_generated": int(same_input.sum()),
+            "P vs C": compare(p, c),
+            "P vs C_centre": compare(p, cc),
+        }
+        for label, mask in (("identical", same_input), ("different", ~same_input)):
+            if mask.any():
+                row[f"P vs C_centre, Generated {label}"] = compare(
+                    p[mask][None, ...], cc[mask][None, ...]
+                )
+        out[scene] = row
+        print(
+            scene,
+            {
+                k: (v["differing_values_per_channel"], round(v["max_band_units"], 4))
+                for k, v in row.items()
+                if isinstance(v, dict)
+            },
+            "pixels with identical Generated:",
+            row["pixels_with_identical_generated"],
+        )
+    return out
+
+
 def main() -> int:
     results: dict[str, object] = {"determinism": {}, "pairs": {}}
     for scene in SCENES:
@@ -58,6 +118,11 @@ def main() -> int:
             results["pairs"][f"{scene}: {a} vs {b}"] = compare(
                 load(f"{a}-r1", scene), load(f"{b}-r1", scene)
             )
+    if (OUT / "P-extra-r1").exists():
+        results["extra"] = extra()
+    wave_check = OUT / "wave_check.json"
+    if wave_check.exists():
+        results["wave_check"] = json.loads(wave_check.read_text(encoding="utf-8"))
     emulation = OUT / "emulation.json"
     if emulation.exists():
         results["emulation"] = json.loads(emulation.read_text(encoding="utf-8"))
