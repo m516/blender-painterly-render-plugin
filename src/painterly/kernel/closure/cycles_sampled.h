@@ -26,17 +26,26 @@ CCL_NAMESPACE_BEGIN
  * SPEC §2's u < 1, not a tuned value: 0x1.fffffep-1 is 1 - 2^-24. */
 constexpr float PAINTERLY_FLOAT_BELOW_ONE = 0x1.fffffep-1f;
 
-/* The closure types of the cycles-sampled set that this card implements (SPEC §4, "Cycles-sampled
- * lobes"): the glossy family of the Glossy BSDF, Principled's specular, metallic and coat layers
- * (GGX, with multiscatter GGX as its energy_scale variant, which the SVM stores as GGX), Beckmann
- * and Ashikhmin-Shirley. Other closures keep their mirror until their card (glossy toon, velvet,
- * sheen, hair). Glass, refraction and the diffuse family have their own cards. */
+/* The closure types of the cycles-sampled set (SPEC §4, "Cycles-sampled lobes" and "Shaped
+ * closures"): the glossy family of the Glossy BSDF, Principled's specular, metallic and coat
+ * layers (GGX, with multiscatter GGX as its energy_scale variant, which the SVM stores as GGX),
+ * Beckmann and Ashikhmin-Shirley (V1X-GLOSSY), and the shaped closures of V1X-SHEENTOON (D4):
+ * sheen, velvet (Ashikhmin velvet), diffuse toon, glossy toon, translucent, rough translucent and
+ * Oren-Nayar. Plain Lambert (CLOSURE_BSDF_DIFFUSE_ID) stays on §4's draw. Glass and refraction
+ * keep their own card. */
 ccl_device_inline bool painterly_cycles_sampled(const ClosureType type)
 {
   switch (type) {
     case CLOSURE_BSDF_MICROFACET_GGX_ID:
     case CLOSURE_BSDF_MICROFACET_BECKMANN_ID:
     case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
+    case CLOSURE_BSDF_SHEEN_ID:
+    case CLOSURE_BSDF_ASHIKHMIN_VELVET_ID:
+    case CLOSURE_BSDF_DIFFUSE_TOON_ID:
+    case CLOSURE_BSDF_GLOSSY_TOON_ID:
+    case CLOSURE_BSDF_TRANSLUCENT_ID:
+    case CLOSURE_BSDF_ROUGH_TRANSLUCENT_ID:
+    case CLOSURE_BSDF_OREN_NAYAR_ID:
       return true;
     default:
       return false;
@@ -88,6 +97,26 @@ ccl_device_inline int painterly_sample_cycles_closure(KernelGlobals kg,
     case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
       return bsdf_ashikhmin_shirley_sample(
           sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf, &sampled_roughness);
+    /* The shaped closures (V1X-SHEENTOON). Each sampler reads the closure's own N (or -N for the
+     * translucent pair, inside the sampler) and the geometric normal sd->Ng, as bsdf_sample()
+     * passes them (bsdf.h:173-331, which also applies the shadow terminator and bump shadowing
+     * that D2 leaves out). Cycles' integrands are kept as they are. */
+    case CLOSURE_BSDF_SHEEN_ID:
+      return bsdf_sheen_sample(sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf);
+    case CLOSURE_BSDF_ASHIKHMIN_VELVET_ID:
+      return bsdf_ashikhmin_velvet_sample(sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf);
+    case CLOSURE_BSDF_DIFFUSE_TOON_ID:
+      return bsdf_diffuse_toon_sample(sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf);
+    case CLOSURE_BSDF_GLOSSY_TOON_ID:
+      return bsdf_glossy_toon_sample(sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf);
+    case CLOSURE_BSDF_TRANSLUCENT_ID:
+      return bsdf_translucent_sample(sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf);
+    case CLOSURE_BSDF_ROUGH_TRANSLUCENT_ID:
+      return bsdf_rough_translucent_sample(
+          sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf, &sampled_roughness, &eta);
+    case CLOSURE_BSDF_OREN_NAYAR_ID:
+      return bsdf_oren_nayar_sample(
+          sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf, &sampled_roughness, &eta);
     default:
       return LABEL_NONE;
   }

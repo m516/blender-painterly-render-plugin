@@ -154,7 +154,9 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH adds Light Path): B8's four,
+    """Seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen, Toon and
+    Translucent BSDFs). Before them, sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
+    adds Light Path): B8's four,
     batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image
     Texture), batch 11's six (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix
     Shader, Add Shader and Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi),
@@ -194,6 +196,9 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeBsdfGlass",
         "ShaderNodeBsdfRefraction",
         "ShaderNodeBsdfTransparent",
+        "ShaderNodeBsdfSheen",
+        "ShaderNodeBsdfToon",
+        "ShaderNodeBsdfTranslucent",
         "ShaderNodeMixShader",
         "ShaderNodeAddShader",
         "ShaderNodeBackground",
@@ -265,6 +270,9 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "glass_bsdf",
         "refraction_bsdf",
         "transparent_bsdf",
+        "sheen_bsdf",
+        "toon_bsdf",
+        "translucent_bsdf",
         "mix_closure",
         "add_closure",
         "background_shader",

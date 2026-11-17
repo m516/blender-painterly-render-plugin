@@ -193,11 +193,12 @@ TEST_CASE("cycles-sampled set: the glossy closures of the set and no other closu
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_ID));
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_BECKMANN_ID));
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID));
-  // Outside the set: the diffuse family, glass, velvet and glossy toon keep their own cards.
+  // The shaped closures entered the set with V1X-SHEENTOON (test_cycles_shaped.cpp). Outside it:
+  // plain Lambert (SPEC §4) and glass, which keep their own cards.
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_ASHIKHMIN_VELVET_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_GLOSSY_TOON_ID));
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_DIFFUSE_ID));
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID));
-  CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_ASHIKHMIN_VELVET_ID));
-  CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_GLOSSY_TOON_ID));
 }
 
 TEST_CASE("cycles-mode draw: one shift per dimension, u3 uses shift index 2 (SPEC §4)")
