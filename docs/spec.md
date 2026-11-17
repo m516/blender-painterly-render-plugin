@@ -225,6 +225,14 @@ hit iff t_sphere > eps                       # Scene::intersect, painterly.cpp:1
   - Spot lights multiply their emission by Blender's spot cone falloff, evaluated at the direction `normalize(P − c)` from
     the *true* centre c to the hit point P (the sphere normal above).
   - Ghost spheres are intersected by brute force outside any BVH, because ghost radii are unbounded.
+  - A mesh object whose `painterly.shape` is `SPHERE` is an analytic sphere: centre = its world location, radius =
+    `painterly.sphere_radius`, the ghost test when `painterly.ghost` is on (the default) and the exact test otherwise. It adds
+    no triangles; its mesh is only the viewport shape. It must be unparented and unconstrained (the sync reports an error
+    naming it otherwise), so its location is the value the artist typed.
+  - A mesh object whose `painterly.shape` is `PLANE` is an analytic plane `n·p + d = 0` with `n = painterly.plane_normal`
+    (normalised unless already unit) and `d = painterly.plane_offset`. It adds no triangles. The plane is given explicitly,
+    not by the object's rotation, because a 90° Euler rotation stores cos = 6e-17, not 0.
+  - Both take the material of the object's first slot. Values are read as typed (§6, typed values).
 
 ## §6 Path
 
@@ -399,6 +407,10 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
   product with the shading normal (the Geometry node's Normal, `scene/shader_graph.cpp:1080-1084`), and the resulting
   Bump normal becomes the shading normal of every closure whose Normal input is unlinked. Painterly has no true displacement before v2: `DISPLACEMENT` and `BOTH` render the
   displacement as this bump, in world space (the fallback), and each warns once, naming the deferral.
+- **Typed values.** Blender stores floats as float32. For analytic primitives (§5) and, under units `smallpaint`, for ghost
+  lamps, the sync reads each float32 as the double nearest the shortest decimal that names it, `float(str(float32(x)))`
+  (`decimal_value`), so a value typed as 1.45 or −1.9 is the double 1.45 or −1.9 the oracle uses; a float32 without a short
+  decimal name reads as itself. In `blender` units ghost lamps keep their float32 reading, so no Blender-units golden moves.
 - **Filter Glossy and Caustics** (`bounce = cycles` only). The add-on passes Cycles' `blur_glossy`, `caustics_reflective`
   and `caustics_refractive` (defaults 1.0, true, true) from `scene.cycles`; `bounce = smallpaint` always uses the defaults.
   The path keeps Cycles' `min_ray_pdf`: FLT_MAX at the camera ray, then after each non-transparent bounce the minimum of
@@ -499,6 +511,11 @@ equals the reference behaviour unless noted:
 | Lights | `emission_scale` (1.0: Blender light power in W is used as smallpaint emission, so a 120 W point light of radius 0.5 is the reference light; Blender's default 1000 W clips in `display_referred`, §6), `ghost_lights` (true) |
 | Film | `output_mode`, `exposure`, `jitter` (1/1400 of the fitted image side, §7) |
 
+**Presets.** "Smallpaint Reference" sets `chain image`, `passes 50`, `seed 0`, `units smallpaint`, `output_mode
+scene_linear`, `diffuse_gain 0.1`, `spiral_frame smallpaint`, a 400×400 image at 100 %, `dither_intensity 0`, the Raw view
+and the display pins, and leaves `reference_scene` off: it is for a §9 scene built from Blender objects (§9, authoring through
+Blender). "Smallpaint Reference Scene (built-in)" is the former preset, with `reference_scene` on.
+
 ## §9 Reference scene (GUI)
 
 Objects in list order; the order is the object id used by masks (`painterly.cpp:252-262`):
@@ -519,6 +536,25 @@ Objects in list order; the order is the object id used by masks (`painterly.cpp:
 - **Planes** satisfy `n·p + d = 0`, intersected as `t = −(n·o + d)/(n·d)` and accepted when `t > eps` (`painterly.cpp:84-90`).
 - **Spheres** take their normal from the true centre.
 - **Glass** IOR is 1.5 (GUI default; `refr_index`). The GUI defaults are 512² and 50 spp. The reference image is 400².
+
+**Authoring §9 through Blender** (decided 2026-11-17 by Micah: the Painterly test render must be recreatable exactly through
+Blender's interface, and the look is Painterly's, not Cycles').
+- Spheres 0-2 and planes 3-8 are mesh objects with `painterly.shape` `SPHERE` or `PLANE` (§5), with the table's values typed
+  into the location, `sphere_radius`, `plane_normal` and `plane_offset`. Object ids follow the sync's order; the builder and the
+  artist guide name the objects so that order is the table's.
+- The light (id 9) is a point lamp, Power 120 W, Radius 0.5, at (−1.9, 0, −3), ghost on, units `smallpaint` (§8 Lights).
+- Materials (bit-equal to the oracle's, EXACT-07 probe): mirror = Glossy BSDF, GGX, Roughness 0, Color white; glass = Glass
+  BSDF, GGX, Roughness 0, Color white, IOR 1.5; diffuse = Diffuse BSDF with Color = `cl` (e.g. 4, 4, 12) and the preset's
+  `diffuse_gain` 0.1.
+- The camera is the smallpaint camera (§7).
+- **Acceptance.**
+  - T1 (exact): with the preset, the Combined buffer (`scene_linear`), the K counter and the object ids are bit-identical to
+    `smallpaint_oracle --scene gui --halton exact --chain image --seed 0` at the same size and passes (§2: bit parity uses
+    the exact generator).
+  - T2 (convergence, Micah: "both render engines should converge to a nearly byte-identical render after enough cycles"):
+    rendered long enough, the 8-bit image converges to the reference image; its difference to `smallpaint_painterly.ppm`
+    shrinks with passes as the render's own noise does and leaves no systematic remainder. The statistical criterion is the
+    EXACT-08 test's, set from the oracle convergence check.
 
 **Standalone 2016 scene** (`--scene standalone`, for the showcase preset experiment only). It differs as follows:
 - size 900², 8 spp, IOR 1.9;
