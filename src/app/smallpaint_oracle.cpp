@@ -50,7 +50,7 @@ typedef unordered_map<string, double> pl;
 enum class GhostPolicy { all, lights, none };                                          // --ghost
 enum class U2Mode { same, independent, base3 };                                        // --u2
 enum class SceneKind { gui, standalone };                                              // --scene
-enum class ChainKind { image, row, lane, omp_restart, pixel_major, pixel_major_omp };  // --chain
+enum class ChainKind { image, row, lane, omp_restart, omp_dynamic, pixel_major, pixel_major_omp };  // --chain
 bool g_halton_exact = false;                    // --halton exact
 GhostPolicy g_ghost = GhostPolicy::all;         // --ghost all
 double g_alpha = 0.0;                           // --alpha 0 (SPEC §4: exact no-op)
@@ -61,6 +61,9 @@ double g_jitter = DEFAULT_JITTER;               // --jitter
 double g_diffuse_gain = DEFAULT_DIFFUSE_GAIN;   // --diffuse-gain
 double g_emission_gain = DEFAULT_EMISSION_GAIN; // --emission-gain
 int g_max_depth = DEFAULT_MAX_DEPTH;            // --max-depth
+// Ray segments traced by the current thread: one per trace() call past the depth limit (the camera ray is the first).
+// Only the omp-dynamic chain reads it, as the `vertices` row cost. It has no effect on the image.
+thread_local uint64_t g_traced_segments = 0;
 
 // Path context for the stateless RNG (SPEC §2). The chain driver sets it before every trace() call.
 struct PathContext {
@@ -271,6 +274,7 @@ Vec hemisphere(double u1, double u2) {
 
 void trace(Ray &ray, const Scene& scene, int depth, Vec& clr, pl& params, Halton& hal, Halton& hal2) {
 	if (depth >= g_max_depth) return;
+	++g_traced_segments;
 
 	Intersection intersection = scene.intersect(ray);
 	if (!intersection) return;
@@ -442,6 +446,8 @@ struct Options {
 	double emission_gain = DEFAULT_EMISSION_GAIN;
 	double ray_epsilon = DEFAULT_RAY_EPSILON;
 	int max_depth = DEFAULT_MAX_DEPTH;
+	string dyn_cost = "vertices"; // --dyn-cost: row cost of omp-dynamic (vertices|k); other chains ignore it
+	string dyn_noise = "0";       // --dyn-noise: omp-dynamic only. 0 (default), E >= 0 (cost multiplied by 1 + E*u) or uniform
 	int threads = 1;
 	string out;
 	int base2 = 2; // base of hal2: 3 with --u2 base3, otherwise 2 (SPEC §3, §4)
@@ -502,6 +508,51 @@ void run_chain(const Options& o, const Scene& scene, Film& film, const pl& param
 				hal2.number(0, o.base2);
 				for (int i = t; i < n; i += threads_v)
 					for (int j = 0; j < n; ++j) take_sample(scene, p, hal, hal2, film, o.seed, i, j, s);
+			}
+		});
+		break;
+	}
+	case ChainKind::omp_dynamic: {
+		// Emulates `#pragma omp parallel for schedule(dynamic) firstprivate(hal,hal2)` over the rows of each pass
+		// (smallpaint_painterly.cpp:283-284). Virtual thread t starts each pass with K = 0 and clock 0 (firstprivate).
+		// Rows 0..T-1 go to threads 0..T-1 at time 0; each later row goes to the thread whose current row finishes
+		// first (ties: lowest id) and starts at that time. The row's cost is set by --dyn-cost, and it is known once
+		// the row has been rendered, so the schedule is simulated in row order. The result depends only on the seed.
+		const int threads_v = o.chain_param;
+		const bool cost_is_k = o.dyn_cost == "k";
+		// --dyn-noise (experiment 026): E > 0 multiplies each row's cost by (1 + E*u), u = rng_unit(seed, DYN_NOISE, 0,
+		// row, 0, pass). uniform gives each row after the first T a thread drawn from the same hash (t = floor(T*u)).
+		const bool uniform = o.dyn_noise == "uniform";
+		const double noise_e = uniform ? 0.0 : strtod(o.dyn_noise.c_str(), nullptr);
+		run_units(1, 1, params, [&](int, pl& p) {
+			vector<Halton> hal(threads_v), hal2(threads_v);
+			vector<uint64_t> finish(threads_v);
+			for (int s = 0; s < passes; ++s) {
+				for (int t = 0; t < threads_v; ++t) {
+					hal[t].number(0, 2);
+					hal2[t].number(0, o.base2);
+					finish[t] = 0;
+				}
+				for (int i = 0; i < n; ++i) {
+					int t = i;
+					if (uniform && i >= threads_v) {
+						t = min((int)(rng_unit(o.seed, PURPOSE_DYN_NOISE, 0, (uint32_t)i, 0, (uint32_t)s) * threads_v), threads_v - 1);
+					} else if (i >= threads_v) {
+						t = 0;
+						for (int u = 1; u < threads_v; ++u)
+							if (finish[u] < finish[t]) t = u;
+					}
+					const uint64_t start = finish[t];
+					const uint64_t k_before = hal[t].index;
+					const uint64_t segments_before = g_traced_segments;
+					for (int j = 0; j < n; ++j) take_sample(scene, p, hal[t], hal2[t], film, o.seed, i, j, s);
+					uint64_t cost = cost_is_k ? hal[t].index - k_before : g_traced_segments - segments_before;
+					if (noise_e > 0) {
+						const double u = rng_unit(o.seed, PURPOSE_DYN_NOISE, 0, (uint32_t)i, 0, (uint32_t)s);
+						cost = (uint64_t)llround((double)cost * (1.0 + noise_e * u));
+					}
+					finish[t] = start + cost;
+				}
 			}
 		});
 		break;
@@ -592,6 +643,8 @@ bool write_meta(const filesystem::path& path, const Options& o, const double wal
 	fprintf(f, "  \"emission_gain\": %.17g,\n", o.emission_gain);
 	fprintf(f, "  \"ray_epsilon\": %.17g,\n", o.ray_epsilon);
 	fprintf(f, "  \"max_depth\": %d,\n", o.max_depth);
+	if (o.chain == ChainKind::omp_dynamic) fprintf(f, "  \"dyn_cost\": \"%s\",\n", o.dyn_cost.c_str());
+	if (o.chain == ChainKind::omp_dynamic) fprintf(f, "  \"dyn_noise\": \"%s\",\n", o.dyn_noise.c_str());
 	fprintf(f, "  \"threads\": %d,\n", o.threads);
 	fprintf(f, "  \"wall_seconds\": %.6f,\n", wall_seconds);
 	fprintf(f, "  \"total_k_consumed\": %llu\n", (unsigned long long)total_k);
@@ -608,8 +661,19 @@ const char* const usage_format =
 	"  --passes N                          passes (gui 50, standalone 8)\n"
 	"  --refr X                            glass IOR, X > 0 (gui 1.5, standalone 1.9)\n"
 	"  --seed N                            uint32 seed (default 0)\n"
-	"  --chain image|row|lane:L|omp-restart:T|pixel-major|pixel-major-omp:T\n"
+	"  --chain image|row|lane:L|omp-restart:T|omp-dynamic:T|pixel-major|pixel-major-omp:T\n"
 	"                                      (default image; standalone default pixel-major)\n"
+	"                                      omp-dynamic:T emulates the original's per-pass OpenMP region with\n"
+	"                                      schedule(dynamic) on T threads: every pass each thread starts at K = 0,\n"
+	"                                      rows 0..T-1 start at time 0, and each later row goes to the thread that\n"
+	"                                      frees first (ties: lowest id). Row costs come from --dyn-cost. The\n"
+	"                                      schedule is simulated, so the output is deterministic for a seed.\n"
+	"  --dyn-cost vertices|k               omp-dynamic row cost (default vertices): vertices = ray segments\n"
+	"                                      traced by the row's paths, camera ray included; k = diffuse draws\n"
+	"                                      consumed by the row. Other chains ignore it.\n"
+	"  --dyn-noise 0|E|uniform             omp-dynamic only (default 0): a row's cost times (1 + E*u), u in [0, 1)\n"
+	"                                      from a seeded hash of (row, pass); uniform = after the first T rows, a\n"
+	"                                      uniformly random thread per row (same hash), K continuing on that thread.\n"
 	"  --halton incremental|exact          (default incremental)\n"
 	"  --ghost all|lights|none             (default all)\n"
 	"  --alpha X                           (default 0)\n"
@@ -661,6 +725,7 @@ bool parse_chain(const string& text, ChainKind& kind, int& param) {
 	else if (!has_param && name == "pixel-major") kind = ChainKind::pixel_major;
 	else if (has_param && name == "lane" && parse_int_arg(arg, 1, INT_MAX, v)) kind = ChainKind::lane;
 	else if (has_param && name == "omp-restart" && parse_int_arg(arg, 1, INT_MAX, v)) kind = ChainKind::omp_restart;
+	else if (has_param && name == "omp-dynamic" && parse_int_arg(arg, 1, INT_MAX, v)) kind = ChainKind::omp_dynamic;
 	else if (has_param && name == "pixel-major-omp" && parse_int_arg(arg, 1, INT_MAX, v)) kind = ChainKind::pixel_major_omp;
 	else return false;
 	param = has_param ? (int)v : 0;
@@ -681,7 +746,8 @@ int oracle_main(int argc, char** argv) {
 			flag == "--seed" || flag == "--chain" || flag == "--halton" || flag == "--ghost" || flag == "--alpha" ||
 			flag == "--u2" || flag == "--continue-after-emitter" || flag == "--jitter" ||
 			flag == "--diffuse-gain" || flag == "--emission-gain" || flag == "--ray-epsilon" ||
-			flag == "--max-depth" || flag == "--threads" ||
+			flag == "--max-depth" || flag == "--threads" || flag == "--dyn-cost" ||
+			flag == "--dyn-noise" ||
 			flag == "--out";
 		if (!known) return usage_error("unknown option '" + flag + "'");
 		if (a + 1 >= argc) return usage_error("missing value for " + flag);
@@ -743,6 +809,13 @@ int oracle_main(int argc, char** argv) {
 		} else if (flag == "--threads") {
 			if (!parse_int_arg(val, 1, INT_MAX, iv)) return usage_error(bad);
 			o.threads = (int)iv;
+		} else if (flag == "--dyn-cost") {
+			if (val != "vertices" && val != "k") return usage_error(bad);
+			o.dyn_cost = val;
+		} else if (flag == "--dyn-noise") {
+			double e = 0;
+			if (val != "uniform" && (!parse_double_arg(val, e) || e < 0)) return usage_error(bad);
+			o.dyn_noise = val;
 		} else if (flag == "--out") {
 			o.out = val;
 		}
