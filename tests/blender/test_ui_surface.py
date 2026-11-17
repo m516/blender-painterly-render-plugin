@@ -664,6 +664,7 @@ def test_the_add_preset_operator_round_trips_every_setting(
         "k0_phase_lock_bits": 3,
         "alpha": 0.25,
         "max_depth": 12,
+        "transparent_max_depth": 5,
         "diffuse_gain": 0.5,
         "emission_gain": 4.0,
         "continue_after_emitter": False,

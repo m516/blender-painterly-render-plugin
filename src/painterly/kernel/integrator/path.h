@@ -60,9 +60,11 @@ ccl_device_inline bool painterly_is_emitter(const double3 E)
 }
 
 /* One painterly path for pixel (row, col) of `pass`, continuing the sequence counter *K (SPEC §2,
- * §6). scratch holds at least max_depth vertices: a path records at most one vertex per depth.
- * Returns the radiance and the number of K draws consumed, which equals the number of
- * VERTEX_DIFFUSE vertices recorded. */
+ * §6). scratch holds at least max_depth + transparent_max_depth vertices: a path records at most
+ * max_depth + transparent_max_depth vertices in all, because its VERTEX_END is recorded only while
+ * depth < max_depth (SPEC §6, "Termination and hits"). Smallpaint mode records at most max_depth
+ * non-transparent ones. Returns the radiance and the number of K draws consumed, which equals
+ * the number of VERTEX_DIFFUSE vertices recorded. */
 ccl_device PainterlyPathResult painterly_trace_pixel(
     PainterlyGlobals kg, int row, int col, int pass, uint64_t *K, PainterlyPathVertex *scratch)
 {
@@ -85,8 +87,18 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
   PainterlySvmMaterial svm;
 
   /* Forward walk. depth >= max_depth returns 0 before intersecting (SPEC §6;
-   * smallpaint_painterly.cpp:190), so the loop bound is max_depth. */
-  for (int depth = 0; depth < p.max_depth; depth++) {
+   * smallpaint_painterly.cpp:190). depth counts the non-transparent bounces. In bounce = cycles,
+   * a transparent vertex counts only in transparent_depth, against transparent_max_depth. A
+   * transparent continuation that would exceed that budget ends the path at its hit, after the
+   * hit's emission, and the walk does not intersect again (SPEC §6). In bounce = smallpaint every
+   * vertex counts in depth, and transparent_depth stays 0. */
+  const bool cycles_bounce = p.bounce == BOUNCE_CYCLES;
+  int depth = 0;
+  int transparent_depth = 0;
+  for (;;) {
+    if (depth >= p.max_depth) {
+      break;
+    }
     PainterlyIntersection isect;
     if (!painterly_scene_intersect(kg, ray, &isect)) {
       /* A miss: the background, scaled by emission_gain (SPEC §6). */
@@ -127,8 +139,10 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       break;
     }
 
+    /* The closure hash takes the vertex index: depth + transparent_depth (SPEC §2, §6). In
+     * smallpaint mode transparent_depth is 0, so it is depth. */
     const KernelPainterlyLobe lobe = painterly_select_lobe(
-        kg, hit.lobes, hit.num_lobes, row, col, pass, depth);
+        kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth);
     bool path_ends = false;
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {
@@ -167,6 +181,13 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         break;
       }
       case LOBE_TRANSPARENT:
+        if (cycles_bounce && transparent_depth >= p.transparent_max_depth) {
+          /* This continuation would be transparent bounce transparent_max_depth + 1: the path
+           * ends at this hit with its emission, and the ray is not continued (SPEC §6). */
+          scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+          path_ends = true;
+          break;
+        }
         /* Straight continuation: ray.d is unchanged (SPEC §6). */
         scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         break;
@@ -182,6 +203,14 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     painterly_path_state_next(&path, lobe.kind);
     if (path_ends) {
       break;
+    }
+    /* Count the vertex against its budget (SPEC §6): in cycles mode a transparent vertex counts
+     * only as a transparent bounce, and every other vertex as a non-transparent one. */
+    if (cycles_bounce && lobe.kind == LOBE_TRANSPARENT) {
+      transparent_depth++;
+    }
+    else {
+      depth++;
     }
   }
 

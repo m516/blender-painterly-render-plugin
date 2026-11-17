@@ -46,6 +46,7 @@ const char *const SOCKET_NAMES[] = {"chain",
                                     "k0_phase_lock_bits",
                                     "alpha",
                                     "max_depth",
+                                    "transparent_max_depth",
                                     "diffuse_gain",
                                     "emission_gain",
                                     "continue_after_emitter",
@@ -245,6 +246,8 @@ TEST_CASE("painterly integrator: the SPEC §8 socket defaults")
   CHECK(integrator.get_k0_phase_lock_bits() == 0);
   CHECK(integrator.get_alpha() == 0.0f);
   CHECK(integrator.get_max_depth() == 20);
+  // SPEC §8: Cycles' transparent_max_bounces default (V1X-TRANSPDEPTH, ruling D5).
+  CHECK(integrator.get_transparent_max_depth() == 8);
   CHECK(integrator.get_diffuse_gain() == 1.0f);
   CHECK(integrator.get_emission_gain() == 2.0f);
   CHECK(integrator.get_continue_after_emitter());
@@ -359,6 +362,7 @@ TEST_CASE("painterly integrator: device_update fills every kernel-consumed field
   /* Floats become doubles with double(float): exact for every float value. */
   CHECK(kernel.alpha == double(0.5f));
   CHECK(kernel.max_depth == 4);
+  CHECK(kernel.transparent_max_depth == 8);
   CHECK(kernel.diffuse_gain == double(0.25f));
   CHECK(kernel.emission_gain == double(8.0f));
   CHECK(kernel.continue_after_emitter == 0);

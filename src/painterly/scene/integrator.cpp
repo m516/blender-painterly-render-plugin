@@ -67,6 +67,9 @@ NODE_DEFINE(PainterlyIntegrator)
   SOCKET_FLOAT(alpha, "Alpha", 0.0f);
   /* smallpaint `depth >= 20` (smallpaint_painterly.cpp:190). */
   SOCKET_INT(max_depth, "Max Depth", 20);
+  /* SPEC §6, bounce = cycles: Cycles' transparent_max_bounces default (Blender
+   * properties.py:784-789). */
+  SOCKET_INT(transparent_max_depth, "Transparent Max Depth", 8);
   /* Blender albedo semantics: albedos lie in 0…1, so the gain is 1.0. The reference uses 0.1 with
    * smallpaint `cl` colours of 0…12 (SPEC §4). */
   SOCKET_FLOAT(diffuse_gain, "Diffuse Gain", 1.0f);
@@ -107,6 +110,7 @@ void PainterlyIntegrator::device_update(KernelPainterlyIntegrator &kp) const
   kp.k0_phase_lock_bits = get_k0_phase_lock_bits();
   kp.alpha = double(get_alpha());
   kp.max_depth = get_max_depth();
+  kp.transparent_max_depth = get_transparent_max_depth();
   kp.diffuse_gain = double(get_diffuse_gain());
   kp.emission_gain = double(get_emission_gain());
   kp.continue_after_emitter = get_continue_after_emitter() ? 1 : 0;
@@ -120,8 +124,9 @@ const std::vector<PainterlySocketUIInfo> &painterly_integrator_ui_info()
    * test asserts it). The ui_name and description strings are the artist-facing text of T7.1's
    * Step 2 table, the only source that states them. The limits are UI limits, not behaviour: the
    * engine rejects only the three kernel preconditions of SPEC §8 (lane_length < 1,
-   * k0_phase_lock_bits outside 0..22, max_depth < 1), which set_integrator checks (T3.15, T3.20).
-   * A limit that no source states stays std::nullopt, which maps to Python None. */
+   * k0_phase_lock_bits outside 0..22, max_depth < 1, transparent_max_depth < 0), which
+   * set_integrator checks (T3.15, T3.20). A limit that no source states stays std::nullopt, which
+   * maps to Python None. */
   static const std::vector<PainterlySocketUIInfo> info = {
       {"chain",
        std::nullopt,
@@ -245,6 +250,16 @@ const std::vector<PainterlySocketUIInfo> &painterly_integrator_ui_info()
        "Max Depth",
        "Maximum bounces per path. Paths are never cut short at random (no Russian roulette). "
        "Smallpaint uses 20",
+       "Path"},
+      {"transparent_max_depth",
+       0,
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       "Transparent Max Depth",
+       "Transparent bounces per path, counted apart from Max Depth in Cycles mode (SPEC §6). "
+       "Cycles' default is 8. Smallpaint mode counts every bounce against Max Depth and ignores "
+       "this",
        "Path"},
       {"diffuse_gain",
        std::nullopt,
