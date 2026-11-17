@@ -265,7 +265,11 @@ A material is a list of lobes plus an emission colour.
 - Per hit, one lobe is chosen with probability `p_k = s(w_k) / Σ_j s(w_j)` using `rng_unit(seed, PURPOSE_CLOSURE, vertex index, row, col, pass)`.
   - In `bounce = smallpaint`, `s` is the Rec.709 luma `lum` (v1.0 behaviour).
   - In `bounce = cycles`, `s(w) = (max(w_r, 0) + max(w_g, 0) + max(w_b, 0)) / 3`, Cycles' closure sample weight
-    (`kernel/closure/alloc.h:55-62`). It does not depend on the working colour space.
+    (`kernel/closure/alloc.h:55-62`). It does not depend on the working colour space. A lobe that comes from a
+    node-material closure takes instead that closure's `sample_weight` as the SVM leaves it: the channel mean of its
+    non-negative weight times the albedo estimate a microfacet setup applies (`kernel/closure/alloc.h:55-66`,
+    `bsdf_microfacet.h:934-1043`), exactly as Cycles selects closures. A lobe with `f0 = 0` and `f90 > 0` (a Principled BSDF
+    with black Specular Tint) therefore keeps a positive probability.
   - When all `s` are 0, the choice is uniform.
 - The chosen lobe's weight is divided by `p_k`. With one lobe, `p = 1` and nothing changes.
 - Selection never touches K.
