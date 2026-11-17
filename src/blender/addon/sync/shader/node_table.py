@@ -15,11 +15,11 @@ three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14: Gradient,
 Magic and Wave), batch 15's two (N15: Geometry and Environment Texture), batch 16's nine (N16:
 Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Color, Separate and
 Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength and Blackbody) and
-batch 20's two (V1X-N20: Attribute and UV Map), batch 18's four (V1X-N18: Fresnel, Layer Weight,
-Object Info and Camera Data) and batch 19's four (V1X-N19: Bump, Normal Map, Tangent and
-Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and batch 21's nine
-(V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor
-Texture, Curves Info, Point Info, Volume Info). A node outside them has no row and
+batch 20's two (V1X-N20: Attribute and UV Map), V1X-ATTRS's Vertex Color, batch 18's four (V1X-N18:
+Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19: Bump, Normal Map,
+Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and batch
+21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff,
+Gabor Texture, Curves Info, Point Info, Volume Info). A node outside them has no row and
 :func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
@@ -1012,6 +1012,21 @@ def _uv_map_hidden_inputs(node: bpy.types.Node) -> dict[str, object]:
     return {"from dupli": bool(node.from_instancer)}
 
 
+def _vertex_color_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `layer_name` (VertexColorNode.inc:5, shader.cpp:867-872): Blender's ``layer_name``.
+
+    The empty name is the default colour attribute (``ATTR_STD_VERTEX_COLOR``,
+    scene/shader_nodes.cpp:5176-5181); the compile reads it by that std id.
+
+    Args:
+        node: a ``ShaderNodeVertexColor``.
+
+    Returns:
+        ``{"layer_name": str}``.
+    """
+    return {"layer_name": str(node.layer_name)}
+
+
 def _bump_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `invert` (BumpNode.inc:5): Blender's ``invert``, which is ``custom1``
     (``shader.cpp:873-877``). ``use_object_space`` keeps its default, false: Blender's sync never
@@ -1375,6 +1390,12 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # FresnelNode.inc:3-13. `Normal` is LINK_NORMAL | OSL_INTERNAL: unlinked, the SVM reads sd->N
     # (fresnel.h, stack_load_float3_default). Blender lists IOR first; the row keeps Cycles' order.
+    # VertexColorNode.inc:3-9 (V1X-ATTRS). `Layer Name` is a SOCKET_STRING parameter (no linkable
+    # input); the two outputs are Color and Alpha. The colour layer is exported by name by the
+    # geometry sync (geometry.py requested_attributes, the default layer as the std vertex_color).
+    "ShaderNodeVertexColor": NodeRow(
+        "vertex_color", (), ("Color", "Alpha"), _vertex_color_parameters
+    ),
     # Blender's output identifier is `Fac` (its name is "Factor").
     "ShaderNodeFresnel": NodeRow("fresnel", ("Normal", "IOR"), ("Fac",)),
     # LayerWeightNode.inc:3-14. Both outputs; each compiles one NODE_LAYER_WEIGHT only when linked

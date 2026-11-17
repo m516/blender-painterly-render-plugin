@@ -361,6 +361,12 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "attribute_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_uv_scene"),
     "attribute_generated": _batch_builder("golden_batch_20_scenes.py", "attribute_generated_scene"),
     "attribute_fac": _batch_builder("golden_batch_20_scenes.py", "attribute_fac_scene"),
+    "uv_map_named": _batch_builder("golden_batch_20_scenes.py", "uv_map_named_scene"),
+    "vertex_color": _batch_builder("golden_batch_20_scenes.py", "vertex_color_scene"),
+    "vertex_color_named": _batch_builder("golden_batch_20_scenes.py", "vertex_color_named_scene"),
+    "attribute_point_float": _batch_builder(
+        "golden_batch_20_scenes.py", "attribute_point_float_scene"
+    ),
     # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
     "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
     "layer_weight_fresnel": _batch_builder(

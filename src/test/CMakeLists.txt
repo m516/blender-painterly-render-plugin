@@ -140,6 +140,8 @@ target_link_libraries(painterly_tests PRIVATE cycles_svm)
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_17.cpp)
 # V1X-N18: the SVM cases of Fresnel, Layer Weight, Object Info and Camera Data (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_18.cpp)
+# V1X-ATTRS: the Vertex Color SVM case on a mesh's colour attributes (cycles_svm, painterly_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_20.cpp)
 # V1X-N21: the Normal, Light Falloff, Radial Tiling, Gabor, Curves Info and Point Info SVM cases
 # (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_21.cpp)

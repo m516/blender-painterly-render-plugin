@@ -216,47 +216,40 @@ def test_an_unnamed_uv_map_does_not_warn() -> None:
 @pytest.mark.parametrize(
     ("attribute_type", "name", "cycles_name"),
     [
-        ("GEOMETRY", "Col", "Col"),
-        ("GEOMETRY", "UVMap", "UVMap"),
         ("OBJECT", "color", "\x01object:color"),
         ("INSTANCER", "color", "\x01instancer:color"),
         ("VIEW_LAYER", "color", "\x01layer:color"),
     ],
 )
-def test_an_unsynced_attribute_warns_with_its_cycles_name(
+def test_an_unprovided_attribute_warns_with_its_cycles_name(
     attribute_type: str, name: str, cycles_name: str
 ) -> None:
-    """Every other Attribute lookup warns once, naming the node and the Cycles name."""
+    """Object, instancer and view-layer lookups are not synced: each warns once, with its name."""
     material = _material(f"unsynced {attribute_type} {name}")
     reader = _emitting(material, "ShaderNodeAttribute", "Fac")
     reader.attribute_type = attribute_type
     reader.attribute_name = name
     assert unsynced_attribute_messages(flatten_tree(material.node_tree)) == [
         f"Painterly: the node 'reader' reads the attribute {cycles_name!r}, which the geometry "
-        "sync does not pass (only Generated and the active render UV map are synced); it reads zero"
+        "sync does not pass (only GEOMETRY attributes and UV maps are synced); it reads zero"
     ]
 
 
-def test_a_named_uv_map_warns() -> None:
-    """A UV Map that names its map is looked up by name, which no mesh entry carries."""
+@pytest.mark.parametrize("name", ["Col", "UVMap", "generated", "uv"])
+def test_a_geometry_attribute_is_provided_and_does_not_warn(name: str) -> None:
+    """A GEOMETRY attribute is exported by name (V1X-MESHATTR), so its lookup is provided."""
+    material = _material(f"geometry attribute {name}")
+    reader = _emitting(material, "ShaderNodeAttribute", "Fac")
+    reader.attribute_type = "GEOMETRY"
+    reader.attribute_name = name
+    assert unsynced_attribute_messages(flatten_tree(material.node_tree)) == []
+
+
+def test_a_named_uv_map_does_not_warn() -> None:
+    """A named UV map is exported by name (V1X-MESHATTR, A20-1): no warning."""
     material = _material("named uv map")
     _emitting(material, "ShaderNodeUVMap", "UV").uv_map = "Render"
-    assert unsynced_attribute_messages(flatten_tree(material.node_tree)) == [
-        "Painterly: the node 'reader' reads the UV map 'Render' by name, which the geometry sync "
-        "does not pass (only the active render UV map is synced, for an empty name); it reads zero"
-    ]
-
-
-def test_an_instancer_uv_map_warns() -> None:
-    """``from_instancer`` reads KernelObject.dupli_uv, which the sync leaves at 0."""
-    material = _material("instancer uv map")
-    reader = _emitting(material, "ShaderNodeUVMap", "UV")
-    reader.uv_map = "Render"
-    reader.from_instancer = True
-    assert unsynced_attribute_messages(flatten_tree(material.node_tree)) == [
-        "Painterly: the node 'reader' reads the instancer's UV, which the sync does not pass "
-        "(KernelObject.dupli_uv is 0); it reads zero for an instance"
-    ]
+    assert unsynced_attribute_messages(flatten_tree(material.node_tree)) == []
 
 
 def test_an_unlinked_attribute_does_not_warn() -> None:
@@ -270,14 +263,45 @@ def test_an_unlinked_attribute_does_not_warn() -> None:
 def test_the_material_sync_records_the_unsynced_warning_and_compiles() -> None:
     """The material table adds the shader to a real core scene and records the warning once."""
     material = _material("material sync attribute")
-    _emitting(material, "ShaderNodeAttribute", "Color").attribute_name = "Col"
+    reader = _emitting(material, "ShaderNodeAttribute", "Color")
+    reader.attribute_type = "OBJECT"
+    reader.attribute_name = "Col"
     _emitting(material, "ShaderNodeUVMap", "UV").name = "uv reader"
     stats = SyncStats()
     table = MaterialTable(_painterly.Scene(), stats=stats)
     table.material_index_of(material)
     table.material_index_of(material)
     assert stats.warnings == [
-        "Painterly: the node 'reader' reads the attribute 'Col', which the geometry sync does not "
-        "pass (only Generated and the active render UV map are synced); it reads zero; "
+        "Painterly: the node 'reader' reads the attribute '\\x01object:Col', which the geometry "
+        "sync does not pass (only GEOMETRY attributes and UV maps are synced); it reads zero; "
         "material 'material sync attribute'"
     ]
+
+
+def test_the_vertex_color_row_is_the_vendored_node_definition() -> None:
+    """VertexColorNode.inc (V1X-ATTRS): type ``vertex_color``, the string ``layer_name``, no input,
+    the outputs Color and Alpha."""
+    text = (NODE_DEFINE / "VertexColorNode.inc").read_text()
+    assert NODE_TYPE.search(text).group(1) == "vertex_color"
+    assert SOCKET_IN.findall(text) == []
+    assert SOCKET_STRING.findall(text) == ["layer_name"]
+    assert SOCKET_OUT.findall(text) == ["Color", "Alpha"]
+    row = NODE_TABLE["ShaderNodeVertexColor"]
+    assert (row.cycles_type, row.inputs, row.outputs, row.hidden_inputs) == (
+        "vertex_color",
+        (),
+        ("Color", "Alpha"),
+        None,
+    )
+
+
+@pytest.mark.parametrize("layer_name", ["", "Paint"])
+def test_the_vertex_color_exports_its_layer_name(layer_name: str) -> None:
+    """``layer_name`` is the parameter ``layer_name``; empty is the default colour attribute."""
+    material = _material(f"vertex colour {layer_name!r}")
+    reader = _emitting(material, "ShaderNodeVertexColor", "Color")
+    reader.layer_name = layer_name
+    assert export_graph(flatten_tree(material.node_tree)) == (
+        [("emission", {}, {"Strength": 1.0}), ("vertex_color", {"layer_name": layer_name}, {})],
+        [(1, "Color", 0, "Color"), (0, "Emission", -1, "Surface")],
+    )

@@ -184,3 +184,27 @@ def test_the_attribute_node_generated_matches_cycles(tmp_path: Path) -> None:
 def test_the_attribute_node_fac_matches_cycles(tmp_path: Path) -> None:
     """attribute_fac_scene: the Attribute node of "uv" (Fac) meets the rule."""
     _render_and_decide(tmp_path, "attribute_fac")
+
+
+@pytest.mark.slow
+def test_the_uv_map_node_named_matches_cycles(tmp_path: Path) -> None:
+    """uv_map_named_scene: the UV Map node naming the first (non-render) map meets the rule."""
+    _render_and_decide(tmp_path, "uv_map_named")
+
+
+@pytest.mark.slow
+def test_the_vertex_color_node_matches_cycles(tmp_path: Path) -> None:
+    """vertex_color_scene: the Color Attribute node of the default layer meets the rule."""
+    _render_and_decide(tmp_path, "vertex_color")
+
+
+@pytest.mark.slow
+def test_the_vertex_color_node_named_matches_cycles(tmp_path: Path) -> None:
+    """vertex_color_named_scene: the Color Attribute node of a named layer meets the rule."""
+    _render_and_decide(tmp_path, "vertex_color_named")
+
+
+@pytest.mark.slow
+def test_the_point_float_attribute_matches_cycles(tmp_path: Path) -> None:
+    """attribute_point_float_scene: a point float attribute's Fac into Emission meets the rule."""
+    _render_and_decide(tmp_path, "attribute_point_float")

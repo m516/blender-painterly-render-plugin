@@ -1526,6 +1526,14 @@ upstream_sha256 = "babfa3faabc6cb95346354ebb18bf9b2d4f9d5ed8455ed4c1da686aa84cd9
 sha256 = "babfa3faabc6cb95346354ebb18bf9b2d4f9d5ed8455ed4c1da686aa84cd9e35"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/vertex_color.h"
+dest = "kernel/svm/vertex_color.h"
+upstream_sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c9d6"
+sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c9d6"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -6495,3 +6503,68 @@ anchor = "VolumeInfoNode::compile"
 params = "OSLCompiler"
 upstream_lines = [5138, 5138]
 sha256 = "89cfeee5e4fea9a269fb75099d29b6235b2530ac8b1d88fdbc1c9d813531c7f2"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_VERTEX_COLOR"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_VERTEX_COLOR"
+upstream_lines = [259, 261]
+sha256 = "f1eee021219e912d4346da3e3a0b34f5b07428b09493dac5c0ab23a3e9717381"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/VertexColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "VertexColorNode"
+upstream_lines = [5140, 5149]
+sha256 = "5dc39be52d5216aa1006f2d7862ec631005a2d83c89fb421e767926c5f2fe8c5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VertexColorNode.VertexColorNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VertexColorNode::VertexColorNode"
+upstream_lines = [5151, 5151]
+sha256 = "b8194ecf0c22b9c9f76e8546f24b0c8a14c8b12c28748d3b15403c6f04eae793"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VertexColorNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VertexColorNode::attributes"
+upstream_lines = [5153, 5164]
+sha256 = "741930f4f55eecfd6146f0d0010f7c1d66c87be83eaa1f4eece922a6e3e7dcff"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VertexColorNode.shader_node_type"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VertexColorNode::shader_node_type"
+upstream_lines = [5166, 5169]
+sha256 = "3f4e8ddf54d717d072b64dc14dccd8c822074647e273f62d95d74b6477cb6a56"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VertexColorNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VertexColorNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5171, 5192]
+sha256 = "e9d6b4cfde9d0d1dc7b422f0446b760787ddf50022313dafc8aafc9ad3ce4152"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VertexColorNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VertexColorNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5194, 5220]
+sha256 = "711f5a1a970900cb83cb808944b7a195c6c0d09aa70e8019984379c284950f3f"

@@ -55,6 +55,8 @@ includes = [
   # svm_node_normal_map and svm_node_tangent are in kernel/svm/tex_coord.h, and svm_node_set_normal in
   # kernel/svm/closure.h, both already included.
   "kernel/svm/displace.h",
+  # V1X-ATTRS: the Vertex Color evaluator (kernel/svm/svm.h:75, the Color Attribute node).
+  "kernel/svm/vertex_color.h",
   # V1X-N21: the Gabor, Light Falloff, Normal and Radial Tiling evaluators, in the order of kernel/svm/svm.h:49-65.
   # light_path.h also defines svm_node_light_path, a template that no case instantiates (NODE_LIGHT_PATH stays in
   # `unsupported`).
@@ -115,6 +117,8 @@ cases = [
   "NODE_TEX_COORD_DERIVATIVE",
   "NODE_ATTR",
   "NODE_ATTR_DERIVATIVE",
+  # V1X-ATTRS: the Color Attribute node (VertexColorNode::compile emits NODE_VERTEX_COLOR only).
+  "NODE_VERTEX_COLOR",
   "NODE_TEX_NOISE",
   "NODE_TEX_GRADIENT",
   "NODE_TEX_VORONOI",
