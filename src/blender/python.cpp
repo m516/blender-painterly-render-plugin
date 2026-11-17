@@ -1431,6 +1431,15 @@ void bind_module(nb::module_ &m)
   nb::class_<PainterlyScene>(m, "Scene")
       .def(nb::init<>())
       .def("clear", [](PainterlyScene &self) { self.clear(); })
+      /* V1X-NODES batch 32: the scene's time for Scene Time (Scene.set_time, _painterly.pyi). A
+       * non-finite value raises ValueError (std::invalid_argument, nanobind's translation). */
+      .def(
+          "set_time",
+          [](PainterlyScene &self, double seconds, double frame) {
+            self.set_time(seconds, frame);
+          },
+          nb::arg("seconds"),
+          nb::arg("frame"))
       .def(
           "add_material",
           [](PainterlyScene &self, nb::object lobes, nb::object emission) {

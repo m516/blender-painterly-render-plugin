@@ -749,6 +749,11 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
    * Painterly's BVH is Embree (painterly/bvh/embree.h), and bind_kernel_globals copies this data
    * over the globals' own, so the layout is set here, on every update. */
   ds.cycles_dscene_->data.bvh.bvh_layout = BVH_LAYOUT_EMBREE;
+  /* V1X-NODES batch 32: the scene's time, as Cycles' SceneAttributes::device_update writes it
+   * (scene/scene_attributes.cpp:28-29). Every update writes both, so a set_time reaches the next
+   * render (the device scene is rebuilt on each Session.start, session.cpp:58). */
+  ds.cycles_dscene_->data.scene_time.time = float(scene_time_seconds_);
+  ds.cycles_dscene_->data.scene_time.frame = float(scene_time_frame_);
   PainterlyShaderManager::bind_kernel_globals(*ds.cycles_dscene_, ds.cycles_);
   /* The image arrays are bound by bind_globals, from the copies committed above (CORE-1). */
   /* Takes ownership of the new Embree scene; releases the previous one, or none when the scene has

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstdint>
 #include <mutex>
 #include <stdexcept>
@@ -75,6 +76,8 @@ void PainterlyScene::clear()
   has_spiral_object_ = false;
   spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
   colour_rows_set_ = false;
+  scene_time_seconds_ = 0.0;
+  scene_time_frame_ = 0.0;
   /* A material index must not outlive the shaders it names. The next device update frees and
    * rebuilds cycles_->dscene. */
   cycles_->shaders.clear();
@@ -83,6 +86,19 @@ void PainterlyScene::clear()
    * device_update rebinds them to the new manager. No render may start before that. */
   cycles_->image_manager = make_unique<ImageManager>();
   image_handles_.clear();
+}
+
+/* V1X-NODES batch 32. The values are stored, not validated against Blender: the add-on computes
+ * them (sync/__init__.py scene_time). A NaN or an infinity would make Scene Time's output
+ * non-finite in every sample, so it is refused here, where the value is passed in. */
+void PainterlyScene::set_time(const double seconds, const double frame)
+{
+  if (!std::isfinite(seconds) || !std::isfinite(frame)) {
+    throw std::invalid_argument("Scene.set_time: seconds and frame must be finite");
+  }
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  scene_time_seconds_ = seconds;
+  scene_time_frame_ = frame;
 }
 
 int PainterlyScene::add_material(const std::vector<KernelPainterlyLobe> &lobes,

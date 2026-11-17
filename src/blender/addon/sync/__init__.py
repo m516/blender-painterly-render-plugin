@@ -59,6 +59,30 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
     return scene_core
 
 
+def scene_time(scene) -> tuple[float, float]:
+    """The scene's current time as ``(seconds, frame)``, for ``Scene.set_time`` (Scene Time).
+
+    The frame is the subframe-aware frame, ``frame_current + frame_subframe``, which is what
+    Cycles' ``BKE_scene_frame_get`` returns (``blender/sync.cpp:598-604``). The seconds are
+    Blender's ``FRA2TIME`` of that frame: ``(frs_sec_base * frame) / frs_sec``, with ``frs_sec``
+    the render frame rate ``fps`` and ``frs_sec_base`` its ``fps_base`` (``render.fps`` and
+    ``render.fps_base``). That is ``frame / (fps / fps_base)``, the form of the binding proposal
+    (docs/proposals/binding-revision-3-scene-time.md). The product is taken in Blender's operand
+    order. The macro itself is in Blender's source (``source/blender``), which the vendored tree
+    does not carry, so this is the definition the proposal states and Cycles relies on.
+
+    Args:
+        scene: a ``bpy.types.Scene``.
+
+    Returns:
+        ``(seconds, frame)``, both floats.
+    """
+    render = scene.render
+    frame = float(scene.frame_current) + float(scene.frame_subframe)
+    seconds = (float(render.fps_base) * frame) / float(render.fps)
+    return seconds, frame
+
+
 def sync_content(scene_core, depsgraph, settings, stats: SyncStats | None = None) -> None:
     """Add everything but the camera to ``scene_core``: geometry, materials, lights and world.
 
@@ -88,6 +112,10 @@ def sync_content(scene_core, depsgraph, settings, stats: SyncStats | None = None
     if config is not None:
         xyz_to_rgb, rec709_to_rgb = colour_rows(config)
         scene_core.set_colour_rows(xyz_to_rgb, rec709_to_rgb)
+
+    # V1X-NODES batch 32: the scene's time for Scene Time, every sync (Cycles' sync_scene_attributes
+    # runs on every sync too). The viewport also sets it on a frame change (viewport.py).
+    scene_core.set_time(*scene_time(depsgraph.scene))
 
     materials = MaterialTable(scene_core, stats=stats)
     sync_geometry(scene_core, depsgraph, materials.material_index_of, stats)

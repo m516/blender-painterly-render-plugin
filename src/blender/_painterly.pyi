@@ -69,6 +69,12 @@ MeshAttribute = tuple[
 class Scene:
     def __init__(self) -> None: ...
     def clear(self) -> None: ...
+    # The scene's current time, for Scene Time (SPEC node batch 32). `frame` is the subframe-aware
+    # frame; `seconds` is frame / (fps / fps_base). Cycles writes both into kernel_data.scene_time
+    # (blender/sync.cpp:598-604, scene/scene_attributes.cpp:28-29, kernel/types.h:1362-1365).
+    # Non-finite values are a ValueError. clear() resets both to 0.0. The values take effect at
+    # the next device update.
+    def set_time(self, seconds: float, frame: float) -> None: ...
 
     # --- materials: lobe mixtures (SPEC §6), and SVM node graphs. ---
     def add_material(

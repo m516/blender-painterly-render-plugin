@@ -153,6 +153,7 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_21.cpp)
 # V1X-VECTRANSFORM: the NODE_VECTOR_TRANSFORM SVM case, all 27 type and space combinations (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_24.cpp)
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_25.cpp)
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_32.cpp)
 # V1X-N23: the Metallic BSDF (cycles_svm): its encoded closure, the F82 and physical conductor lobes.
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_23.cpp)
 # V1X-N27: the Sky Texture SVM case, Preetham and Hosek-Wilkie, through the compiler and svm_eval_nodes
