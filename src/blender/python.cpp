@@ -1101,6 +1101,15 @@ std::array<float, 12> object_to_world_from_python(nb::handle value, const std::s
   return transform;
 }
 
+// The stubs of the wave-4 cards (OBJINFO, VIEWPORT-EDITS, COLOUR-ROWS) raise NotImplementedError,
+// which nanobind has no builtin for, so the Python error is set here and rethrown.
+[[noreturn]] void raise_not_implemented(const char *what)
+{
+  PyErr_SetString(PyExc_NotImplementedError,
+                  (std::string(what) + " is not implemented yet").c_str());
+  throw nb::python_error();
+}
+
 // A (4, 4) or (3, 4) row-major float64 matrix as a 3x4 affine (camera_to_world of the pyi).
 std::array<double, 12> affine_3x4_from_python(nb::handle value, const std::string &what)
 {
@@ -1266,13 +1275,16 @@ void bind_module(nb::module_ &m)
           nb::arg("emission") = nb::make_tuple(0.0, 0.0, 0.0))
       .def(
           "add_shader",
-          [](PainterlyScene &self, nb::object nodes, nb::object links) {
+          [](PainterlyScene &self, nb::object nodes, nb::object links, nb::object pass_index) {
             /* The whole graph is built and validated before the scene sees it, so a rejected call
              * adds no shader (BRIEF.md:204-205, and the dense indices of pyi:7). */
+            // pass_index is validated here; its storage comes with the card that needs it.
+            as_integer(pass_index, "Scene.add_shader: pass_index");
             return self.add_shader(shader_graph_from_python(self, nodes, links));
           },
           nb::arg("nodes"),
-          nb::arg("links"))
+          nb::arg("links"),
+          nb::arg("pass_index") = 0)
       .def(
           "add_node_material",
           [](PainterlyScene &self, const int shader) { return self.add_node_material(shader); },
@@ -1340,7 +1352,25 @@ void bind_module(nb::module_ &m)
              nb::object tri_material,
              nb::object corner_normals,
              nb::object corner_uvs,
-             nb::object generated) {
+             nb::object generated,
+             nb::object attributes) {
+            // The outer shape only: a sequence of (name, domain, std, data) entries. The storage
+            // of the entries comes with the MESHATTR card.
+            if (!attributes.is_none()) {
+              nb::sequence entries;
+              if (PyUnicode_Check(attributes.ptr()) ||
+                  !nb::try_cast<nb::sequence>(attributes, entries)) {
+                throw nb::type_error(
+                    "Scene.add_mesh: attributes must be a sequence of (name, domain, std, data)");
+              }
+              for (size_t i = 0; i < nb::len(entries); i++) {
+                nb::sequence entry;
+                if (!nb::try_cast<nb::sequence>(entries[i], entry) || nb::len(entry) != 4) {
+                  throw nb::type_error(
+                      "Scene.add_mesh: an attribute is (name, domain, std, data)");
+                }
+              }
+            }
             const auto vertex_array = cast_array<float>(vertices, "Scene.add_mesh: vertices");
             if (vertex_array.ndim() != 2 || vertex_array.shape(1) != PAINTERLY_POINT_FLOATS) {
               throw nb::type_error("Scene.add_mesh: vertices must have shape (V, 3)");
@@ -1410,7 +1440,8 @@ void bind_module(nb::module_ &m)
           nb::arg("tri_material"),
           nb::arg("corner_normals") = nb::none(),
           nb::arg("corner_uvs") = nb::none(),
-          nb::arg("generated") = nb::none())
+          nb::arg("generated") = nb::none(),
+          nb::arg("attributes") = nb::none())
       .def(
           "add_image",
           [](PainterlyScene &self,
@@ -1479,14 +1510,50 @@ void bind_module(nb::module_ &m)
           [](PainterlyScene &self,
              const int mesh,
              nb::object object_to_world,
-             const int object_id) {
+             const int object_id,
+             nb::object color,
+             nb::object alpha,
+             nb::object pass_index,
+             nb::object random_id) {
             const std::array<float, 12> transform = object_to_world_from_python(
                 object_to_world, "Scene.add_object: object_to_world");
+            // The per-object fields are validated here; their storage comes with the cards that
+            // need it, so they are not kept by the scene yet.
+            double3_from_python(color, "Scene.add_object: color");
+            as_real(alpha, "Scene.add_object: alpha");
+            as_integer(pass_index, "Scene.add_object: pass_index");
+            if (as_integer(random_id, "Scene.add_object: random_id") < 0) {
+              throw nb::value_error("Scene.add_object: random_id must not be negative");
+            }
             return self.add_object(mesh, transform.data(), object_id);
           },
           nb::arg("mesh"),
           nb::arg("object_to_world"),
-          nb::arg("object_id") = -1)
+          nb::arg("object_id") = -1,
+          nb::arg("color") = nb::make_tuple(0.0, 0.0, 0.0),
+          nb::arg("alpha") = 0.0,
+          nb::arg("pass_index") = 0,
+          nb::arg("random_id") = 0)
+      .def(
+          "set_object_transform",
+          [](PainterlyScene &, const int, nb::object) {
+            raise_not_implemented("Scene.set_object_transform (OBJINFO)");
+          },
+          nb::arg("object"),
+          nb::arg("object_to_world"))
+      .def(
+          "remove_object",
+          [](PainterlyScene &, const int) {
+            raise_not_implemented("Scene.remove_object (VIEWPORT-EDITS)");
+          },
+          nb::arg("object"))
+      .def(
+          "set_colour_rows",
+          [](PainterlyScene &, nb::object, nb::object) {
+            raise_not_implemented("Scene.set_colour_rows (COLOUR-ROWS)");
+          },
+          nb::arg("xyz_to_rgb"),
+          nb::arg("rec709_to_rgb"))
       .def(
           "set_camera_smallpaint",
           [](PainterlyScene &self, const int width, const int height) {
@@ -1501,11 +1568,14 @@ void bind_module(nb::module_ &m)
              const int height,
              nb::object raster_to_camera,
              nb::object camera_to_world,
-             nb::object fit) {
+             nb::object fit,
+             nb::object clip) {
             const std::vector<double> raster = matrix_from_python<double>(
                 raster_to_camera, "Scene.set_camera_perspective: raster_to_camera", 4, 4);
             const std::array<double, 12> world = affine_3x4_from_python(
                 camera_to_world, "Scene.set_camera_perspective: camera_to_world");
+            // clip is accepted and ignored until the CAMERA-CLIP card.
+            static_cast<void>(clip);
             self.set_camera_perspective(
                 width, height, raster.data(), world.data(), camera_fit_from_python(fit));
           },
@@ -1513,7 +1583,8 @@ void bind_module(nb::module_ &m)
           nb::arg("height"),
           nb::arg("raster_to_camera"),
           nb::arg("camera_to_world"),
-          nb::arg("fit"))
+          nb::arg("fit"),
+          nb::arg("clip") = nb::make_tuple(0.0, 1.0e30))
       .def(
           "set_camera_orthographic",
           [](PainterlyScene &self,
@@ -1521,11 +1592,14 @@ void bind_module(nb::module_ &m)
              const int height,
              nb::object raster_to_camera,
              nb::object camera_to_world,
-             nb::object fit) {
+             nb::object fit,
+             nb::object clip) {
             const std::vector<double> raster = matrix_from_python<double>(
                 raster_to_camera, "Scene.set_camera_orthographic: raster_to_camera", 4, 4);
             const std::array<double, 12> world = affine_3x4_from_python(
                 camera_to_world, "Scene.set_camera_orthographic: camera_to_world");
+            // clip is accepted and ignored until the CAMERA-CLIP card.
+            static_cast<void>(clip);
             self.set_camera_orthographic(
                 width, height, raster.data(), world.data(), camera_fit_from_python(fit));
           },
@@ -1533,7 +1607,8 @@ void bind_module(nb::module_ &m)
           nb::arg("height"),
           nb::arg("raster_to_camera"),
           nb::arg("camera_to_world"),
-          nb::arg("fit"))
+          nb::arg("fit"),
+          nb::arg("clip") = nb::make_tuple(0.0, 1.0e30))
       .def(
           "set_background",
           [](PainterlyScene &self, nb::object radiance) {
