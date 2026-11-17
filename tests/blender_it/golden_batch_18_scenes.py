@@ -16,6 +16,14 @@ Location and Camera Data's View Distance keep B9's scene as it is. Every scene k
 radiance inside the band's domain [0, 0.9921875] (B9 rulings, "The band's domain"); each bound is
 derived in its builder.
 
+Golden gaps (V1X-BACKFACE, the back-face variants of the Fresnel scene): fresnel_scene() with the
+mesh's winding reversed, so that the plane is a back face, measured max |P - C| = 1.3388e-09 against
+BAND = 9.3132e-10 (1.44 BAND, with Cycles' Fresnel at eta = 1 / 1.45 and cos near the critical
+angle, where Fresnel is steep); the front face of the same scene measures 7.2760e-11. It is not
+registered, so no red test is committed. The Layer Weight back faces meet the band (4.6566e-10 for
+Facing, 1/2 BAND). The float32 difference of cos = dot(N, wi) between the two engines is the likely
+cause; not verified.
+
 This module needs ``bpy`` and runs inside Blender only. ``golden_scenes.py`` registers each builder
 lazily by path (``_batch_builder``), so this module is loaded only when its scene is rendered.
 """
@@ -26,6 +34,7 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import bmesh
 import bpy
 
 # The perspective scenes (Fresnel, Layer Weight): B9's 2 x 2 plane scaled by PLANE_SCALE in x and y
@@ -152,6 +161,39 @@ def layer_weight_fresnel_scene() -> bpy.types.Scene:
 def layer_weight_facing_scene() -> bpy.types.Scene:
     """Layer Weight's Facing output; it lies in [0, 0.1502]."""
     return _layer_weight_scene("Facing")
+
+
+def _reverse_plane_winding(scene: bpy.types.Scene) -> bpy.types.Scene:
+    """Reverses the winding of the plane's faces, so the same plane is seen from its back.
+
+    The plane's normal flips from (0, 0, 1) to (0, 0, -1) and the camera, which sits on the +z side,
+    sees a back face: dot(Ng, wi) = -cos < 0, so Cycles sets SD_BACKFACING and negates N (the
+    convention of SPEC section 6, "Back faces"). The mesh is flat and the object's transform is
+    unchanged, so the geometry is the perspective plane's, with the other side facing the camera.
+    """
+    mesh = scene.objects["GoldenPlane"].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return scene
+
+
+def layer_weight_fresnel_back_face_scene() -> bpy.types.Scene:
+    """layer_weight_fresnel_scene() seen from the back (V1X-BACKFACE; the mesh's winding reversed).
+
+    The flip is observed here: Cycles' Layer Weight takes the back face's inverted IOR, and the
+    Painterly SVM must see the same N and flag for the output to meet the band.
+    """
+    return _reverse_plane_winding(layer_weight_fresnel_scene())
+
+
+def layer_weight_facing_back_face_scene() -> bpy.types.Scene:
+    """layer_weight_facing_scene() seen from the back (V1X-BACKFACE; winding reversed)."""
+    return _reverse_plane_winding(layer_weight_facing_scene())
 
 
 def object_info_location_scene() -> bpy.types.Scene:

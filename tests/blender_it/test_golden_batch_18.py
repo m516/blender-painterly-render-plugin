@@ -190,3 +190,15 @@ def test_the_object_info_location_matches_cycles(tmp_path: Path) -> None:
 def test_the_camera_data_view_distance_matches_cycles(tmp_path: Path) -> None:
     """Camera Data's View Distance, scaled by 1/8, meets the rule."""
     _render_and_decide(tmp_path, "camera_view_distance")
+
+
+@pytest.mark.slow
+def test_the_layer_weight_fresnel_back_face_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Fresnel seen from the back of the plane meets the rule."""
+    _render_and_decide(tmp_path, "layer_weight_fresnel_back_face")
+
+
+@pytest.mark.slow
+def test_the_layer_weight_facing_back_face_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Facing seen from the back of the plane meets the rule."""
+    _render_and_decide(tmp_path, "layer_weight_facing_back_face")
