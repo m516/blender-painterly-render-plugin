@@ -4,8 +4,9 @@
 
 Mirrors Cycles' ``intern/cycles/blender/addon/presets.py``: one ``AddPresetBase`` operator that
 saves the render settings to ``presets/painterly/render/``, and one preset menu panel that lists
-the presets found there. The shipped preset, ``presets/painterly/render/smallpaint_reference.py``,
-is the reference configuration of SPEC §8.
+the presets found there. The two shipped presets of SPEC §8 are ``Smallpaint_Reference.py`` (object
+scenes) and ``Smallpaint_Reference_Scene_(built-in).py`` (smallpaint's GUI scene), both under
+``presets/painterly/render/``.
 """
 
 from __future__ import annotations
