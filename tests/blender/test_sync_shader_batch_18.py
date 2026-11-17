@@ -31,20 +31,13 @@ SOCKET_IN = re.compile(r'SOCKET_IN_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
 SOCKET_OUT = re.compile(r'SOCKET_OUT_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
 NODE_TYPE = re.compile(r'NodeType::add\("([a-z_]+)"')
 
-# The reasons of node_table.UNPROVIDED_OUTPUTS' N18 keys, written out
-# (docs/tasks/V1X/NODES-batch-18.md).
-NO_OBJECT_DATA = "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-NO_PASS_INDEX = "the core's shaders carry no pass index (Scene.add_shader)"
+# The reason of node_table.UNPROVIDED_OUTPUTS' N18 camera keys, written out
+# (docs/tasks/V1X/NODES-batch-18.md). Object Info has none since V1X-OBJINFO (R10).
 FLIPPED_CAMERA_Z = "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
 # The N18 keys of UNPROVIDED_OUTPUTS: (idname, output identifier) -> reason
 # (V1X-N15's flat contract).
-N18_IDNAMES = ("ShaderNodeObjectInfo", "ShaderNodeCameraData")
+N18_IDNAMES = ("ShaderNodeCameraData",)
 N18_UNPROVIDED = {
-    ("ShaderNodeObjectInfo", "Color"): NO_OBJECT_DATA,
-    ("ShaderNodeObjectInfo", "Alpha"): NO_OBJECT_DATA,
-    ("ShaderNodeObjectInfo", "Object Index"): NO_OBJECT_DATA,
-    ("ShaderNodeObjectInfo", "Material Index"): NO_PASS_INDEX,
-    ("ShaderNodeObjectInfo", "Random"): NO_OBJECT_DATA,
     ("ShaderNodeCameraData", "View Vector"): FLIPPED_CAMERA_Z,
     ("ShaderNodeCameraData", "View Z Depth"): FLIPPED_CAMERA_Z,
 }
@@ -115,20 +108,26 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         assert NODE_TABLE[idname].parameters is None
 
 
-def test_the_partial_rows_leave_out_exactly_the_unprovided_outputs() -> None:
-    """Object Info and Camera Data name the outputs Painterly gives; the rest are listed, with why.
-
-    The row's outputs and the unprovided outputs together are the definition's outputs, in order.
-    """
+def test_object_info_names_all_six_outputs_and_leaves_none_unprovided() -> None:
+    """Object Info (R10, V1X-OBJINFO): the row names the definition's six outputs, in order."""
     assert _definition("ObjectInfoNode") == (
         "object_info",
         [],
         ["Location", "Color", "Alpha", "Object Index", "Material Index", "Random"],
     )
-    assert _row("ShaderNodeObjectInfo") == ("object_info", [], ["Location"])
-    assert {
-        key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[0]
-    } == {key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[0]}
+    assert _row("ShaderNodeObjectInfo") == (
+        "object_info",
+        [],
+        ["Location", "Color", "Alpha", "Object Index", "Material Index", "Random"],
+    )
+    assert [key for key in UNPROVIDED_OUTPUTS if key[0] == "ShaderNodeObjectInfo"] == []
+
+
+def test_the_partial_rows_leave_out_exactly_the_unprovided_outputs() -> None:
+    """Camera Data names the outputs Painterly gives; the rest are listed, with why.
+
+    The row's outputs and the unprovided outputs together are the definition's outputs, in order.
+    """
     assert _definition("CameraNode") == (
         "camera_info",
         [],
@@ -136,8 +135,8 @@ def test_the_partial_rows_leave_out_exactly_the_unprovided_outputs() -> None:
     )
     assert _row("ShaderNodeCameraData") == ("camera_info", [], ["View Distance"])
     assert {
-        key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[1]
-    } == {key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[1]}
+        key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[0]
+    } == {key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[0]}
     assert {key for key in UNPROVIDED_OUTPUTS if key[0] in N18_IDNAMES} == set(N18_UNPROVIDED)
 
 
@@ -242,11 +241,6 @@ def test_an_unprovided_output_drops_its_link_and_warns_once() -> None:
         assert unprovided_output_messages(flat) == [_message(socket, idname, reason)]
     flat = flatten_tree(_tree_with("ShaderNodeObjectInfo", ["Location"]))
     assert unprovided_output_messages(flat) == []
-    assert _message("Color", "ShaderNodeObjectInfo", NO_OBJECT_DATA) == (
-        "Painterly: the output 'Color' of the node 'info' (ShaderNodeObjectInfo) is not provided, "
-        "so its link is dropped: the core's objects carry no colour, pass index or random id "
-        "(Scene.add_object)"
-    )
 
 
 def test_two_unprovided_outputs_give_two_messages_in_link_order() -> None:
@@ -263,9 +257,11 @@ class _ShaderScene:
 
     def __init__(self) -> None:
         self.shaders: list[tuple[list, list]] = []
+        self.pass_indices: list[int] = []
 
-    def add_shader(self, nodes, links) -> int:
+    def add_shader(self, nodes, links, pass_index: int = 0) -> int:
         self.shaders.append((nodes, links))
+        self.pass_indices.append(pass_index)
         return len(self.shaders) - 1
 
     def add_node_material(self, shader: int) -> int:
@@ -274,7 +270,7 @@ class _ShaderScene:
 
 def test_the_material_table_records_the_message_once_per_material() -> None:
     """Two lookups of one material with an unprovided output: one shader, one warning."""
-    tree = _tree_with("ShaderNodeObjectInfo", ["Random"])
+    tree = _tree_with("ShaderNodeCameraData", ["View Vector"])
     material = next(m for m in bpy.data.materials if m.node_tree == tree)
     scene = _ShaderScene()
     stats = SyncStats()
@@ -283,5 +279,29 @@ def test_the_material_table_records_the_message_once_per_material() -> None:
     assert len(scene.shaders) == 1
     # The sync appends the material's name to each message (material.py, V1X-N20's messages too).
     assert stats.warnings == [
-        f"{_message('Random', 'ShaderNodeObjectInfo', NO_OBJECT_DATA)}; material {material.name!r}"
+        f"{_message('View Vector', 'ShaderNodeCameraData', FLIPPED_CAMERA_Z)}; "
+        f"material {material.name!r}"
     ]
+
+
+OBJECT_INFO_OUTPUTS = ("Location", "Color", "Alpha", "Object Index", "Material Index", "Random")
+
+
+def test_every_object_info_output_keeps_its_link_and_warns_nothing() -> None:
+    """R10 (V1X-OBJINFO): each of Object Info's six outputs is provided, so its link survives."""
+    for socket in OBJECT_INFO_OUTPUTS:
+        flat = flatten_tree(_tree_with("ShaderNodeObjectInfo", [socket]))
+        assert unprovided_output_messages(flat) == []
+        _, links = export_graph(flat)
+        assert [link for link in links if link[0] == 0] == [(0, socket, 1, "Strength")]
+
+
+def test_the_material_pass_index_is_the_shader_pass_index() -> None:
+    """R10: a material's pass_index is the pass index of its shader (blender/shader.cpp:1690)."""
+    tree = _tree_with("ShaderNodeObjectInfo", ["Material Index"])
+    material = next(m for m in bpy.data.materials if m.node_tree == tree)
+    material.pass_index = 7
+    scene = _ShaderScene()
+    table = MaterialTable(scene)
+    table.material_index_of(material)
+    assert scene.pass_indices == [7]

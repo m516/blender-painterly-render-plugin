@@ -199,4 +199,111 @@ TEST_CASE("cycles svm batch 18: Camera Data")
   run_and_check(globals, program, sd, 0);
 }
 
+TEST_CASE(
+    "cycles svm batch 18: Object Info's Color, Alpha, Object Index, Random and Material Index")
+{
+  KernelGlobalsCPU globals = painterly_svm_test_globals();
+  PainterlySvmTestScene scene;
+  /* The values device_update writes for the objects of a Painterly add_object (device_scene.cpp):
+   * object 0 has colour (0.25, 0.5, 0.75), alpha 0.5, pass_index 3 and random_id 2^30, whose
+   * random_number is 2^30 * 2^-32 = 0.25 exactly; object 1 has other values, so each object must
+   * read its own. */
+  scene.objects[0].color[0] = 0.25f;
+  scene.objects[0].color[1] = 0.5f;
+  scene.objects[0].color[2] = 0.75f;
+  scene.objects[0].alpha = 0.5f;
+  scene.objects[0].pass_id = 3.0f;
+  scene.objects[0].random_number = 0.25f;
+  scene.objects[1].color[0] = 0.125f;
+  scene.objects[1].color[1] = 0.375f;
+  scene.objects[1].color[2] = 0.625f;
+  scene.objects[1].alpha = 1.0f;
+  scene.objects[1].pass_id = 7.0f;
+  scene.objects[1].random_number = 0.75f;
+  /* Shader 0 has pass_id 5 (KernelShader::pass_id, device_update) and shader 1 has -2, the
+   * signed pass index of Blender's Material.pass_index. */
+  KernelShader shaders[2] = {};
+  shaders[0].pass_id = 5;
+  shaders[1].pass_id = -2;
+  globals.shaders.data = shaders;
+  globals.shaders.width = 2;
+  scene.bind(globals);
+
+  /* Object 0, shader 0: Color, Alpha, Object Index and Random read the object (one fetch each
+   * from the objects array), Material Index reads the shader (one fetch from shaders). */
+  {
+    PainterlySvmTestProgram program = new_program();
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_COLOR, .out_offset = 20});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_ALPHA, .out_offset = 23});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_INDEX, .out_offset = 24});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_MAT_INDEX, .out_offset = 25});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_RANDOM, .out_offset = 26});
+    program.check_equal3(20, make_float3(0.25f, 0.5f, 0.75f), "Color of object 0");
+    program.check_equal(23, 0.5f, "Alpha of object 0");
+    program.check_equal(24, 3.0f, "Object Index of object 0");
+    program.check_equal(25, 5.0f, "Material Index of shader 0");
+    program.check_equal(26, 0.25f, "Random of object 0");
+    ShaderData sd = scene.surface(globals, 0, 0);
+    run_and_check(globals, program, sd, 5);
+  }
+  /* Object 1, shader 1: the other object's values and the negative shader pass index. The
+   * program needs a jump entry for shader 1 (PainterlySvmTestProgram(2), cycles_svm_test_support.h
+   * :142), or svm_eval_nodes() jumps outside the table and runs nothing. */
+  {
+    PainterlySvmTestProgram program(2);
+    const int start = program.size();
+    program.set_jump(0, start, start, start);
+    program.set_jump(1, start, start, start);
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_COLOR, .out_offset = 20});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_ALPHA, .out_offset = 23});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_INDEX, .out_offset = 24});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_MAT_INDEX, .out_offset = 25});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_RANDOM, .out_offset = 26});
+    program.check_equal3(20, make_float3(0.125f, 0.375f, 0.625f), "Color of object 1");
+    program.check_equal(23, 1.0f, "Alpha of object 1");
+    program.check_equal(24, 7.0f, "Object Index of object 1");
+    program.check_equal(25, -2.0f, "Material Index of shader 1");
+    program.check_equal(26, 0.75f, "Random of object 1");
+    program.add_node(NODE_END);
+    ShaderData sd = scene.surface(globals, 1, 0);
+    sd.shader = 1;
+    const PainterlySvmTrace trace = painterly_svm_test_run_shader_data(globals, program, sd);
+    CHECK(program.fetched_trace(trace.svm_nodes) == program.expected_trace(1));
+    CHECK(trace.other_arrays == 5);
+    CHECK(program.failed_checks(trace.svm_nodes) == "");
+  }
+  /* No object (the background): the object's values are zero and read no object; the shader's
+   * pass index still applies (shader 0). */
+  {
+    PainterlySvmTestProgram program = new_program();
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_COLOR, .out_offset = 20});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_ALPHA, .out_offset = 23});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_INDEX, .out_offset = 24});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_MAT_INDEX, .out_offset = 25});
+    program.add_node(NODE_OBJECT_INFO,
+                     SVMNodeObjectInfo{.info_type = NODE_INFO_OB_RANDOM, .out_offset = 26});
+    program.check_equal3(20, make_float3(0.0f, 0.0f, 0.0f), "Color without object");
+    program.check_equal(23, 0.0f, "Alpha without object");
+    program.check_equal(24, 0.0f, "Object Index without object");
+    program.check_equal(25, 5.0f, "Material Index of shader 0 without object");
+    program.check_equal(26, 0.0f, "Random without object");
+    ShaderData sd = scene.background(globals);
+    run_and_check(globals, program, sd, 1);
+  }
+}
+
 CCL_NAMESPACE_END

@@ -354,6 +354,15 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
     cycles_object.normal_offset = int(ATTR_STD_NOT_FOUND);
     cycles_object.numverts = meshes[size_t(object.mesh)].num_vertices();
     cycles_object.numprims = meshes[size_t(object.mesh)].num_triangles();
+    /* Object Info's values, as Cycles' device update writes them (scene/object.cpp:577-592): the
+     * colour and alpha, pass_id from the pass index, and random_number = random_id scaled by
+     * 1 / 0xFFFFFFFF in float arithmetic (the float of 0xFFFFFFFF is 2^32). */
+    for (int i = 0; i < 3; i++) {
+      cycles_object.color[i] = object.color[i];
+    }
+    cycles_object.alpha = object.alpha;
+    cycles_object.pass_id = float(object.pass_index);
+    cycles_object.random_number = float(object.random_id) * (1.0f / (float)0xFFFFFFFF);
     new_cycles_objects.push_back(cycles_object);
     new_cycles_object_flag.push_back(0);
     if (meshes[size_t(object.mesh)].num_triangles() > 0) {

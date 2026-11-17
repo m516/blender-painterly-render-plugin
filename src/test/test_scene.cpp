@@ -1123,4 +1123,44 @@ TEST_CASE("painterly background: add_sun normalizes the direction and stores cos
   CHECK(same_vec(suns[0].radiance, make_double3(1.0, 2.0, 3.0)));
 }
 
+TEST_CASE("painterly object info: device_update stores each object's values as Cycles does (R10)")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  int mesh = -1;
+  add_triangle_mesh(scene, false, material, mesh);
+  /* An object added with no Object Info values: Cycles' socket defaults, which read zero. */
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1);
+  /* 2^30 * 2^-32 = 0.25 exactly; a negative pass_index is stored as the signed int it is. */
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1, make_double3(0.25, 0.5, 0.75), 0.5, -3, 1u << 30);
+  /* 0xFFFFFFFF reads as 1.0: the float of 0xFFFFFFFF is 2^32 (scene/object.cpp:579). */
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1, make_double3(1.0), 1.0, 7, 0xFFFFFFFFu);
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  REQUIRE(ds.cycles_objects.size() == 3u);
+  const KernelObject &zero = ds.cycles_objects[0];
+  CHECK(zero.color[0] == 0.0f);
+  CHECK(zero.color[1] == 0.0f);
+  CHECK(zero.color[2] == 0.0f);
+  CHECK(zero.alpha == 0.0f);
+  CHECK(zero.pass_id == 0.0f);
+  CHECK(zero.random_number == 0.0f);
+
+  const KernelObject &middle = ds.cycles_objects[1];
+  CHECK(middle.color[0] == 0.25f);
+  CHECK(middle.color[1] == 0.5f);
+  CHECK(middle.color[2] == 0.75f);
+  CHECK(middle.alpha == 0.5f);
+  CHECK(middle.pass_id == -3.0f);
+  CHECK(middle.random_number == 0.25f);
+
+  const KernelObject &last = ds.cycles_objects[2];
+  CHECK(last.color[0] == 1.0f);
+  CHECK(last.alpha == 1.0f);
+  CHECK(last.pass_id == 7.0f);
+  CHECK(last.random_number == 1.0f);
+}
+
 CCL_NAMESPACE_END

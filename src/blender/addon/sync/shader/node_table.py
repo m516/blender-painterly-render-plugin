@@ -938,21 +938,6 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
         "ATTR_STD_RANDOM_PER_ISLAND is not in the object's attribute map: sync pushes only "
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
     ),
-    ("ShaderNodeObjectInfo", "Color"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
-    ("ShaderNodeObjectInfo", "Alpha"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
-    ("ShaderNodeObjectInfo", "Object Index"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
-    ("ShaderNodeObjectInfo", "Material Index"): (
-        "the core's shaders carry no pass index (Scene.add_shader)"
-    ),
-    ("ShaderNodeObjectInfo", "Random"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
-    ),
     ("ShaderNodeCameraData", "View Vector"): (
         "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
     ),
@@ -1380,9 +1365,13 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # LayerWeightNode.inc:3-14. Both outputs; each compiles one NODE_LAYER_WEIGHT only when linked
     # (LayerWeightNode.compile-SVMCompiler.inc).
     "ShaderNodeLayerWeight": NodeRow("layer_weight", ("Normal", "Blend"), ("Fresnel", "Facing")),
-    # ObjectInfoNode.inc:3-13 has six outputs; the row names only Location, the one Painterly
-    # provides (UNPROVIDED_OUTPUTS below has the other five and why).
-    "ShaderNodeObjectInfo": NodeRow("object_info", (), ("Location",)),
+    # ObjectInfoNode.inc:3-13, all six outputs (V1X-OBJINFO, R10): Location, and Color, Alpha,
+    # Object Index, Material Index and Random, which Scene.add_object and Scene.add_shader store.
+    "ShaderNodeObjectInfo": NodeRow(
+        "object_info",
+        (),
+        ("Location", "Color", "Alpha", "Object Index", "Material Index", "Random"),
+    ),
     # CameraNode.inc:3-9 has three outputs; the row names only View Distance (UNPROVIDED_OUTPUTS).
     "ShaderNodeCameraData": NodeRow("camera_info", (), ("View Distance",)),
     # BumpNode.inc:3-23 (V1X-N19). The row names the five inputs Blender's node has, in Cycles'

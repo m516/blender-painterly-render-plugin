@@ -182,3 +182,129 @@ def camera_view_distance_scene() -> bpy.types.Scene:
     tree.links.new(camera.outputs["View Distance"], scale.inputs[0])
     _emit(tree, scale.outputs["Value"])
     return scene
+
+
+# Object Info's five outputs (V1X-OBJINFO, R10). The plane's object colour is OBJECT_COLOUR with
+# alpha OBJECT_ALPHA, pass_index OBJECT_PASS_INDEX, and its material's pass_index is
+# MATERIAL_PASS_INDEX; Random is whatever Cycles' hash gives "GoldenPlane" (the golden test asserts
+# only the band, so the value is measured, not written down). Each scene varies per pixel in every
+# colour channel, which golden_rule's non-degeneracy check needs: the plane's flat shading gives
+# constant Object Info values, so every colour is a constant plus VARYING, the Mapping of Object
+# coordinates by R_y(0.5) and Scale 0.25 (kernel/svm/mapping_util.h): |x'| <= 0.25 cos(0.5) =
+# 0.2194, |y'| <= 0.25, |z'| <= 0.25 sin(0.5) = 0.1199, with x' and z' from the same x (see the
+# Object Info Location scene above). All values are dyadic, so each product and sum is exact in
+# float32 or one IEEE rounding that both engines take the same way.
+OBJECT_COLOUR = (0.5, 0.375, 0.625)
+OBJECT_ALPHA = 0.5
+OBJECT_PASS_INDEX = 5
+MATERIAL_PASS_INDEX = 7
+VARYING_SCALE = 0.25
+VARYING_OFFSET = (0.5, 0.5, 0.5)
+# Index and Material Index are scaled by 1/8 (exact), so 5/8 and 7/8 are the Strengths; Random is
+# scaled by 1/2, so its Strength lies in [0, 0.5]. Radiance in every scene stays at most
+# 0.875 * 0.75 = 0.65625 < DOMAIN_MAX (the test's domain check), and the colour scene's is at most
+# 0.5 + 0.2194 = 0.7194 (red), 0.375 + 0.25 = 0.625 (green), 0.625 + 0.1199 = 0.7449 (blue).
+INDEX_SCALE = 0.125
+RANDOM_SCALE = 0.5
+
+
+def _varying(tree: bpy.types.NodeTree) -> bpy.types.Node:
+    """Mapping of Object coordinates by R_y(0.5) and VARYING_SCALE: the per-pixel term of R10."""
+    coords = _node(tree, "ShaderNodeTexCoord", "coords")
+    mapping = _node(tree, "ShaderNodeMapping", "varying")
+    mapping.inputs["Rotation"].default_value = MAPPING_ROTATION
+    mapping.inputs["Scale"].default_value = (VARYING_SCALE,) * 3
+    tree.links.new(coords.outputs["Object"], mapping.inputs["Vector"])
+    return mapping
+
+
+def _colour_plus_varying(tree: bpy.types.NodeTree, colour: bpy.types.NodeSocket) -> bpy.types.Node:
+    """ADD of ``colour`` (a vector or colour socket) and the varying term, as a Vector Math node."""
+    add = _node(tree, "ShaderNodeVectorMath", "colour")
+    add.operation = "ADD"
+    tree.links.new(colour, add.inputs[0])
+    tree.links.new(_varying(tree).outputs["Vector"], add.inputs[1])
+    return add
+
+
+def _emit_with_strength(
+    tree: bpy.types.NodeTree, colour: bpy.types.NodeSocket, strength: bpy.types.NodeSocket
+) -> None:
+    """``colour`` into an Emission's Color and ``strength`` into its Strength, then the output."""
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    emit = _node(tree, "ShaderNodeEmission", "emit")
+    tree.links.new(colour, emit.inputs["Color"])
+    tree.links.new(strength, emit.inputs["Strength"])
+    tree.links.new(emit.outputs["Emission"], output.inputs["Surface"])
+
+
+def _constant_plus_varying(tree: bpy.types.NodeTree) -> bpy.types.Node:
+    """The varying term plus VARYING_OFFSET: a per-pixel colour in (0, 1) for the strengths."""
+    add = _node(tree, "ShaderNodeVectorMath", "offset")
+    add.operation = "ADD"
+    add.inputs[1].default_value = VARYING_OFFSET
+    tree.links.new(_varying(tree).outputs["Vector"], add.inputs[0])
+    return add
+
+
+def _scaled(
+    tree: bpy.types.NodeTree, socket: bpy.types.NodeSocket, factor: float
+) -> bpy.types.Node:
+    """``socket`` times ``factor`` as a Math node's Value."""
+    scale = _node(tree, "ShaderNodeMath", "scale")
+    scale.operation = "MULTIPLY"
+    scale.inputs[1].default_value = factor
+    tree.links.new(socket, scale.inputs[0])
+    return scale
+
+
+def object_info_color_scene() -> bpy.types.Scene:
+    """Object Info's Color plus the varying term, into the Emission's Color (R10)."""
+    scene, tree = _plane_tree()
+    scene.objects["GoldenPlane"].color = (*OBJECT_COLOUR, OBJECT_ALPHA)
+    info = _node(tree, "ShaderNodeObjectInfo", "info")
+    add = _colour_plus_varying(tree, info.outputs["Color"])
+    _emit(tree, add.outputs["Vector"])
+    return scene
+
+
+def object_info_alpha_scene() -> bpy.types.Scene:
+    """Object Info's Alpha as the Emission's Strength; the colour is the varying term plus 0.5."""
+    scene, tree = _plane_tree()
+    scene.objects["GoldenPlane"].color = (*OBJECT_COLOUR, OBJECT_ALPHA)
+    info = _node(tree, "ShaderNodeObjectInfo", "info")
+    offset = _constant_plus_varying(tree)
+    _emit_with_strength(tree, offset.outputs["Vector"], info.outputs["Alpha"])
+    return scene
+
+
+def object_info_index_scene() -> bpy.types.Scene:
+    """Object Info's Object Index times INDEX_SCALE as the Strength; the colour is as above."""
+    scene, tree = _plane_tree()
+    scene.objects["GoldenPlane"].pass_index = OBJECT_PASS_INDEX
+    info = _node(tree, "ShaderNodeObjectInfo", "info")
+    offset = _constant_plus_varying(tree)
+    scale = _scaled(tree, info.outputs["Object Index"], INDEX_SCALE)
+    _emit_with_strength(tree, offset.outputs["Vector"], scale.outputs["Value"])
+    return scene
+
+
+def object_info_material_index_scene() -> bpy.types.Scene:
+    """Object Info's Material Index times INDEX_SCALE as the Strength (the material's index)."""
+    scene, tree = _plane_tree()
+    scene.objects["GoldenPlane"].data.materials[0].pass_index = MATERIAL_PASS_INDEX
+    info = _node(tree, "ShaderNodeObjectInfo", "info")
+    offset = _constant_plus_varying(tree)
+    scale = _scaled(tree, info.outputs["Material Index"], INDEX_SCALE)
+    _emit_with_strength(tree, offset.outputs["Vector"], scale.outputs["Value"])
+    return scene
+
+
+def object_info_random_scene() -> bpy.types.Scene:
+    """Object Info's Random times RANDOM_SCALE as the Strength (Cycles' hash of the name)."""
+    scene, tree = _plane_tree()
+    info = _node(tree, "ShaderNodeObjectInfo", "info")
+    offset = _constant_plus_varying(tree)
+    scale = _scaled(tree, info.outputs["Random"], RANDOM_SCALE)
+    _emit_with_strength(tree, offset.outputs["Vector"], scale.outputs["Value"])
+    return scene

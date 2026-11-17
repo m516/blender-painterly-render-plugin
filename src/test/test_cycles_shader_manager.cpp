@@ -740,4 +740,26 @@ TEST_CASE(
                        std::invalid_argument);
 }
 
+TEST_CASE("cycles shader manager: Object Info's pass index reaches KernelShader.pass_id (R10)")
+{
+  PainterlyScene scene;
+  const int marked = scene.add_shader(diffuse_graph(make_float3(0.5f)), 7);
+  const int negative = scene.add_shader(diffuse_graph(make_float3(0.5f)), -3);
+  const int plain = scene.add_shader(diffuse_graph(make_float3(0.5f)));
+  scene.add_node_material(marked);
+  scene.add_node_material(negative);
+  scene.add_node_material(plain);
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  /* KernelShader.pass_id is the shader's pass index, signed, and 0 for a shader added without one
+   * (Cycles' Shader::pass_id, scene/shader.cpp:79, and shader.cpp:704). */
+  const DeviceScene &cycles = ds.cycles_device_scene();
+  REQUIRE(cycles.shaders.size() == 3u);
+  CHECK(cycles.shaders.data()[marked].pass_id == 7);
+  CHECK(cycles.shaders.data()[negative].pass_id == -3);
+  CHECK(cycles.shaders.data()[plain].pass_id == 0);
+}
+
 CCL_NAMESPACE_END

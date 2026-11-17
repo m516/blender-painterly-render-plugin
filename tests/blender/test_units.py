@@ -71,7 +71,16 @@ class RecordingScene:
         self.meshes.append({"vertices": vertices, "triangles": triangles})
         return len(self.meshes) - 1
 
-    def add_object(self, mesh, object_to_world, object_id=-1) -> int:
+    def add_object(
+        self,
+        mesh,
+        object_to_world,
+        object_id=-1,
+        color=(0.0, 0.0, 0.0),
+        alpha=0.0,
+        pass_index=0,
+        random_id=0,
+    ) -> int:
         self.objects.append({"mesh": mesh, "object_id": object_id})
         return object_id
 

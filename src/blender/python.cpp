@@ -737,6 +737,16 @@ PainterlyCameraFit camera_fit_from_python(nb::handle value)
   throw nb::value_error(("Scene: unknown fit \"" + fit + "\"").c_str());
 }
 
+// A Python integer that must fit in a C int (a signed 32-bit value): a ValueError otherwise.
+int int_from_python(nb::handle value, const std::string &what)
+{
+  const long long converted = as_integer(value, what);
+  if (converted < std::numeric_limits<int>::min() || converted > std::numeric_limits<int>::max()) {
+    throw nb::value_error((what + " must fit in 32 bits").c_str());
+  }
+  return int(converted);
+}
+
 // A (x, y, z) sequence of real numbers as a double3, converted as PyFloat_AsDouble does.
 double3 double3_from_python(nb::handle value, const std::string &what)
 {
@@ -1276,11 +1286,12 @@ void bind_module(nb::module_ &m)
       .def(
           "add_shader",
           [](PainterlyScene &self, nb::object nodes, nb::object links, nb::object pass_index) {
+            /* The pass index is checked before the graph, so a rejected call adds no shader. It
+             * is signed, as Blender's Material.pass_index is (R10). */
+            const int pass = int_from_python(pass_index, "Scene.add_shader: pass_index");
             /* The whole graph is built and validated before the scene sees it, so a rejected call
              * adds no shader (BRIEF.md:204-205, and the dense indices of pyi:7). */
-            // pass_index is validated here; its storage comes with the card that needs it.
-            as_integer(pass_index, "Scene.add_shader: pass_index");
-            return self.add_shader(shader_graph_from_python(self, nodes, links));
+            return self.add_shader(shader_graph_from_python(self, nodes, links), pass);
           },
           nb::arg("nodes"),
           nb::arg("links"),
@@ -1517,15 +1528,20 @@ void bind_module(nb::module_ &m)
              nb::object random_id) {
             const std::array<float, 12> transform = object_to_world_from_python(
                 object_to_world, "Scene.add_object: object_to_world");
-            // The per-object fields are validated here; their storage comes with the cards that
-            // need it, so they are not kept by the scene yet.
-            double3_from_python(color, "Scene.add_object: color");
-            as_real(alpha, "Scene.add_object: alpha");
-            as_integer(pass_index, "Scene.add_object: pass_index");
-            if (as_integer(random_id, "Scene.add_object: random_id") < 0) {
+            // Object Info's values (R10): a colour of three reals, an alpha real, a signed
+            // pass_index, and an unsigned random_id (Cycles' Random ID, a 32-bit uint).
+            const double3 colour = double3_from_python(color, "Scene.add_object: color");
+            const double alpha_value = as_real(alpha, "Scene.add_object: alpha");
+            const int pass = int_from_python(pass_index, "Scene.add_object: pass_index");
+            const long long random = as_integer(random_id, "Scene.add_object: random_id");
+            if (random < 0) {
               throw nb::value_error("Scene.add_object: random_id must not be negative");
             }
-            return self.add_object(mesh, transform.data(), object_id);
+            if (random > std::numeric_limits<uint32_t>::max()) {
+              throw nb::value_error("Scene.add_object: random_id must fit in 32 bits");
+            }
+            return self.add_object(
+                mesh, transform.data(), object_id, colour, alpha_value, pass, uint32_t(random));
           },
           nb::arg("mesh"),
           nb::arg("object_to_world"),

@@ -190,3 +190,33 @@ def test_the_object_info_location_matches_cycles(tmp_path: Path) -> None:
 def test_the_camera_data_view_distance_matches_cycles(tmp_path: Path) -> None:
     """Camera Data's View Distance, scaled by 1/8, meets the rule."""
     _render_and_decide(tmp_path, "camera_view_distance")
+
+
+@pytest.mark.slow
+def test_the_object_info_color_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Color plus the varying term (R10, V1X-OBJINFO) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_color")
+
+
+@pytest.mark.slow
+def test_the_object_info_alpha_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Alpha as an Emission Strength (R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_alpha")
+
+
+@pytest.mark.slow
+def test_the_object_info_index_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Object Index (the object's pass_index, R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_index")
+
+
+@pytest.mark.slow
+def test_the_object_info_material_index_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Material Index (the material's pass_index, R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_material_index")
+
+
+@pytest.mark.slow
+def test_the_object_info_random_matches_cycles(tmp_path: Path) -> None:
+    """Object Info's Random (Cycles' hash of the object's name, R10) meets the rule."""
+    _render_and_decide(tmp_path, "object_info_random")

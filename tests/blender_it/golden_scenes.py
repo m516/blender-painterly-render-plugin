@@ -373,6 +373,14 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "camera_view_distance": _batch_builder(
         "golden_batch_18_scenes.py", "camera_view_distance_scene"
     ),
+    # Object Info's R10 outputs (V1X-OBJINFO): the same module, the scenes of its R10 block.
+    "object_info_color": _batch_builder("golden_batch_18_scenes.py", "object_info_color_scene"),
+    "object_info_alpha": _batch_builder("golden_batch_18_scenes.py", "object_info_alpha_scene"),
+    "object_info_index": _batch_builder("golden_batch_18_scenes.py", "object_info_index_scene"),
+    "object_info_material_index": _batch_builder(
+        "golden_batch_18_scenes.py", "object_info_material_index_scene"
+    ),
+    "object_info_random": _batch_builder("golden_batch_18_scenes.py", "object_info_random_scene"),
     # Batch 19 (V1X-N19): golden_batch_19_scenes.py. Only the scenes that meet the band are
     # registered; the misses are in that module's docstring (the golden gaps).
     "displacement_object": _batch_builder("golden_batch_19_scenes.py", "displacement_object_scene"),

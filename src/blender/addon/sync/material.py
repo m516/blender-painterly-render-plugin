@@ -351,7 +351,7 @@ class MaterialTable:
                     *unsynced_attribute_messages(flat),
                 ]
             ]
-            index = export_material(self._scene, flat, self.images)
+            index = export_material(self._scene, flat, self.images, pass_index=material.pass_index)
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
             self._record(fallback_message(error, f"material {material.name!r}"))
             return None
