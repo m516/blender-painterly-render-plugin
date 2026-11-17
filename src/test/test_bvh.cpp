@@ -8,7 +8,10 @@
 // and every expected hit is known in closed form. The only comparisons with a tolerance are those
 // of t, u and v, which pass through Embree's reciprocal; HIT_RELATIVE_BOUND derives their bound.
 // The others are exact. The last test case checks that Ng and the corner normals of
-// painterly_triangle_shading_normal go through one normal matrix (T3.21).
+// painterly_triangle_shading_normal go through one normal matrix (T3.21). The test case before it
+// checks that a mesh with one user is intersected as its world-space vertices in Cycles'
+// transform_point order and that a mesh with two users stays an instance (V1X-GEOM-2); its corners
+// and rays are not exact, so it compares scenes with each other, exactly, not with closed forms.
 
 #include <doctest/doctest.h>
 
@@ -231,6 +234,68 @@ void check_hit(const PainterlyIntersection &hit,
   CHECK(parallel.z == 0.0);
 }
 
+// The single-user test case (V1X-GEOM-2). A rotation with a translation: the rows of
+// Rx(0.5) Rz(0.5) to seven digits and the golden plane's offset (0.3, -0.7, 0.5) (experiment 017,
+// Background). Its entries are not dyadic, so the products and sums of a point round, and their
+// order shows in the result.
+const float ROTATED_TO_WORLD[12] = {0.8775826f,
+                                    -0.4794255f,
+                                    0.0f,
+                                    0.3f,
+                                    0.4207355f,
+                                    0.7701512f,
+                                    -0.4794255f,
+                                    -0.7f,
+                                    0.2298488f,
+                                    0.4207355f,
+                                    0.8775826f,
+                                    0.5f};
+// The same rotation moved by 100 along x: a second user of the quad that no ray of the test
+// reaches.
+const float ROTATED_FAR_TO_WORLD[12] = {0.8775826f,
+                                        -0.4794255f,
+                                        0.0f,
+                                        100.3f,
+                                        0.4207355f,
+                                        0.7701512f,
+                                        -0.4794255f,
+                                        -0.7f,
+                                        0.2298488f,
+                                        0.4207355f,
+                                        0.8775826f,
+                                        0.5f};
+// A quad whose corners are not dyadic, in the plane z = 0.6, in the corner order of
+// QUAD_TRIANGLES.
+const float ROTATED_QUAD_VERTICES[12] = {
+    -1.3f, -0.7f, 0.6f, 1.3f, -0.7f, 0.6f, 1.3f, 0.7f, 0.6f, -1.3f, 0.7f, 0.6f};
+// The identity in the row-major 3x4 layout (a definition).
+const float IDENTITY_TO_WORLD[12] = {
+    1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+
+// Cycles' transform_point (util/transform.h:86-99, the SSE path) in binary32: per row
+// ((T + z m2) + y m1) + x m0, the order in which apply_static_transforms writes a single-user
+// mesh's vertices (scene/mesh.cpp:552-562). The test keeps its own copy of that order.
+void cycles_order_point(const float *tfm, const float *p, float *out)
+{
+  for (int i = 0; i < 3; ++i) {
+    const float *row = tfm + PAINTERLY_TRANSFORM_3X4_ROW_STRIDE * i;
+    float r = row[3];
+    r = p[2] * row[2] + r;
+    r = p[1] * row[1] + r;
+    r = p[0] * row[0] + r;
+    out[i] = r;
+  }
+}
+
+// The same point in the order of the written-out product, ((x m0 + y m1) + z m2) + T.
+void product_order_point(const float *tfm, const float *p, float *out)
+{
+  for (int i = 0; i < 3; ++i) {
+    const float *row = tfm + PAINTERLY_TRANSFORM_3X4_ROW_STRIDE * i;
+    out[i] = p[0] * row[0] + p[1] * row[1] + p[2] * row[2] + row[3];
+  }
+}
+
 }  // namespace
 
 TEST_CASE(
@@ -382,6 +447,97 @@ TEST_CASE("painterly_embree: malformed input is rejected with std::invalid_argum
                   std::invalid_argument);
 }
 
+TEST_CASE(
+    "painterly_embree: a single-user mesh is intersected in world space in Cycles' order and a "
+    "shared mesh stays an instance")
+{
+  // The quad's world corners in Cycles' order and in the product order. The two orders round
+  // differently on 7 of these 12 coordinates (computed with numpy in binary32 when the test was
+  // written), so the hits below can tell them apart.
+  std::vector<float> world_cycles(12);
+  std::vector<float> world_product(12);
+  for (int corner = 0; corner < 4; ++corner) {
+    cycles_order_point(
+        ROTATED_TO_WORLD, ROTATED_QUAD_VERTICES + 3 * corner, world_cycles.data() + 3 * corner);
+    product_order_point(
+        ROTATED_TO_WORLD, ROTATED_QUAD_VERTICES + 3 * corner, world_product.data() + 3 * corner);
+  }
+  REQUIRE(world_cycles != world_product);
+
+  // scene_baked: the object-space quad and its transform; the object is the mesh's only user, so
+  // the scene bakes it. scene_world and scene_product: the world corners of each order with the
+  // identity. scene_shared: the object-space quad used by two objects, so the scene instances it.
+  const PainterlyEmbreeMeshInput object_quad = {ROTATED_QUAD_VERTICES, 4, QUAD_TRIANGLES, 2};
+  const PainterlyEmbreeMeshInput cycles_quad = {world_cycles.data(), 4, QUAD_TRIANGLES, 2};
+  const PainterlyEmbreeMeshInput product_quad = {world_product.data(), 4, QUAD_TRIANGLES, 2};
+  const PainterlyEmbreeObjectInput rotated_object = {0, ROTATED_TO_WORLD};
+  const PainterlyEmbreeObjectInput identity_object = {0, IDENTITY_TO_WORLD};
+  const PainterlyEmbreeObjectInput shared_objects[2] = {{0, ROTATED_TO_WORLD},
+                                                        {0, ROTATED_FAR_TO_WORLD}};
+  const SceneHandle scene_baked(painterly_embree_scene_create(&object_quad, 1, &rotated_object, 1),
+                                painterly_embree_scene_free);
+  const SceneHandle scene_world(
+      painterly_embree_scene_create(&cycles_quad, 1, &identity_object, 1),
+      painterly_embree_scene_free);
+  const SceneHandle scene_product(
+      painterly_embree_scene_create(&product_quad, 1, &identity_object, 1),
+      painterly_embree_scene_free);
+  const SceneHandle scene_shared(painterly_embree_scene_create(&object_quad, 1, shared_objects, 2),
+                                 painterly_embree_scene_free);
+  REQUIRE(scene_baked != nullptr);
+  REQUIRE(scene_world != nullptr);
+  REQUIRE(scene_product != nullptr);
+  REQUIRE(scene_shared != nullptr);
+
+  // Rays straight down through 8 x 8 object-space points of the quad, (1.3 a, 0.7 b, 0.6) with a
+  // and b in {-7/8, -5/8, ..., 7/8}, mapped to world space in binary64 (only to aim the rays).
+  int product_differs = 0;
+  int shared_differs = 0;
+  for (int i = 0; i < 8; ++i) {
+    for (int j = 0; j < 8; ++j) {
+      const double a = (2 * i - 7) / 8.0;
+      const double b = (2 * j - 7) / 8.0;
+      INFO("object-space point (1.3 a, 0.7 b, 0.6) with a = " << a << ", b = " << b);
+      const double3 point = to_world_point(ROTATED_TO_WORLD, make_double3(1.3 * a, 0.7 * b, 0.6));
+      const PainterlyRay ray = make_ray({point.x, point.y, 10.0}, {0.0, 0.0, -1.0});
+      PainterlyIntersection hit_baked;
+      PainterlyIntersection hit_world;
+      PainterlyIntersection hit_product;
+      PainterlyIntersection hit_shared;
+      REQUIRE(painterly_embree_intersect_closest(
+          scene_baked.get(), ray, 0.0, INFINITE_DISTANCE, &hit_baked));
+      REQUIRE(painterly_embree_intersect_closest(
+          scene_world.get(), ray, 0.0, INFINITE_DISTANCE, &hit_world));
+      REQUIRE(painterly_embree_intersect_closest(
+          scene_product.get(), ray, 0.0, INFINITE_DISTANCE, &hit_product));
+      REQUIRE(painterly_embree_intersect_closest(
+          scene_shared.get(), ray, 0.0, INFINITE_DISTANCE, &hit_shared));
+      // The baked object is the world-space quad of Cycles' order, bit for bit: the same
+      // triangle, the same barycentrics and the same refined t.
+      CHECK(hit_baked.index == 0);
+      CHECK(hit_baked.prim == hit_world.prim);
+      CHECK(hit_baked.u == hit_world.u);
+      CHECK(hit_baked.v == hit_world.v);
+      CHECK(hit_baked.t == hit_world.t);
+      CHECK(hit_shared.index == 0);
+      if (hit_product.prim != hit_world.prim || hit_product.u != hit_world.u ||
+          hit_product.v != hit_world.v || hit_product.t != hit_world.t)
+      {
+        ++product_differs;
+      }
+      if (hit_shared.prim != hit_world.prim || hit_shared.u != hit_world.u ||
+          hit_shared.v != hit_world.v || hit_shared.t != hit_world.t)
+      {
+        ++shared_differs;
+      }
+    }
+  }
+  // The controls: the corners in the product order give other hits, so the checks above see the
+  // order, and the shared mesh's instance gives other hits, so a shared mesh is not baked.
+  CHECK(product_differs > 0);
+  CHECK(shared_differs > 0);
+}
+
 TEST_CASE("triangle normals: Ng and the corner normals of a flat triangle share one matrix")
 {
   // world = A (x, y, z) + (1, 2, -3) with A = [[2, 0, 0], [0, -2, 0], [0.5, 0.5, 1]]: an axis
@@ -427,8 +583,10 @@ TEST_CASE("triangle normals: Ng and the corner normals of a flat triangle share 
   CHECK(hit.index == 0);
   CHECK(hit.prim == 0);
 
-  // Embree's object-space Ng of triangle 0 is (v1 - v0) x (v2 - v0) = (0, 0, 1), exactly (see
-  // HIT_RELATIVE_BOUND), so the world Ng is the closed form exactly.
+  // The mesh has one user, so the scene bakes it into world space (embree.h). Embree's Ng of
+  // triangle 0 is then the cross product of its world-space edges, (2, 0, 0.5) x (2, -2, 1) =
+  // (1, -1, -4) = det(A) (-0.25, 0.25, 1) with det(A) = -4, exact on these dyadic corners, and the
+  // scene divides it by det(A) in binary64, which is exact here: the world Ng is the closed form.
   CHECK(hit.Ng.x == -0.25);
   CHECK(hit.Ng.y == 0.25);
   CHECK(hit.Ng.z == 1.0);

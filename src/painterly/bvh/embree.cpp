@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -31,6 +32,11 @@ static_assert(sizeof(unsigned int) == sizeof(uint32_t), "Embree indices must be 
  * sets the build threads, and the default is every hardware thread). Builds do not depend on the
  * host's core count this way. */
 constexpr const char *device_config = "threads=1";
+
+/* The identity in the row-major 3x4 layout of PainterlyEmbreeObjectInput::object_to_world (a
+ * definition: Cycles' transform_identity(), util/transform.h:364-367). */
+constexpr float identity_3x4[12] = {
+    1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 
 /* The process's one Embree device. The static is initialized on first use, and C++11 makes that
  * initialization thread-safe. A failed initialization throws, and the next call tries again. The
@@ -145,8 +151,9 @@ struct PainterlyEmbreeScene {
    * world-space vertices (baked, below), attached directly. A hit reports the entry's ID as geomID
    * (a baked object) or instID[0] (an instance). */
   RTCScene top = nullptr;
-  /* Indexed by the instance geometry ID that a hit reports in hit.instID[0]: the object index, and
-   * the object's normal matrix (A^-1)^T from painterly_normal_matrix. */
+  /* Indexed by an object's entry ID in the top-level scene, which a hit reports in hit.instID[0]
+   * (an instance) or hit.geomID (a baked object): the object index, and the object's normal
+   * matrix (A^-1)^T from painterly_normal_matrix. */
   std::vector<int> object;
   std::vector<std::array<double, 9>> normal_to_world;
   /* Indexed by the object index: the mesh the object instances (-1 for a mesh without triangles,
@@ -297,7 +304,7 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
                    RTC_SCENE_FLAG_ROBUST | RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS);
   rtcSetSceneBuildQuality(scene->top, RTC_BUILD_QUALITY_HIGH);
 
-  /* Indexed by the object index: -1 until an instance is attached. */
+  /* Indexed by the object index: -1 until the object is attached, baked or as an instance. */
   scene->object_mesh.assign(num_objects, -1);
   scene->object_to_world.resize(num_objects);
   scene->object_baked.assign(num_objects, 0);
@@ -327,12 +334,19 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
     const unsigned int top_id = static_cast<unsigned int>(scene->object.size());
     if (users[static_cast<size_t>(object.mesh)] == 1) {
       /* Baked: the object's triangles in world space, as Cycles' apply_static_transforms writes
-       * them (scene/mesh.cpp:552-562), attached to the top-level scene with no instance. */
-      std::vector<float> world(PAINTERLY_POINT_FLOATS * mesh.num_vertices);
-      for (size_t v = 0; v < mesh.num_vertices; ++v) {
-        const std::array<float, 3> p = bake_point(object.object_to_world,
-                                                  mesh.vertices + PAINTERLY_POINT_FLOATS * v);
-        std::copy(p.begin(), p.end(), world.begin() + PAINTERLY_POINT_FLOATS * v);
+       * them (scene/mesh.cpp:552-562), attached to the top-level scene with no instance. Cycles'
+       * Object::apply_transform writes nothing when the transform is the identity
+       * (scene/object.cpp:200-202; Transform's operator== is a memcmp, util/transform.h:369-374),
+       * so such an object keeps its vertices bit for bit: bake_point would turn a coordinate of -0
+       * into +0. */
+      std::vector<float> world(mesh.vertices,
+                               mesh.vertices + PAINTERLY_POINT_FLOATS * mesh.num_vertices);
+      if (std::memcmp(object.object_to_world, identity_3x4, sizeof(identity_3x4)) != 0) {
+        for (size_t v = 0; v < mesh.num_vertices; ++v) {
+          const std::array<float, 3> p = bake_point(object.object_to_world,
+                                                    mesh.vertices + PAINTERLY_POINT_FLOATS * v);
+          std::copy(p.begin(), p.end(), world.begin() + PAINTERLY_POINT_FLOATS * v);
+        }
       }
 
       PainterlyEmbreeGeometryHandle geometry(rtcNewGeometry(device, RTC_GEOMETRY_TYPE_TRIANGLE));
