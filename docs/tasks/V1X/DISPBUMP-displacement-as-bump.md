@@ -14,7 +14,7 @@ The three methods:
 | `displacement_method` | Cycles (v5.2.2) | Painterly after this card |
 |---|---|---|
 | `BUMP` (default) | the displacement graph is evaluated three times and becomes a bump; geometry is not moved | the same, bit-for-bit the same graph; no warning |
-| `DISPLACEMENT` | geometry is moved at mesh update; no bump (`has_bump_from_displacement` false, `scene/shader.cpp:549`); shading normals come from the displaced mesh | no true displacement until v2: the undisplaced surface, with no bump; one warning naming the v2 deferral |
+| `DISPLACEMENT` | geometry is moved at mesh update; no bump (`has_bump_from_displacement` false, `scene/shader.cpp:549`); shading normals come from the displaced mesh | no true displacement until v2: the displacement is rendered as the bump of `BUMP` (the fallback, Opus's ruling 2026-11-17 under Micah's M2: fallback plus warning; Blender's legacy EEVEE fell back the same way); one warning naming the v2 deferral |
 | `BOTH` | displaced geometry plus a bump in object space on the undisplaced position (`finalize(..., bump_in_object_space = true)`, `NODE_ENTER_BUMP_EVAL`) | no true displacement until v2: the bump of `BUMP` evaluated in world space; one warning naming the v2 deferral and that the bump differs from Cycles' on a non-uniformly scaled object |
 
 ## What Cycles does (read exactly; quote file:line in your preconditions)
@@ -99,9 +99,9 @@ card proves it with tests and goldens that read the normal; (b) the exporter sti
 2. Export (`export.py`). Warnings, each once per material and naming the material:
    - `displacement_method == 'BUMP'` with Displacement linked: no warning (delete `DISPLACEMENT_MESSAGE`).
    - `'DISPLACEMENT'`: `Painterly: {material}: the displacement method DISPLACEMENT moves the mesh, which painterly does not do until
-     v2: the surface is rendered undisplaced, with no bump (Cycles shows the displaced shape)`. The exported graph omits the link
-     into the Output's Displacement socket (so `has_bump_from_displacement` is false, as Cycles' is); the nodes only that link
-     reached are dropped by the existing reachability pass.
+     v2: the displacement is rendered as a bump (Cycles shows the displaced shape)`. The exported graph keeps the link into the
+     Output's Displacement socket, exactly as for `BUMP` (Opus's ruling: the bump is the fallback, under M2's fallback-plus-warning
+     rule); only the warning differs.
    - `'BOTH'`: `Painterly: {material}: the displacement method BOTH moves the mesh, which painterly does not do until v2: only the
      bump is rendered, in world space (Cycles bumps in object space on the undisplaced mesh, which differs on a non-uniformly
      scaled object)`.
@@ -115,7 +115,7 @@ card proves it with tests and goldens that read the normal; (b) the exporter sti
    unknown-node warning); record which in the commit.
 4. Export tests (`tests/blender/test_sync_shader_batch_19.py`; update `test_a_linked_displacement_warns_and_names_a_true_displacement_method`):
    BUMP gives no warning; DISPLACEMENT and BOTH give exactly their one message; Displacement without Surface gives none; the DISPLACEMENT
-   export has no link into the Output's Displacement; BUMP and BOTH keep it; the Vector Displacement row's lists (all three spaces),
+   export keeps the link into the Output's Displacement, as BUMP and BOTH do; the Vector Displacement row's lists (all three spaces),
    its guard-set entries and the tangent warning. **Checkpoint commit here.**
 5. C++ doctests (`src/test/test_displacement_bump.cpp`), each on a hand value:
    - Plane at z = 0 facing the camera, Displacement node `Height = Generated.x` (Generated = (P - bbox min) / size, size_x = s), Scale 1,
@@ -149,7 +149,7 @@ card proves it with tests and goldens that read the normal; (b) the exporter sti
    report its timing in the commit and mark the commit `UNVERIFIED:`.
 8. Mutations (scratch copies; each must fail one named test): the three copies share one subgraph (centre reused for dx and dy); the
    dot with `N` removed (the displacement vector's x used as height); `Distance` 1.0 changed to 0.1; the SetNormal link not made (the
-   bumped normal discarded); `DISPLACEMENT` still exporting the Displacement link; `BOTH` exporting no warning; a Displacement link
+   bumped normal discarded); `DISPLACEMENT` exporting no warning; `BOTH` exporting no warning; a Displacement link
    without Surface still compiled as bump; the Vector Displacement `space` mapping swapped (object and world); the filter-width offset
    not applied to the Geometry/Texture Coordinate copies (check which test kills it: it should be the golden or the slow test, and say so).
    Report a mutant table: mutant, killing test, result.
@@ -169,8 +169,8 @@ Append to the SPEC §6 "Blender extras" ray-differentials bullet:
 > A material whose Material Output Displacement is linked is rendered as Cycles renders it under `displacement_method = 'BUMP'`
 > (`ShaderGraph::bump_from_displacement`): the displacement graph is evaluated at the hit and at two offsets of the ray
 > differentials, its height is the dot product with the geometric normal, and the resulting Bump normal becomes the shading normal of
-> every closure whose Normal input is unlinked. Painterly has no true displacement before v2: `DISPLACEMENT` renders the undisplaced
-> surface without a bump, and `BOTH` renders only the bump, in world space; each warns once, naming the deferral.
+> every closure whose Normal input is unlinked. Painterly has no true displacement before v2: `DISPLACEMENT` and `BOTH` render the
+> displacement as this bump, in world space (the fallback), and each warns once, naming the deferral.
 
 ## Prerequisites
 
