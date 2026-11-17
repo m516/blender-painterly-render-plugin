@@ -26,7 +26,11 @@ from painterly.sync.geometry import SyncStats
 # literal below is exact. The units are smallpaint's: these literals are smallpaint's mapping, which
 # the blender-units conversion (tests/blender/test_units.py) does not change.
 SETTINGS = SimpleNamespace(
-    emission_scale=2.0, ghost_lights=True, area_light_segments=8, units="smallpaint"
+    emission_scale=2.0,
+    ghost_lights=True,
+    area_light_segments=8,
+    units="smallpaint",
+    reference_scene=False,
 )
 
 # A light of colour (1.0, 0.5, 0.25) and power 120 W, with exposure 0 and no temperature, has the
@@ -287,6 +291,53 @@ def test_the_scene_ghost_lights_switch_gates_a_ghost_light(light_scene, addon: M
     settings.ghost_lights = False
     scene_core, _ = _sync_lights(settings)
     assert [sphere["intersection"] for sphere in scene_core.spheres] == ["exact"]
+
+
+# --- Typed lamp ghosts (V1X-EXACT-04, SPEC §6) ----------------------------------------------------
+
+# A lamp at (-1.9, 0, -3), as a user types it: under smallpaint units its ghost sphere is read as
+# the doubles of those decimals (decimal_value), so the centre is exactly (-1.9, 0.0, -3.0).
+TYPED_LOCATION = (-1.9, 0.0, -3.0)
+
+
+def _typed_lamp_sphere(light_scene, addon: ModuleType, units: str, radius: float, **flags):
+    """The ghost sphere the sync adds for a point lamp at :data:`TYPED_LOCATION` under ``units``."""
+    lamp = _light(light_scene, "EXACT-04 lamp", "POINT", shadow_soft_size=radius)
+    lamp.location = TYPED_LOCATION
+    settings = SimpleNamespace(**{**vars(SETTINGS), "units": units, **flags})
+    scene_core, _ = _sync_lights(settings)
+    (sphere,) = scene_core.spheres
+    return sphere
+
+
+# The typed radius 0.6 is the one a float32 reading would show: float32(0.6) is 0.6000000238...,
+# so this value is the one that catches a radius left as float32 under smallpaint units.
+@pytest.mark.parametrize("radius", [0.5, 0.6])
+def test_a_smallpaint_lamp_ghost_is_read_as_typed(light_scene, addon: ModuleType, radius) -> None:
+    """Under smallpaint units the centre is (-1.9, 0.0, -3.0), the radius the typed decimal."""
+    sphere = _typed_lamp_sphere(light_scene, addon, "smallpaint", radius)
+    assert sphere["center"] == (-1.9, 0.0, -3.0)
+    assert sphere["radius"] == radius
+
+
+def test_a_blender_units_lamp_ghost_keeps_the_float32_reading(
+    light_scene, addon: ModuleType
+) -> None:
+    """Under blender units the lamp keeps its float32 values, so no Blender-units golden moves."""
+    sphere = _typed_lamp_sphere(light_scene, addon, "blender", 0.6)
+    # float32 values, as Blender stores them: the double of the float32 nearest each typed decimal.
+    assert sphere["center"] == tuple(float(np.float32(x)) for x in TYPED_LOCATION)
+    assert sphere["radius"] == float(np.float32(0.6))
+    assert sphere["radius"] != 0.6
+
+
+def test_reference_scene_reads_the_lamp_as_typed_in_blender_units(
+    light_scene, addon: ModuleType
+) -> None:
+    """Reference mode forces smallpaint units (SPEC §9), so its lamp ghost is read as typed."""
+    sphere = _typed_lamp_sphere(light_scene, addon, "blender", 0.6, reference_scene=True)
+    assert sphere["center"] == (-1.9, 0.0, -3.0)
+    assert sphere["radius"] == 0.6
 
 
 # --- Area light shapes (L2, L3, L4, L5, L6) ------------------------------------------------------
