@@ -19,25 +19,41 @@
 
 CCL_NAMESPACE_BEGIN
 
+/* The default memory budget of the smallpaint_gui window, in bytes: the socket default of
+ * gui_window_memory_mb (1024 MiB, src/painterly/scene/integrator.cpp). */
+inline constexpr uint64_t PAINTERLY_GUI_WINDOW_DEFAULT_BYTES = uint64_t(1024) << 20;
+
 class PainterlyPathTrace {
  public:
   /* Throws std::invalid_argument when the chain is unknown, lane_length < 1 for CHAIN_LANE,
    * k0_phase_lock_bits is outside [0, PAINTERLY_K0_BITS], max_depth < 1, transparent_max_depth <
    * 0, or buffers do not have the camera's size. A lane_length above the width is valid: its lane
    * is the whole row (SPEC §3). kg (and the arrays it points to), the buffers and the pool must
-   * outlive this object. */
+   * outlive this object. gui_window_bytes is the memory budget of the CHAIN_SMALLPAINT_GUI window
+   * (gui_window_passes); it never changes the output. */
   PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
                      PainterlyRenderBuffers &buffers,
-                     PainterlyThreadPool &pool);
+                     PainterlyThreadPool &pool,
+                     uint64_t gui_window_bytes = PAINTERLY_GUI_WINDOW_DEFAULT_BYTES);
+
+  /* The number of smallpaint_gui passes that one window traces at once, for a pool of `threads`
+   * workers, an image of width x height pixels and a budget of budget_bytes:
+   *   max(1, min(threads, floor(budget_bytes / (pixels * sizeof(PainterlyPathResult))))).
+   * sizeof(PainterlyPathResult) is 32 bytes: a double3 radiance (3 x 8) and a uint64_t k_consumed
+   * (8). It is the per-pixel size of the window's result buffers (types.h). A window never holds
+   * fewer than one pass, so a budget below one pass still renders, one pass at a time. */
+  static int gui_window_passes(int threads, int width, int height, uint64_t budget_bytes);
 
   /* Renders passes [pass_begin, pass_end) in SPEC §3 order and adds them to buffers (SPEC §7).
    *   pass_begin must equal buffers.passes_done, so that every pixel sums its passes in increasing
    *   order. Otherwise the call throws std::invalid_argument.
    *   CHAIN_IMAGE: one chain, single-threaded. K continues across calls, and it restarts at 0 when
    *   pass_begin is 0 (the start of a render).
-   *   CHAIN_SMALLPAINT_GUI: passes in increasing order; within a pass, the rows in the dispatch
-   *   order of the simulated OpenMP schedule (gui_threads virtual threads, gui_timing_noise, SPEC
-   *   §3). Single-threaded. K restarts at 0 for every pass.
+   *   CHAIN_SMALLPAINT_GUI: within a pass, the rows in the dispatch order of the simulated OpenMP
+   *   schedule (gui_threads virtual threads, gui_timing_noise, SPEC §3). K restarts at 0 for every
+   *   pass, so passes run in parallel, one per worker, in windows of num_threads passes. Each
+   *   window is added to the sums in increasing pass order, so the output is bit-identical to the
+   *   serial render.
    *   CHAIN_ROW and CHAIN_LANE: the units are (row, lane_in_row). Each unit runs all passes of the
    *   range for its lane on one worker, so each pixel is written by one unit only.
    * Returns true, with buffers.passes_done = pass_end, when every unit finished. Returns false
@@ -69,6 +85,13 @@ class PainterlyPathTrace {
   bool render_image_chain(int pass_begin, int pass_end, const std::atomic<bool> &cancel);
   bool render_lanes(int pass_begin, int pass_end, const std::atomic<bool> &cancel);
   bool render_gui_passes(int pass_begin, int pass_end, const std::atomic<bool> &cancel);
+  /* Traces pass `pass` of the smallpaint_gui chain into results (one per pixel, row-major).
+   * Returns false when a row was skipped because of a cancel, which also sets interrupted. */
+  bool trace_gui_pass(int pass,
+                      std::vector<PainterlyPathResult> &results,
+                      PainterlyPathVertex *scratch,
+                      const std::atomic<bool> &cancel,
+                      std::atomic<bool> &interrupted);
 
   const PainterlyGlobalsCPU *kg_;
   PainterlyRenderBuffers &buffers_;
@@ -78,6 +101,11 @@ class PainterlyPathTrace {
   std::vector<std::vector<PainterlyPathVertex>> scratch_;
   /* The K of CHAIN_IMAGE, carried across render_passes calls (SPEC §3). */
   uint64_t image_chain_K_ = 0;
+  /* CHAIN_SMALLPAINT_GUI: one buffer of per-pixel results per worker, reused across calls. A
+   * window of passes fills them and then folds them into the film in pass order. */
+  std::vector<std::vector<PainterlyPathResult>> gui_pass_results_;
+  /* The memory budget of the smallpaint_gui window, in bytes (gui_window_passes). */
+  uint64_t gui_window_bytes_;
 };
 
 CCL_NAMESPACE_END

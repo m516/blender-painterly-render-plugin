@@ -65,6 +65,11 @@ struct PainterlySessionProgress {
   std::string error;
 };
 
+/* The number of passes the session renders per batch (SPEC §3, §8). A batch of the smallpaint_gui
+ * chain is at least one window (gui_window), so that its passes run in parallel; every other chain
+ * renders batch passes at a time, as `batch` says. The output does not depend on the batch. */
+int painterly_session_batch(int chain, int batch, int gui_window);
+
 class PainterlySession {
  public:
   /* Holds a reference to `scene` until start() takes the snapshot, so the scene must outlive the
@@ -110,8 +115,9 @@ class PainterlySession {
   PainterlyRenderBuffers buffers_copy() const;
 
  private:
-  /* The worker thread: renders the passes of one start() and publishes after each batch. */
-  void render(int passes, int batch, uint32_t data_passes);
+  /* The worker thread: renders the passes of one start() and publishes after each batch.
+   * gui_window_bytes is the memory budget of the smallpaint_gui window, read in start(). */
+  void render(int passes, int batch, uint32_t data_passes, uint64_t gui_window_bytes);
   /* Copies the finished batch state into the published buffers, under the mutex. */
   void publish(const PainterlyRenderBuffers &buffers);
   /* Moves to a final state, records the elapsed time and wakes wait(). */

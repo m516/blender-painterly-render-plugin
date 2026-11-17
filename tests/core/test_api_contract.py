@@ -721,13 +721,14 @@ def test_integrator_sockets_are_complete() -> None:
     }
     groups = {"Sampling", "Brush", "Path", "Lights", "Film"}
     sockets = _painterly.integrator_sockets()
-    assert len(sockets) == 28
+    assert len(sockets) == 29
     names = [socket["name"] for socket in sockets]
     assert names == [
         "chain",
         "lane_length",
         "gui_threads",
         "gui_timing_noise",
+        "gui_window_memory_mb",
         "seed",
         "seed_per_frame",
         "passes",
@@ -793,6 +794,12 @@ def test_integrator_sockets_are_complete() -> None:
     assert by_name["gui_timing_noise"]["min"] == 0.0
     assert by_name["gui_threads"]["group"] == "Sampling"
     assert by_name["gui_timing_noise"]["group"] == "Sampling"
+    # V1X-GUISPEED-2: the window's memory budget in MiB, at least 1, default 1024 (SPEC §3).
+    assert by_name["gui_window_memory_mb"]["type"] == "int"
+    assert by_name["gui_window_memory_mb"]["default"] == 1024
+    assert by_name["gui_window_memory_mb"]["min"] == 1.0
+    assert by_name["gui_window_memory_mb"]["max"] is None
+    assert by_name["gui_window_memory_mb"]["group"] == "Sampling"
     assert by_name["seed"]["type"] == "uint" and by_name["seed"]["default"] == 0
     assert by_name["seed_per_frame"]["type"] == "boolean"
     assert by_name["seed_per_frame"]["default"] is False
