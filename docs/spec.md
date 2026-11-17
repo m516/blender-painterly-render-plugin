@@ -179,10 +179,12 @@ tint of the collector is not applied. The lobe kinds (`LOBE_*`) do not change, a
 that lobe's kind in `bounce = smallpaint` (a `LOBE_DIFFUSE` lobe advances it by one draw, the others do not), so
 `k_consumed` does not depend on `bounce`. The cycles-sampled set is every BSDF closure the vendored SVM can write except plain
 Lambert: the microfacet family (GGX, Beckmann, multiscatter GGX, reflection, refraction, glass),
-Ashikhmin-Shirley, Burley, the diffuse ramp, and the closures of the next paragraph (Opus, 2026-11-16).
+Ashikhmin-Shirley, and the closures of the next paragraph (Opus, 2026-11-16; Burley, the diffuse ramp and rough translucent
+were dropped on 2026-11-17: in Cycles 5.2 their samplers sit inside `kernel/closure/bsdf.h`'s `__OSL__` block, and the
+vendored SVM never writes those closures).
 
-**Shaped closures** (`bounce = cycles` only). Sheen, velvet (Ashikhmin velvet), diffuse toon, glossy toon, translucent,
-rough translucent and Oren-Nayar are in the cycles-sampled set: Cycles' own sampler of each, with the cycles-mode draw
+**Shaped closures** (`bounce = cycles` only). Sheen, velvet (Ashikhmin velvet), diffuse toon, glossy toon, translucent
+and Oren-Nayar are in the cycles-sampled set: Cycles' own sampler of each, with the cycles-mode draw
 and no spiral-frame steering (`F` does not orient them), the weight `(sc->weight / p_k) · eval / pdf` of the previous
 paragraph, and Cycles' integrands reproduced as they are (including toon's missing cosine and velvet's `1/cos_NI`, and
 sheen's skip of a near-zero albedo, `kernel/closure/bsdf_sheen.h:44`). The painterly structure in this mode comes from
