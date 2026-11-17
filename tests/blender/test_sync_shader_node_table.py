@@ -65,6 +65,13 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         # V1X-HOLDOUT: no linkable input (both mix weights are SVM_INTERNAL); the output is the
         # closure.
         "ShaderNodeHoldout": ("holdout", [], ["Holdout"]),
+        # V1X-NODES batch 33: Color, and Position and Direction (LINK_POSITION and a value); the
+        # output is the closure.
+        "ShaderNodeBsdfRayPortal": (
+            "ray_portal_bsdf",
+            ["Color", "Position", "Direction"],
+            ["BSDF"],
+        ),
     }
     definitions = {
         "ShaderNodeOutputMaterial": "OutputNode",
@@ -72,6 +79,7 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         "ShaderNodeEmission": "EmissionNode",
         "ShaderNodeTexCoord": "TextureCoordinateNode",
         "ShaderNodeHoldout": "HoldoutNode",
+        "ShaderNodeBsdfRayPortal": "RayPortalBsdfNode",
     }
     for idname, (cycles, inputs, outputs) in expected.items():
         kind, _, filtered, found_outputs = _definition(definitions[idname])
@@ -156,8 +164,9 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-eight idnames and seventy-seven Cycles rows (V1X-N27 adds Sky Texture, which batch 28
-    completes; V1X-N23 adds the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
+    """Seventy-nine idnames and seventy-eight Cycles rows (V1X-NODES batch 33 adds the Ray Portal
+    BSDF); before it, seventy-eight idnames and seventy-seven rows (V1X-N27 adds Sky Texture, which
+    batch 28 completes; V1X-N23 adds the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
 
     Before the N27 row: seventy-seven idnames and seventy-six Cycles rows. Before the N23 and N25
     rows: seventy-four idnames and seventy-three Cycles rows (V1X-VECTRANSFORM adds Vector
@@ -189,6 +198,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeEmission",
         "ShaderNodeTexCoord",
         "ShaderNodeHoldout",
+        "ShaderNodeBsdfRayPortal",
         "ShaderNodeValue",
         "ShaderNodeRGB",
         "ShaderNodeMath",
@@ -267,6 +277,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "output",
         "emission",
         "holdout",
+        "ray_portal_bsdf",
         "texture_coordinate",
         "value",
         "color",

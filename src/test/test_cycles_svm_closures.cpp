@@ -826,7 +826,8 @@ TEST_CASE("cycles svm closures: the collector on hand-made closures")
   CHECK(kind == LOBE_MIRROR);
   CHECK(painterly_svm_lobe_kind(CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID, &kind));
   CHECK(kind == LOBE_GLASS);
-  CHECK_FALSE(painterly_svm_lobe_kind(CLOSURE_BSDF_RAY_PORTAL_ID, &kind));
+  CHECK(painterly_svm_lobe_kind(CLOSURE_BSDF_RAY_PORTAL_ID, &kind));
+  CHECK(kind == LOBE_RAY_PORTAL);
   CHECK_FALSE(painterly_svm_lobe_kind(CLOSURE_VOLUME_HENYEY_GREENSTEIN_ID, &kind));
 }
 

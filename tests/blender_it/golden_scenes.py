@@ -646,6 +646,10 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "sky_multiple_scattering_world": _batch_builder(
         "golden_batch_28_scenes.py", "sky_multiple_scattering_world_scene"
     ),
+    # Batch 33 (V1X-NODES, Ray Portal BSDF): golden_batch_33_scenes.py, loaded by path when its
+    # scene is called. The knobs of each scene are in SCENE_KNOB_OVERRIDES of render_golden.py.
+    "ray_portal": _batch_builder("golden_batch_33_scenes.py", "ray_portal_scene"),
+    "ray_portal_cycles": _batch_builder("golden_batch_33_scenes.py", "ray_portal_cycles_scene"),
 }
 # V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
 # module imports bpy only in its builder, so its table loads here without a cycle.

@@ -492,6 +492,34 @@ ccl_device PainterlyPathResult painterly_trace_pixel(PainterlyGlobals kg,
         painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared, widen_scale);
         scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         break;
+      case LOBE_RAY_PORTAL: {
+        /* Ray Portal (Cycles' integrate_surface_ray_portal, kernel/integrator/shade_surface.h:
+         * 158-215): the ray restarts at the closure's position P along its direction D, which the
+         * SVM stored normalised (bsdf_ray_portal_setup, kernel/closure/bsdf_ray_portal.h:22-47; a
+         * zero direction is -wi there). The throughput is the lobe's weight (the closure's Color
+         * over its selection probability). No K is drawn. The restart counts as a transparent
+         * vertex in bounce = cycles (SPEC §6) and is a plain vertex in smallpaint mode. The
+         * origin is the position itself, as Cycles sets it when the hit is not at P; the next
+         * intersection rejects the surface it restarts on by the ray epsilon, as a transparent
+         * continuation does. */
+        if (hit.closures == nullptr) {
+          /* Constant materials carry no portal lobe (material.h), so this is a fail-safe. */
+          scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+          path_ends = true;
+          break;
+        }
+        const ccl_private RayPortalClosure *portal =
+            (const ccl_private RayPortalClosure *)&sd.closure[hit.closures[choice.index]];
+        const double3 portal_P = make_double3(
+            double(portal->P.x), double(portal->P.y), double(portal->P.z));
+        const double3 portal_D = make_double3(
+            double(portal->D.x), double(portal->D.y), double(portal->D.z));
+        painterly_bounce_differentials(&ray, hit_dP, 0.0f, widen_scale);
+        ray.o = portal_P;
+        ray.d = portal_D;
+        scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
+        break;
+      }
       default:
         /* An unknown lobe kind (TQ.1 F6). The scene rejects these (T3.13), so this is a
          * fail-safe: the path ends here with the emission of the hit, as at total internal
@@ -506,7 +534,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(PainterlyGlobals kg,
      * node material has the bsdf_eval pdf of its closure, and a constant material Cycles' Lambert
      * pdf. A mirror or glass lobe drawn without a Cycles sampler is singular: 1e6 (no change). A
      * transparent lobe changes nothing. The direction is the one just drawn (ray.d). */
-    if (cycles_bounce && !path_ends && lobe.kind != LOBE_TRANSPARENT) {
+    if (cycles_bounce && !path_ends && lobe.kind != LOBE_TRANSPARENT &&
+        lobe.kind != LOBE_RAY_PORTAL)
+    {
       const int chosen = hit.closures != nullptr ? hit.closures[choice.index] : -1;
       const double3 wo_d = normalize(ray.d);
       const float3 wo = make_float3(float(wo_d.x), float(wo_d.y), float(wo_d.z));
@@ -539,9 +569,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(PainterlyGlobals kg,
     if (lobe.kind != LOBE_TRANSPARENT) {
       on_camera_path = false;
     }
-    /* Count the vertex against its budget (SPEC §6): in cycles mode a transparent vertex counts
-     * only as a transparent bounce, and every other vertex as a non-transparent one. */
-    if (cycles_bounce && lobe.kind == LOBE_TRANSPARENT) {
+    /* Count the vertex against its budget (SPEC §6): in cycles mode a transparent vertex, and a
+     * Ray Portal restart (Cycles counts it in transparent_bounce, path_state.h:120-133), counts
+     * only as a transparent bounce, and every other vertex as a non-transparent one. In smallpaint
+     * mode every vertex counts in depth, the portal too: that mode has no transparent budget. */
+    if (cycles_bounce && (lobe.kind == LOBE_TRANSPARENT || lobe.kind == LOBE_RAY_PORTAL)) {
       transparent_depth++;
     }
     else {

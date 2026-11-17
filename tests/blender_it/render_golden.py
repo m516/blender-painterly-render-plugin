@@ -338,6 +338,11 @@ SCENE_KNOB_OVERRIDES: dict[str, dict[str, object]] = {
     "metallic_f82_beckmann": METALLIC_KNOBS,
     "metallic_f82_multi_ggx": METALLIC_KNOBS,
     "metallic_physical_gold": METALLIC_KNOBS,
+    # Batch 33 (V1X-NODES, Ray Portal BSDF). In bounce = smallpaint a restart is a vertex and counts
+    # against max_depth, so the wall behind the portal needs a second bounce; in bounce = cycles the
+    # restart is a transparent vertex, and max_depth 1 reaches the wall.
+    "ray_portal": {"max_depth": 2},
+    "ray_portal_cycles": {"bounce": "cycles"},
 }
 
 

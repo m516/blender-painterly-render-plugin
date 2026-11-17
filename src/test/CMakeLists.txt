@@ -232,6 +232,7 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_28.cpp test_svm_wor
 # V1X-HOLDOUT (D7): a Holdout surface has no lobe and ends its path with its emission (painterly/kernel/svm,
 # painterly/kernel/integrator/path.h), against the reference geometry (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_holdout.cpp)
+target_sources(painterly_tests PRIVATE test_ray_portal.cpp)
 
 # Research note R2 (docs/research/R2-render-performance.md): the render benchmark. Not a test (no doctest, no add_test)
 # and not built by `make build` (EXCLUDE_FROM_ALL): `make bench` builds and runs it. It keeps NDEBUG, as the module does,

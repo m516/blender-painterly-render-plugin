@@ -38,6 +38,8 @@ struct PainterlyMaterial {
       throw std::invalid_argument("PainterlyMaterial: a material needs at least one lobe");
     }
     for (const KernelPainterlyLobe &lobe : lobes) {
+      /* LOBE_RAY_PORTAL needs a closure (its position and direction), so a constant material
+       * cannot carry one: only node materials do (types.h). */
       if (lobe.kind != LOBE_DIFFUSE && lobe.kind != LOBE_MIRROR && lobe.kind != LOBE_GLASS &&
           lobe.kind != LOBE_TRANSPARENT)
       {

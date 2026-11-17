@@ -7222,3 +7222,41 @@ anchor = "SkyTextureNode::compile"
 params = "SVMCompiler"
 upstream_lines = [977, 1058]
 sha256 = "8c01a65c5add297ddb49ee1e1508978bd289d75085d77601d2839533b5e0bafe"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/RayPortalBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "RayPortalBsdfNode"
+upstream_lines = [2957, 2970]
+sha256 = "154a6ee2f59813fd3a235af02b51ddbe79261193ddd433fa79c79653409ef0d0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RayPortalBsdfNode.RayPortalBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RayPortalBsdfNode::RayPortalBsdfNode"
+upstream_lines = [2972, 2975]
+sha256 = "e718653258770c696ba3bf6b9bb02544964cf3abef8b5b63793a9b79ea3337b5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RayPortalBsdfNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RayPortalBsdfNode::compile"
+params = "SVMCompiler"
+upstream_lines = [2977, 2984]
+sha256 = "dca2aa79f9db9c7f36873b300d9315a7606a7158c6834eb7d20ce62a0e269181"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RayPortalBsdfNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RayPortalBsdfNode::compile"
+params = "OSLCompiler"
+upstream_lines = [2986, 2989]
+sha256 = "3ef388865e61493f3ba2c55ff3160fb078dae567d6e0855e024d35660152126d"
