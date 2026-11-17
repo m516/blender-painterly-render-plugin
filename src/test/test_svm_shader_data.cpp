@@ -394,22 +394,24 @@ TEST_CASE("painterly svm shader data: the device scene fills Cycles' arrays")
     CHECK(cycles.attributes_float3.data[index].z == triangle_generated[size_t(3 * v + 2)]);
   }
 
-  /* The camera. Its worldtondc maps the world point (1, 2, -4), in camera space, through the plane
-   * point (u, v) = (X / -Z, Y / -Z) = (0.25, 0.5). The raster point of (u, v) solves
-   * u = raster_x / 2 - 1 and v = 1 - raster_y / 2, so raster = (2.5, 1), and the ndc is
-   * (2 raster_x / 4 - 1, 2 raster_y / 4 - 1) = (0.25, -0.5) with z = 0. */
+  /* The camera. Blender's camera looks along -z, Cycles' along +z (camera.cpp:393), so the world
+   * point (1, 2, -4) is (1, 2, 4) in Cycles' camera space. Its ray is the pixel whose Painterly
+   * raster point solves x / 2 - 1 = 1 / 4 and 1 - y / 2 = 2 / 4, that is (2.5, 1) with the origin
+   * at the top-left, or (2.5, 3) with the origin at the bottom-left, which is Cycles' raster. The
+   * Window is the ndc, raster / size: (2.5 / 4, 3 / 4) = (0.625, 0.75), with z = 0 (test_camera_
+   * cycles.cpp has the derivation of the same camera). */
   const KernelCamera &cam = cycles.data.cam;
   CHECK(cam.type == CAMERA_PERSPECTIVE);
   CHECK(cam.width == 4.0f);
   CHECK(cam.height == 4.0f);
   CHECK(cam.cameratoworld.x.x == 1.0f);
   CHECK(cam.cameratoworld.y.y == 1.0f);
-  CHECK(cam.cameratoworld.z.z == 1.0f);
+  CHECK(cam.cameratoworld.z.z == -1.0f);
   CHECK(cam.worldtocamera.x.x == 1.0f);
-  CHECK(cam.worldtocamera.z.z == 1.0f);
+  CHECK(cam.worldtocamera.z.z == -1.0f);
   const float3 ndc = transform_perspective(&cam.worldtondc, make_float3(1.0f, 2.0f, -4.0f));
-  CHECK(ndc.x == 0.25f);
-  CHECK(ndc.y == -0.5f);
+  CHECK(ndc.x == 0.625f);
+  CHECK(ndc.y == 0.75f);
   CHECK(ndc.z == 0.0f);
 
   /* An empty scene: every Cycles array has width 0 and a null pointer. */
@@ -528,8 +530,9 @@ TEST_CASE("painterly svm shader data: a smallpaint camera zeroes rastertocamera 
   CHECK(cam.height == 4.0f);
   check_zero_projection(cam.rastertocamera);
   check_zero_projection(cam.worldtondc);
-  /* camera_to_world is M_s->cam^T with translation 0 (D19): rows (0, -1, 0), (1, 0, 0), (0, 0, 1).
-   */
+  /* camera_to_world is M_s->cam^T with translation 0 (D19): rows (0, -1, 0), (1, 0, 0), (0, 0, 1),
+   * and the Cycles cameratoworld flips its z axis (camera.cpp:393), so its third column is
+   * negated: rows (0, -1, 0), (1, 0, 0), (0, 0, -1). */
   CHECK(cam.cameratoworld.x.x == 0.0f);
   CHECK(cam.cameratoworld.x.y == -1.0f);
   CHECK(cam.cameratoworld.x.z == 0.0f);
@@ -537,7 +540,7 @@ TEST_CASE("painterly svm shader data: a smallpaint camera zeroes rastertocamera 
   CHECK(cam.cameratoworld.y.x == 1.0f);
   CHECK(cam.cameratoworld.y.y == 0.0f);
   CHECK(cam.cameratoworld.y.w == 0.0f);
-  CHECK(cam.cameratoworld.z.z == 1.0f);
+  CHECK(cam.cameratoworld.z.z == -1.0f);
   CHECK(cam.cameratoworld.z.w == 0.0f);
 
   /* device_scene.cpp builds a fresh KernelCamera, so the two zeros above could come from it rather
@@ -564,11 +567,13 @@ TEST_CASE("painterly svm shader data: an orthographic camera has type CAMERA_ORT
   CHECK(cam.type != CAMERA_PERSPECTIVE);
   CHECK(cam.width == 4.0f);
   CHECK(cam.height == 4.0f);
-  /* Not the smallpaint branch: rastertocamera holds the raster matrix. */
+  /* Not the smallpaint branch: rastertocamera holds the raster matrix, in Cycles' conventions
+   * (bottom-left raster, z flipped): Flip_z * raster_to_camera * Flip_y with height 4. The y row
+   * of raster_to_camera, (0, -0.5, 0, 1) on the top-left raster, becomes (0, 0.5, 0, -1). */
   CHECK(cam.rastertocamera.x.x == 0.5f);
   CHECK(cam.rastertocamera.x.w == -1.0f);
-  CHECK(cam.rastertocamera.y.y == -0.5f);
-  CHECK(cam.rastertocamera.y.w == 1.0f);
+  CHECK(cam.rastertocamera.y.y == 0.5f);
+  CHECK(cam.rastertocamera.y.w == -1.0f);
 }
 
 TEST_CASE("painterly svm shader data: a triangle hit on the second mesh has the global prim")

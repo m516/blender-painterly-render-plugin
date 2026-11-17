@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pinned, hash-checked vendoring of Cycles into third_party/cycles/ (T3.1; CLAUDE.md rule 1).
 
 Subcommands (paths in the manifest are relative to each upstream's `root`):

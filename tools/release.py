@@ -1,21 +1,33 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build and verify the assets of a Painterly release, and decide what a tag means (card T8.1).
 
 Usage::
 
     release.py plan (--tag TAG | --dispatch)
     release.py zip-name --platform {linux-x64,macos-arm64,windows-x64}
-    release.py package --blender PATH --wheel-dir DIR
+    release.py package --blender PATH --wheel-dir DIR --embree-src DIR
             [--out-dir dist/release] [--notes dist/release-notes.md] [--work-dir build/release]
 
-The five assets of a release, written into ``--out-dir``:
+The six assets of a release, written into ``--out-dir``:
 
 - ``painterly-<version>-linux_x64.zip``, ``-macos_arm64.zip``, ``-windows_x64.zip``: one extension
   zip per platform, each with exactly that platform's wheel, built by Blender with
   ``--split-platforms`` (``tools/build_extension.py``);
 - ``painterly-<version>-source.tar.gz``: ``git archive`` of the tagged commit, prefix
   ``painterly-<version>/``, so it holds every tracked file byte for byte;
+- ``embree-<commit>-source.tar.gz``: the tree of the Embree commit that
+  ``cmake/painterly_embree.cmake`` pins (REL.1 LICENCES-1), prefix ``embree-<commit>/``, read
+  from ``--embree-src`` blob by blob, so every member is the exact blob the commit holds; the
+  module links this Embree statically;
 - ``SHA256SUMS``: ``<64 lowercase hex>  <name>\\n`` per asset above, sorted by name.
+
+``package`` refuses a dirty working tree: a tracked change (``git status --porcelain
+--untracked-files=no`` non-empty), or an untracked file under ``STAGED_PATHS``, the paths the
+release reads. The zips are staged from the working tree, so a release is built only from a tree
+whose content under those paths is the committed one. An untracked file elsewhere is read by no
+asset; the release notes name it.
 
 Every check in this module is an exact equality, never a tolerance: a byte differs or it does not.
 Standard library only, because the release workflow runs this tool under ``actions/setup-python``
@@ -29,14 +41,17 @@ failing run leaves ``$GITHUB_OUTPUT`` untouched.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import importlib.util
+import io
 import re
 import subprocess
 import sys
 import tarfile
 import tomllib
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +77,16 @@ LICENCE_FILES: tuple[str, ...] = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 LICENCE_DIR = "LICENSES"
 # The source tarball's prefix is `<id>-<version>/`; the extension id comes from the manifest.
 SOURCE_TARBALL_SUFFIX = "-source.tar.gz"
+# Embree's pin: the one `GIT_TAG <40 hex>` line of cmake/painterly_embree.cmake names the commit
+# (REL.1 LICENCES-2).
+EMBREE_PIN_FILE = Path("cmake") / "painterly_embree.cmake"
+EMBREE_PIN = re.compile(r"^\s*GIT_TAG\s+([0-9a-f]{40})\s*$", re.MULTILINE)
+# The member paths of the Embree tarball carry `embree-<commit>/`.
+EMBREE_PREFIX = "embree"
+# The mode git gives a symbolic link (git-ls-tree(1)).
+SYMLINK_MODE = "120000"
+# The gzip header's mtime: a fixed 0 makes the tarball's bytes a function of its content.
+GZIP_MTIME_S = 0
 WHEELS_DIR = "wheels"
 
 # The tag forms of a release and of a dry run (this card). [0-9], not \d: \d also matches non-ASCII
@@ -83,9 +108,26 @@ STABLE_ABI_TAG = "abi3"
 WHEEL_NAME_SEPARATORS = re.compile(r"[-_.]+")
 # A release ships only auditwheel-repaired manylinux wheels; the glibc baseline that T2.9 enforces.
 UNREPAIRED_LINUX_TAG_PREFIX = "linux_"
-# The member paths of a source tarball carry the archive prefix; tarfile names a directory member
-# without the trailing "/".
+# git-archive's pax global header that records the id of the archived commit (git-archive(1)).
 PAX_COMMENT = "comment"
+# The top-level paths a release reads (REL.1 WORKFLOWS-2, narrowed by M8-FIX-REL1b).
+# build_extension.py stages src/blender/addon/ and the licence files (LICENSE,
+# THIRD_PARTY_NOTICES.md, LICENSES/). The wheel build (pyproject.toml, CMakeLists.txt) reads src/,
+# cmake/ and third_party/, and runs tools/gen_svm_switch.py and tools/gen_fragment_units.py
+# (src/cycles/CMakeLists.txt). An untracked file under one of them could change an asset, so
+# check_clean_tree refuses it. Untracked files elsewhere are read by no asset and are named in the
+# release notes instead.
+STAGED_PATHS: tuple[str, ...] = (
+    "src",
+    "cmake",
+    "third_party",
+    "tools",
+    "LICENSES",
+    "CMakeLists.txt",
+    "pyproject.toml",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+)
 
 
 class ReleaseError(Exception):
@@ -206,13 +248,42 @@ def source_tarball_name(extension_id: str, version: str) -> str:
     return f"{extension_id}-{version}{SOURCE_TARBALL_SUFFIX}"
 
 
+def embree_source_tarball_name(commit: str) -> str:
+    """``embree-<commit>-source.tar.gz``, the name of the Embree source asset."""
+    return f"{EMBREE_PREFIX}-{commit}{SOURCE_TARBALL_SUFFIX}"
+
+
+def embree_commit(root: Path) -> str:
+    """The Embree commit ``cmake/painterly_embree.cmake`` pins (its ``GIT_TAG`` line).
+
+    Raises:
+        ReleaseError: if the file has no such line, or more than one.
+    """
+    path = root / EMBREE_PIN_FILE
+    commits = EMBREE_PIN.findall(path.read_text(encoding="utf-8"))
+    if len(commits) != 1:
+        raise ReleaseError(
+            f"{path}: expected one 'GIT_TAG <40 hex commit>' line, found {len(commits)}"
+        )
+    return commits[0]
+
+
 def asset_names(extension_id: str, version: str) -> list[str]:
-    """The five asset names, sorted."""
+    """The five Painterly asset names, sorted: the three zips, the Painterly source and SHA256SUMS.
+
+    The Embree source asset is named by ``embree_source_tarball_name``; ``release_asset_names``
+    gives all six.
+    """
     zips = [
         build_extension.extension_zip_name(extension_id, version, platform)
         for platform in RELEASE_PLATFORMS
     ]
     return sorted([*zips, source_tarball_name(extension_id, version), CHECKSUMS_NAME])
+
+
+def release_asset_names(extension_id: str, version: str, commit: str) -> list[str]:
+    """The six asset names of a release, sorted; ``commit`` is the pinned Embree commit."""
+    return sorted([*asset_names(extension_id, version), embree_source_tarball_name(commit)])
 
 
 def _pyproject_wheel_settings(root: Path) -> tuple[str, str]:
@@ -337,6 +408,48 @@ def git_blob_id(data: bytes) -> str:
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
+def _git_bytes(root: Path, *args: str) -> bytes:
+    """Run git in ``root`` and return its raw stdout, or raise ``ReleaseError`` with its stderr."""
+    proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+    if proc.returncode != 0:
+        raise ReleaseError(
+            f"git -C {root} {' '.join(args)} failed: "
+            f"{proc.stderr.decode('utf-8', 'replace').strip()}"
+        )
+    return proc.stdout
+
+
+def check_clean_tree(root: Path) -> list[str]:
+    """Refuse a working tree with a tracked change, or an untracked file under ``STAGED_PATHS``.
+
+    A tracked change is any modified, added or deleted file (``git status --porcelain
+    --untracked-files=no``). An untracked file is refused only under ``STAGED_PATHS``, the paths
+    the release reads; any other untracked file is returned, so the notes can name it.
+
+    Returns:
+        The untracked files outside ``STAGED_PATHS``, sorted, as repository-relative paths.
+
+    Raises:
+        ReleaseError: naming the changed paths, if the tree is dirty.
+    """
+    changed = _git(root, "status", "--porcelain", "--untracked-files=no")
+    if changed:
+        raise ReleaseError(
+            f"{root}: the working tree is dirty; a release is built from a clean tree "
+            f"(git status --porcelain --untracked-files=no):\n{changed.rstrip()}"
+        )
+    # -z: NUL-separated entries with no quoting, so any file name is read as written.
+    listed = _git(root, "status", "--porcelain", "-z", "--untracked-files=all")
+    untracked = sorted(entry[3:] for entry in listed.split("\0") if entry.startswith("?? "))
+    staged = [path for path in untracked if path.split("/", 1)[0] in STAGED_PATHS]
+    if staged:
+        raise ReleaseError(
+            f"{root}: the working tree is dirty; untracked files under the paths the release "
+            "reads would be swept into an asset:\n" + "\n".join(f"?? {path}" for path in staged)
+        )
+    return untracked
+
+
 def _head_commit(root: Path) -> str:
     """The full id of ``HEAD``."""
     return _git(root, "rev-parse", "HEAD").strip()
@@ -362,31 +475,28 @@ def write_source_tarball(root: Path, out_dir: Path) -> Path:
     return tarball
 
 
-def verify_source_tarball(tarball: Path, root: Path) -> None:
-    """Check that ``tarball`` is exactly the tracked tree of ``HEAD``.
+def _verify_tracked_tree(tarball: Path, repo: Path, rev: str, prefix: str) -> None:
+    """Check that ``tarball`` holds exactly the tracked tree of ``rev`` under ``prefix``.
 
     The checks, in order, each raising on its first failure:
 
-    1. its pax global ``comment`` header is the id of ``HEAD`` (git-archive(1), "ATTRIBUTES");
+    1. its pax global ``comment`` header is the full id of ``rev`` (git-archive(1), "ATTRIBUTES");
     2. every member is the prefix directory or is named ``<prefix><path>``;
     3. every regular file's git blob id equals its recorded blob id, a symlink is ``120000`` with
        its target's blob id, and any other member type is refused;
-    4. that mapping equals ``git_tree(root, "HEAD")``;
-    5. it holds ``LICENSE``, ``THIRD_PARTY_NOTICES.md``, one path under ``LICENSES/`` and one under
-       ``third_party/``.
+    4. that mapping equals ``git_tree(repo, rev)``.
     """
-    extension_id = str(read_manifest(root)["id"])
-    version = release_version(root)
-    prefix = f"{extension_id}-{version}/"
-    head = _head_commit(root)
+    commit = _git(repo, "rev-parse", "--verify", f"{rev}^{{commit}}").strip()
     found: dict[str, tuple[str, str]] = {}
     with tarfile.open(tarball, "r:gz") as archive:
         comment = archive.pax_headers.get(PAX_COMMENT)
-        if comment != head:
+        if comment != commit:
             raise ReleaseError(
-                f"{tarball.name}: archived from commit {comment}, not from HEAD {head}"
+                f"{tarball.name}: archived from commit {comment}, not from {rev} {commit}"
             )
         for member in archive.getmembers():
+            # The member paths carry the archive prefix; tarfile names a directory member without
+            # its trailing "/", so the prefix directory itself is the one member that lacks it.
             if member.name == prefix.rstrip("/"):
                 continue
             if not member.name.startswith(prefix):
@@ -401,25 +511,87 @@ def verify_source_tarball(tarball: Path, root: Path) -> None:
                 mode = "100755" if member.mode & 0o100 else "100644"
                 found[path] = (mode, git_blob_id(contents))
             elif member.issym():
-                found[path] = ("120000", git_blob_id(member.linkname.encode()))
+                found[path] = (SYMLINK_MODE, git_blob_id(member.linkname.encode()))
             else:
                 raise ReleaseError(f"{tarball.name}: {member.name} is not a file or a symlink")
 
-    tree = git_tree(root, "HEAD")
+    tree = git_tree(repo, commit)
     missing = sorted(set(tree) - set(found))
     extra = sorted(set(found) - set(tree))
     changed = sorted(path for path in set(tree) & set(found) if tree[path] != found[path])
     if missing or extra or changed:
         raise ReleaseError(
-            f"{tarball.name}: not the tracked tree of HEAD {head} (missing {missing}, "
+            f"{tarball.name}: not the tracked tree of {rev} {commit} (missing {missing}, "
             f"extra {extra}, changed {changed})"
         )
+    return found
+
+
+def verify_source_tarball(tarball: Path, root: Path) -> None:
+    """Check that ``tarball`` is exactly the tracked tree of ``HEAD``, with the licences.
+
+    The tree checks are those of ``_verify_tracked_tree``; then it holds ``LICENSE``,
+    ``THIRD_PARTY_NOTICES.md``, one path under ``LICENSES/`` and one under ``third_party/``.
+    """
+    extension_id = str(read_manifest(root)["id"])
+    version = release_version(root)
+    found = _verify_tracked_tree(tarball, root, "HEAD", f"{extension_id}-{version}/")
     for name in (*LICENCE_FILES, f"{LICENCE_DIR}/", "third_party/"):
         if name.endswith("/"):
             if not any(path.startswith(name) for path in found):
                 raise ReleaseError(f"{tarball.name}: no path under {name}")
         elif name not in found:
             raise ReleaseError(f"{tarball.name}: no {name}")
+
+
+def write_embree_source_tarball(embree_repo: Path, commit: str, out_dir: Path) -> Path:
+    """Write the tree of ``commit`` in ``embree_repo`` into ``out_dir`` and return its path.
+
+    Each member is the blob's own bytes (``git cat-file blob``), not ``git archive``'s export: its
+    ``.gitattributes`` may convert line endings on export (Embree's ``*.rc`` file carries
+    ``eol=CRLF``),
+    which would make the archive differ from the commit. The gzip header has a fixed mtime, so the
+    tarball is reproducible.
+
+    Raises:
+        ReleaseError: if ``commit`` is not a commit of the repository, or its tree holds a
+            submodule.
+    """
+    tree = git_tree(embree_repo, commit)
+    prefix = f"{EMBREE_PREFIX}-{commit}/"
+    tarball = (out_dir / embree_source_tarball_name(commit)).resolve()
+    with (
+        open(tarball, "wb") as raw,
+        gzip.GzipFile(fileobj=raw, mode="wb", mtime=GZIP_MTIME_S) as gz,
+        tarfile.open(
+            fileobj=gz,
+            mode="w",
+            format=tarfile.PAX_FORMAT,
+            pax_headers={PAX_COMMENT: commit},
+        ) as archive,
+    ):
+        for path, (mode, oid) in sorted(tree.items()):
+            blob = _git_bytes(embree_repo, "cat-file", "blob", oid)
+            info = tarfile.TarInfo(prefix + path)
+            info.mtime = GZIP_MTIME_S
+            if mode == SYMLINK_MODE:
+                info.type = tarfile.SYMTYPE
+                info.linkname = blob.decode("utf-8")
+                archive.addfile(info)
+            else:
+                info.mode = 0o755 if mode == "100755" else 0o644
+                info.size = len(blob)
+                archive.addfile(info, io.BytesIO(blob))
+    return tarball
+
+
+def verify_embree_source_tarball(tarball: Path, embree_repo: Path, commit: str) -> None:
+    """Check that ``tarball`` is exactly the tracked tree of Embree's ``commit`` (LICENCES-1).
+
+    The tree checks are those of ``_verify_tracked_tree``, with the prefix ``embree-<commit>/``. A
+    tampered Embree tarball therefore fails here before it is released.
+    """
+    _verify_tracked_tree(tarball, embree_repo, commit, f"{EMBREE_PREFIX}-{commit}/")
 
 
 def _zip_member_names(archive: zipfile.ZipFile) -> list[str]:
@@ -547,11 +719,15 @@ def write_sha256sums(out_dir: Path) -> Path:
     return path
 
 
-def write_notes(notes: Path, out_dir: Path, root: Path) -> None:
+def write_notes(
+    notes: Path, out_dir: Path, root: Path, commit_embree: str, untracked: Sequence[str] = ()
+) -> None:
     """Write the release notes, with one row per ``SHA256SUMS`` line.
 
     The rows are read back from ``SHA256SUMS`` in its order, so the notes and the checksums cannot
     disagree. ``<licence>`` is the manifest's ``license`` list with each ``SPDX:`` prefix removed.
+    The notes say what each source asset holds (REL.1 LICENCES-1). ``untracked`` are the untracked
+    files outside ``STAGED_PATHS`` that the build did not read; the build line names them.
     """
     manifest = read_manifest(root)
     version = release_version(root)
@@ -563,45 +739,74 @@ def write_notes(notes: Path, out_dir: Path, root: Path) -> None:
         digest, _, name = line.partition("  ")
         rows.append(f"| `{name}` | {(out_dir / name).stat().st_size} | `{digest}` |")
     source = source_tarball_name(extension_id, version)
-    text = (
+    embree_source = embree_source_tarball_name(commit_embree)
+    build_line = (
         f"Painterly {version} for Blender {manifest['blender_version_min']} or later, built from "
-        f"commit {commit}.\n"
+        f"commit {commit}."
+    )
+    if untracked:
+        build_line += (
+            " Untracked files outside the paths the release reads, in no asset: "
+            + ", ".join(f"`{path}`" for path in untracked)
+            + "."
+        )
+    text = (
+        f"{build_line}\n"
         "\n"
         "Download the zip for your platform and install it with **Install from Disk** in Blender's "
         "Get Extensions preferences.\n"
         "\n"
         "| Asset | Bytes | SHA-256 |\n"
         "|---|---|---|\n" + "".join(f"{row}\n" for row in rows) + "\n"
-        f"`{source}` is the source of this release: the exact tracked tree of commit {commit}, "
-        "including\n"
+        f"`{source}` is the source of Painterly: the exact tracked tree of commit {commit},\n"
+        "including "
         "`third_party/` and `LICENSES/`. Painterly is licensed "
-        f"{licences}. `THIRD_PARTY_NOTICES.md` lists the licences of the code\n"
-        "it includes, and the build fetches Embree and nanobind at the versions pinned in "
-        "`cmake/painterly_embree.cmake` and\n"
-        "`pyproject.toml`.\n"
+        f"{licences}. `THIRD_PARTY_NOTICES.md` lists the licences of the code it includes.\n"
+        "\n"
+        f"`{embree_source}` is the source of Embree {commit_embree} (tag v4.4.1): the exact tree "
+        "of that "
+        "commit, which the\n"
+        "module links statically. It is the commit `cmake/painterly_embree.cmake` pins. The build "
+        "fetches nanobind at the\n"
+        "version pinned in `pyproject.toml`. The GCC runtime that the Linux module links "
+        "(libstdc++, "
+        "libgcc) comes from\n"
+        "the toolchain under the GCC Runtime Library Exception 3.1 "
+        "(`LICENSES/GCC-exception-3.1.txt`); "
+        "its source is not in\n"
+        "either archive.\n"
     )
     notes.parent.mkdir(parents=True, exist_ok=True)
     notes.write_text(text, encoding="utf-8")
 
 
 def package(
-    root: Path, blender: Path, wheel_dir: Path, out_dir: Path, notes: Path, work_dir: Path
+    root: Path,
+    blender: Path,
+    wheel_dir: Path,
+    out_dir: Path,
+    notes: Path,
+    work_dir: Path,
+    embree_repo: Path,
 ) -> list[Path]:
-    """Build and verify the five release assets into ``out_dir``; return their paths.
+    """Build and verify the six release assets into ``out_dir``; return their paths.
 
     Args:
-        root: the repository root.
+        root: the repository root; its working tree must be clean.
         blender: the Blender executable that builds and validates the zips.
         wheel_dir: the three wheels, one per ``RELEASE_PLATFORMS`` platform.
         out_dir: the directory the assets are written into; it must not exist yet.
         notes: where the release notes are written.
         work_dir: where the extension is staged, under ``<work_dir>/extension/<id>``.
+        embree_repo: a clone of Embree that holds the commit ``cmake/painterly_embree.cmake`` pins.
 
     Raises:
-        ReleaseError: if a check fails, or ``out_dir`` already exists.
+        ReleaseError: if the tree is dirty, a check fails, or ``out_dir`` already exists.
     """
+    untracked = check_clean_tree(root)
     version = release_version(root)
     extension_id = str(read_manifest(root)["id"])
+    commit = embree_commit(root)
     wheels = check_wheels(wheel_dir, root)
     if not blender.is_file():
         raise ReleaseError(f"{blender} does not exist")
@@ -646,13 +851,15 @@ def package(
 
     tarball = write_source_tarball(root, out_dir)
     verify_source_tarball(tarball, root)
+    embree_tarball = write_embree_source_tarball(embree_repo, commit, out_dir)
+    verify_embree_source_tarball(embree_tarball, embree_repo, commit)
     write_sha256sums(out_dir)
 
     names = sorted(entry.name for entry in out_dir.iterdir())
-    expected_names = asset_names(extension_id, version)
+    expected_names = release_asset_names(extension_id, version, commit)
     if names != expected_names:
         raise ReleaseError(f"{out_dir} holds {names}, not {expected_names}")
-    write_notes(notes, out_dir, root)
+    write_notes(notes, out_dir, root, commit, untracked)
     return [out_dir / name for name in expected_names]
 
 
@@ -680,6 +887,13 @@ def main(argv: list[str] | None = None) -> int:
     package_parser = commands.add_parser("package", help="build and verify the release assets")
     package_parser.add_argument("--blender", required=True, type=Path)
     package_parser.add_argument("--wheel-dir", required=True, type=Path)
+    package_parser.add_argument(
+        "--embree-src",
+        type=Path,
+        default=Path(".cache") / "src" / "embree",
+        help="a clone of Embree holding the commit cmake/painterly_embree.cmake pins "
+        "(default: .cache/src/embree, where CI clones it)",
+    )
     package_parser.add_argument("--out-dir", type=Path, default=Path("dist") / "release")
     package_parser.add_argument("--notes", type=Path, default=Path("dist") / "release-notes.md")
     package_parser.add_argument("--work-dir", type=Path, default=Path("build") / "release")
@@ -704,7 +918,13 @@ def main(argv: list[str] | None = None) -> int:
                 "directory `make extension` stages into; use the default build/release"
             )
         paths = package(
-            Path.cwd(), args.blender, args.wheel_dir, out_dir, args.notes, args.work_dir
+            Path.cwd(),
+            args.blender,
+            args.wheel_dir,
+            out_dir,
+            args.notes,
+            args.work_dir,
+            args.embree_src,
         )
     except ReleaseError as error:
         print(f"release: {error}", file=sys.stderr)

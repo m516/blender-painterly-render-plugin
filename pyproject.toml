@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "painterly-core"
-version = "0.1.0"
+version = "1.0.0"
 description = "Native core (_painterly) of the Painterly render engine for Blender"
 requires-python = ">=3.12"
 license = "GPL-3.0-or-later"

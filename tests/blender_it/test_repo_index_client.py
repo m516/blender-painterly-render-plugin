@@ -4,7 +4,9 @@ The test builds the three release zips with the real Blender, generates the repo
 it as the only remote repository of an isolated `BLENDER_USER_RESOURCES` profile, installs from it,
 publishes a newer index and updates to it, and shows that a tampered archive and a missing platform
 entry are both refused. Every URL is `file://`, so it runs no network access. It is slow, so the
-whole module is marked ``slow``.
+whole module is marked ``slow``. It packages the six release assets, which includes Embree's source
+tarball: the clone at ``PAINTERLY_EMBREE_SRC`` (default ``.cache/src/embree``) must hold the commit
+``cmake/painterly_embree.cmake`` pins. ``make.sh`` on this host links MAIN's clone into a worktree.
 
 ``<blender>`` is the ``BLENDER`` environment variable, which the Makefile exports
 (``BLENDER ?= …``, then ``export BLENDER``). The test skips only when ``BLENDER`` is unset.
@@ -49,6 +51,7 @@ build_extension = _load_by_path("build_extension", REPO_ROOT / "tools" / "build_
 fetch_blender = _load_by_path("fetch_blender", REPO_ROOT / "tools" / "fetch_blender.py")
 V = release.release_version(REPO_ROOT)
 ID = release.read_manifest(REPO_ROOT)["id"]
+EMBREE_COMMIT = release.embree_commit(REPO_ROOT)
 PY_API = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"][
     "scikit-build"
 ]["wheel"]["py-api"]
@@ -79,6 +82,12 @@ def host_platform() -> str:
     if found not in release.RELEASE_PLATFORMS:
         pytest.skip(f"{found} is not one of the release platforms")
     return found
+
+
+def embree_clone() -> Path:
+    """The Embree clone of ``$PAINTERLY_EMBREE_SRC``, defaulting to ``.cache/src/embree``."""
+    value = os.environ.get("PAINTERLY_EMBREE_SRC")
+    return Path(value or REPO_ROOT / ".cache" / "src" / "embree").resolve()
 
 
 def write_synthetic_wheel(directory: Path, platform_name: str, version: str = V) -> Path:
@@ -168,6 +177,8 @@ def test_remote_repository_round_trip(tmp_path: Path, monkeypatch: pytest.Monkey
             str(wheelhouse),
             "--out-dir",
             str(assets),
+            "--embree-src",
+            str(embree_clone()),
             "--notes",
             str(notes),
             "--work-dir",
@@ -199,7 +210,7 @@ def test_remote_repository_round_trip(tmp_path: Path, monkeypatch: pytest.Monkey
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == f"{site / 'index.json'}\n"
     assert os.listdir(site) == ["index.json"]
-    assert sorted(os.listdir(assets)) == release.asset_names(ID, V)
+    assert sorted(os.listdir(assets)) == release.release_asset_names(ID, V, EMBREE_COMMIT)
     index = json.loads((site / "index.json").read_text(encoding="utf-8"))
     assert [entry["platforms"] for entry in index["data"]] == [
         [platform_name] for platform_name in release.RELEASE_PLATFORMS

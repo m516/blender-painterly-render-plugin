@@ -44,12 +44,14 @@ jobs:
         uses: actions/cache@v5
         with:
           path: .cache/src/embree
-          key: embree-src-${{ hashFiles('cmake/painterly_embree.cmake') }}
+          key: embree-src-f590db83ef6559387df7f6d8725c34fb7acf851d
 
       - name: Clone the Embree source
         if: steps.embree-src.outputs.cache-hit != 'true'
         shell: bash
-        run: git clone --depth 1 --branch v4.4.1 https://github.com/RenderKit/embree.git .cache/src/embree
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/RenderKit/embree.git .cache/src/embree
+          git -C .cache/src/embree checkout --detach f590db83ef6559387df7f6d8725c34fb7acf851d
 
       - name: Build, audit and smoke-test the wheels
         uses: pypa/cibuildwheel@v4.3.0
@@ -106,13 +108,15 @@ jobs:
         shell: bash
         run: sudo apt-get update && sudo apt-get install -y $(grep -v '^#' tools/blender_system_deps.txt)
 
-      # Verifies the release against its sha256 and installs it under .cache/blender/. fetch.log keeps the path line and
-      # the Windows python3.dll report. That report is informational: the import in the coexistence run decides.
+      # Verifies the release against its sha256 and installs it under .cache/blender/. .cache/fetch.log keeps the path line
+      # and the Windows python3.dll report, outside the tree: no untracked file. That report is informational: the import in
+      # the coexistence run decides.
       - name: Fetch Blender 5.2.2
         shell: bash
         run: |
-          python tools/fetch_blender.py --version "$BLENDER_VERSION" --platform "${{ matrix.platform }}" 2>&1 | tee fetch.log
-          blender_exe=$(sed -n "s/^Blender $BLENDER_VERSION executable: //p" fetch.log | tr -d '\r')
+          mkdir -p .cache
+          python tools/fetch_blender.py --version "$BLENDER_VERSION" --platform "${{ matrix.platform }}" 2>&1 | tee .cache/fetch.log
+          blender_exe=$(sed -n "s/^Blender $BLENDER_VERSION executable: //p" .cache/fetch.log | tr -d '\r')
           echo "BLENDER_EXE=$blender_exe" >> "$GITHUB_ENV"
 
       - name: Check Blender's shared libraries (Linux)
@@ -147,13 +151,13 @@ jobs:
         run: |
           "$BLENDER_EXE" -b --factory-startup --python-exit-code 1 --python "$EXP_DIR/coexist.py" -- "$MODULE_DIR"
 
-      # Windows only, after a failed coexistence run: the python3.dll lines of fetch.log and the error that coexist.py
+      # Windows only, after a failed coexistence run: the python3.dll lines of .cache/fetch.log and the error that coexist.py
       # recorded, as ::error:: annotations.
       - name: Annotate a failed Windows coexistence run
         if: failure() && matrix.platform == 'windows-x64'
         shell: bash
         run: |
-          while IFS= read -r line; do echo "::error::$line"; done < <(grep -i python3 fetch.log || true)
+          while IFS= read -r line; do echo "::error::$line"; done < <(grep -i python3 .cache/fetch.log || true)
           if [ -f "$EXP_DIR/out/coexist.json" ]; then
             python -I -c "import json, sys; print('::error::coexist.json error: ' + str(json.load(open(sys.argv[1])).get('error')))" "$EXP_DIR/out/coexist.json"
           fi

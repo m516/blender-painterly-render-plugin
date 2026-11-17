@@ -3,9 +3,10 @@
 """Blender's materials → the core's constant lobe mixtures (T5.3, SPEC §6).
 
 Mirrors Cycles' reading of a material: the surface shader linked to the Cycles output node
-(``get_output_node('CYCLES')``) decides the material. Until M6 only constant values are read:
-every input that is linked to another node is not followed, and its default value is used
-instead, with a warning. M6 replaces this with node graphs evaluated per hit (SPEC §6).
+(``get_output_node('CYCLES')``) decides the material. A material whose node tree the node table
+can export is a node graph evaluated per hit (B8, SPEC §6; see below). Any other material takes the
+constant mapping of this module: only constant values are read, every input that is linked to
+another node is not followed, and its default value is used instead, with a warning.
 
 - The Principled BSDF becomes up to three lobes: ``diffuse``, ``mirror`` and ``glass``, weighted by
   its Base Color, Metallic and Transmission Weight; its emission is Emission Color times Emission
@@ -137,7 +138,7 @@ def output_surface_node(tree) -> Any:
 def input_value(node, name: str, warn: Warn) -> Any:
     """The default value of input ``name`` of ``node``, warning if a link feeds it.
 
-    Until M6 a linked input is not followed, so its default value is the one used.
+    The constant mapping does not follow a linked input, so its default value is the one used.
 
     Args:
         node: a node of the tree being read.
@@ -151,7 +152,8 @@ def input_value(node, name: str, warn: Warn) -> Any:
     if socket.is_linked:
         warn(
             f"Painterly: the input {name!r} of the node {node.name!r} is linked to another node, "
-            "which is not followed before M6; its default value is used"
+            "which is not followed yet; its default value is used. Use only supported nodes in "
+            "this material, or set the value on the node (see docs/install.md)"
         )
     return socket.default_value
 
@@ -168,7 +170,7 @@ def _black() -> tuple[list[Lobe], tuple[float, float, float]]:
     so it renders black (``intern/cycles/blender/shader.cpp:1349``, the output node lookup, and
     ``:1451``, where only that node's Surface input becomes the graph's output). Blender's default
     grey is for a face with no material, which Cycles gives ``default_surface``
-    (``shader.cpp:50-57``, ``:1644``).
+    (``shader.cpp:1644``).
     """
     return [("diffuse", NO_WEIGHT, 0.0)], NO_WEIGHT
 
@@ -218,8 +220,8 @@ def _shader(node, warn: Warn) -> tuple[list[Lobe], tuple[float, float, float]]:
         ior = float(input_value(node, "IOR", warn)) if lobe_kind in GLASS_LOBES else 0.0
         return [(lobe_kind, colour, ior)], NO_WEIGHT
     warn(
-        f"Painterly: the shader node {node.name!r} ({kind}) is not supported before M6; "
-        "its material is rendered as grey diffuse"
+        f"Painterly: the shader node {node.name!r} ({kind}) is not supported yet; its material "
+        "renders as grey diffuse: replace the node with a supported one (see docs/install.md)"
     )
     return _grey()
 
@@ -244,6 +246,29 @@ def material_lobes(material, warn: Warn) -> tuple[list[Lobe], tuple[float, float
     if node is None:
         return _black()
     return _shader(node, warn)
+
+
+def fallback_message(error: PainterlyUnknownNode | PainterlyUnsupportedNode, subject: str) -> str:
+    """The warning for a node graph that falls back to constant values, with the fix (DOCS-3).
+
+    Args:
+        error: the exception the export raised for the unsupported node or zone.
+        subject: what takes the fallback, e.g. ``"material 'Glass'"`` or ``"the world 'Sky'"``.
+
+    Returns:
+        ``Painterly: <what is unsupported>; <subject> uses constant values instead of its node
+        graph: replace the node with a supported one (see docs/install.md)``. It names no milestone.
+    """
+    if isinstance(error, PainterlyUnknownNode):
+        what = f"the node {error.node_name!r} ({error.idname}) is not supported yet"
+    elif error.zone == "group":
+        what = f"the node group {error.node_name!r} contains itself, which is not supported"
+    else:
+        what = f"the {error.zone} zone of node {error.node_name!r} is not supported yet"
+    return (
+        f"Painterly: {what}; {subject} uses constant values instead of its node graph: "
+        "replace the node with a supported one (see docs/install.md)"
+    )
 
 
 class MaterialTable:
@@ -328,7 +353,7 @@ class MaterialTable:
             ]
             index = export_material(self._scene, flat, self.images)
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
-            self._record(f"{error}; {material.name} uses the constant mapping")
+            self._record(fallback_message(error, f"material {material.name!r}"))
             return None
         for message in pending:
             self._record(message)

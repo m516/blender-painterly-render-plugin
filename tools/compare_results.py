@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compare two parsed results.json documents leaf by leaf (EXP-REPRO).
 
 Usage: python tools/compare_results.py COMMITTED.json NEW.json

@@ -18,6 +18,7 @@ import _painterly
 
 from .camera import sync_camera
 from .geometry import SyncStats, sync_geometry
+from .image import end_sync
 from .light import sync_lights
 from .material import DEFAULT_GREY, MaterialTable
 from .world import sync_world
@@ -44,8 +45,13 @@ def build_scene(depsgraph, settings, width: int, height: int, stats: SyncStats |
             object set, or two instances share an object key.
     """
     scene_core = _painterly.Scene()
-    sync_camera(scene_core, depsgraph, settings, width, height)
-    sync_content(scene_core, depsgraph, settings, stats)
+    try:
+        sync_camera(scene_core, depsgraph, settings, width, height)
+        sync_content(scene_core, depsgraph, settings, stats)
+    finally:
+        # A sync that stops early never reaches sync_world's end (ADDON-3), so the colour-space
+        # cache is closed here too. Ending it twice is harmless.
+        end_sync()
     return scene_core
 
 

@@ -1,7 +1,8 @@
 # Release (T8.1). A tag v<version> builds the three wheels (wheels.yml, with its coexistence runs), packs one extension zip
-# per platform with `blender --command extension build --split-platforms`, writes the GPL source tarball, installs and
+# per platform with `blender --command extension build --split-platforms`, writes the GPL source tarball and the Embree source
+# tarball (embree-<commit>-source.tar.gz: the commit cmake/painterly_embree.cmake pins, REL.1 LICENCES-1), installs and
 # renders each zip in Blender on Linux and Windows, and publishes the assets as a GitHub Release. A tag v<version>-dryrun.<n>, or a
-# manual dispatch, runs every job except publish. tools/release.py decides the mode and builds and verifies every asset.
+# manual dispatch, runs every job except publish, pages-check and pages. tools/release.py decides the mode and builds and verifies every asset.
 # T8.2: package also builds the remote-repository index (tools/repo_index.py, artifact site); pages calls static.yml, the only Pages publisher, for a release.
 name: Release
 
@@ -77,8 +78,9 @@ jobs:
       - name: Fetch Blender
         shell: bash
         run: |
-          python -I tools/fetch_blender.py --version "$BLENDER_VERSION" --platform linux-x64 2>&1 | tee fetch.log
-          blender_exe=$(sed -n "s/^Blender $BLENDER_VERSION executable: //p" fetch.log | tr -d '\r')
+          mkdir -p .cache
+          python -I tools/fetch_blender.py --version "$BLENDER_VERSION" --platform linux-x64 2>&1 | tee .cache/fetch.log
+          blender_exe=$(sed -n "s/^Blender $BLENDER_VERSION executable: //p" .cache/fetch.log | tr -d '\r')
           echo "BLENDER_EXE=$blender_exe" >> "$GITHUB_ENV"
 
       - name: Download the wheels
@@ -88,11 +90,19 @@ jobs:
           path: wheelhouse
           merge-multiple: true
 
+      # The Embree source of the release (REL.1 LICENCES-1): the commit cmake/painterly_embree.cmake pins, shipped as the
+      # embree-<commit>-source.tar.gz asset. Cloned without blobs, then checked out at that commit.
+      - name: Clone the Embree source
+        shell: bash
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/RenderKit/embree.git .cache/src/embree
+          git -C .cache/src/embree checkout --detach f590db83ef6559387df7f6d8725c34fb7acf851d
+
       - name: Build and verify the release assets
         shell: bash
         run: |
           python -I tools/release.py package --blender "$BLENDER_EXE" --wheel-dir wheelhouse \
-            --out-dir dist/release --notes dist/release-notes.md --work-dir build/release
+            --embree-src .cache/src/embree --out-dir dist/release --notes dist/release-notes.md --work-dir build/release
 
       # Two paths whose common ancestor is dist/: the artifact holds release/<assets> and release-notes.md.
       - name: Upload the release assets
@@ -176,8 +186,9 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
-          python -I tools/fetch_blender.py --version "$BLENDER_VERSION" --platform "$PLATFORM" 2>&1 | tee fetch.log
-          blender_exe=$(sed -n "s/^Blender $BLENDER_VERSION executable: //p" fetch.log | tr -d '\r')
+          mkdir -p .cache
+          python -I tools/fetch_blender.py --version "$BLENDER_VERSION" --platform "$PLATFORM" 2>&1 | tee .cache/fetch.log
+          blender_exe=$(sed -n "s/^Blender $BLENDER_VERSION executable: //p" .cache/fetch.log | tr -d '\r')
           echo "BLENDER_EXE=$blender_exe" >> "$GITHUB_ENV"
 
       - name: Check Blender's shared libraries (Linux)
@@ -201,6 +212,9 @@ jobs:
           test -f "$out/blender.json"
 
   # Only a v<version> tag publishes. GH_REPO names the repository, so no checkout is needed.
+  # publish makes the GitHub Release the Latest, and pages-check then checks its archive URLs. If pages-check fails,
+  # fix the cause and re-run the failed pages-check job alone (the run's "Re-run failed jobs" or "Re-run this job");
+  # publish has already created the Release, so do not re-run publish.
   publish:
     needs: [plan, package, install]
     if: needs.plan.outputs.mode == 'release'

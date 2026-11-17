@@ -10,6 +10,8 @@ Every comparison is exact: a byte differs or it does not.
 import hashlib
 import importlib.util
 import io
+import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -47,6 +49,7 @@ release = _load_by_path("release", RELEASE_TOOL)
 VERSION = release.release_version(REPO_ROOT)
 EXTENSION_ID = release.read_manifest(REPO_ROOT)["id"]
 PYPROJECT = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+EMBREE_COMMIT = release.embree_commit(REPO_ROOT)
 PYTHON_TAG = PYPROJECT["tool"]["scikit-build"]["wheel"]["py-api"]
 
 
@@ -215,9 +218,21 @@ def test_zip_name_prints_the_zip_of_a_platform() -> None:
     assert proc.stdout == f"{EXTENSION_ID}-{VERSION}-windows_x64.zip\n"
 
 
-def test_asset_names_are_sorted_and_number_five() -> None:
+def test_asset_names_are_the_five_painterly_assets() -> None:
     assert release.asset_names("painterly", "0.1.0") == [
         "SHA256SUMS",
+        "painterly-0.1.0-linux_x64.zip",
+        "painterly-0.1.0-macos_arm64.zip",
+        "painterly-0.1.0-source.tar.gz",
+        "painterly-0.1.0-windows_x64.zip",
+    ]
+
+
+def test_release_asset_names_are_sorted_and_number_six() -> None:
+    commit = "a" * 40
+    assert release.release_asset_names("painterly", "0.1.0", commit) == [
+        "SHA256SUMS",
+        f"embree-{commit}-source.tar.gz",
         "painterly-0.1.0-linux_x64.zip",
         "painterly-0.1.0-macos_arm64.zip",
         "painterly-0.1.0-source.tar.gz",
@@ -404,8 +419,9 @@ def test_write_notes_lists_every_hashed_file(tmp_path: Path) -> None:
     (tmp_path / "a.tar.gz").write_bytes(b"a")
     release.write_sha256sums(tmp_path)
     notes = tmp_path / "notes.md"
-    release.write_notes(notes, tmp_path, REPO_ROOT)
+    release.write_notes(notes, tmp_path, REPO_ROOT, EMBREE_COMMIT)
     text = notes.read_text(encoding="utf-8")
+    assert release.embree_source_tarball_name(EMBREE_COMMIT) in text
     rows = [
         f"| `{name}` | {(tmp_path / name).stat().st_size} | `{hashlib.sha256(data).hexdigest()}` |"
         for name, data in [("a.tar.gz", b"a"), ("b.zip", b"b")]
@@ -419,3 +435,400 @@ def test_write_notes_lists_every_hashed_file(tmp_path: Path) -> None:
         check=True,
     ).stdout.strip()
     assert head in text
+
+
+# --- Embree is pinned by commit and shipped as source
+# (REL.1 LICENCES-1, LICENCES-2, WORKFLOWS-1) ---
+
+WORKFLOWS = (
+    ".github/workflows/ci.yml",
+    ".github/workflows/wheels.yml",
+    ".github/workflows/release.yml",
+)
+
+
+def test_the_pin_is_a_full_commit_in_the_cmake_module() -> None:
+    assert len(EMBREE_COMMIT) == 40
+    text = (REPO_ROOT / "cmake" / "painterly_embree.cmake").read_text(encoding="utf-8")
+    assert f"GIT_TAG {EMBREE_COMMIT}" in text
+    assert "GIT_TAG v4.4.1" not in text
+
+
+# A workflow's Embree clone: `git clone ... RenderKit/embree.git <dir>`, then the checkout of that
+# directory: `git -C <dir> checkout --detach <40 hex>`.
+EMBREE_CLONE = re.compile(r"git clone\b[^\n]*?RenderKit/embree\.git\s+(\S+)")
+EMBREE_CHECKOUT = re.compile(r"git -C\s+(\S+)\s+checkout --detach\s+([0-9a-f]{40})\b")
+
+
+def _embree_clones_and_checkouts(text: str) -> tuple[list[str], list[tuple[str, str]]]:
+    return EMBREE_CLONE.findall(text), EMBREE_CHECKOUT.findall(text)
+
+
+@pytest.mark.parametrize("rel", WORKFLOWS)
+def test_every_embree_clone_checks_out_the_pinned_commit(rel: str) -> None:
+    """Mutant: a wrong checkout sha. Each workflow clones Embree once and checks out the pin."""
+    text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+    assert "--branch v4.4.1" not in text, rel
+    clones, checkouts = _embree_clones_and_checkouts(text)
+    assert len(clones) == 1, (rel, clones)
+    assert checkouts == [(clones[0], EMBREE_COMMIT)], rel
+
+
+def test_the_release_package_reads_the_directory_the_workflow_clones() -> None:
+    """release.yml hands the clone to `release.py package --embree-src`."""
+    text = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    clones, _ = _embree_clones_and_checkouts(text)
+    assert f"--embree-src {clones[0]} " in text
+
+
+@pytest.mark.parametrize("rel", (".github/workflows/ci.yml", ".github/workflows/wheels.yml"))
+def test_the_embree_cache_key_names_the_pinned_commit(rel: str) -> None:
+    text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+    keys = re.findall(r"^\s*key: (embree-src-\S+)$", text, re.MULTILINE)
+    assert keys == [f"embree-src-{EMBREE_COMMIT}"], rel
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def _fake_repo(path: Path, files: dict[str, bytes]) -> str:
+    """A git repository at ``path`` with one commit of ``files``; returns the commit id."""
+    path.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    for name, data in files.items():
+        target = path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        target.chmod(0o755 if name.endswith(".sh") else 0o644)
+    _git(path, "add", "-A")
+    _git(
+        path,
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "fake Embree",
+    )
+    return _git(path, "rev-parse", "HEAD").strip()
+
+
+FAKE_EMBREE_FILES = {
+    "LICENSE.txt": b"Apache License\n",
+    "common/a.h": b"int a;\n",
+    "kernels/b.cpp": b"int b;\n",
+    "tool.sh": b"#!/bin/sh\n",
+}
+
+
+@pytest.fixture
+def fake_embree(tmp_path: Path) -> tuple[Path, str, Path]:
+    """A fake Embree clone, and the source tarball written from its commit."""
+    repo = tmp_path / "embree"
+    commit = _fake_repo(repo, FAKE_EMBREE_FILES)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    return repo, commit, release.write_embree_source_tarball(repo, commit, out_dir)
+
+
+def _rewrite_embree(
+    source: Path,
+    target: Path,
+    commit: str,
+    *,
+    change: dict[str, bytes] | None = None,
+    drop: str | None = None,
+    comment: str | None = None,
+) -> None:
+    """Copy the Embree tarball ``source`` to ``target`` with one tampering applied."""
+    prefix = f"embree-{commit}/"
+    with tarfile.open(source, "r:gz") as tin:
+        pax = dict(tin.pax_headers)
+        members = [(m, tin.extractfile(m).read() if m.isreg() else None) for m in tin.getmembers()]
+    if comment is not None:
+        pax["comment"] = comment
+    with tarfile.open(target, "w:gz", format=tarfile.PAX_FORMAT, pax_headers=pax) as tout:
+        for member, data in members:
+            if member.isreg():
+                name = member.name[len(prefix) :]
+                if drop is not None and name == drop:
+                    continue
+                if change is not None and name in change:
+                    data = change[name]
+                info = tarfile.TarInfo(member.name)
+                info.mode = member.mode
+                info.size = len(data)
+                tout.addfile(info, io.BytesIO(data))
+            else:
+                tout.addfile(member)
+
+
+def test_embree_source_tarball_is_the_pinned_tree(fake_embree: tuple[Path, str, Path]) -> None:
+    repo, commit, tarball = fake_embree
+    assert tarball.name == release.embree_source_tarball_name(commit)
+    release.verify_embree_source_tarball(tarball, repo, commit)
+    with tarfile.open(tarball, "r:gz") as archive:
+        regular = [member for member in archive.getmembers() if member.isreg()]
+    assert len(regular) == len(FAKE_EMBREE_FILES)
+
+
+def test_embree_source_tarball_keeps_each_blob_byte_for_byte(
+    fake_embree: tuple[Path, str, Path],
+) -> None:
+    repo, commit, tarball = fake_embree
+    with tarfile.open(tarball, "r:gz") as archive:
+        for name, data in FAKE_EMBREE_FILES.items():
+            extracted = archive.extractfile(f"embree-{commit}/{name}")
+            assert extracted is not None and extracted.read() == data
+        assert archive.getmember(f"embree-{commit}/tool.sh").mode & 0o100
+
+
+def test_verify_embree_refuses_a_tampered_file(
+    fake_embree: tuple[Path, str, Path], tmp_path: Path
+) -> None:
+    repo, commit, tarball = fake_embree
+    tampered = tmp_path / "tampered.tar.gz"
+    _rewrite_embree(tarball, tampered, commit, change={"common/a.h": b"int a = 1;\n"})
+    with pytest.raises(release.ReleaseError, match="common/a.h"):
+        release.verify_embree_source_tarball(tampered, repo, commit)
+
+
+def test_verify_embree_refuses_a_missing_file(
+    fake_embree: tuple[Path, str, Path], tmp_path: Path
+) -> None:
+    repo, commit, tarball = fake_embree
+    tampered = tmp_path / "dropped.tar.gz"
+    _rewrite_embree(tarball, tampered, commit, drop="kernels/b.cpp")
+    with pytest.raises(release.ReleaseError, match="kernels/b.cpp"):
+        release.verify_embree_source_tarball(tampered, repo, commit)
+
+
+def test_verify_embree_refuses_another_commit(
+    fake_embree: tuple[Path, str, Path], tmp_path: Path
+) -> None:
+    repo, commit, tarball = fake_embree
+    tampered = tmp_path / "other.tar.gz"
+    _rewrite_embree(tarball, tampered, commit, comment="0" * 40)
+    with pytest.raises(release.ReleaseError, match="archived from commit"):
+        release.verify_embree_source_tarball(tampered, repo, commit)
+
+
+def test_write_embree_refuses_a_commit_the_repository_lacks(
+    fake_embree: tuple[Path, str, Path], tmp_path: Path
+) -> None:
+    repo, _, _ = fake_embree
+    with pytest.raises(release.ReleaseError):
+        release.write_embree_source_tarball(repo, "0" * 40, tmp_path)
+
+
+@pytest.mark.slow
+def test_embree_source_tarball_of_the_pinned_clone(tmp_path: Path) -> None:
+    """The real Embree commit, from the clone that ``PAINTERLY_EMBREE_SRC`` names.
+
+    The clone defaults to ``.cache/src/embree``, where CI and ``make.sh`` put it, as blender-it's
+    release test does. A clone without the pinned commit fails the test; it does not skip.
+    """
+    clone = Path(os.environ.get("PAINTERLY_EMBREE_SRC") or REPO_ROOT / ".cache" / "src" / "embree")
+    found = subprocess.run(
+        ["git", "-C", str(clone), "cat-file", "-e", f"{EMBREE_COMMIT}^{{commit}}"],
+        capture_output=True,
+        text=True,
+    )
+    if found.returncode != 0:
+        pytest.fail(
+            f"no Embree clone holds {EMBREE_COMMIT} under {clone}; set PAINTERLY_EMBREE_SRC"
+        )
+    tarball = release.write_embree_source_tarball(clone, EMBREE_COMMIT, tmp_path)
+    release.verify_embree_source_tarball(tarball, clone, EMBREE_COMMIT)
+
+
+# --- The dirty-tree refusal (REL.1 WORKFLOWS-2, narrowed by M8-FIX-REL1b) ---
+
+
+def test_check_clean_tree_passes_a_clean_repository(tmp_path: Path) -> None:
+    repo = tmp_path / "clean"
+    _fake_repo(repo, {"a.txt": b"a\n", "src/blender/addon/__init__.py": b"x\n"})
+    assert release.check_clean_tree(repo) == []
+
+
+def test_check_clean_tree_refuses_a_modified_tracked_file(tmp_path: Path) -> None:
+    repo = tmp_path / "dirty"
+    _fake_repo(repo, {"a.txt": b"a\n"})
+    (repo / "a.txt").write_bytes(b"changed\n")
+    with pytest.raises(release.ReleaseError, match="dirty"):
+        release.check_clean_tree(repo)
+
+
+# One untracked path per STAGED_PATHS entry, written out so that dropping an entry fails a test:
+# a directory entry gets a file inside it, a file entry is the file itself.
+UNTRACKED_STAGED_PATHS: dict[str, str] = {
+    "src": "src/blender/addon/new.py",
+    "cmake": "cmake/new.cmake",
+    "third_party": "third_party/cycles/new.h",
+    "tools": "tools/new.py",
+    "LICENSES": "LICENSES/new.txt",
+    "CMakeLists.txt": "CMakeLists.txt",
+    "pyproject.toml": "pyproject.toml",
+    "LICENSE": "LICENSE",
+    "THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+}
+
+
+def test_staged_paths_are_the_paths_the_release_reads() -> None:
+    """The wheel build runs tools/gen_svm_switch.py and tools/gen_fragment_units.py, so tools/
+    is read (src/cycles/CMakeLists.txt)."""
+    assert set(release.STAGED_PATHS) == set(UNTRACKED_STAGED_PATHS)
+    assert len(release.STAGED_PATHS) == len(UNTRACKED_STAGED_PATHS)
+
+
+@pytest.mark.parametrize("path", sorted(UNTRACKED_STAGED_PATHS.values()))
+def test_check_clean_tree_refuses_an_untracked_file_under_a_staged_path(
+    tmp_path: Path, path: str
+) -> None:
+    repo = tmp_path / "dirty"
+    _fake_repo(repo, {"a.txt": b"a\n"})
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"new\n")
+    with pytest.raises(release.ReleaseError, match="dirty") as raised:
+        release.check_clean_tree(repo)
+    assert f"?? {path}" in str(raised.value)
+
+
+def test_check_clean_tree_allows_an_untracked_file_under_tests_and_names_it(tmp_path: Path) -> None:
+    repo = tmp_path / "benchmark"
+    _fake_repo(repo, {"a.txt": b"a\n"})
+    (repo / "tests").mkdir()
+    (repo / "tests" / "bench.blend").write_bytes(b"blend\n")
+    assert release.check_clean_tree(repo) == ["tests/bench.blend"]
+
+
+def test_write_notes_names_the_untracked_files(tmp_path: Path) -> None:
+    (tmp_path / "a.zip").write_bytes(b"a")
+    release.write_sha256sums(tmp_path)
+    notes = tmp_path / "notes.md"
+    untracked = ["tests/bench.blend", "x y.txt"]
+    release.write_notes(notes, tmp_path, REPO_ROOT, EMBREE_COMMIT, untracked)
+    text = notes.read_text(encoding="utf-8")
+    assert (
+        " Untracked files outside the paths the release reads, in no asset: "
+        "`tests/bench.blend`, `x y.txt`.\n"
+    ) in text
+
+
+def test_write_notes_without_untracked_files_has_no_untracked_line(tmp_path: Path) -> None:
+    (tmp_path / "a.zip").write_bytes(b"a")
+    release.write_sha256sums(tmp_path)
+    notes = tmp_path / "notes.md"
+    release.write_notes(notes, tmp_path, REPO_ROOT, EMBREE_COMMIT)
+    assert "Untracked" not in notes.read_text(encoding="utf-8")
+
+
+def test_package_refuses_a_dirty_tree_before_it_writes_anything(tmp_path: Path) -> None:
+    repo = tmp_path / "dirty"
+    _fake_repo(repo, {"a.txt": b"a\n"})
+    (repo / "a.txt").write_bytes(b"changed\n")
+    out_dir = tmp_path / "release"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(RELEASE_TOOL),
+            "package",
+            "--blender",
+            str(tmp_path / "no-blender"),
+            "--wheel-dir",
+            str(tmp_path / "wheels"),
+            "--embree-src",
+            str(tmp_path / "embree"),
+            "--out-dir",
+            str(out_dir),
+            "--notes",
+            str(tmp_path / "notes.md"),
+            "--work-dir",
+            str(tmp_path / "work"),
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 1
+    assert proc.stderr.startswith("release: "), proc.stderr
+    assert "the working tree is dirty" in proc.stderr
+    assert not out_dir.exists()
+
+
+# --- The licence notices of what ships (REL.1 LICENCES-3, -4, -6, -8) ---
+
+NOTICES = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
+# The GCC Runtime Library Exception, version 3.1, as shipped by the GCC installation (libgcc's
+# COPYING.RUNTIME). The digest is of that text; an edit to
+# LICENSES/GCC-exception-3.1.txt changes it.
+GCC_EXCEPTION = REPO_ROOT / "LICENSES" / "GCC-exception-3.1.txt"
+GCC_EXCEPTION_SHA256 = "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74"
+# The smallpaint kernel citations: a kernel file that cites this upstream file
+# carries smallpaint's code.
+SMALLPAINT_CITATION = "smallpaint_painterly.cpp"
+
+
+def _notice_row(prefix: str) -> str:
+    rows = [
+        line for line in NOTICES.read_text(encoding="utf-8").splitlines() if line.startswith(prefix)
+    ]
+    assert len(rows) == 1, f"expected one notices row starting {prefix!r}, found {len(rows)}"
+    return rows[0]
+
+
+def test_the_gcc_runtime_exception_text_is_shipped() -> None:
+    assert GCC_EXCEPTION.is_file()
+    assert hashlib.sha256(GCC_EXCEPTION.read_bytes()).hexdigest() == GCC_EXCEPTION_SHA256
+    row = _notice_row("| libstdc++ and libgcc")
+    assert "GCC-exception-3.1" in row and "LICENSES/GCC-exception-3.1.txt" in row
+
+
+def test_the_smallpaint_row_names_every_file_that_cites_smallpaint() -> None:
+    """Every source of the shipped module under src/painterly that cites smallpaint is named.
+
+    The scan covers kernel, util and host files alike: a kernel header includes util headers
+    (math_double3.h, types_double3.h), and the host copies smallpaint's constants.
+    """
+    painterly = REPO_ROOT / "src" / "painterly"
+    cited = sorted(
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in painterly.rglob("*")
+        if path.suffix in (".h", ".cpp") and SMALLPAINT_CITATION in path.read_text(encoding="utf-8")
+    )
+    assert "src/painterly/util/math_double3.h" in cited, cited
+    row = _notice_row("| smallpaint |")
+    missing = [path for path in cited if path not in row]
+    assert not missing, "the smallpaint notices row does not name: " + ", ".join(missing)
+
+
+def test_the_release_workflows_write_fetch_logs_only_under_the_ignored_cache() -> None:
+    """Mutant: `tee fetch.log` in the repository root. `release.py package` refuses untracked files.
+
+    Each fetch_blender log path must sit under .cache/ (git-ignored), and the sed that reads the
+    path line must read the same file.
+    """
+    gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".cache/" in gitignore
+    for rel in (".github/workflows/release.yml", ".github/workflows/wheels.yml"):
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        logs = re.findall(r"fetch_blender\.py[^\n]*\| tee (\S+)", text)
+        assert logs, rel
+        for log in logs:
+            assert log == ".cache/fetch.log", (rel, log)
+            assert f'executable: //p" {log}' in text, rel
+
+
+def test_the_cycles_row_names_the_modified_colorspace_shim() -> None:
+    assert "util/colorspace.h" in _notice_row("| Cycles |")
+
+
+def test_the_embree_row_names_the_pinned_commit() -> None:
+    assert EMBREE_COMMIT in _notice_row("| Embree 4.4.1 |")

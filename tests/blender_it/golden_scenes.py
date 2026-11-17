@@ -459,6 +459,9 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     ),
     "gabor_2d": _batch_builder("golden_batch_21_scenes.py", "gabor_2d_scene"),
     "gabor_3d": _batch_builder("golden_batch_21_scenes.py", "gabor_3d_scene"),
+    # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
+    "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
+    "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
 }
 # V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
 # module imports bpy only in its builder, so its table loads here without a cycle.

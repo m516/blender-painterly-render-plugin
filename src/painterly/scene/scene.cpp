@@ -69,7 +69,8 @@ void PainterlyScene::clear()
    * rebuilds cycles_->dscene. */
   cycles_->shaders.clear();
   /* The images are the host scene's too: a new scene starts its indices at 0 (the pyi's
-   * contract). The next device update rebinds the kernel arrays to the new manager. */
+   * contract). The old manager is freed here, so the kernel's image arrays dangle until the next
+   * device_update rebinds them to the new manager. No render may start before that. */
   cycles_->image_manager = make_unique<ImageManager>();
   image_handles_.clear();
 }

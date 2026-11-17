@@ -23,10 +23,13 @@ from types import ModuleType
 
 import bpy
 
-# The Emission's Strength in both mixer scenes, for both emitters. Generated's ramp at Strength 1.0
-# reaches 0.9921875596046448 on a pixel centre (N6's probe), one float32 step above
-# DOMAIN_MAX = 0.9921875, so an emitter driven by Generated at 1.0 leaves the band's domain. At 0.5
-# each scene's radiance stays inside the domain: its bound is derived in its builder.
+# The Emission's Strength in both mixer scenes, for both emitters. At Strength 1.0 each scene leaves
+# the band's domain. The Mix scene's Generated emitter reaches 0.9921875596046448 on a pixel centre
+# (N6's probe) at fac 0, one float32 step above DOMAIN_MAX = 0.9921875. The Add scene's normalised
+# emitter's largest component reaches 1.0 at the corner (x, y) = (0, 0) of its Generated box, where
+# N = (0, 0, 1) (a supremum: the corner is not a pixel centre), and its constant emitter 0.75, so
+# their sum reaches 1.75. At 0.5 each scene's radiance stays inside the domain: its bound is derived
+# in its builder.
 EMISSION_STRENGTH = 0.5
 
 # The constant Emission Color of the second emitter, in each mixer scene (linear RGB, dyadic). The
@@ -146,7 +149,6 @@ def background_world() -> bpy.types.World:
         if world.name == WORLD_NAME:
             bpy.data.worlds.remove(world)
     world = bpy.data.worlds.new(WORLD_NAME)
-    world.use_nodes = True
     tree = world.node_tree
     for node in list(tree.nodes):
         tree.nodes.remove(node)

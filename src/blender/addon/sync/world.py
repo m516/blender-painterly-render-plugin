@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Blender's world → the core's background radiance (T5.3, SPEC §6).
 
-The background is the radiance a ray that misses every object sees. Until M6 it is one constant
-colour, read as Cycles reads a world (``intern/cycles/blender/shader.cpp:1772-1797``): the
-Background node linked to the Cycles World Output, as ``color · strength``. A world whose output
+The background is the radiance a ray that misses every object sees. A world whose node graph the
+node table can export is a node background (B8, :func:`sync_world`). Any other world falls back to
+one constant colour, read as Cycles reads a world
+(``intern/cycles/blender/shader.cpp:1772-1797``): the Background node linked to the Cycles World
+Output, as ``color · strength``. A world whose output
 has no shader linked is black. A node tree with no Cycles output is black too, since Cycles has no
 shader for the background then (``shader.cpp:1349``). Only a world with no node tree uses its
 viewport colour, and so does a world whose linked shader is not a Background (with a warning). No
@@ -20,6 +22,7 @@ from .material import (
     CYCLES_TARGET,
     SURFACE_INPUT,
     WarnOnce,
+    fallback_message,
     input_value,
     linked_node,
     rgb,
@@ -58,7 +61,8 @@ def world_radiance(world, warn) -> tuple[float, float, float]:
     if node.bl_idname != BACKGROUND:
         warn(
             f"Painterly: the world's shader node {node.name!r} ({node.bl_idname}) is not "
-            "supported before M6; the world's viewport colour is used"
+            "supported yet; the world's viewport colour is used: replace the node with a "
+            "Background node (see docs/install.md)"
         )
         return viewport_colour
     colour = rgb(input_value(node, "Color", warn))
@@ -118,7 +122,7 @@ def sync_world(scene_core, scene, world_override=None, stats=None, images=None) 
                 pending = tiled_image_messages(flat, images) + unprovided_output_messages(flat)
                 export_world(scene_core, flat, images)
             except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
-                record(f"{error}; {world.name} uses world.color")
+                record(fallback_message(error, f"the world {world.name!r}"))
             else:
                 for message in pending:
                     record(message)

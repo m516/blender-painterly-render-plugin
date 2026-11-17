@@ -30,10 +30,10 @@ COLOUR_CHANNELS = 3
 # float32. Experiment 012's reference ramp reaches 0.0038909316, which is 0.9921875 / 255: the
 # ramp's maximum output is the bound divided by the byte maximum below.
 DOMAIN_MAX = 0.9921875
-# The byte maximum: a byte b is b / BYTE_MAX (util/color.h:19-21, byte_to_float's b * (1 / 255);
-# util/color.h:10-16, float_to_byte's 255 * val). A definition, not a tuned value.
+# The byte maximum: a byte b is b / BYTE_MAX (util/color.h:19-22, byte_to_float's b * (1 / 255);
+# util/color.h:12-17, float_to_byte's 255 * val). A definition, not a tuned value.
 BYTE_MAX = 255
-# The sRGB transfer function, the decode of a scene_linear_srgb texel (util/color.h:63-68, the
+# The sRGB transfer function, the decode of a scene_linear_srgb texel (util/color.h:63-69, the
 # scalar color_srgb_to_linear). The linear segment's limit, its divisor, the offset of the power
 # segment, its divisor and its exponent are the sRGB definition's constants (IEC 61966-2-1).
 SRGB_LINEAR_LIMIT = 0.04045
@@ -162,7 +162,7 @@ def _check_reopen(golden: dict, scene: str) -> None:
 
 
 def _srgb_to_linear(value: float) -> float:
-    """The sRGB transfer function (util/color.h:63-68), in float64: the bound of a byte texel."""
+    """The sRGB transfer function (util/color.h:63-69), in float64: the bound of a byte texel."""
     if value <= SRGB_LINEAR_LIMIT:
         return value / SRGB_LINEAR_DIVISOR
     return ((value + SRGB_OFFSET) / SRGB_GAMMA_DIVISOR) ** SRGB_EXPONENT

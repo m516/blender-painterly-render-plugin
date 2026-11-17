@@ -76,9 +76,12 @@ class PainterlyCamera {
   void device_update(KernelPainterlyCamera &cam, double jitter) const;
 
   /* Fills the Cycles camera that the vendored TexCoord node reads (M6b B3, decision 6). Type, size
-   * and camera_to_world always; for a perspective or orthographic camera also rastertocamera and
-   * worldtondc (their chain is in camera.cpp). A smallpaint camera sets both rastertocamera and
-   * worldtondc to zero, whatever raster_to_camera holds. */
+   * and cameratoworld always, with Cycles' z flip (M8-FIX-CAMZ: Blender's camera looks along -z
+   * and Cycles' along +z, camera.cpp:393); for a perspective or orthographic camera also
+   * rastertocamera and worldtondc, in Cycles' conventions (bottom-left raster, z flipped; their
+   * chain is in camera.cpp). A smallpaint camera sets both rastertocamera and worldtondc to zero,
+   * whatever raster_to_camera holds. The beauty render never reads this camera
+   * (KernelPainterlyCamera). */
   void device_update_cycles(KernelCamera &cam) const;
 };
 

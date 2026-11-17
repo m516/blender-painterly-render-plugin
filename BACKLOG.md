@@ -3863,7 +3863,17 @@ Opus ruling (2026-11-04, after the first run):
 - Pin `windows-x64.zip` from the cached published `blender-5.2.2.sha256` (`3849d17a…b535`). The comment says it comes from
   Blender's published checksum file, cross-checked against no archive. Linux keeps its archive cross-check.
   `macos-arm64` stays unpinned, because no workflow fetches it, and the refusal message says so.
-- `tests/blender_it/test_release_package.py` joins allowedPaths: it expects six assets and passes `--embree-src`.
+- `tests/blender_it/test_release_package.py` joins Opus ruling (2026-11-04, after the second run):
+- `tests/blender_it/test_repo_index_client.py` joins allowedPaths. Its asset list is the six release assets
+  (`release_asset_names` with the pinned Embree commit).
+- The tests find Embree's clone through `PAINTERLY_EMBREE_SRC`, defaulting to `.cache/src/embree`. This host's `make.sh`
+  links MAIN's clone into every worktree, so `blender-it` runs from a fresh checkout. The commit message states the
+  precondition.
+- The macOS message's premise was wrong in the ruling, not in the code: `wheels.yml`'s coexistence leg does fetch
+  macos-arm64. Keep the accurate message; it supersedes the ruling's wording.
+- List the two exempt generators (`tools/gen_fragment_units.py`, `tools/gen_svm_switch.py`) in the commit message's
+  out-of-scope note.
+allowedPaths: it expects six assets and passes `--embree-src`., `tests/blender_it/test_repo_index_client.py`
 - `release.yml`'s header names the Embree source asset.
 - The 14 CMake/TOML files without SPDX (LICENCES-7) are out of scope: they are build configuration. Record that in the
   commit message.
@@ -3887,10 +3897,42 @@ Do:
 - LICENCES-5 (resolved, REL.1): the smallpaint row of `THIRD_PARTY_NOTICES.md` names the GUI archive's origin,
   https://users.cg.tuwien.ac.at/zsolnai/wp/wp-content/uploads/2014/02/smallpaint.zip ("Code (with GUI)", MIT per the page,
   sha256 matched 2026-11-04).
+- TQ7c follow-up (Opus, 2026-11-04): `test-py` and `test-slow` go back to depending on `build` only. CI's `make test`
+  must not fetch Blender. Only `test-blender` depends on `reference-blend` and exports `PAINTERLY_REQUIRE_REFERENCE_BLEND=1`.
+  The B11 parity tests fail when that variable is set and the `.blend` is missing; without the variable they skip with
+  the reason.
+- REL1a follow-up (Opus, 2026-11-04, after its landing): `release.py`'s dirty-tree refusal is too broad. The main
+  checkout keeps untracked files that are never committed (Micah's `tests/*.blend` benchmarks, local planning files),
+  so `blender-it` fails there with "the working tree is dirty", while it passes in clean worktrees. The refusal exists so
+  that no untracked file is swept into a zip (REL.1 WORKFLOWS-2). Refuse:
+  - any modified, added or deleted **tracked** file (`git status --porcelain --untracked-files=no`);
+  - any untracked file **inside the directories the release stages** (`src/blender/addon/`, and any other path
+    `build_extension.py` or the wheel build reads; list them in a comment).
+
+  Untracked files elsewhere are reported in the release notes' build line and are not refused. Tests: an untracked file
+  in the add-on refuses; one under `tests/` does not; a modified tracked file refuses.
+- REL1a's minor: `tests/core/test_release.py::test_embree_source_tarball_of_the_pinned_clone` defaults
+  `PAINTERLY_EMBREE_SRC` to `.cache/src/embree`, as the blender-it tests do, and fails (not skips) when the clone lacks
+  the pinned commit.
 - Tests: the message texts each warning test asserts change with them; one test asserts that no user-facing message
   contains "M6".
 Outcome: `CHECK`, `make test-blender` and `make blender-it` exit 0.
-allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`, `THIRD_PARTY_NOTICES.md`
+allowedPaths: `src/blender/addon/session.py`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `src/blender/addon/presets/painterly/render/smallpaint_reference.py`, `src/blender/addon/ui.py`, `docs/install.md`, `README.md`, `.github/workflows/release.yml`, `tools/release.py`, `tests/blender/test_sync_lights_materials.py`, `tests/blender/test_sync_node_materials.py`, `tests/blender/test_session_errors.py`, `tests/blender/test_ui_surface.py`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `tests/blender/test_reference_node_materials.py`, `tools/build_extension.py`, `tests/core/test_release.py`, `tests/blender_it/test_release_package.py`, `tests/blender_it/test_repo_index_client.py`
+
+## M8-FIX-REL1c: REL1b's non-blocking minors (after v1.0 if need be)
+Why: REL1b's verifiers (2026-11-05). Opus ruling: DOCS-2 is met by the Film checkbox's label ("Smallpaint Reference
+Scene") and install.md's "First render" text. Blender labels a preset from its file name, so renaming the preset file is
+optional.
+Do:
+- `tools/release.py`: STAGED_PATHS includes `tools/` (the wheel build runs `tools/gen_svm_switch.py` and
+  `gen_fragment_units.py`); fix the module docstring's dirty-tree rule; a test that pins each STAGED_PATHS entry (an
+  untracked file there refuses) and the release notes' untracked-file line.
+- A test of the B11 gate's missing-blend branch (`PAINTERLY_REQUIRE_REFERENCE_BLEND` set and no blend: fail; unset:
+  skip).
+- `docs/install.md`: the supported-node list names Group, Reroute and Frame.
+- Stale "Until M6" docstrings; the no-milestone test's bare lower bound gets its origin or goes.
+- Optional: rename the preset file to `smallpaint_reference_scene.py`.
+allowedPaths: `tools/release.py`, `tests/core/test_release.py`, `tests/blender/test_reference_node_materials.py`, `docs/install.md`, `src/blender/addon/sync/material.py`, `src/blender/addon/sync/world.py`, `tests/blender/test_sync_lights_materials.py`, `src/blender/addon/presets/painterly/render/`
 
 ## M8-VERSION: the 1.0.0 version commit (REL.1 WORKFLOWS-6; run last, before the dry-run tag)
 Do: one commit that sets 1.0.0 in `pyproject.toml`, `src/blender/addon/blender_manifest.toml` and `CMakeLists.txt`

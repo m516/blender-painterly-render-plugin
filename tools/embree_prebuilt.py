@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build a prebuilt Embree 4.4.1 for painterly, and prove it is compiled like the FetchContent one.
 
 Usage::
@@ -65,8 +67,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # The one source of truth for Embree's build configuration, shared by the root CMakeLists.txt, the
 # FetchContent path and this tool's build.
 CONFIG_FILE = REPO_ROOT / "cmake" / "painterly_embree_config.cmake"
-# The Embree release painterly pins (cmake/painterly_embree.cmake, GIT_TAG v4.4.1). Embree's install
-# puts its CMake package under lib/cmake/embree-<version>.
+# The Embree release painterly pins (cmake/painterly_embree.cmake: GIT_TAG is the commit of
+# tag v4.4.1). Embree's install puts its CMake package under lib/cmake/embree-<version>.
 EMBREE_VERSION = "4.4.1"
 EMBREE_PACKAGE_SUBDIR = f"lib/cmake/embree-{EMBREE_VERSION}"
 # The build type of every configure: `make build` uses Release, and the flags under test (-O3,

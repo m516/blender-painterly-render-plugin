@@ -126,8 +126,8 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_closures.cpp)
 # M6b N11: the lobe lists of the seven BSDF and emission nodes of batch 11 (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_11.cpp)
 
-# M6b N12: the lobe lists of the Mix and Add Shader and the world radiance of the Background node (cycles_svm,
-# cycles_scene).
+# M6b N12: the lobe lists of the Mix and Add Shader and the world radiance of the Background node
+# (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_12.cpp)
 
 # V1X-N14: the SVM cases of the five texture nodes of batch 14 (cycles_svm, which the case table is generated in).
@@ -157,6 +157,9 @@ target_sources(painterly_tests PRIVATE test_shader_api.cpp)
 # M6b B3: the ShaderData of a painterly hit (painterly/kernel/svm/shader_data.h), the Cycles arrays the device scene
 # fills for it, and the Texture Coordinate node evaluated on it (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_shader_data.cpp test_svm_tex_coord_hits.cpp)
+
+# M8-FIX-CAMZ: the Cycles camera of the Texture Coordinate node (its z sign and Window), device_update_cycles.
+target_sources(painterly_tests PRIVATE test_camera_cycles.cpp)
 
 # M6b B2: PainterlyScene's Cycles host scene and the shader manager in device_update (cycles_scene, cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_shader_manager.cpp)

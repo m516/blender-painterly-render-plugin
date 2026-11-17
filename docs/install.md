@@ -3,7 +3,7 @@
 Painterly is a render engine for Blender 5.2.0 or later, packaged as a Blender extension. Each release publishes one
 extension zip per platform on [GitHub Releases](https://github.com/m516/blender-painterly-render-plugin/releases), and a
 Blender remote repository that lists them, so Blender can install Painterly and keep it up to date. Painterly is free
-software (GPL-3.0-or-later); each release also publishes its complete source as `painterly-<version>-source.tar.gz`.
+software (GPL-3.0-or-later). Each release also publishes two source archives: `painterly-<version>-source.tar.gz`, the exact tracked tree of the release's commit (including `third_party/` and `LICENSES/`), and `embree-<commit>-source.tar.gz`, the exact tree of the Embree 4.4.1 commit (tag v4.4.1) that the module links statically. The GCC runtime that the Linux module links is not in either archive; its licence is `LICENSES/GCC-exception-3.1.txt`.
 
 | Platform | Blender's name | Release asset |
 |---|---|---|
@@ -64,6 +64,38 @@ Use this without online access, or to install a specific release.
 3. In **Edit → Preferences → Get Extensions**, open the header menu (⌄), choose **Install from Disk...** and select the
    zip.
 4. In **Properties → Render**, set **Render Engine** to **Painterly**.
+
+### First render
+
+1. Set **Render Engine** to **Painterly** (see the install steps above), then press **F12**.
+2. Painterly reads the scene in Blender's units by default: lights and emission are the ones you set in Blender. The
+   **Units** setting in the render panel can switch to smallpaint's scale, where 255 is white and watts are emission.
+3. The **Smallpaint Reference Scene** checkbox in the Film panel renders smallpaint's built-in GUI scene in place of
+   your scene. The **Smallpaint Reference** preset in the render properties header's preset menu sets the same switch.
+   It needs a square image, so set **Resolution X** and **Y** to the same value in **Output Properties → Format**
+   first. Blender's default 1920 × 1080 is not square, and the render stops with that
+   message.
+4. Painterly tells you about a problem in two places. A render that cannot start, such as a missing camera or a
+   non-square reference render, stops with an error report pop-up in Blender. A node or world shader that
+   Painterly does not support yet renders with a fallback and prints a warning to the system console: start Blender
+   from a terminal to see it, or on Windows choose **Window → Toggle System Console**. Each warning names the node and
+   says what to replace it with.
+
+### Supported nodes
+
+Painterly evaluates these nodes in materials and in the world. A node outside this list makes its material (or the
+world) fall back, with a warning that names it. Replace that node with one from the list.
+
+| Group | Nodes |
+|---|---|
+| Output | Material Output (its Cycles target), World Output |
+| Shaders | Principled BSDF, Diffuse BSDF, Glossy BSDF, Glass BSDF, Refraction BSDF, Transparent BSDF, Emission, Background, Mix Shader, Add Shader |
+| Textures | Image Texture |
+| Input | Texture Coordinate |
+| Converters | Value, RGB, Math, Vector Math, Color Ramp, RGB Curves, Mapping |
+| Layout | Group (node groups, with Group Input and Group Output, are expanded in place), Reroute, Frame |
+
+Interactive viewport rendering, and nodes outside this list, are planned for v1.x.
 
 ## Uninstall
 

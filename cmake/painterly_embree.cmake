@@ -37,10 +37,14 @@ include(FetchContent)
 
 # EXCLUDE_FROM_ALL: Embree's targets are built only as dependencies of painterly_embree's consumers, painterly_bvh and
 # _painterly.
+# GIT_TAG is a commit, not the tag v4.4.1 it names: a tag can be moved, a commit cannot (REL.1 LICENCES-2). The release
+# ships this commit's source as embree-<commit>-source.tar.gz (tools/release.py reads this line). Bump all of the
+# places that carry the commit together: this line, the clone commands of .github/workflows/ci.yml and wheels.yml, and
+# the release.yml package step.
 FetchContent_Declare(
   embree
   GIT_REPOSITORY https://github.com/RenderKit/embree.git
-  GIT_TAG v4.4.1
+  GIT_TAG f590db83ef6559387df7f6d8725c34fb7acf851d
   GIT_SHALLOW TRUE
   EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(embree)

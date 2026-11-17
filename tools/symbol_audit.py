@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Painterly Authors
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fail if _painterly leaks symbols or imports anything that could clash with Blender's process.
 
 Usage: symbol_audit.py <path-to-module-or-wheel> [--report {text,json}]

@@ -116,17 +116,18 @@ def property_active(settings, name: str) -> bool:
     return True if rule is None else rule(settings)
 
 
-def draw_property(layout, settings, name: str) -> None:
+def draw_property(layout, settings, name: str, text: str = "") -> None:
     """Draw one property of ``settings`` in a sub-layout that is inactive when it has no effect.
 
     Args:
         layout: the panel's layout.
         settings: the ``scene.painterly`` property group.
         name: the property name.
+        text: the label to show instead of the property's own name, when not empty.
     """
     sub = layout.column()
     sub.active = property_active(settings, name)
-    sub.prop(settings, name)
+    sub.prop(settings, name, text=text)
 
 
 def draw_socket_group(layout, settings, group: str) -> None:
@@ -215,7 +216,8 @@ class RENDER_PT_painterly_film(PainterlyButtonsPanel, bpy.types.Panel):
 
         draw_property(layout, settings, "units")
         draw_socket_group(layout, settings, "Film")
-        draw_property(layout, settings, "reference_scene")
+        # DOCS-2: the label says the switch replaces the Blender scene with smallpaint's own.
+        draw_property(layout, settings, "reference_scene", text="Smallpaint Reference Scene")
 
         # The display-referred mode reproduces smallpaint only under the display settings of
         # SPEC §8, and only in smallpaint units, and the engine never sets them itself, so the panel

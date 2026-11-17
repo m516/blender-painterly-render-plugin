@@ -6,7 +6,8 @@
 BSDF for the mirror and the glass sphere, and a Diffuse BSDF for the seven diffuse objects. The
 light stays a point light, and its ghost sphere is a constant emitter (SPEC §5). Seven tests pin
 that the node path (B8's export, through the SVM) and the constant path (M5's mapping, T5.3) give
-the same scene, and that the Emission node reproduces the constant light:
+the same scene, and that the Emission node reproduces the constant light (three more tests pin the
+missing-scene gate described below):
 
 - three export tests build each kind of surface material in memory and pin its exported node
   (the Cycles type, the parameters, the count of defaults, the lobe-relevant defaults and the link);
@@ -26,14 +27,19 @@ is B4's per-lobe work and, for the images, B9's golden harness (BRIEF.md:237-255
 test ``tests/blender_it/test_reference_blend.py`` decides the look against the oracle, and it says
 nothing about a node outside the three of this file.
 
-The image tests skip, with the reason "run `make reference-blend`", when the scene file is missing.
-The Blender tests need ``bpy`` (``make env-blender``), and ``conftest.py`` skips the whole file
-without it.
+The three build_scene tests need the scene file. When it is missing they fail, with the reason "run
+`make reference-blend`", if ``PAINTERLY_REQUIRE_REFERENCE_BLEND`` is set (``make test-blender`` sets
+it and depends on ``reference-blend``, TQ.7 TESTS-1), and skip with that reason otherwise, so
+``make test`` does not fetch Blender. The export tests build their materials with
+``tools/make_reference_scene.py``'s own functions, loaded by path, so a change to the generator
+fails them too. The Blender tests need ``bpy`` (``make env-blender``), and ``conftest.py`` skips the
+whole file without it.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 from types import ModuleType
 
@@ -52,6 +58,8 @@ from painterly import sync
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # `make reference-blend` writes the scene here (tools/make_reference_scene.py).
 BLEND_PATH = REPO_ROOT / "build" / "scenes" / "smallpaint_reference.blend"
+# `make test-blender` sets this: a missing scene then fails the B11 tests instead of skipping them.
+REQUIRE_BLEND_ENV = "PAINTERLY_REQUIRE_REFERENCE_BLEND"
 
 # The image side and the passes of the exact comparison (BRIEF.md:174): 100 px, 4 passes, and one
 # thread, because Session(core, 1) is one sequence (SPEC §3).
@@ -67,7 +75,10 @@ EMISSION_COLOUR = (1.0, 1.0, 1.0)
 # The fallback warnings of the constant path: one per material of the nine SPEC §9 surfaces, in the
 # names the generator gives them (``<object name>.material``, make_reference_scene.py). The tenth
 # object is the light, which takes no material from MaterialTable.
-FALLBACK_SUFFIX = " uses the constant mapping"
+FALLBACK_SUFFIX = (
+    "' uses constant values instead of its node graph: replace the node with a supported one "
+    "(see docs/install.md)"
+)
 MATERIAL_NAMES = (
     "sp_00_middle_sphere.material",
     "sp_01_right_sphere.material",
@@ -98,32 +109,32 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
     return module
 
 
-def _surface_material(kind: str):
-    """A material of one SPEC §9 surface kind, with the node of B11 step 5 linked to its output.
+# The generator that authors the reference scene: its material functions build the export tests'
+# materials, so a change to the generator changes what these tests export.
+generator = _load_by_path("make_reference_scene", REPO_ROOT / "tools" / "make_reference_scene.py")
 
-    The mirror and the glass are a Principled BSDF with ``Base Color`` (1, 1, 1), ``Roughness`` 0,
-    ``Metallic`` 1 (mirror) or ``Transmission Weight`` 1 with ``IOR`` 1.5 (glass). The diffuse
-    objects are a Diffuse BSDF with ``Color`` (0.4, 0.4, 1.2) and ``Roughness`` 0, which is the
-    blue sphere's ``cl/10`` (SPEC §9). Each node's BSDF output feeds the Material Output's Surface.
+
+def _surface_material(kind: str):
+    """A material of one SPEC §9 surface kind, built by the generator's own material functions.
+
+    The mirror and the glass are ``make_material`` with ``Metallic`` 1 (mirror) or
+    ``Transmission Weight`` 1 with ``IOR`` 1.5 (glass), both on the unit tint, so ``Base Color`` is
+    (1, 1, 1) and ``Roughness`` 0. The diffuse objects are ``make_diffuse_material`` with the blue
+    sphere's ``cl/10`` colour (SPEC §9), ``Roughness`` 0. Each node's BSDF output feeds the Material
+    Output's Surface.
     """
-    material = bpy.data.materials.new(f"b11 {kind}")
-    tree = material.node_tree
-    tree.nodes.clear()
-    output = tree.nodes.new("ShaderNodeOutputMaterial")
+    name = f"b11 {kind}"
     if kind == "diffuse":
-        node = tree.nodes.new("ShaderNodeBsdfDiffuse")
-        node.inputs["Color"].default_value = (0.4, 0.4, 1.2, 1.0)
-        node.inputs["Roughness"].default_value = 0.0
-    else:
-        node = tree.nodes.new("ShaderNodeBsdfPrincipled")
-        node.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
-        node.inputs["Metallic"].default_value = 1.0 if kind == "mirror" else 0.0
-        node.inputs["Roughness"].default_value = 0.0
-        if kind == "glass":
-            node.inputs["Transmission Weight"].default_value = 1.0
-            node.inputs["IOR"].default_value = reference.GLASS_IOR
-    tree.links.new(node.outputs["BSDF"], output.inputs["Surface"])
-    return material
+        return generator.make_diffuse_material(bpy, name, (0.4, 0.4, 1.2))
+    if kind == "mirror":
+        return generator.make_material(bpy, name, generator.UNIT_TINT, metallic=generator.PURE)
+    return generator.make_material(
+        bpy,
+        name,
+        generator.UNIT_TINT,
+        transmission=generator.PURE,
+        ior=reference.GLASS_IOR,
+    )
 
 
 def _export_of(material):
@@ -185,19 +196,46 @@ def test_the_diffuse_material_exports_one_diffuse_node() -> None:
     assert links == SURFACE_LINK
 
 
+def _require_blend(path: Path) -> None:
+    """Return if ``path`` exists; otherwise fail if ``REQUIRE_BLEND_ENV`` is set, else skip."""
+    if not path.exists():
+        message = f"run `make reference-blend` ({path} is missing)"
+        if os.environ.get(REQUIRE_BLEND_ENV):
+            pytest.fail(message)
+        pytest.skip(message)
+
+
+def test_a_missing_blend_fails_when_the_blend_is_required(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv(REQUIRE_BLEND_ENV, "1")
+    with pytest.raises(pytest.fail.Exception, match="make reference-blend"):
+        _require_blend(tmp_path / "missing.blend")
+
+
+def test_a_missing_blend_skips_when_the_blend_is_not_required(tmp_path, monkeypatch) -> None:
+    monkeypatch.delenv(REQUIRE_BLEND_ENV, raising=False)
+    with pytest.raises(pytest.skip.Exception, match="make reference-blend"):
+        _require_blend(tmp_path / "missing.blend")
+
+
+def test_a_present_blend_passes_the_gate(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv(REQUIRE_BLEND_ENV, "1")
+    present = tmp_path / "present.blend"
+    present.write_bytes(b"")
+    _require_blend(present)
+
+
 @pytest.fixture
 def reference_blend(addon):
-    """Open the generated reference scene and return its settings, or skip without the file.
+    """Open the generated reference scene and return its settings, or fail without the file.
 
     The ``addon`` fixture registers the add-on, which defines the PAINTERLY engine and
     ``scene.painterly``, so the file opens with its settings.
     """
-    if not BLEND_PATH.exists():
-        pytest.skip(
-            "run `make reference-blend` (build/scenes/smallpaint_reference.blend is missing)"
-        )
+    _require_blend(BLEND_PATH)
     bpy.ops.wm.open_mainfile(filepath=str(BLEND_PATH))
     bpy.context.view_layer.update()
+    # The generator pins the world to none (B11 ruling 5), so sync_world takes the constant branch.
+    assert bpy.context.scene.world is None, "the reference scene has a world"
     return bpy.context.scene.painterly
 
 
@@ -231,7 +269,7 @@ def test_the_node_material_scene_renders_bit_for_bit_like_the_constant_mapping(
     core_node = _sync(reference_blend, SyncStats())
     with monkeypatch.context() as patch:
         patch.setattr(material_module, "export_material", _raise_unknown)
-        with pytest.warns(UserWarning, match=FALLBACK_SUFFIX):
+        with pytest.warns(UserWarning, match="uses constant values instead of its node graph"):
             core_constant = _sync(reference_blend, SyncStats())
 
     combined_node, k_node = _render(core_node)
@@ -266,11 +304,14 @@ def test_the_constant_path_warns_once_per_material(reference_blend, monkeypatch)
     stats = SyncStats()
     with monkeypatch.context() as patch:
         patch.setattr(material_module, "export_material", _raise_unknown)
-        with pytest.warns(UserWarning, match=FALLBACK_SUFFIX):
+        with pytest.warns(UserWarning, match="uses constant values instead of its node graph"):
             _sync(reference_blend, stats)
 
     assert all(message.endswith(FALLBACK_SUFFIX) for message in stats.warnings)
-    names = [message.removesuffix(FALLBACK_SUFFIX).rsplit("; ", 1)[1] for message in stats.warnings]
+    names = [
+        message.removesuffix(FALLBACK_SUFFIX).rsplit("material '", 1)[1]
+        for message in stats.warnings
+    ]
     assert len(stats.warnings) == len(MATERIAL_NAMES) == 9
     assert sorted(names) == sorted(MATERIAL_NAMES)
     assert len(set(names)) == len(names)
