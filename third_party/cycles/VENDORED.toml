@@ -5949,3 +5949,59 @@ kind = "svm_case"
 anchor = "NODE_SET_DISPLACEMENT"
 upstream_lines = [269, 272]
 sha256 = "223f2be85baffcf42830c539f9bc85c5f8ef57d210f82a9a4e9393960f34b589"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MixNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MixNode"
+upstream_lines = [5466, 5501]
+sha256 = "107725b2bd7bc305ba46621d10b5f277b6050a89ebf5517022aefe3535ef11b7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.MixNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::MixNode"
+upstream_lines = [5503, 5503]
+sha256 = "d8b52d9b2cf8072a42d2d8ea0a9458995395b5ef6041fd6a7908e9d6fed96c2c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::constant_fold"
+upstream_lines = [5539, 5547]
+sha256 = "db219df4d7b58e18ef8dce62ddc0f064024188473512767ef451e67a1596d9bf"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::is_linear_operation"
+upstream_lines = [5549, 5561]
+sha256 = "580c356ef728fa3291594ccb107cff4a1613c53071da5f1b3def7b43f32bb781"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5505, 5530]
+sha256 = "f5a106f3ce55caf0550c891b1a63db9037ec38e75e8cc752c0f3733778760342"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5532, 5537]
+sha256 = "fd00b73cb9a348bdf6bd06749255012f326811f6a04be3cf77fc05aee45a6d0e"
