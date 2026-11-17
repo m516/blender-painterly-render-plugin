@@ -316,6 +316,13 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "gradient": _batch_builder("golden_batch_14_scenes.py", "gradient_scene"),
     "checker": _batch_builder("golden_batch_14_scenes.py", "checker_scene"),
     "brick": _batch_builder("golden_batch_14_scenes.py", "brick_scene"),
+    "magic_quarter_scale": _batch_builder("golden_batch_14_scenes.py", "magic_quarter_scale_scene"),
+    "wave_bands_quarter_scale": _batch_builder(
+        "golden_batch_14_scenes.py", "wave_bands_quarter_scale_scene"
+    ),
+    "wave_rings_quarter_scale": _batch_builder(
+        "golden_batch_14_scenes.py", "wave_rings_quarter_scale_scene"
+    ),
     # Batch 15 (N15): golden_batch_15_scenes.py, loaded by path when its scene is called.
     "geometry_position": _batch_builder("golden_batch_15_scenes.py", "geometry_position_scene"),
     "geometry_normal": _batch_builder("golden_batch_15_scenes.py", "geometry_normal_scene"),

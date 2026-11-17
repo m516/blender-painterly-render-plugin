@@ -10,9 +10,14 @@ per-pixel spread over the lever set.
 
 Run with Blender's own executable, from the repository root::
 
-    $BLENDER -b --factory-startup --python-exit-code 1 \\
+    $BLENDER -b --factory-startup --log "*" --log-level info --python-exit-code 1 \\
       --python experiments/012-2026-11-03-golden/measure_levers.py -- \\
       --out experiments/012-2026-11-03-golden/lever_set.json
+
+Since experiment 016 every render uses Cycles' SSE4.2 kernel and checks it from Cycles' log
+(``render_golden.render_cycles_sse42``), hence the log arguments. The committed ``lever_set.json``
+was measured before that change, with the AVX2 kernel Blender picks by default; re-run with the
+SSE4.2 kernel (Blender 5.2.2, run on 2026-11-16) writes a file byte-identical to this one.
 
 The output is byte-identical on every run: the renders are deterministic (fixed seeds, one sample),
 the statistics are exact float64 reductions of float32 values, and the JSON is written with fixed
@@ -93,7 +98,7 @@ def cycles_render(variant: dict[str, object], label: str) -> tuple[np.ndarray, o
     scene = golden.build(**variant)
     SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
     scene.render.filepath = str(SCRATCH_DIR / f"{label}-still")
-    pixels = render.render_pixels(SCRATCH_DIR, label, scene, golden.SIZE)
+    pixels = render.render_cycles_sse42(SCRATCH_DIR, label, scene, golden.SIZE)
     return pixels, scene
 
 
