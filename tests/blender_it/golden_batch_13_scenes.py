@@ -372,9 +372,13 @@ def voronoi_normalized_scene(**variant: object) -> bpy.types.Scene:
 # gaps" table of the V1X-N13 commit, so it is committed with it. With BATCH13 standing for
 # tests/blender_it/golden_batch_13_scenes.py, the commands are:
 #
-#   <blender> -b --factory-startup --python-exit-code 1 --python BATCH13 -- gaps <scene> <out_dir>
-#   <blender> -b --factory-startup --python-exit-code 1 --python BATCH13 -- scale-scan <out_dir>
+#   <blender> -b --factory-startup --log "*" --log-level info --python-exit-code 1 \
+#       --python BATCH13 -- gaps <scene> <out_dir>
+#   <blender> -b --factory-startup --log "*" --log-level info --python-exit-code 1 \
+#       --python BATCH13 -- scale-scan <out_dir>
 #
+# Every Cycles render uses Cycles' SSE4.2 kernel and checks it from Cycles' log
+# (render_golden.render_cycles_sse42, experiment 016), hence the log arguments.
 # `gaps` renders the scene for the golden rule (render_golden.py: Painterly and Cycles, golden.json,
 # cycles.npy, painterly.npy under <out_dir>/gold), then Cycles' reference and its ten lever renders
 # (golden_scenes.LEVERS, under <out_dir>/levers), and prints one JSON line. `scale-scan` renders
@@ -438,7 +442,8 @@ def measure_gap(scene_name: str, out_dir: Path) -> dict[str, object]:
         scene = builder(**variant)
         scene.render.filepath = str(levers_dir / f"{key}-still")
         np.save(
-            levers_dir / f"{key}.npy", render.render_pixels(levers_dir, key, scene, golden.SIZE)
+            levers_dir / f"{key}.npy",
+            render.render_cycles_sse42(levers_dir, key, scene, golden.SIZE),
         )
     reference = rule.scene_linear(np.load(levers_dir / "reference.npy"))[..., :3]
     stack = np.stack(
@@ -483,7 +488,7 @@ def scale_scan(out_dir: Path) -> list[dict[str, object]]:
     for exponent in range(0, 11):
         scene = noise_scale_scene(2.0**-exponent)
         scene.render.filepath = str(out_dir / f"scale-{exponent}-still")
-        pixels = render.render_pixels(out_dir, f"scale-{exponent}", scene, golden.SIZE)
+        pixels = render.render_cycles_sse42(out_dir, f"scale-{exponent}", scene, golden.SIZE)
         np.save(out_dir / f"scale-{exponent}.npy", pixels)
         records.append({"scale": 2.0**-exponent, "distinct_rgb": _distinct_rgb(pixels[..., :3])})
     return records

@@ -2,21 +2,39 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Render one golden scene with Cycles and with Painterly, inside Blender (B9).
 
-Run as a subprocess, with the ``--`` argument rule of ``run_reference.py``::
+Run as a subprocess, with the ``--`` argument rule of ``run_reference.py``, and with Blender's log
+at info level (``CYCLES_LOG_ARGS``), so that Cycles prints the kernel it ran::
 
-    <blender> -b --factory-startup --python-exit-code 1 --python render_golden.py -- \\
-        <scene> <out_dir>
+    <blender> -b --factory-startup --log "*" --log-level info --python-exit-code 1 \\
+        --python render_golden.py -- <scene> <out_dir>
 
 Steps:
 
 1. Build the scene from ``golden_scenes.GOLDEN_SCENES[<scene>]`` and save it as
    ``<out_dir>/<scene>.blend``.
-2. Render it with Cycles and read the float32 Render Result back (``cycles.npy``), then write
-   ``golden.json`` with the Cycles-side facts. This happens before any extension code, so a host
-   without the installed extension still records the Cycles half.
+2. Render it with Cycles' SSE4.2 kernel (``render_cycles_sse42``, below) and read the float32
+   Render Result back (``cycles.npy``), then write ``golden.json`` with the Cycles-side facts. This
+   happens before any extension code, so a host without the installed extension still records the
+   Cycles half.
 3. Enable the installed extension, re-open the saved ``.blend``, set Painterly's integrator sockets
    to ``PAINTERLY_KNOBS`` and render it (``painterly.npy``). The two engines therefore see the same
    file and differ only in the engine and in the knobs.
+
+**The reference kernel** (experiment 016, ``experiments/016-2026-11-04-svm-flags/README.md``,
+Conclusion). Blender ships two Cycles CPU kernels, AVX2 and SSE4.2 (named ``default``,
+``intern/cycles/device/cpu/kernel_function.h:54-65``), and picks AVX2 on a CPU that has it. The two
+differ on Noise by 9.44 band units on a constant input; Painterly's build equals the SSE4.2 kernel
+bit for bit on experiment 016's constant-input scenes. By that experiment's pre-stated decision,
+golden references are rendered with the SSE4.2 kernel: ``scene.cycles.debug_use_cpu_avx2 = False``.
+Cycles fixes its kernels once per process, in a function-local static
+(``intern/cycles/device/device.cpp:518``), at the first CPU device; the Cycles add-on makes that
+device (``engine.create``) before it syncs the debug flags (``engine.reset``), and syncs them only
+with the Cycles-debug and developer-UI preferences on (Blender's ``addons_core/cycles/engine.py``,
+``reset``). ``use_sse42_kernel`` therefore sets both preferences and the flag and calls
+``_cycles.debug_flags_update`` itself, as experiment 016's ``render_matrix.py`` did; it must run
+before the process's first Cycles render. Every CPU device logs ``Using <uarch> CPU kernels.``
+(``intern/cycles/device/cpu/device_impl.cpp:51-52``) at info level, so ``render_cycles_sse42``
+captures the render's output and fails unless that line reads ``Using default CPU kernels.``
 
 ``golden_scenes.py`` is loaded by path, because ``--python`` puts neither this directory nor the
 working directory on ``sys.path``. ``run_reference.py`` is the model for the read-back and for
@@ -27,6 +45,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -42,6 +61,16 @@ EXTENSION_MODULE = "bl_ext.user_default.painterly"
 # The engine id of the add-on (src/blender/addon/__init__.py, PainterlyRender.bl_idname).
 ENGINE_ID = "PAINTERLY"
 CYCLES_ENGINE_ID = "CYCLES"
+
+# Blender's log at info level in every category: Cycles writes "Using <uarch> CPU kernels." in its
+# category `cycles` at info level (experiment 016: a "cycles*" filter printed no Cycles line, "*"
+# did). A caller of this script passes these arguments to Blender before ``--python``.
+CYCLES_LOG_ARGS = ("--log", "*", "--log-level", "info")
+# The log line of Cycles' SSE4.2 CPU kernel, whose uarch name is "default"
+# (intern/cycles/device/cpu/kernel_function.h:54-65, device_impl.cpp:51-52).
+SSE42_KERNEL_LINE = "Using default CPU kernels."
+# The ending of every kernel line, whatever the kernel.
+KERNEL_LINE_SUFFIX = " CPU kernels."
 
 # The Render Result's channels: R, G, B and A (film.py:RGBA_CHANNELS).
 RGBA_CHANNELS = 4
@@ -143,6 +172,77 @@ def render_pixels(out_dir: Path, label: str, scene, size: int) -> np.ndarray:
         bpy.data.images.remove(image)
 
 
+def use_sse42_kernel(scene) -> None:
+    """Make Cycles use its SSE4.2 CPU kernel in this process (experiment 016's decision).
+
+    Sets the Cycles-debug and developer-UI preferences (so the Cycles add-on keeps syncing the
+    scene's debug flags) and ``scene.cycles.debug_use_cpu_avx2 = False``, then applies the flags
+    with ``_cycles.debug_flags_update``. Call it before the process's first Cycles render: Cycles
+    fixes its kernels at the first CPU device (module docstring).
+    """
+    import _cycles
+
+    prefs = bpy.context.preferences
+    prefs.experimental.use_cycles_debug = True
+    prefs.view.show_developer_ui = True
+    scene.cycles.debug_use_cpu_avx2 = False
+    _cycles.debug_flags_update(scene.as_pointer())
+
+
+def require_sse42_kernel(log: str) -> None:
+    """Fail unless ``log`` has Cycles' SSE4.2 kernel line and no other kernel line.
+
+    Raises:
+        RuntimeError: if no kernel line was printed (Blender started without ``CYCLES_LOG_ARGS``),
+            or a kernel line names another kernel.
+    """
+    lines = [line for line in log.splitlines() if line.rstrip().endswith(KERNEL_LINE_SUFFIX)]
+    if not lines:
+        raise RuntimeError(
+            f"Cycles printed no {KERNEL_LINE_SUFFIX.strip()!r} line, so the reference kernel is "
+            f"unverified; start Blender with {' '.join(CYCLES_LOG_ARGS)} before --python"
+        )
+    others = [line for line in lines if not line.rstrip().endswith(SSE42_KERNEL_LINE)]
+    if others:
+        raise RuntimeError(
+            f"the Cycles reference did not run the SSE4.2 kernel ({SSE42_KERNEL_LINE!r}): {others}"
+        )
+
+
+def render_cycles_sse42(out_dir: Path, label: str, scene, size: int) -> np.ndarray:
+    """``render_pixels`` with Cycles' SSE4.2 kernel, checked from Cycles' own log.
+
+    Sets the kernel (``use_sse42_kernel``), renders with this process's standard output and error
+    redirected to ``<out_dir>/<label>-cycles.log`` (Blender's log writes to the file descriptors,
+    not through Python), echoes that log back to standard error, and checks it with
+    ``require_sse42_kernel``.
+    """
+    use_sse42_kernel(scene)
+    log_path = out_dir / f"{label}-cycles.log"
+    sys.stdout.flush()
+    sys.stderr.flush()
+    saved = {fd: os.dup(fd) for fd in (1, 2)}
+    try:
+        with log_path.open("wb") as log_file:
+            for fd in saved:
+                os.dup2(log_file.fileno(), fd)
+            try:
+                pixels = render_pixels(out_dir, label, scene, size)
+            finally:
+                sys.stdout.flush()
+                sys.stderr.flush()
+                for fd, copy in saved.items():
+                    os.dup2(copy, fd)
+    finally:
+        for copy in saved.values():
+            os.close(copy)
+    log = log_path.read_text(encoding="utf-8", errors="replace")
+    sys.stderr.write(log)
+    sys.stderr.flush()
+    require_sse42_kernel(log)
+    return pixels
+
+
 # The images bpy makes for the session itself, which are not the scene's (the render result and
 # the viewer).
 SESSION_IMAGES = ("Render Result", "Viewer Node")
@@ -225,9 +325,10 @@ def main(argv: list[str]) -> int:
     # The still goes next to the other outputs, not into Blender's default directory.
     scene.render.filepath = str(out_dir / f"{name}-still")
 
-    cycles = render_pixels(out_dir, "cycles", scene, golden.SIZE)
+    cycles = render_cycles_sse42(out_dir, "cycles", scene, golden.SIZE)
     np.save(out_dir / "cycles.npy", cycles)
     meta = cycles_facts(scene, golden, name)
+    meta["cycles_debug_use_cpu_avx2"] = bool(scene.cycles.debug_use_cpu_avx2)
     meta["alpha_values"] = sorted({float(a) for a in cycles[..., 3].ravel()})
     meta["images_before_save"] = snapshot_before
     (out_dir / "golden.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")

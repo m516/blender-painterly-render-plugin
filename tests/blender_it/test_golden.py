@@ -25,6 +25,9 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENDER_GOLDEN = Path(__file__).with_name("render_golden.py")
+# Blender's log at info level, so render_golden.py can check from Cycles' log that the reference ran
+# Cycles' SSE4.2 kernel (render_golden.CYCLES_LOG_ARGS; experiment 016).
+CYCLES_LOG_ARGS = ("--log", "*", "--log-level", "info")
 # `make extension` writes the zip path here (tools/build_extension.py).
 ZIP_PATH_FILE = REPO_ROOT / "build" / "extension" / "zip_path.txt"
 
@@ -120,6 +123,7 @@ def test_texcoord_generated_meets_the_rule(tmp_path: Path) -> None:
             str(blender),
             "-b",
             "--factory-startup",
+            *CYCLES_LOG_ARGS,
             "--python-exit-code",
             "1",
             "--python",
@@ -133,6 +137,9 @@ def test_texcoord_generated_meets_the_rule(tmp_path: Path) -> None:
     )
 
     golden = json.loads((out_dir / "golden.json").read_text(encoding="utf-8"))
+    # The reference ran with Cycles' SSE4.2 kernel (experiment 016's decision; render_golden.py
+    # also checked Cycles' log line).
+    assert golden["cycles_debug_use_cpu_avx2"] is False
     cycles = np.load(out_dir / "cycles.npy")
     painterly = np.load(out_dir / "painterly.npy")
 
