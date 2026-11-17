@@ -1,0 +1,126 @@
+--- a/src/painterly/kernel/sample/sampler.h
++++ b/src/painterly/kernel/sample/sampler.h
+@@ -9,6 +9,8 @@
+ 
+ #include <cmath>
+ #include <cstdint>
++#include <cstdlib>
++#include <cstring>
+ 
+ #include "painterly/kernel/types.h"
+ #include "util/hash.h"
+@@ -84,6 +86,51 @@
+   return x - std::floor(x);
+ }
+ 
++
++/* DIAGNOSTIC SWITCHES (experiment 022, never committed). Environment, read once.
++ *  PP_STRIDE = fixed (default) | var     k_f = base + depth + 1 | k_f = *K (smallpaint's consumption)
++ *  PP_SHIFT  = perdim (default) | shared | none | hash   Cranley-Patterson shift per (pass, depth, dim) |
++ *              one shift (dim 0's) for all dims | no shift | u = per-draw hash (grain)
++ *  PP_U2     = same (default) | b3 | hash        what dim 1 (and 2) read: vdc(k_f) | radical inverse base 3 (5) | hash
++ *  PP_FRAME  = on (default) | off                spiral frame F applied to s in the Lambert cycles bounce
++ *  PP_K0     = hash (default) | zero             per-row/lane K0 hash, or K0 = 0
++ *  PP_SHIFT_PASSES = unset (default, per pass) | 0 (one shift per seed) | N (uint(pass / N)): the pass argument of the shift hash
++ *  PP_STRIDE=odd   row/lane stride and image-chain multiplier use (max_depth | 1) (experiment 023); the path's max_depth is unchanged */
++struct PainterlyProtoCfg {
++  int var_stride, shift, u2, frame_off, k0_zero;
++  int shift_passes;  /* -1 = unset (per pass), 0 = one shift per seed, N > 0 = uint(pass / N) */
++  int odd_stride;
++};
++inline const PainterlyProtoCfg &painterly_proto()
++{
++  static const PainterlyProtoCfg c = [] {
++    PainterlyProtoCfg r{0, 0, 0, 0, 0, -1, 0};
++    auto eq = [](const char *n, const char *v) { const char *e = std::getenv(n); return e && !std::strcmp(e, v); };
++    r.var_stride = eq("PP_STRIDE", "var");
++    r.shift = eq("PP_SHIFT", "shared") ? 1 : eq("PP_SHIFT", "none") ? 2 : eq("PP_SHIFT", "hash") ? 3 : 0;
++    r.u2 = eq("PP_U2", "b3") ? 1 : eq("PP_U2", "hash") ? 2 : 0;
++    r.frame_off = eq("PP_FRAME", "off");
++    r.k0_zero = eq("PP_K0", "zero");
++    r.odd_stride = eq("PP_STRIDE", "odd");
++    const char *sp = std::getenv("PP_SHIFT_PASSES");
++    r.shift_passes = sp ? std::atoi(sp) : -1;
++    return r;
++  }();
++  return c;
++}
++ccl_device_inline double painterly_proto_radical(uint64_t k, int b)
++{
++  double r = 0.0, f = 1.0 / b;
++  for (; k > 0; k /= uint64_t(b), f /= b) {
++    r += double(k % uint64_t(b)) * f;
++  }
++  return r;
++}
++ccl_device_inline uint64_t painterly_proto_base(uint64_t base, uint64_t K, int depth)
++{
++  return painterly_proto().var_stride ? K - uint64_t(depth) - 1u : base;
++}
++
+ /* SPEC §4, cycles-mode draw (bounce = cycles, and every lobe sampled in that mode): u_i =
+  * frac(vdc(k_f)
+  * + a_i), where a_i = rng_unit(seed, PURPOSE_BOUNCE_SHIFT, depth, i, 0, pass) is the per-pass
+@@ -94,9 +141,21 @@
+ ccl_device_inline double painterly_cycles_uniform(
+     const KernelPainterlyIntegrator &p, uint64_t k_f, int pass, int depth, uint dimension)
+ {
+-  const double x = painterly_vdc(k_f);
++  const PainterlyProtoCfg &c = painterly_proto();
++  if (c.shift == 3 || (dimension > 0 && c.u2 == 2)) {
++    return painterly_rng_unit(p.seed, 11u + dimension, uint(depth), uint(k_f), uint(k_f >> 32), uint(pass));
++  }
++  double x = painterly_vdc(k_f);
++  if (dimension > 0 && c.u2 == 1) {
++    x = painterly_proto_radical(k_f, dimension == 1 ? 3 : 5);
++  }
++  if (c.shift == 2) {
++    return x;
++  }
++  const uint shift_pass = c.shift_passes < 0 ? uint(pass) :
++                          c.shift_passes == 0 ? 0u : uint(pass / c.shift_passes);
+   const double a = painterly_rng_unit(
+-      p.seed, PURPOSE_BOUNCE_SHIFT, uint(depth), dimension, 0u, uint(pass));
++      p.seed, PURPOSE_BOUNCE_SHIFT, uint(depth), c.shift == 1 ? 0u : dimension, 0u, shift_pass);
+   return painterly_frac(x + a);
+ }
+ 
+@@ -112,7 +171,7 @@
+                                                  int lane_in_row,
+                                                  int pass)
+ {
+-  if (p.chain == CHAIN_IMAGE) {
++  if (p.chain == CHAIN_IMAGE || painterly_proto().k0_zero) {
+     return 0;
+   }
+   const uint lane = (p.chain == CHAIN_ROW) ? 0u : uint(lane_in_row);
+--- a/src/painterly/kernel/closure/bounce.h
++++ b/src/painterly/kernel/closure/bounce.h
+@@ -75,7 +75,8 @@
+ ccl_device_inline uint64_t painterly_bounce_base(
+     const KernelPainterlyIntegrator &p, int width, int height, int row, int col, int pass)
+ {
+-  const uint64_t max_depth = uint64_t(p.max_depth);
++  /* experiment 023: PP_STRIDE=odd uses max_depth | 1 as the stride (the path's max_depth is unchanged). */
++  const uint64_t max_depth = uint64_t(p.max_depth) | (painterly_proto().odd_stride ? 1u : 0u);
+   if (p.chain == CHAIN_IMAGE) {
+     /* SPEC §4: ((pass * H + row) * W + col) * max_depth; the image chain has K0 = 0 (SPEC §3). */
+     return ((uint64_t(pass) * uint64_t(height) + uint64_t(row)) * uint64_t(width) +
+@@ -107,7 +108,7 @@
+                                                  PainterlyRay *ray)
+ {
+   *K += 1;
+-  const uint64_t k_f = base + uint64_t(depth) + 1;
++  const uint64_t k_f = painterly_proto().var_stride ? *K : base + uint64_t(depth) + 1;
+   const double u1 = painterly_cycles_uniform(p, k_f, pass, depth, 0u);
+   const double u2 = painterly_cycles_uniform(p, k_f, pass, depth, 1u);
+ 
+@@ -117,7 +118,7 @@
+   const double phi = 2 * SMALLPAINT_PI * u2;
+   const double3 s = make_double3(std::cos(phi) * r, std::sin(phi) * r, z);
+ 
+-  double3 d = N + transform_direction_3x3(p.spiral_frame, s);
++  double3 d = N + (painterly_proto().frame_off ? s : transform_direction_3x3(p.spiral_frame, s));
+   /* Zero-length d (SPEC §4): the direction is N and the weight is 0, so no pow is evaluated. */
+   if (d.x == 0.0 && d.y == 0.0 && d.z == 0.0) {
+     ray->d = N;
