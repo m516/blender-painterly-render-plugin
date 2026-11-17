@@ -711,9 +711,10 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<KernelImageInfo> new_image_info(manager_info.begin(), manager_info.end());
   std::vector<std::shared_ptr<const ImageManager::Storage>> new_image_pixels(
       manager_pixels.begin(), manager_pixels.end());
-  /* The IES table of Scene.add_ies (V1X-NODES batch 29). Its last entry is the invalid table that
-   * an ies_light node with no slot reads (LightManager::absent_slot), so it is built with the
-   * slots. */
+  /* The IES table of Scene.add_ies (V1X-NODES batch 29): empty with no slot, as Cycles leaves it
+   * (LightManager::device_table). With slots, its last entry is the invalid table that an
+   * ies_light node with no slot reads (LightManager::absent_slot), so it is built with the slots.
+   */
   std::vector<float> new_ies = cycles_->light_manager->device_table();
 
   /* --- Commit. Nothing below throws: a vector move assignment is noexcept, set_bvh only swaps

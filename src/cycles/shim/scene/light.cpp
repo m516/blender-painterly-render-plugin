@@ -49,13 +49,19 @@ int LightManager::slot_count() const
   return int(slots_.size());
 }
 
-int LightManager::absent_slot() const
+int LightManager::absent_slot()
 {
+  absent_read_ = true;
   return int(slots_.size());
 }
 
 std::vector<float> LightManager::device_table() const
 {
+  /* No slot and no read of the absent slot: Cycles allocates nothing (device_update_ies,
+   * light.cpp:1631). */
+  if (slots_.empty() && !absent_read_) {
+    return {};
+  }
   /* The offset table: one entry per slot and the invalid table after them. */
   const int num_entries = int(slots_.size()) + 1;
   int packed_size = 0;
@@ -85,6 +91,7 @@ std::vector<float> LightManager::device_table() const
 void LightManager::clear()
 {
   slots_.clear();
+  absent_read_ = false;
 }
 
 CCL_NAMESPACE_END

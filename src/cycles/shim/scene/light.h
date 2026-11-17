@@ -46,11 +46,13 @@ class LightManager {
   /* The number of slots that add_ies has returned since the last clear(). */
   int slot_count() const;
 
-  /* The slot an ies_light node reads when it has none: the invalid table after the last slot. */
-  int absent_slot() const;
+  /* The slot an ies_light node reads when it has none: the invalid table after the last slot.
+   * Reading it records that the table is needed (absent_read_). */
+  int absent_slot();
 
-  /* The device table (device_update_ies, scene/light.cpp:1611-1657), with the invalid table last.
-   */
+  /* The device table (device_update_ies, scene/light.cpp:1611-1657). With no slot it is empty, as
+   * Cycles leaves the array unallocated (light.cpp:1631), unless an ies_light node has read the
+   * absent slot since the last clear(); then the invalid table is the only entry. */
   std::vector<float> device_table() const;
 
   /* Removes every slot. */
@@ -64,6 +66,9 @@ class LightManager {
     std::vector<float> packed;
   };
   std::vector<Slot> slots_;
+  /* True once absent_slot has been read since the last clear(): the invalid table is then uploaded
+   * even with no slot. */
+  bool absent_read_ = false;
 };
 
 CCL_NAMESPACE_END

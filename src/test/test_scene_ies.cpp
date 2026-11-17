@@ -280,6 +280,21 @@ TEST_CASE("scene ies: an invalid table and a node with no slot give 100 times St
   CHECK(evaluate_fac(absent_globals, absent_node, DIRECTIONS[3]) == 200.0f);
 }
 
+TEST_CASE("scene ies: no slot and no absent read gives an empty device table, as Cycles")
+{
+  /* device_update_ies allocates nothing without slots (scene/light.cpp:1631). The invalid table
+   * is uploaded only once an ies_light node reads the absent slot. */
+  unique_ptr<Scene> scene = make_scene();
+  LightManager &lights = *scene->light_manager;
+  CHECK(lights.device_table().empty());
+  CHECK(lights.absent_slot() == 0);
+  const std::vector<float> table = lights.device_table();
+  REQUIRE(table.size() == 1u);
+  CHECK(__float_as_int(table[0]) == -1);
+  lights.clear();
+  CHECK(lights.device_table().empty());
+}
+
 TEST_CASE("scene ies: a slot is set only on an IES light node")
 {
   unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
