@@ -9,9 +9,11 @@ Fresnel and Layer Weight read dot(wi, N), which is constant on B9's plane under 
 camera. Their scenes keep the flat plane (N exact in both engines) and vary wi instead: the plane is
 scaled up and seen by a perspective camera, so every pixel's ray meets it at its own angle. The
 smooth-sphere scene of batches 13-15's ruling 3 was measured first and misses the band, because
-Cycles stores smooth vertex normals octahedral-encoded in 16 bits per axis
-(``intern/cycles/util/types_normal.h:26-40``, ``blender/mesh.cpp:667-674``) and Painterly takes
-Blender's float32 corner normals: V1X-N18's commit message gives the numbers. Object Info's
+Cycles stores smooth corner normals octahedral-encoded in 16 bits per axis
+(``intern/cycles/util/types_normal.h:26-40``, ``blender/mesh.cpp:755-767``), and Painterly now
+round-trips its corner normals through the same encoding at device update (R4). The smooth-sphere
+scenes at the end of this module meet the band with that round trip; before it they missed it
+(V1X-N18's commit message gives the numbers). Object Info's
 Location and Camera Data's View Distance keep B9's scene as it is. Every scene keeps Cycles'
 radiance inside the band's domain [0, 0.9921875] (B9 rulings, "The band's domain"); each bound is
 derived in its builder.
@@ -247,3 +249,76 @@ def camera_view_distance_scene() -> bpy.types.Scene:
     tree.links.new(camera.outputs["View Distance"], scale.inputs[0])
     _emit(tree, scale.outputs["Value"])
     return scene
+
+
+# The smooth-sphere scenes (V1X-N18's ruling 3, re-measured for R4): a UV sphere of SPHERE_RADIUS
+# with SPHERE_SEGMENTS x SPHERE_RINGS faces, smooth-shaded, at the plane's location, under B9's
+# orthographic camera. Its radius equals the frame's half-width (ORTHO_SCALE / 2 = 1 is the half
+# width, so the sphere covers the frame: every pixel's ray meets it, since the frame's corner is at
+# distance sqrt(2) < 2). N . wi = sqrt(4 - r^2) / 2 over the frame, r = |(x, y)| <= 1, so it runs
+# from 0.866 at the rim to 1 at the centre. Cycles stores these corner normals packed (R4).
+SPHERE_RADIUS = 2.0
+SPHERE_SEGMENTS = 64
+SPHERE_RINGS = 32
+
+
+def _smooth_sphere_scene() -> bpy.types.Scene:
+    """B9's scene with the plane's mesh replaced by the smooth sphere; the material is kept."""
+    scene = _golden_scenes().build()
+    obj = scene.objects["GoldenPlane"]
+    material = obj.data.materials[0]
+    mesh = bmesh_sphere()
+    obj.data = mesh
+    obj.data.materials.append(material)
+    return scene
+
+
+def bmesh_sphere() -> bpy.types.Mesh:
+    """The smooth UV sphere mesh (SPHERE_RADIUS, SPHERE_SEGMENTS, SPHERE_RINGS), centred on 0."""
+    import bmesh
+
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(
+        bm, u_segments=SPHERE_SEGMENTS, v_segments=SPHERE_RINGS, radius=SPHERE_RADIUS
+    )
+    for face in bm.faces:
+        face.smooth = True
+    mesh = bpy.data.meshes.new("GoldenSphere")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return mesh
+
+
+def _sphere_tree() -> tuple[bpy.types.Scene, bpy.types.NodeTree]:
+    """The smooth-sphere scene and its emptied material tree."""
+    scene = _smooth_sphere_scene()
+    return scene, _empty_tree(scene)
+
+
+def smooth_sphere_fresnel_scene() -> bpy.types.Scene:
+    """Fresnel's Fac at IOR FRESNEL_IOR on the smooth sphere (N varies over the frame)."""
+    scene, tree = _sphere_tree()
+    fresnel = _node(tree, "ShaderNodeFresnel", "fresnel")
+    fresnel.inputs["IOR"].default_value = FRESNEL_IOR
+    _emit(tree, fresnel.outputs["Fac"])
+    return scene
+
+
+def _smooth_sphere_layer_weight_scene(output: str) -> bpy.types.Scene:
+    """One Layer Weight output at Blend LAYER_WEIGHT_BLEND on the smooth sphere."""
+    scene, tree = _sphere_tree()
+    weight = _node(tree, "ShaderNodeLayerWeight", "weight")
+    weight.inputs["Blend"].default_value = LAYER_WEIGHT_BLEND
+    _emit(tree, weight.outputs[output])
+    return scene
+
+
+def smooth_sphere_layer_weight_fresnel_scene() -> bpy.types.Scene:
+    """Layer Weight's Fresnel output on the smooth sphere."""
+    return _smooth_sphere_layer_weight_scene("Fresnel")
+
+
+def smooth_sphere_layer_weight_facing_scene() -> bpy.types.Scene:
+    """Layer Weight's Facing output on the smooth sphere."""
+    return _smooth_sphere_layer_weight_scene("Facing")

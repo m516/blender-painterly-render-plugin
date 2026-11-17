@@ -363,6 +363,15 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "attribute_fac": _batch_builder("golden_batch_20_scenes.py", "attribute_fac_scene"),
     # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
     "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
+    "smooth_sphere_fresnel": _batch_builder(
+        "golden_batch_18_scenes.py", "smooth_sphere_fresnel_scene"
+    ),
+    "smooth_sphere_layer_weight_fresnel": _batch_builder(
+        "golden_batch_18_scenes.py", "smooth_sphere_layer_weight_fresnel_scene"
+    ),
+    "smooth_sphere_layer_weight_facing": _batch_builder(
+        "golden_batch_18_scenes.py", "smooth_sphere_layer_weight_facing_scene"
+    ),
     "layer_weight_fresnel": _batch_builder(
         "golden_batch_18_scenes.py", "layer_weight_fresnel_scene"
     ),

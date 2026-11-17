@@ -535,6 +535,34 @@ TEST_CASE("painterly scene: tri_corner_normals stays null without corner normals
   CHECK(ds.globals().bvh == nullptr);
 }
 
+TEST_CASE("painterly scene: smooth corner normals are packed as Cycles packs them (R4)")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  /* A smooth triangle: its three corner normals differ, so each is packed (types_normal.h). */
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<int> tri_material = {material};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.6f, 0.0f, 0.8f, 0.0f, 0.6f, 0.8f};
+  const int mesh = scene.add_mesh(vertices, triangles, tri_material, normals, {}, {});
+  scene.add_object(mesh, IDENTITY_3X4_FLOAT, -1);
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  REQUIRE(ds.tri_corner_normals.size() == 9u);
+  /* Each decoded corner is unit length and within a few 16-bit quanta of its input. */
+  for (size_t c = 0; c < 3; c++) {
+    const float *in = normals.data() + 3 * c;
+    const float *out = ds.tri_corner_normals.data() + 3 * c;
+    for (size_t k = 0; k < 3; k++) {
+      CHECK(std::abs(out[k] - in[k]) <= 1e-4f);
+    }
+    CHECK(std::abs(out[0] * out[0] + out[1] * out[1] + out[2] * out[2] - 1.0f) <= 1e-5f);
+  }
+  /* The 0.6 corner is not exact after the round trip, so the packing took effect. */
+  CHECK(ds.tri_corner_normals[3] != 0.6f);
+}
+
 TEST_CASE("painterly scene: normal_to_world is painterly_normal_matrix of object_to_world")
 {
   PainterlyScene scene;
