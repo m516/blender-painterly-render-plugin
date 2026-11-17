@@ -800,14 +800,26 @@ def _native_wheels(directory: Path) -> dict[str, Path]:
 
 
 def _extension_zip(
-    path: Path, platform: str, wheels: dict[str, Path], assets: dict[str, bytes] | None
+    path: Path,
+    platform: str,
+    wheels: dict[str, Path],
+    assets: dict[str, bytes] | None,
+    build_id: str | None = None,
 ) -> Path:
     """An extension zip that passes every check of ``verify_extension_zip`` except the ones on
     the demo library: ``assets`` names the files to put under ``assets/``, or none when ``None``.
 
     The manifest is the source manifest with the wheel and platform keys, plus the generated
     table of Blender's ``--split-platforms`` build, exactly as ``build_extension`` writes it.
+    ``build_id.py`` is the build's stamp of this platform's wheel, unless ``build_id`` gives the
+    file's text instead.
     """
+    build_id_source = REPO_ROOT / release.ADDON_DIR / release.build_extension.BUILD_ID_MODULE
+    if build_id is None:
+        wheel_version = release.build_extension.parse_wheel_filename(wheels[platform].name).version
+        build_id = release.build_extension.stamp_build_id_text(
+            build_id_source, build_id_source.read_text(encoding="utf-8"), wheel_version
+        )
     with tempfile.TemporaryDirectory() as scratch:
         manifest = Path(scratch) / release.MANIFEST_NAME
         shutil.copyfile(REPO_ROOT / release.ADDON_DIR / release.MANIFEST_NAME, manifest)
@@ -832,6 +844,7 @@ def _extension_zip(
                 archive.writestr(f"{release.LICENCE_DIR}/{licence.name}", licence.read_bytes())
         addon_init = REPO_ROOT / release.ADDON_DIR / "__init__.py"
         archive.writestr("__init__.py", addon_init.read_bytes())
+        archive.writestr(release.build_extension.BUILD_ID_MODULE, build_id)
         for name, data in (assets or {}).items():
             archive.writestr(f"assets/{name}", data)
     return path
@@ -884,6 +897,46 @@ def test_verify_extension_zip_accepts_a_zip_with_the_demo_library(
         _demo_assets(tmp_path / "demo"),
     )
     assert fake_blender[-1][1:] == ["--command", "extension", "validate", str(zip_path)]
+
+
+@pytest.mark.parametrize(
+    "build_id",
+    [
+        # The build id of another version: a zip whose build_id.py is not its own wheel's.
+        'BUILD_ID: str | None = "0.0.0.dev0"\n',
+        # The source placeholder, which the build never ships.
+        "BUILD_ID: str | None = None\n",
+    ],
+    ids=["other-version", "placeholder"],
+)
+def test_verify_extension_zip_refuses_a_build_id_not_of_its_wheel(
+    tmp_path: Path, fake_blender: list[list[str]], build_id: str
+) -> None:
+    wheels = _native_wheels(tmp_path / "wheelhouse")
+    zip_path = _extension_zip(
+        tmp_path / "ext.zip", "linux-x64", wheels, assets=DEMO_ASSET_BYTES, build_id=build_id
+    )
+    with pytest.raises(release.ReleaseError, match="build_id.py is not the build id of"):
+        release.verify_extension_zip(
+            zip_path,
+            "linux-x64",
+            wheels,
+            REPO_ROOT,
+            tmp_path / "blender",
+            _demo_assets(tmp_path / "demo"),
+        )
+
+
+def test_build_id_check_accepts_the_stamp_of_the_zips_wheel(tmp_path: Path) -> None:
+    """The stamp of the wheel's version passes; the unstamped source text is refused."""
+    wheels = _native_wheels(tmp_path / "wheelhouse")
+    source = REPO_ROOT / release.ADDON_DIR / release.build_extension.BUILD_ID_MODULE
+    text = source.read_text(encoding="utf-8")
+    stamped = release.build_extension.stamp_build_id_text(source, text, VERSION)
+    wheel = wheels["windows-x64"]
+    release._check_build_id(tmp_path / "ext.zip", stamped.encode("utf-8"), source, wheel)
+    with pytest.raises(release.ReleaseError, match="is not the build id of"):
+        release._check_build_id(tmp_path / "ext.zip", text.encode("utf-8"), source, wheel)
 
 
 @pytest.mark.parametrize("name", sorted(DEMO_ASSET_BYTES))

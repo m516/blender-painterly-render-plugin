@@ -362,13 +362,22 @@ def _stamp_build_id(module: Path, wheels: Sequence[Path]) -> str:
         )
     (version,) = versions
     text = module.read_text(encoding="utf-8")
+    module.write_text(stamp_build_id_text(module, text, version), encoding="utf-8")
+    return version
+
+
+def stamp_build_id_text(module: Path, text: str, version: str) -> str:
+    """The source text of ``build_id.py`` with ``BUILD_ID`` set to ``version``.
+
+    This is the content the build generates for a wheel of that version: ``release.py`` compares
+    the zip's ``build_id.py`` with it, so the stamp is defined in one place.
+
+    Raises:
+        BuildError: if ``text`` does not hold the line ``BUILD_ID_LINE`` exactly once.
+    """
     if text.count(BUILD_ID_LINE) != 1:
         raise BuildError(f"{module}: expected the line {BUILD_ID_LINE!r} exactly once")
-    module.write_text(
-        text.replace(BUILD_ID_LINE, f"BUILD_ID: str | None = {json.dumps(version)}"),
-        encoding="utf-8",
-    )
-    return version
+    return text.replace(BUILD_ID_LINE, f"BUILD_ID: str | None = {json.dumps(version)}")
 
 
 def build_extension(

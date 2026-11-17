@@ -735,6 +735,27 @@ def add_demo_assets(zip_path: Path, assets_dir: Path) -> None:
             archive.write(assets_dir / name, arcname=f"{build_extension.ASSETS_DIR_NAME}/{name}")
 
 
+def _check_build_id(zip_path: Path, packaged: bytes, source_file: Path, wheel: Path) -> None:
+    """Check the zip's ``build_id.py`` against the build of ``wheel``, the wheel in the same zip.
+
+    The build writes the staged copy with ``BUILD_ID`` set to the wheel's version
+    (``build_extension.stamp_build_id_text``), so the packaged bytes must equal that text of the
+    source file for this wheel's version, and no other.
+
+    Raises:
+        ReleaseError: if the packaged file is not the build id of ``wheel``.
+    """
+    version = build_extension.parse_wheel_filename(wheel.name).version
+    expected = build_extension.stamp_build_id_text(
+        source_file, source_file.read_text(encoding="utf-8"), version
+    ).encode("utf-8")
+    if packaged != expected:
+        raise ReleaseError(
+            f"{zip_path.name}: {build_extension.BUILD_ID_MODULE} is not the build id of "
+            f"{wheel.name} (BUILD_ID {version!r}): it differs from the build of {source_file}"
+        )
+
+
 def verify_extension_zip(
     zip_path: Path,
     platform: str,
@@ -754,7 +775,9 @@ def verify_extension_zip(
        byte-equal to the repository's copy;
     4b. ``assets/`` holds both demo asset files, each byte-equal to its copy in ``assets_dir``;
     5. every other member is an add-on file with equal bytes, and ``__init__.py`` is there (a
-       subset check: ``paths_exclude_pattern`` may leave add-on files out, never add foreign ones);
+       subset check: ``paths_exclude_pattern`` may leave add-on files out, never add foreign ones).
+       ``build_id.py`` is generated, not copied: its bytes are the build's stamp of the wheel in
+       this zip (``_check_build_id``);
     6. ``blender --command extension validate`` exits 0. A zip without its wheel validates, which
        is why checks 3 to 5 exist.
     """
@@ -837,6 +860,10 @@ def verify_extension_zip(
             source_file = addon_dir / member
             if not source_file.is_file():
                 raise ReleaseError(f"{zip_path.name}: {member} is not an add-on file")
+            if member == build_extension.BUILD_ID_MODULE:
+                # Generated, not copied: the build stamps the bundled wheel's version into it.
+                _check_build_id(zip_path, archive.read(member), source_file, wheels[platform])
+                continue
             if archive.read(member) != source_file.read_bytes():
                 raise ReleaseError(f"{zip_path.name}: {member} differs from {source_file}")
         if "__init__.py" not in names:
