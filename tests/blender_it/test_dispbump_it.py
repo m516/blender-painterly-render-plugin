@@ -23,8 +23,13 @@ mean (R, G, B), Holm-corrected at ``ALPHA = 0.01``. Three decisions are made, an
 - the displaced Painterly image is not rejected against the displaced Cycles image on any key (the
   claim of the card);
 - power, in Painterly: the flat control (the same plane with Displacement Scale 0, so the bump is
-  zero) is rejected against the displaced image on at least one key, by a one-sided paired
-  sign-flip test over the same seeds 1 to 8 (flat minus displaced, direction fixed in advance);
+  zero) is rejected against the displaced image on the one key ``POWER_KEY`` (the interior mean of
+  the red channel), by a one-sided paired sign-flip test over the same seeds 1 to 8 (flat minus
+  displaced, direction fixed in advance). The power check uses one key, not three, because the
+  grey scene makes the three channels identical: the plane is grey and the light is white, so the
+  R, G and B means are the same statistic by construction (decided from the scene's construction,
+  not from any p-value). Holm over three copies of one statistic would only divide ``ALPHA`` by
+  three;
 - power, in Cycles: the same rejection on Cycles' own renders.
 
 The power decisions show that the test can see the displacement in each engine. Without them a pass
@@ -119,6 +124,11 @@ CAMERA_LOCATION = (0.0, 0.0, 5.0)
 # The keys: the interior mean of each colour channel.
 KEYS = ("mean.r", "mean.g", "mean.b")
 CHANNELS = {"mean.r": 0, "mean.g": 1, "mean.b": 2}
+# The one key of the Painterly power check. The scene is grey under a white emissive quad, so the
+# channel means are the same statistic by construction (decided from the scene, not from a
+# p-value); Holm over three copies of one statistic would only divide ALPHA by three. The claim
+# keeps all KEYS.
+POWER_KEY = "mean.r"
 ENGINES = ("painterly", "cycles")
 SCALES = {"displaced": DISPLACEMENT_SCALE, "flat": FLAT_SCALE}
 
@@ -406,13 +416,14 @@ def _rejected_keys(result: ensemble.Comparison) -> list[str]:
 def _paired_power(
     flat: list[dict[str, float]], displaced: list[dict[str, float]]
 ) -> ensemble.Comparison:
-    """One-sided paired sign-flip test of 'flat is brighter than displaced', per key, Holm at ALPHA.
+    """One-sided paired sign-flip test of 'flat is brighter than displaced' on POWER_KEY at ALPHA.
 
     ``flat[i]`` and ``displaced[i]`` are renders of the same seed (seed i + 1), so they share their
     random numbers and the per-seed difference cancels the sampling noise. The direction is fixed in
-    advance, from Cycles' sign and the physics (see the module docstring).
+    advance, from Cycles' sign and the physics (see the module docstring). One key, so Holm divides
+    nothing (see POWER_KEY).
     """
-    return ensemble.paired_sign_flip_pvalues(flat, displaced, KEYS, "greater", alpha=ALPHA)
+    return ensemble.paired_sign_flip_pvalues(flat, displaced, [POWER_KEY], "greater", alpha=ALPHA)
 
 
 @pytest.mark.slow
