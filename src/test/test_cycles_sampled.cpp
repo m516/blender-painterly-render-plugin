@@ -442,4 +442,66 @@ TEST_CASE(
   CHECK(p_w_exact);
 }
 
+TEST_CASE(
+    "smallpaint selection of a node material: the Rec.709 luma of the lobe weight, never the "
+    "closure sample_weight (V1X-GLOSSY-FIXES, SPEC §6)")
+{
+  // The same Principled as the cycles case above (black Specular Tint): its glossy lobe has
+  // weight 0, so its luma is 0 and smallpaint never chooses it, while its Cycles sample_weight is
+  // positive. A mutant that selects by select_weights in smallpaint mode would choose it.
+  const unique_ptr<Scene> scene = make_scene();
+  add_principled_shader(*scene, make_float3(0.0f, 0.0f, 0.0f));
+  compile(*scene);
+  Evaluation e;
+  evaluate(*scene, 0, false, e);
+  REQUIRE(e.material.num_lobes == 2);
+
+  int k = -1;
+  for (int i = 0; i < e.material.num_lobes; i++) {
+    const int c = e.material.closure[i];
+    if (c >= 0 && painterly_cycles_sampled(e.sd.closure[c].type)) {
+      k = i;
+    }
+  }
+  REQUIRE(k >= 0);
+  REQUIRE(e.material.select_weight[k] > 0.0);
+  CHECK(e.material.lobes[k].weight.x == 0.0);
+  CHECK(e.material.lobes[k].weight.y == 0.0);
+  CHECK(e.material.lobes[k].weight.z == 0.0);
+
+  // Rec.709 luma of each lobe weight, written out here from SPEC §6 (0.2126, 0.7152, 0.0722).
+  double luma[2];
+  for (int j = 0; j < 2; j++) {
+    const double3 w = e.material.lobes[j].weight;
+    luma[j] = 0.2126 * w.x + 0.7152 * w.y + 0.0722 * w.z;
+  }
+  const double total = luma[0] + luma[1];
+  REQUIRE(total > 0.0);
+  CHECK(luma[k] == 0.0);
+
+  PainterlyGlobalsCPU kg{};
+  KernelPainterlyData data{};
+  data.integrator.bounce = BOUNCE_SMALLPAINT;
+  data.integrator.seed = 12345u;
+  kg.data = &data;
+
+  // Selection with the closure sample weights passed in (as the cycles path does): smallpaint
+  // must ignore them and pick by luma, with p_k = luma_k / total exactly.
+  bool p_exact = true;
+  bool glossy_never = true;
+  int chosen_other = 0;
+  for (int row = 0; row < 512; row++) {
+    for (int col = 0; col < 512; col++) {
+      const PainterlyLobeChoice c = painterly_choose_lobe(
+          &kg, e.material.lobes, e.material.num_lobes, row, col, 0, 0, e.material.select_weight);
+      p_exact = p_exact && c.index >= 0 && c.index < 2 && c.p == luma[c.index] / total;
+      glossy_never = glossy_never && c.index != k;
+      chosen_other += c.index != k ? 1 : 0;
+    }
+  }
+  CHECK(p_exact);
+  CHECK(glossy_never);
+  CHECK(chosen_other > 0);
+}
+
 CCL_NAMESPACE_END

@@ -273,3 +273,94 @@ E (step 6, Beckmann r 0.3): OPEN. Candidate 3 done: the background is exactly 1.
 the sphere centre is exactly 1.0 (not the cause). Candidates 1 (offline sampler vs eval quadrature) and 2 (samples with
 dot(wo, Ng) <= 0) were not run in this pass. The Beckmann key (+2.1e-5 relative) is the only rejected key and is
 reported for Opus's ruling; the key list and alpha are unchanged.
+
+## Results (glossy4, Haiku worker, on 11e58d1)
+
+E, step 6, candidates 1 to 3 (Beckmann r 0.3). Not committed: the offline probe was a scratch doctest in
+`src/test/test_cycles_sampled.cpp`, removed before the commit. Its integrand is `eval` from
+`bsdf_microfacet_beckmann_eval` (`bsdf_microfacet.h:1171-1177`), which already contains cos(wo) (it is
+f_r * cos(wo) / (1 + lambda_I + lambda_O) * D/(4 cos_I)), so the directional albedo is the plain integral of
+`eval` over the hemisphere, not of `eval * cos(wo)`. Sampler: `bsdf_microfacet_beckmann_sample` on a 2048 x 2048
+midpoint grid of (u1, u2), rejected samples counted as 0 as the integrator does. Eval: 8000 x 512 midpoints on the
+hemisphere. Ratio column is S(sampler) / I(eval) - 1; se is the sampler's standard error relative to I.
+
+| theta_i (deg) | S sampler | I eval | rel | se | rejected (label NONE) |
+|---|---|---|---|---|---|
+| 0 to 50 (every 5) | 1.000000000 | 0.99999987 to 1.00000010 | within +-1.4e-7, no trend | 0 | 0 |
+| 55 | 1.000000000 | 0.999998803 | +1.2e-6 | 0 | 0 |
+| 60 | 0.999993940 | 0.999970405 | +2.35e-5 | 1.4e-7 | 0 |
+| 65 | 0.999669729 | 0.999612192 | +5.76e-5 | 5.1e-6 | 0 |
+| 70 | 0.996817902 | 0.996818823 | -9.2e-7 | 2.2e-5 | 0.147 % |
+| 75 | 0.983567235 | 0.983566802 | +4.4e-7 | 5.3e-5 | 0.840 % |
+| 80 | 0.947760793 | 0.948047766 | -3.0e-4 | 9.8e-5 | 2.93 % |
+| 85 | 0.913459302 | 0.914078210 | -6.8e-4 | 1.3e-4 | 4.44 % |
+
+Mechanism: the vendored Beckmann `lambda` (`bsdf_microfacet.h:610-611`) is exactly 0 when alpha^2 tan^2 < 0.39
+(alpha = 0.3^2 = 0.09, so tan theta < 7 everywhere below 81.9 degrees), so the eval/pdf ratio is exactly 1 on
+most samples (the per-sample sd printed as 0 up to 55 degrees). The mismatch comes from the VNDF sampler's
+erf/inverse-erf approximations against the pdf and eval, which use the approximate lambda, and it appears where
+the outgoing directions are grazing (55 to 65 degrees). Disc-weighted over the eroded mask (only theta up to 70
+degrees: erosion of 3 px on a 100 px sphere leaves sin(theta) <= 0.94), the mean of rel is about +6e-6 (sign:
+sampler above eval, the same sign as Painterly over Cycles). The whole-disc weighted value, theta up to 85, is
+-1.2e-5, dominated by the rejected grazing samples. So the sampler/eval mismatch is real, has the sign of E, and is of
+the order of E's 2.1e-5, but is concentrated at 55 to 65 degrees and is smaller on the eroded mask on average.
+
+1b, rejected samples: the sampler returns LABEL_NONE when `(cos_NgO < 0) != do_refract` or `(cos_NO < 0) !=
+do_refract` (`bsdf_microfacet.h:864-866`, reflection only here), so every accepted sample has dot(wo, Ng) > 0, and the
+rejected ones carry no eval. Their share is 0 up to 65 degrees and grows to 4.4 % at 85 degrees. Painterly:
+`painterly_cycles_sampled_bounce` returns false (`cycles_sampled.h:120`), the path ends with the hit emission
+(0 in the furnace). Cycles: `shade_surface.h:935-938` terminates the path on LABEL_NONE. Both give zero, so the
+rejection does not differ between the renderers.
+
+Step 2 (ruling): the furnace world's `sampling_method` was set to NONE in the `SPHERE_SCRIPT` of
+`test_cycles_glossy.py` (the saved blend reads `NONE`, Blender 5.2.2). The glossy test was then run once in
+the foreground, alone: 102.5 s (Painterly bounce = cycles 31.8 s, bounce = smallpaint 27.7 s, Cycles 28.6 s).
+Result: beckmann.r0.3 still rejected, p = 3.0518e-5, ratio 1.0000211. Every other key is unchanged to the
+printed digits. The per-key values with NONE (bounce = cycles, 16 seeds, Holm over 9 keys, alpha 0.01):
+
+| key | ratio | p |
+|---|---|---|
+| ggx.r0.1 | 1.0000021 | 0.20715 |
+| ggx.r0.3 | 1.0000539 | 0.08466 |
+| ggx.r0.7 | 0.9993402 | 0.40781 |
+| multi_ggx.r0.7 | 0.9994204 | 0.46262 |
+| beckmann.r0.3 | 1.0000211 | 3.0518e-5 (rejected) |
+| ashikhmin.r0.3 | 1.0002135 | 0.10480 |
+| principled.metal.r0.5 | 1.0000973 | 0.52551 |
+| principled.dielectric.r0.5 | 1.0000185 | 0.35770 |
+| principled.tint0.r0.3 | 0.9999974 | 0.87515 |
+
+bounce = smallpaint rejected on all 9 keys (p = 3.0518e-5 each). The lag report ran and printed (it is not asserted):
+S(1..16) Painterly 0.732, 0.509, 0.274, 0.182, 0.095; Cycles 0.658, 0.468, 0.247, 0.177, 0.089 (pixel pairs at lag 1
+6930 per axis).
+
+Why the ruling did not change the reference: a single seed of the Beckmann furnace rendered with
+`sampling_method` AUTOMATIC and with NONE (512 samples, EXR, the same blend otherwise) is bit-identical (max |diff| =
+0.0 over the image, mean 0.99919079). So the world's light sampling does not enter this scene's Cycles render, and
+the MIS blend is not the source of E. The test's setting was reverted, so the committed reference is the one of
+11e58d1. With the Cycles image equal to its BSDF-only estimate (the sampler mean S), Painterly and Cycles estimate
+the same quantity, and the offline sampler/eval mismatch above cannot by itself produce the +2.1e-5. E stays open:
+candidate 2 (Painterly's ray after the bounce: origin offset, the sampled wo against the faceted normal) and the
+Cycles side's shading normal are not yet measured. Ruling requested from Opus: how the Beckmann key should be
+compared, or whether E is a Painterly defect to find.
+
+Step 3, selection pinned in smallpaint: a doctest in `src/test/test_cycles_sampled.cpp`, "smallpaint selection of a
+node material: the Rec.709 luma of the lobe weight, never the closure sample_weight". The Principled with black
+Specular Tint: the glossy lobe has weight 0 (luma 0) and a positive sample_weight; `painterly_choose_lobe` with
+`select_weight` passed in `bounce = smallpaint` gives p_k = luma_k / total exactly over 512 x 512 pixels, and never
+chooses the glossy lobe. It passes at 1692160 + this commit (13 assertions in the filtered run).
+
+Mutants (scratch edits, applied and reverted with git checkout; each file touched after the revert):
+- (b) `painterly_lobe_select_weight` uses `select_weights` in smallpaint too (drop `&& bounce == BOUNCE_CYCLES`):
+  the new smallpaint doctest fails at `test_cycles_sampled.cpp:502` (CHECK p_exact) and `:503` (CHECK glossy_never).
+  The oracle parity test was not the discriminator: its materials pass `nullptr`.
+- (c) the colour divided by a lobe-weight probability (`chosen.weight / (select(w_k) / sum select(w_j))`) while p is
+  from select_weights: the cycles doctest fails at `test_cycles_sampled.cpp:420` (CHECK weight_exact).
+- Not run in this pass: (a), (d), (e) of step 7.
+
+Select test (step 5, unchanged): `tests/blender_it/test_cycles_select.py` passes in 14.1 s, p = 0.242157, not
+rejected, variance ratio 453.3 (16 seeds, n = 16 sign-flip, Holm, alpha 0.01).
+
+Verification of this commit: `make.sh build` (ok), the two slow tests above, the filtered doctests above. Not run:
+`make.sh lint` on this tree, the full `check`, `test-blender`, `blender-it`, `vendor-check`, `audit` (the coordinator
+gates the head).
