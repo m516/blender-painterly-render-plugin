@@ -195,6 +195,187 @@ stroke_like False and row_locked False in 4 of 4; the smallpaint split-half self
 False in 4 of 4. Before the geometry reference and the Bonferroni split, the same self-check failed on 2 of 4 scenes.
 The intervals are the numbers a draw must reach; they are scene-specific (above).
 
+## Diagnosis
+
+Branch `task/look-b` (merged `task/look-a`; base v1x `6a1a221`). Question: which ingredients of the cycles-mode draw
+create smallpaint's strokes, which create the cycles-mode streaks, and what bias each one brings. (Micah's other question,
+"at what commit did it break": it did not break. `bounce = cycles` landed with the fixed stride and the shifts in `3b68e29`
+(V1X-BOUNCE, 2026-11-05), and 015's own V3 preview shows the streaks. The glossy lobes took the same draw in `1692160`.)
+
+**Method.** A scratch copy of `6a1a221` (`test-builds/look-6a1a221/diag-src`, never committed; the diff is `diag/switches.patch`)
+reads environment switches once:
+- `PP_STRIDE`: `fixed` (default, `k_f = K0 + col*max_depth + depth + 1`, the current draw) or `var` (`k_f` = the K that smallpaint's
+  draw would read, i.e. K advancing by the draws the paths actually use);
+- `PP_SHIFT`: `perdim` (default: the current Cranley-Patterson shift per pass, depth and dimension), `shared` (dimension 0's shift
+  for both dimensions), `none`, `hash` (a hashed u: the grain control);
+- `PP_U2`: `same` (default: dimension 1 reads the same `vdc(k_f)` as dimension 0), `b3` (radical inverse base 3 of `k_f`), `hash`;
+- `PP_FRAME=off` (spiral frame F replaced by the identity), `PP_K0=zero` (no per-row K0 hash);
+- the render script takes `--bounce`, `--chain` and `PP_MAXDEPTH`.
+
+Everything else is the current engine. The diffuse bounce is the full-sphere unit-weight one (SPEC §4), so
+`PP_STRIDE=var PP_SHIFT=none` is smallpaint's draw with the full sphere and weight 1 and nothing else changed.
+
+Scene: 015's Cornell box (015's `render_painterly.py` plus `--bounce`; 500 x 500, `max_depth` 20, 64 passes, chain row, seeds 1-8).
+Cycles reference: the 8 Cycles renders of `look-6a1a221/e15/cycles` (64 samples). 28 variants, one Blender process each, 4 at a
+time (`diag/run_job.sh`, `diag/jobs.txt`, `diag/jobs2.txt`). For ingredient 5 a second scene, the same box with every Diffuse BSDF
+replaced by a Glossy BSDF (GGX, roughness 0.5; `diag/make_glossy.py`): 8 Cycles renders and 6 Painterly variants.
+`diagnose.py` writes `diagnosis.json`.
+- **Look**: `judge.verdict` of 022 against the same scene's smallpaint ensemble (S0), with the Cycles ensemble as geometry and
+  grain reference. "stats inside" counts the fingerprint statistics inside smallpaint's interval (of 8; 8 = stroke-like).
+  "look class" is read off the table's numbers: stroke-like (8/8), stroke-like residual (5-6/8, `aniso` inside smallpaint's),
+  row-locked (`judge.py`'s rule; "weakly" when `aniso` < 0.6, which is 3-50x below the streaks), column-locked (`aniso` < -2: the same
+  effect along the other axis, which `judge.py` does not test), grain-like otherwise. "seed var / hash" is the median, over the
+  pixels that Cycles lights (luminance > 0.05), of the seed-to-seed variance of the pixel, divided by the same for `H_hash`:
+  near 0 means the image is nearly the same for every seed (structure that is not noise).
+- **Bias**: the 8 keys of 015 (mean of one channel over a 3 px eroded material mask), `ensemble.compare_ensembles` against Cycles,
+  n = m = 8, two-sided, Holm at alpha 0.01. `min_attainable_pvalue(8, 8)` = 1.6e-4, below the first Holm threshold 0.01/8 = 1.25e-3
+  (the guard passed). "ratio" = variant mean / Cycles mean per key, min-max over the 8 keys. "min p" is the smallest raw p over
+  the keys (1.6e-4 is the floor: no resample as extreme). "Holm-rejected" is the count of the 8 keys.
+
+**Cornell box, 64 passes, 8 seeds** (`diagnosis.json`). S0 = `bounce = smallpaint` of the same build. S0's look values are measured
+on 6% of the frame, because the box is nearly black, so its intervals are wide and its numbers describe the red and green wall
+strokes.
+
+| variant | change | rho_row | aniso | stats inside smallpaint | look class | seed var / hash | ratio to Cycles (min-max of 8 keys) | Holm-rejected keys | min p |
+|---|---|---|---|---|---|---|---|---|---|
+| S0 | bounce = smallpaint (V0) | -0.135 | -0.09 | 8/8 | stroke-like | 0.000 | 0.000-1.925 | 8/8 | 1.6e-04 |
+| H_hash | hashed u (grain control, V1) | -0.001 | -0.00 | 3/8 | grain-like | 1.000 | 0.998-1.003 | 0/8 | 1.0e-02 |
+| C0 | current: fixed stride 20, shift per dim, u2 = x, F on, row, K0 hash (V3) | 0.037 | 1.49 | 2/8 | row-locked | 0.979 | 0.973-1.010 | 0/8 | 9.6e-02 |
+| A1_var_perdim | (1) stride variable (K consumed), else C0 (V2) | 0.013 | -0.09 | 1/8 | grain-like | 1.015 | 1.002-1.188 | 2/8 | 1.6e-04 |
+| A3_fixed_none | (2) no shift, else C0 | -0.002 | 1.36 | 1/8 | row-locked | 0.007 | 0.838-1.501 | 8/8 | 1.6e-04 |
+| B1_fixed_shared | (2) one shift for both dims, else C0 | 0.012 | 1.35 | 1/8 | row-locked | 0.219 | 0.423-1.469 | 8/8 | 1.6e-04 |
+| B4_fixed_perdim_b3 | (2) shift per dim, u2 = base-3 radical inverse of k_f | -0.004 | 0.08 | 3/8 | grain-like | 0.992 | 0.977-1.005 | 0/8 | 9.9e-02 |
+| B2_fixed_none_b3 | (2) no shift, u2 = base 3 | -0.007 | 0.06 | 3/8 | grain-like | 1.107 | 0.816-1.340 | 8/8 | 1.6e-04 |
+| B3_fixed_none_hash | (2) no shift, u2 hashed | 0.004 | 0.22 | 2/8 | weakly row-locked | 1.042 | 0.964-1.058 | 6/8 | 1.6e-04 |
+| A2_var_none | (1+2) variable stride, no shift, u2 = x (smallpaint draw, unit weight, full sphere) | -0.115 | -0.15 | 5/8 | stroke-like residual | 0.000 | 1.113-6.125 | 8/8 | 1.6e-04 |
+| B7_var_shared | (1+2) variable, one shift for both dims | -0.002 | -0.03 | 1/8 | grain-like | 0.245 | 0.540-1.508 | 8/8 | 1.6e-04 |
+| B5_var_none_b3 | (1+2) variable, no shift, u2 = base 3 | -0.015 | -0.06 | 3/8 | grain-like | 0.893 | 0.761-2.571 | 8/8 | 1.6e-04 |
+| B6_var_none_hash | (1+2) variable, no shift, u2 hashed | -0.007 | 0.00 | 3/8 | grain-like | 0.905 | 0.921-2.539 | 8/8 | 1.6e-04 |
+| D20_var_perdim_b3 | (1+2) variable, shift per dim, u2 = base 3 | -0.003 | -0.05 | 3/8 | grain-like | 1.019 | 1.025-1.124 | 6/8 | 1.6e-04 |
+| D16_fixed_perdim | (1) stride 16 (max_depth 16), else C0 | 0.301 | 5.29 | 1/8 | row-locked | 0.965 | 0.963-0.996 | 0/8 | 2.4e-02 |
+| D19_fixed_perdim | (1) stride 19, else C0 | -0.007 | -0.13 | 3/8 | grain-like | 0.985 | 0.979-1.030 | 0/8 | 1.9e-01 |
+| D21_fixed_perdim | (1) stride 21, else C0 | -0.010 | -0.13 | 3/8 | grain-like | 0.982 | 0.980-1.032 | 0/8 | 1.6e-01 |
+| D32_fixed_perdim | (1) stride 32, else C0 | 0.531 | 7.12 | 1/8 | row-locked | 0.964 | 0.962-0.999 | 0/8 | 4.5e-02 |
+| F1_fixed_perdim_Foff | (3) F off, else C0 | 0.037 | 1.67 | 2/8 | row-locked | 0.967 | 0.936-1.014 | 0/8 | 8.6e-02 |
+| F2_var_none_Foff | (3) F off, else A2 | -0.069 | -0.04 | 3/8 | grain-like | 0.000 | 0.032-1.031 | 8/8 | 1.6e-04 |
+| D20_fixed_perdim_b3_Foff | (2)+(3) u2 = base 3, F off, else C0 | -0.005 | 0.14 | 2/8 | weakly row-locked | 0.996 | 0.997-1.017 | 0/8 | 3.7e-02 |
+| K1_fixed_perdim_image | (4) chain image, else C0 | 0.015 | -3.91 | 2/8 | column-locked | 1.022 | 0.981-1.069 | 0/8 | 5.2e-01 |
+| K2_fixed_perdim_lane | (4) chain lane, else C0 | 0.032 | 0.55 | 1/8 | weakly row-locked | 0.979 | 0.982-1.028 | 0/8 | 2.0e-01 |
+| K3_fixed_perdim_K0zero | (4) K0 = 0 (no per-row hash), else C0 | 0.017 | -7.35 | 1/8 | column-locked | 1.016 | 0.984-1.044 | 0/8 | 7.0e-01 |
+| K4_var_none_K0zero | (4) K0 = 0, else A2 | -0.166 | -0.14 | 6/8 | stroke-like residual | 0.000 | 1.121-5.991 | 8/8 | 1.6e-04 |
+| K5_var_none_image | (4) chain image, else A2 | -0.121 | -0.15 | 6/8 | stroke-like residual | 0.000 | 1.111-6.128 | 8/8 | 1.6e-04 |
+| K6_var_none_lane | (4) chain lane, else A2 | -0.102 | -0.09 | 5/8 | stroke-like residual | 0.000 | 1.110-5.604 | 8/8 | 1.6e-04 |
+| F3_S0_smallpaint_K0zero | (4) smallpaint with K0 = 0 | -0.204 | 0.02 | 3/8 | grain-like | 0.000 | 0.000-1.966 | 8/8 | 1.6e-04 |
+
+Single-seed images: `diag_montage1.png` (S0, A2_var_none, A1_var_perdim, C0 / K3, K1, B6, H_hash) and `diag_montage2.png`
+(A3, B4, D19, D16 / B1, F2, B5, B7); a crop of the box, sRGB, linear x1.
+
+**Glossy variant of the box** (Glossy GGX 0.5; Cycles = 8 renders of this scene). The Painterly smallpaint reference is unusable
+here: `bounce = smallpaint` turns a GGX lobe into a perfect mirror, and the image is nearly black. So the stroke test is not run,
+only the row-lock rule against the Cycles grain.
+
+| variant | change | rho_row | aniso | row-locked | ratio to Cycles | Holm-rejected keys | min p |
+|---|---|---|---|---|---|---|---|
+| S0 | bounce = smallpaint (GGX is a mirror lobe there: image nearly black) | 1.000 | 3.95 | True | 0.000-0.802 | 8/8 | 1.6e-04 |
+| H_hash | hashed u (grain control) | 0.000 | -0.00 | False | 0.998-1.004 | 0/8 | 3.0e-01 |
+| C0 | current draw | 0.016 | 0.97 | True | 0.979-1.023 | 0/8 | 3.1e-01 |
+| A3_fixed_none | no shift | -0.009 | 1.01 | True | 0.604-2.158 | 8/8 | 1.6e-04 |
+| A1_var_perdim | variable stride (K does not advance for a mirror lobe: degenerate, see text) | -0.048 | 0.16 | True | 0.027-0.051 | 8/8 | 1.6e-04 |
+| A2_var_none | variable stride, no shift (degenerate, see text) | 0.042 | -0.02 | False | 0.013-0.081 | 8/8 | 1.6e-04 |
+
+**What each ingredient does.**
+
+1. *Stride.* Fixed stride 20 = 4 x 5: the two low bits of `K0 + 20 col + depth + 1` do not change along the row, so the high digits
+   of `vdc` (bit 0 is the 0.5 digit, bit 1 the 0.25 digit) do not either. Every pixel of a row-pass draws its `u` from the same
+   quarter-interval, shifted by the pass shift: one narrow band of directions for the whole row, a new band for the next row (K0 hash)
+   and the next pass. That is the streak. The dose-response is in the table: stride 16 gives `aniso` 5.3 (`rho_row` 0.30), 32 gives 7.1
+   (0.53), 20 gives 1.5 (0.04), 19 and 21 give -0.13 (-0.01, grain). The number of constant low bits sets the strength, and an odd
+   stride has none and is unbiased (ratio 0.979-1.032, 0/8 rejected). With the per-row K0 removed (K3) the band is the same for every
+   row: vertical streaks (`aniso` -7.4). The image chain (K1; stride 20 W per row, a multiple of 16) is column-locked too (-3.9).
+   The lane chain is a row chain with shorter chains (K2, 0.55). F on or off does not change the streaks (1.49 vs 1.67) or the bias.
+   With the variable stride no lattice is fixed and no row-lock appears (A1 -0.09, A2 -0.15). The streak is a property of the
+   regular stride, not of the shift.
+2. *Shifts and u2.* Dimensions 0 and 1 both read the same `x = vdc(k_f)`. A shift per dimension makes `(u1, u2) = (x + a0, x + a1)`
+   independent and uniform over the shifts, for any fixed `x` (a diagonal line on the torus at a random offset); the shift per depth
+   makes the depths independent as well. With one shared shift (B1, B7) `u1 = u2` is a one-dimensional curve and the estimate is
+   the curve's: ratios 0.42-1.47 (B1) and 0.54-1.51 (B7), seed variance 0.22-0.25 of the grain (smooth smears in
+   `diag_montage2.png`). With no shift (A3) the depths share one K0, so their `x` are lattice-correlated (`vdc(k)` and `vdc(k+1)`
+   differ by about 0.5): ratio 0.84-1.50. A second independent coordinate (u2 = base 3) removes the row-lock even at stride 20
+   (B4: `aniso` 0.08, unbiased 0.977-1.005, 0/8 rejected), but the result is grain: 3/8 inside, seed variance 0.99.
+3. *Spiral frame F.* It rotates the curve. F off changes C0's `aniso` from 1.49 to 1.67 and its ratios from 0.973-1.010 to
+   0.936-1.014 (min p 0.086, none rejected). On the smallpaint-like draw it changes the smears' shape (F2 vs A2, 3/8 vs 5/8 inside).
+   F is not what makes strokes or streaks.
+4. *Chain and K0.* With the variable stride, K0 = 0 (K4), the image chain (K5) and the lane chain (K6) keep the stroke-like residual
+   (6/8, 6/8, 5/8): the stroke signature does not depend on the chain. With the fixed stride the chain decides the direction of the
+   locking (row, column, lane above). Smallpaint itself with K0 = 0 (F3) loses its mask (2% of the pixels) and its `rho_row` goes to
+   -0.20.
+5. *Lambert vs glossy.* On the glossy box the current draw is row-locked as on Lambert (`aniso` 0.97 against 1.49) and still
+   unbiased (0.979-1.023, 0/8 rejected); no shift is biased (0.60-2.16); the hash is grain. The variable stride cannot be tested on
+   glossy lobes: a GGX lobe is a mirror lobe, K does not advance for mirror and glass lobes (SPEC §6), so `k_f = K` is the same for every pixel of
+   the row-pass and the render collapses (ratio 0.03; this is a degenerate variant, not a measurement of the idea). In smallpaint
+   the glossy lobe has no draw at all. So "variable consumption" is not defined for glossy closures; a new draw has to say what
+   advances there.
+
+**Mechanism of the strokes.** Two layers, from different ingredients.
+- *The image.* In `bounce = smallpaint` and in every variant with `u1 = u2`, the bounce directions of a pass lie on one curve (the
+  spiral `s(x) = (r cos 2 pi x, r sin 2 pi x, z(x))`). With K0 random, `x` is uniform, so the pass average converges to the line
+  integral of the radiance along that curve: a deterministic function of the surface point. It jumps where the curve starts to
+  see the light or the box, i.e. along the geometry, and it has almost no seed noise (seed variance 0.000 of the grain's for S0,
+  A2, A3, K4-K6, F2). These are the strokes in the mean image of `painterly-smallpaint` and of A2 and A3 in the montages. They are a
+  bias (A2 1.11-6.1, S0 0-1.9), because Cycles's expectation is the 2-D integral. The unbiased draws (a shift per dimension, or an
+  independent second coordinate) have no such structure.
+- *The residual.* With variable consumption K advances by the number of draws `n` that a path used. Over a patch of surface where
+  every path has the same length, `x_i = vdc(K0 + n i)`: a fixed arithmetic progression, with a fixed relation between neighbours (for
+  odd `n` consecutive `vdc` values alternate between the halves, so the lag-1 correlation is negative: -0.10 to -0.17 on the box,
+  -0.17 to -0.18 on three showcase scenes, 022's finding). The relation changes where `n` changes, which is where the geometry, the
+  light's visibility or the surface type changes. So the correlation is coupled to the scene. With the fixed stride the relation is
+  the same everywhere (one lattice for any scene), which is why it is row-locked and blind to geometry. The stroke-like residual
+  variants (A2, K4-K6) match smallpaint on `rho_row`, `aniso`, `orient_R`, `len_major` and `elong`, and miss `horiz_frac` and
+  `edge_align` (and `coh_mean` in A2 and K6), on the 6% of the frame that S0 has.
+- Both are needed for the full look. A variable stride without `u1 = u2` (B5, B6, D20_var_perdim_b3, A1) has no strokes (grain-like,
+  seed variance 0.9-1.0). `u1 = u2` with the fixed stride (A3, B1) has the smears, but along the row and not coupled to the
+  geometry. The residual metric does not see those smears (1/8 inside) because they live in the mean image.
+
+**Mechanism of the bias.** Each shift is shared by all pixels of a pass. For the estimate to be unbiased it must be independent of
+the `x` it is added to (then `frac(x + a)` is uniform for any `x`), and the `x` of different depths and dimensions must not be tied.
+What breaks that:
+- *No shift* (A3 0.84-1.50, B2 0.82-1.34, B3 0.96-1.06): the `x` of the successive depths of a path come from one K0 and are tied.
+- *One shift for both dimensions* (B1, B7, 0.42-1.51): `u1 = u2`, a curve instead of the square.
+- *Variable stride* (A1: 1.002-1.188, red.r and green.g Holm-rejected, boxes 1.13-1.19; D20_var_perdim_b3: 1.025-1.124, 6/8 rejected,
+  so an independent second coordinate does not cure it): K at pixel i is K0 plus the sum of the draws consumed by the pixels before
+  it in the row, and each of those path lengths depends on the shifted draws `frac(vdc(K) + a)` of the same pass. So K at pixel i is
+  not independent of `a`, the map from K0 to K at pixel i is not measure-preserving (several K0 lead to the same K), and
+  `frac(vdc(K) + a)` is no longer uniform. This is why 015 found the shift without the fixed stride biased by 1.03-1.17 (its V2; here
+  A1 1.002-1.188 on the same kind of keys: the coloured walls and the boxes, not the white). The fixed stride makes `k_f` a function
+  of (row, col, pass, depth) alone, so independent of the shifts, and every draw is uniform and independent: C0 0.973-1.010, 0/8
+  rejected (min p 0.096).
+- Without the shift the variable stride is far worse (A2: boxes 5.1-6.1, the rest 1.1-1.9): the feedback has no random shift to wash
+  it out.
+- `toy_stride.py` shows the mechanism in isolation: a 3-bounce path ends when u < 0.3, so P(hit) is exactly 0.657; 200,000 rows;
+  the pixel index is the position in the row. Fixed stride, no shift: 0.801 at every pixel (tied depths). Fixed stride, shift per
+  depth: 0.657, 0.656, 0.657 (pixels 1, 10, 59). Variable stride, no shift: 0.448, 0.752, 0.451 (a different bias at every
+  pixel, the coupling). Variable stride with a shift: 0.665, 0.650, 0.638 (small, drifting with the pixel index, the order of the
+  Cornell 1.00-1.19).
+
+**Consequences for the design.**
+- Cheap cures for the streaks that keep the expectation: an odd stride (D19, D21: `aniso` -0.13, 0/8 rejected) or an independent
+  second coordinate (B4). Both give grain, not strokes.
+- Strokes and the Cycles expectation conflict inside this family. The strokes of the image come from a one-dimensional set of
+  directions (a bias by construction). The residual signature of smallpaint comes from K coupled to path length, which biases the
+  estimate unless the shifts are independent of it. No variant here has at least 5/8 statistics inside smallpaint's intervals and a
+  ratio inside Cycles's: A2 and K4-K6 are 1.1-6.1, and the unbiased ones are grain or streaks.
+- A candidate worth testing next (not tested here): a stride that depends on the geometry but not on the shifted draws, for example
+  consumption counted from an unshifted pilot path of the same pixel (or from the previous pass), so that `k_f` is independent of `a`
+  and the neighbours' relation still changes where the geometry does. That keeps the independence argument and the variable-stride
+  coupling. Whether it gives the stroke look in the residual, and whether the mean image gets strokes at all without `u1 = u2`, is open.
+
+**Limits.** 8 seeds and 64 passes (min attainable p 1.6e-4). One scene for the stride, shift, frame and chain grid, and the glossy box
+only for ingredient 5. S0's intervals come from 6% of the frame, so "inside" for the Cornell stroke variants is weaker than on the
+showcase scenes (and `edge_align` depends on the geometry image). "Row-locked" for `aniso` < 0.6 is at the edge of the grain's
+interval. Leave-one-out residuals within an ensemble are not independent. A1 is compared with 015's numbers, not with a re-run of
+its patch. The glossy variable stride is degenerate (above). The seed-variance column is a median over the lit pixels and depends on
+the pixels that Cycles lights.
+
 ## Conclusion
 
 The metric separates the three classes in every scene on the statistics `rho_row`, `aniso`, `coh_mean`, `horiz_frac`,
