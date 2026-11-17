@@ -1536,16 +1536,16 @@ void bind_module(nb::module_ &m)
           nb::arg("random_id") = 0)
       .def(
           "set_object_transform",
-          [](PainterlyScene &, const int, nb::object) {
-            raise_not_implemented("Scene.set_object_transform (OBJINFO)");
+          [](PainterlyScene &self, const int object, nb::object object_to_world) {
+            const std::array<float, 12> transform = object_to_world_from_python(
+                object_to_world, "Scene.set_object_transform: object_to_world");
+            self.set_object_transform(object, transform.data());
           },
           nb::arg("object"),
           nb::arg("object_to_world"))
       .def(
           "remove_object",
-          [](PainterlyScene &, const int) {
-            raise_not_implemented("Scene.remove_object (VIEWPORT-EDITS)");
-          },
+          [](PainterlyScene &self, const int object) { self.remove_object(object); },
           nb::arg("object"))
       .def(
           "set_colour_rows",

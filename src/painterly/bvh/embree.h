@@ -61,6 +61,9 @@ struct PainterlyEmbreeObjectInput {
   int mesh; /* Index into the meshes array. */
   const float
       *object_to_world; /* 12 floats, row-major 3x4 affine: the last column is the translation. */
+  /* A removed object (V1X-VIEWPORTEDITS) is not instanced, so it cannot be hit. It keeps its
+   * index: the input array still has one entry per object, and a hit reports that index. */
+  bool removed = false;
 };
 
 /* Builds the scene. An object whose mesh has no triangles is skipped: it cannot be hit. Throws

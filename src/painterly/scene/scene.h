@@ -133,6 +133,14 @@ class PainterlyScene {
   /* An instance of `mesh`: a row-major 3x4 affine object_to_world of 12 floats, exactly as
    * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index. */
   int add_object(int mesh, const float object_to_world[12], int object_id);
+  /* Incremental edits for the viewport (V1X-VIEWPORTEDITS, R10). Both take an index that
+   * add_object returned: an unknown index, or a removed one, throws std::invalid_argument.
+   * set_object_transform replaces the object's object_to_world (the row-major 3x4 of add_object).
+   * remove_object is a tombstone: the object is no longer intersected, and its index is never
+   * reused, so no other index moves and add_object keeps returning one more than the largest index
+   * so far. Removing a removed object throws. Both take the scene's mutex (CORE-2). */
+  void set_object_transform(int object, const float object_to_world[12]);
+  void remove_object(int object);
 
   /* SPEC §7 cameras. The smallpaint camera has no fit and no matrices (D19). */
   void set_camera_smallpaint(int width, int height);

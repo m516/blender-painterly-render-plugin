@@ -43,6 +43,7 @@ add_executable(painterly_tests
   test_path_trace.cpp
   test_data_passes.cpp
   test_scene.cpp
+  test_scene_edit.cpp
   test_triangle_diagnostics.cpp
   test_session.cpp
   smallpaint_camcr_ref.cpp)

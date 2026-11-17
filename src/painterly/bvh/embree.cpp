@@ -235,8 +235,8 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
       throw std::invalid_argument("painterly_embree_scene_create: object_to_world is null");
     }
     const RTCScene mesh_scene = scene->meshes[object.mesh];
-    if (!mesh_scene) {
-      continue; /* A mesh without triangles cannot be hit. */
+    if (!mesh_scene || object.removed) {
+      continue; /* A mesh without triangles, or a removed object, cannot be hit. */
     }
     std::array<double, 9> normal_matrix;
     painterly_normal_matrix(object.object_to_world, normal_matrix.data());

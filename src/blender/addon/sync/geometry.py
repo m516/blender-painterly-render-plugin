@@ -94,6 +94,9 @@ class SyncStats:
             accumulated, in seconds.
         object_ids: the core ``object_id`` of every synced instance, by :data:`ObjectKey`. T5.3's
             lights continue the counter this dict's length gives.
+        object_indices: the core object index of every synced geometry instance, by
+            :data:`ObjectKey`: the index ``add_object`` returned, which ``set_object_transform``
+            and ``remove_object`` take (V1X-VIEWPORTEDITS). Lights are not listed.
         warnings: one entry per node-graph fallback to the constant mapping (BRIEF.md:230-232).
         object_pass_indices: the Blender ``Object.pass_index`` of every synced geometry object, by
             core ``object_id``, for the Object Index pass (V1X-PASSES; Cycles'
@@ -109,6 +112,7 @@ class SyncStats:
     triangles: int = 0
     seconds: float = 0.0
     object_ids: dict[ObjectKey, int] = field(default_factory=dict)
+    object_indices: dict[ObjectKey, int] = field(default_factory=dict)
     # one entry per fallback (BRIEF.md:230-232)
     warnings: list[str] = field(default_factory=list)
     object_pass_indices: dict[int, int] = field(default_factory=dict)
@@ -475,8 +479,9 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
                     obj.to_mesh_clear()
 
         object_id = len(stats.object_ids)
-        scene_core.add_object(mesh_id, matrix_world, object_id=object_id)
+        object_index = scene_core.add_object(mesh_id, matrix_world, object_id=object_id)
         stats.object_ids[key] = object_id
+        stats.object_indices[key] = object_index
         stats.object_pass_indices[object_id] = obj.pass_index
         objects += 1
 

@@ -313,6 +313,42 @@ int PainterlyScene::add_object(const int mesh,
   return int(objects.size()) - 1;
 }
 
+/* The live object an index of set_object_transform or remove_object names (V1X-VIEWPORTEDITS).
+ * Throws for an index add_object did not return, and for a removed object. The caller holds the
+ * scene's mutex. */
+static PainterlyObject &painterly_live_object(std::vector<PainterlyObject> &objects,
+                                              const int object,
+                                              const char *caller)
+{
+  if (object < 0 || size_t(object) >= objects.size()) {
+    throw std::invalid_argument(std::string(caller) + ": object index " + std::to_string(object) +
+                                " is out of range");
+  }
+  PainterlyObject &target = objects[size_t(object)];
+  if (target.removed) {
+    throw std::invalid_argument(std::string(caller) + ": object " + std::to_string(object) +
+                                " was removed");
+  }
+  return target;
+}
+
+void PainterlyScene::set_object_transform(const int object, const float object_to_world[12])
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  PainterlyObject &target = painterly_live_object(
+      objects, object, "PainterlyScene::set_object_transform");
+  /* The same 3x4 layout add_object stores; device_update reads it at the next update. */
+  for (int i = 0; i < 12; i++) {
+    target.object_to_world[i] = object_to_world[i];
+  }
+}
+
+void PainterlyScene::remove_object(const int object)
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  painterly_live_object(objects, object, "PainterlyScene::remove_object").removed = true;
+}
+
 void PainterlyScene::set_camera_smallpaint(const int width, const int height)
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
