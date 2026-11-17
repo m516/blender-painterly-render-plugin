@@ -1,0 +1,108 @@
+# R2 — Render performance: benchmark, per-hit costs, and the optimisations measured against it
+
+Research note for TQ.7's CORE-5 (the whole `ShaderData{}` zeroing per node-material hit, docs/audits/TQ.7.md) and for
+render speed in general, because the interactive viewport makes it user-visible. Branch `burst/v1x-core5`.
+
+## The benchmark
+
+`src/test/bench_render.cpp` builds `painterly_bench`, a standalone executable. It is not a test: no doctest, no ctest
+entry, and `EXCLUDE_FROM_ALL` in `src/test/CMakeLists.txt`, so `make build`, `make test` and `make check` do not build
+or run it. Run it with `make bench`, and pass options through `BENCH_ARGS`:
+
+    make bench BENCH_ARGS="--mode render --scene nodes --reps 7"
+    make bench BENCH_ARGS="--mode profile --scene cornell"
+
+Options: `--mode render|profile`, `--scene smallpaint|nodes|cornell` (default: all three), `--size N` (default 128),
+`--passes N` (default 8), `--threads N` (default 1; 0 = all cores), `--reps N` (default 7).
+
+The three scenes are built in code; no `.blend` is read (the user's `tests/*.blend` are never used).
+
+- `smallpaint`: SPEC §9's reference scene with its constant lobe materials and reference knobs (spiral frame, depth 20,
+  diffuse gain 0.1, emission gain 2, ray epsilon 1e-4), built by `build_smallpaint`.
+- `nodes`: the same geometry, with the six planes as UV-mapped quad meshes and every material a node graph. Walls are an
+  Image Texture into a Principled BSDF's Base Color, with an Image Texture into a Math (multiply) node into Roughness;
+  the metal and glass spheres and a blue sphere are Principled BSDFs; the light is an Emission node.
+- `cornell`: a Cornell box in the style of the user's scene (millimetre coordinates, open front, two rotated boxes, a
+  quad emitter of strength 100 under the ceiling, a 45 mm perspective camera, black world). Every material is a Diffuse
+  BSDF or Emission node graph, as the add-on exports a Blender material.
+
+Modes:
+
+- `render` times `PainterlyDeviceScene::device_update` and `PainterlyPathTrace::render_passes` (the work `Session.start`
+  does), `--reps` times, on a fresh device scene each time. It prints every run, the median, min, max and spread
+  (`(max - min) / median`), the process CPU time per run, and an FNV-1a hash of the combined film and the K counts. Every
+  rep must produce the same hash (the run exits 1 otherwise), and the hash lets two builds be compared bit for bit.
+- `profile` runs one thread. A copy of `painterly_trace_pixel`'s walk times each phase (camera ray, intersection, normal
+  and material lookup, hit material, lobe selection, bounces, backward evaluation) between two `rdtsc` reads; the walk
+  is checked against `painterly_trace_pixel` bit for bit on every pixel, and the node-material hits it records are then
+  re-run with each step of `painterly_hit_material` timed apart: the ShaderData zeroing (whole, and before the closure
+  array only), the setup, `svm_eval_nodes` and the collect. The timer overhead per region is printed (10 to 30 ns).
+
+The reported numbers use the defaults unless stated: 128 by 128 pixels, 8 passes, one thread.
+
+## Measurement conditions
+
+The host is shared: while these runs were taken the load average was 63 to 75 on 32 cores, and other sessions' builds and
+renders ran alongside. Wall-clock times therefore spread widely (a 7-run spread of 30 to 80 percent). The process CPU
+time spreads less (about 12 to 20 percent) but is also inflated by contention, and at `--threads 1` it is about half the
+wall time, which is the same contention. Read the **relative** costs (the profile shares, and the zeroing against the
+setup) as the stable result, and the absolute times as upper bounds. Repeat any timing on a quiet host before a
+decision that depends on a few percent.
+
+## Baseline (base commit 2904f6b, before any change in this note)
+
+Render, 7 runs each, 128 px, 8 passes, one thread (`make bench` on the base tree, 2026-11-16):
+
+| scene | wall median (min, max; spread) | CPU median (min, max) | hash (film + K) |
+|---|---|---|---|
+| smallpaint | 0.6264 s (0.3424, 0.7486; 64.8%) | 0.2998 s (0.2756, 0.3117) | 6f1b4286a5a2501e |
+| nodes | 2.7510 s (1.5908, 3.7657; 79.1%) | 1.5981 s (1.5309, 1.8731) | 20badef65ed83d32 |
+| cornell | 0.3962 s (0.3334, 0.4517; 29.8%) | 0.1799 s (0.1730, 0.2198) | e5afad9cba98d593 |
+
+`device_update` is 0.02 ms (smallpaint), 0.27 ms (nodes) and 0.18 ms (cornell): it is not a cost at this size.
+
+Profile, one thread, 128 px, 8 passes (131072 paths; the walk equals `painterly_trace_pixel` on every pixel):
+
+| phase | smallpaint ns/path (share) | nodes ns/path (share) | cornell ns/path (share) |
+|---|---|---|---|
+| camera ray | 53 (0.9%) | 30 (0.2%) | 28 (1.5%) |
+| intersect (Embree + analytic) | 1936 (31.2%) | 4931 (27.9%) | 688 (36.1%) |
+| normal + material lookup | 338 (5.4%) | 249 (1.4%) | 34 (1.8%) |
+| hit material (constant / node) | 311 (5.0%) | 9127 (51.6%) | 526 (27.6%) |
+| select lobe | 319 (5.1%) | 482 (2.7%) | 26 (1.3%) |
+| diffuse bounce (sampling, K) | 1595 (25.7%) | 1226 (6.9%) | 177 (9.3%) |
+| mirror / glass / transparent bounce | 51 (0.8%) | 51 (0.3%) | 0 (not in the box) |
+| backward evaluation | 64 (1.0%) | 89 (0.5%) | 14 (0.8%) |
+| total per path | 6206 | 17703 | 1904 |
+| hits per path | 18.57 | 18.64 | 2.42 |
+
+Per-call cost of the node-material hit, from `profile` (ns per call; the steps are timed on the recorded hits in a
+separate pass, so they do not sum exactly to the phase line):
+
+| step | nodes (1.63 closures/hit) | cornell (0.99 closures/hit) |
+|---|---|---|
+| zeroing, whole (`*sd = ShaderData{}`) | 162.1 | 159.6 |
+| zeroing, fields before `closure[]` only (336 of 6480 bytes) | 15.6 | 10.9 |
+| `painterly_svm_shader_setup` | 14.4 | 12.5 |
+| `svm_eval_nodes` | 208.0 | 25.7 |
+| `painterly_svm_collect` | 15.0 | 10.8 |
+| hit material, node (phase line, for comparison) | 489.5 | 217.0 |
+
+What this says, before any change:
+
+1. **CORE-5 is the largest single per-hit cost of a Cornell-style scene.** The whole zeroing is about 160 ns per node
+   hit. In the cornell profile that is 74 percent of the node-hit phase (217 ns) and about 20 percent of the whole path
+   (2.42 hits per path, about 390 ns per path of 1904). In `nodes` it is about 17 percent of the path (162 ns times 18.64
+   hits). The zeroing of the fields before the closure array costs 11 to 16 ns, so clearing only those fields saves
+   about 145 ns per node hit.
+2. **In `nodes`, the SVM evaluation is the second cost** (208 ns per hit, 1.63 closures per hit; Image Texture, Math and
+   Principled). It is the vendored Cycles SVM and is not changed in this note.
+3. **The bounce sampler is a visible cost in `smallpaint`** (98 ns per diffuse bounce call, about 26 percent of the
+   path). The bit-reversal in `painterly_bitrev23` is one of its parts and is measured by a separate change below.
+4. **The intersection dominates `cornell` and `smallpaint`** (28 to 36 percent). Embree is not changed in this note.
+
+## Optimisations
+
+Each optimisation is its own commit, measured against the commit before it with the same benchmark, and is committed only
+if the film hash and the K counts are unchanged on every scene (bit-identical), and the suite passes. Sections below are
+added as each lands.
