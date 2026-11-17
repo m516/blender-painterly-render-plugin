@@ -441,6 +441,14 @@ jx = rng_signed(seed, PURPOSE_JITTER_X, 0, row, col, pass) · jitter;  jy likewi
 - Reference `jitter = 1/700` image-plane units (`painterly.cpp:291-292`).
 - Note the GUI quirk: `w` (width) scales the *row* term. The reference image is square, so this is harmless.
 
+**smallpaint camera following the camera object** (decided 2026-11-17 by Micah). For a scene built from Blender objects,
+`Camera.painterly.smallpaint_camera` selects the smallpaint camera, and its rays follow the camera object: camcr()'s normalised
+direction `d_s` (jitter as above) becomes `d = R_cam→world · M_s→cam · d_s` (§1), from the camera object's world position.
+Lens, sensor, shift and clip are ignored, and the image must be square. With an unrotated camera at the world origin
+`R_cam→world = I`, so the map is the exact axis permutation of §1, and a scene authored in camera-aligned axes (§9) renders
+bit-identically to the oracle (the build has no floating-point contraction, so permuted dot products round the same). The
+built-in reference scene (`reference_scene`) keeps its rays in smallpaint space.
+
 **Perspective camera** (Blender): built from `calc_matrix_camera` and `matrix_world`.
 - **Clip.** A perspective or orthographic camera takes `(clip_start, clip_end)` in scene units (Blender's `Camera.clip_start`
   and `clip_end`). The camera ray starts on the near plane, as in Cycles: perspective
@@ -512,7 +520,7 @@ equals the reference behaviour unless noted:
 | Film | `output_mode`, `exposure`, `jitter` (1/1400 of the fitted image side, §7) |
 
 **Presets.** "Smallpaint Reference" sets `chain image`, `passes 50`, `seed 0`, `units smallpaint`, `output_mode
-scene_linear`, `diffuse_gain 0.1`, `spiral_frame smallpaint`, a 400×400 image at 100 %, `dither_intensity 0`, the Raw view
+scene_linear`, `diffuse_gain 0.1`, `spiral_frame camera`, a 400×400 image at 100 %, `dither_intensity 0`, the Raw view
 and the display pins, and leaves `reference_scene` off: it is for a §9 scene built from Blender objects (§9, authoring through
 Blender). "Smallpaint Reference Scene (built-in)" is the former preset, with `reference_scene` on.
 
@@ -539,14 +547,17 @@ Objects in list order; the order is the object id used by masks (`painterly.cpp:
 
 **Authoring §9 through Blender** (decided 2026-11-17 by Micah: the Painterly test render must be recreatable exactly through
 Blender's interface, and the look is Painterly's, not Cycles').
-- Spheres 0-2 and planes 3-8 are mesh objects with `painterly.shape` `SPHERE` or `PLANE` (§5), with the table's values typed
-  into the location, `sphere_radius`, `plane_normal` and `plane_offset`. Object ids follow the sync's order; the builder and the
+- Spheres 0-2 and planes 3-8 are mesh objects with `painterly.shape` `SPHERE` or `PLANE` (§5). Values are typed in
+  camera-aligned axes (§1, §7): a table point `(x, y, z)` is typed as the location `(y, −x, z)`, a plane normal `(n_x, n_y, n_z)`
+  as `(n_y, −n_x, n_z)`, and radii and plane offsets `d` as they are. Object ids follow the sync's order; the builder and the
   artist guide name the objects so that order is the table's.
-- The light (id 9) is a point lamp, Power 120 W, Radius 0.5, at (−1.9, 0, −3), ghost on, units `smallpaint` (§8 Lights).
+- The light (id 9) is a point lamp, Power 120 W, Radius 0.5, at (0, 1.9, −3) (the table's (−1.9, 0, −3) in camera-aligned axes),
+  ghost on, units `smallpaint` (§8 Lights).
 - Materials (bit-equal to the oracle's, EXACT-07 probe): mirror = Glossy BSDF, GGX, Roughness 0, Color white; glass = Glass
   BSDF, GGX, Roughness 0, Color white, IOR 1.5; diffuse = Diffuse BSDF with Color = `cl` (e.g. 4, 4, 12) and the preset's
   `diffuse_gain` 0.1.
-- The camera is the smallpaint camera (§7).
+- The camera is a camera object at the world origin with no rotation and `smallpaint_camera` on (§7); the preset's
+  `spiral_frame camera` then gives `F = M_s→cam`, the oracle's `F = I` in camera-aligned axes (§1).
 - **Acceptance.**
   - T1 (exact): with the preset, the Combined buffer (`scene_linear`), the K counter and the object ids are bit-identical to
     `smallpaint_oracle --scene gui --halton exact --chain image --seed 0` at the same size and passes (§2: bit parity uses

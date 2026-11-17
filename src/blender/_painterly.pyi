@@ -206,7 +206,16 @@ class Scene:
     # units. The default (0.0, 1e30) clips nothing, so a call without it renders as before; the
     # add-on passes Blender's Camera.clip_start and clip_end. ValueError unless
     # 0 <= clip_start < clip_end.
-    def set_camera_smallpaint(self, width: int, height: int) -> None: ...
+    # set_camera_smallpaint: without camera_to_world the rays stay in smallpaint space (the built-in
+    # reference scene, bit-identical to before). With a (3, 4) or (4, 4) row-major camera-to-world
+    # matrix (Blender camera: -Z forward, +Y up) the rays follow the camera object (SPEC §7):
+    # d = R(camera_to_world) . M_s->cam . d_s from the matrix translation. ValueError unless square.
+    def set_camera_smallpaint(
+        self,
+        width: int,
+        height: int,
+        camera_to_world: npt.NDArray[np.float64] | None = None,
+    ) -> None: ...
     def set_camera_perspective(
         self,
         width: int,
