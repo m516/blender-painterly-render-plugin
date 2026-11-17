@@ -30,11 +30,13 @@
 #include "util/array.h"
 #include "util/progress.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -924,6 +926,89 @@ TEST_CASE("cycles shader manager: Object Info's pass index reaches KernelShader.
   CHECK(cycles.shaders.data()[marked].pass_id == 7);
   CHECK(cycles.shaders.data()[negative].pass_id == -3);
   CHECK(cycles.shaders.data()[plain].pass_id == 0);
+}
+
+TEST_CASE("cycles shader manager: the lookup tables survive a second device_update")
+{
+  /* The viewport re-syncs the same PainterlyScene after every edit: device_update runs again on
+   * the scene object, and the host scratch dscene's lookup_table was stolen by the first update.
+   * A Principled material reads the GGX multiscatter and sheen tables (kernel_data.tables), so
+   * after the second update the table bytes, the offsets and the closure must match the first. */
+  PainterlyScene scene;
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *principled = create_node_by_name(*graph, "principled_bsdf");
+  principled->input("Roughness")->set(0.5f);
+  principled->input("Metallic")->set(0.25f);
+  principled->input("Sheen Weight")->set(0.5f);
+  graph->connect(principled->output("BSDF"), graph->output()->input("Surface"));
+  const int shader = scene.add_shader(std::move(graph));
+  const int node_material = scene.add_node_material(shader);
+  const int constant_material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const int mesh = add_triangle(scene, node_material);
+  scene.add_object(mesh, IDENTITY_3X4, -1);
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const DeviceScene &first = ds.cycles_device_scene();
+  REQUIRE(first.lookup_table.size() == 24320u);
+  const std::vector<float> table_first(first.lookup_table.data(),
+                                       first.lookup_table.data() + first.lookup_table.size());
+  /* The tables hold data: a zero-filled array would evaluate every albedo lookup to 0. */
+  CHECK(std::count_if(table_first.begin(), table_first.end(), [](float v) { return v != 0.0f; }) >
+        0);
+  const KernelTables tables_first = first.data.tables;
+  const PainterlySvmMaterial material_first = evaluate_material(first, ds.cycles_globals(), 0);
+  REQUIRE(material_first.num_lobes >= 1);
+
+  /* An edit between the two updates: a plane of the constant material, as a viewport edit adds
+   * one object. The node material and its shader are unchanged. */
+  scene.add_plane(make_double3(0.0, 0.0, 1.0), 1.0, constant_material, -1);
+  scene.device_update(ds);
+
+  const DeviceScene &second = ds.cycles_device_scene();
+  REQUIRE(second.lookup_table.size() == table_first.size());
+  const KernelTables &tables = second.data.tables;
+  /* The table data, range by range: the padding of each table up to TABLE_CHUNK_SIZE (256 floats,
+   * scene/tables.h:16) is never written by LookupTables::add_table (scene/tables.cpp), so it is
+   * not compared. The ten lengths are the array sizes of scene/shader.tables (ggx_Eavg 32 floats
+   * is padded to 256, the others are multiples of 256), and thin_film_table is 512 rows of 6. */
+  const std::pair<int, size_t> ranges[] = {
+      {tables.ggx_E, 1024},
+      {tables.ggx_Eavg, 32},
+      {tables.ggx_glass_E, 4096},
+      {tables.ggx_glass_Eavg, 256},
+      {tables.ggx_glass_inv_E, 4096},
+      {tables.ggx_glass_inv_Eavg, 256},
+      {tables.sheen_ltc, 3072},
+      {tables.ggx_gen_schlick_ior_s, 4096},
+      {tables.ggx_gen_schlick_s, 4096},
+      {tables.thin_film_table, 512 * 6},
+  };
+  for (const auto &[offset, length] : ranges) {
+    REQUIRE(offset >= 0);
+    REQUIRE(size_t(offset) + length <= second.lookup_table.size());
+    CHECK(std::memcmp(second.lookup_table.data() + offset,
+                      table_first.data() + offset,
+                      length * sizeof(float)) == 0);
+  }
+  CHECK(tables.ggx_E == tables_first.ggx_E);
+  CHECK(tables.ggx_Eavg == tables_first.ggx_Eavg);
+  CHECK(tables.ggx_glass_E == tables_first.ggx_glass_E);
+  CHECK(tables.ggx_glass_Eavg == tables_first.ggx_glass_Eavg);
+  CHECK(tables.ggx_glass_inv_E == tables_first.ggx_glass_inv_E);
+  CHECK(tables.ggx_glass_inv_Eavg == tables_first.ggx_glass_inv_Eavg);
+  CHECK(tables.sheen_ltc == tables_first.sheen_ltc);
+  CHECK(tables.ggx_gen_schlick_ior_s == tables_first.ggx_gen_schlick_ior_s);
+  CHECK(tables.ggx_gen_schlick_s == tables_first.ggx_gen_schlick_s);
+  CHECK(tables.thin_film_table == tables_first.thin_film_table);
+  /* The closure reads the same lobes, with the same weights and roughness, bit for bit. */
+  const PainterlySvmMaterial material_second = evaluate_material(second, ds.cycles_globals(), 0);
+  CHECK(material_second.num_lobes == material_first.num_lobes);
+  for (int k = 0; k < material_first.num_lobes; k++) {
+    CHECK(same_lobe(material_second.lobes[k], material_first.lobes[k]));
+    CHECK(same_bits(material_second.select_weight[k], material_first.select_weight[k]));
+    CHECK(same_bits(material_second.roughness_squared[k], material_first.roughness_squared[k]));
+  }
 }
 
 CCL_NAMESPACE_END
