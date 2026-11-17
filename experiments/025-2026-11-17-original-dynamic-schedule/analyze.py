@@ -1,13 +1,14 @@
-"""Experiment 025: profiles, per-region noise floors and figures for the oracle renders against the original.
+"""Experiment 025: per-region profiles and noise floors of the oracle renders against the original.
 
-Usage: python -I analyze.py SELECTED, where SELECTED is the label of the dynamic run chosen for the figures
-(for example "omp-dynamic:8 vertices"). It analyses every run in RUNS whose renders exist, including the image chain
-from the scratch folder of the experiment session. Writes results.json, row_profiles.png and triptych.png beside
-this file.
+Usage: python -I analyze.py SELECTED, where SELECTED is the label of the dynamic run chosen for
+the figures (for example "omp-dynamic:8 vertices"). It analyses every run in RUNS whose renders
+exist, including the image chain from the scratch folder of the experiment session. Writes
+results.json, row_profiles.png and triptych.png beside this file.
 
-Differences are in grey levels (0-255 scale). mean |d| is the mean over R, G, B of |oracle - reference|.
-rms^2 is the mean over R, G, B of (oracle - reference)^2. Regions (Opus's definition, experiment 024 notes):
-interior = rows 40-389 and columns 20-389; top = rows 0-39 (all columns); whole = the full image.
+Differences are in grey levels (0-255 scale). mean |d| is the mean over R, G, B of
+|oracle - reference|. rms^2 is the mean over R, G, B of (oracle - reference)^2. Regions (Opus's
+definition): interior = rows 40-389 and columns 20-389; top = rows 0-39 (all columns); whole =
+the full image.
 """
 
 import json
@@ -26,19 +27,28 @@ SCRATCH = (
     "/tmp/claude-1001/-scratch-code-little-puzzles-43-blender-smallpaint/"
     "44c4a59c-b3c5-4430-84ef-5481e696a217/scratchpad/orig-vs"
 )
-# 8-bit quantisation: each side is rounded to an integer grey level, variance 1/12 each, so the difference has 2/12.
+# 8-bit quantisation: each side is rounded to an integer grey level (variance 1/12 each), so the
+# difference of the two has variance 2/12.
 QUANT_RMS2 = 2.0 / 12.0
 PASSES = (1024, 4096)
 
 RUNS = {
-    "image": {"1024": os.path.join(SCRATCH, "oracle1024", "image.ppm"),
-              "4096": os.path.join(SCRATCH, "oracle4096", "image.ppm")},
-    "omp-restart:8": {"1024": os.path.join(OUT, "r8-1024", "image.ppm"),
-                      "4096": os.path.join(OUT, "r8-4096", "image.ppm")},
-    "omp-dynamic:8 vertices": {"1024": os.path.join(OUT, "p1024-dyn8-vertices", "image.ppm"),
-                               "4096": os.path.join(OUT, "p4096-dyn8-vertices", "image.ppm")},
-    "omp-dynamic:8 k": {"1024": os.path.join(OUT, "p1024-dyn8-k", "image.ppm"),
-                        "4096": os.path.join(OUT, "p4096-dyn8-k", "image.ppm")},
+    "image": {
+        "1024": os.path.join(SCRATCH, "oracle1024", "image.ppm"),
+        "4096": os.path.join(SCRATCH, "oracle4096", "image.ppm"),
+    },
+    "omp-restart:8": {
+        "1024": os.path.join(OUT, "r8-1024", "image.ppm"),
+        "4096": os.path.join(OUT, "r8-4096", "image.ppm"),
+    },
+    "omp-dynamic:8 vertices": {
+        "1024": os.path.join(OUT, "p1024-dyn8-vertices", "image.ppm"),
+        "4096": os.path.join(OUT, "p4096-dyn8-vertices", "image.ppm"),
+    },
+    "omp-dynamic:8 k": {
+        "1024": os.path.join(OUT, "p1024-dyn8-k", "image.ppm"),
+        "4096": os.path.join(OUT, "p4096-dyn8-k", "image.ppm"),
+    },
     "omp-dynamic:6 vertices": {"1024": os.path.join(OUT, "p1024-dyn6-vertices", "image.ppm")},
     "omp-dynamic:6 k": {"1024": os.path.join(OUT, "p1024-dyn6-k", "image.ppm")},
     "omp-dynamic:12 vertices": {"1024": os.path.join(OUT, "p1024-dyn12-vertices", "image.ppm")},
@@ -106,13 +116,20 @@ def write_png(path, img):
 
 
 def draw_profiles(profiles, path, ymax=12.0):
-    """Line plot of the 5-row band means for rows 0-59; x is the band, y is mean |d| clipped at ymax."""
+    """Line plot of the 5-row band means for rows 0-59; y is mean |d| clipped at ymax."""
     W, H, M = 720, 420, 50
     img = np.full((H, W, 3), 255, dtype=np.uint8)
     x0, x1, y0, y1 = M, W - 10, H - M, 20
     img[y0, x0:x1] = 0
     img[y1:y0, x0] = 0
-    colours = [(31, 119, 180), (255, 127, 14), (44, 160, 44), (214, 39, 40), (148, 103, 189), (140, 86, 75)]
+    colours = [
+        (31, 119, 180),
+        (255, 127, 14),
+        (44, 160, 44),
+        (214, 39, 40),
+        (148, 103, 189),
+        (140, 86, 75),
+    ]
     for k, vals in enumerate(profiles.values()):
         col = np.array(colours[k % len(colours)], dtype=np.uint8)
         pts = []
@@ -149,8 +166,13 @@ def main():
     results = {
         "selected": selected,
         "reference": "tests/data/reference/smallpaint_painterly.ppm",
-        "units": "grey levels; mean_abs = mean over R,G,B of |oracle-reference|; rms2 = mean over R,G,B of (oracle-reference)^2",
-        "regions": {"interior": "rows 40-389, cols 20-389", "top": "rows 0-39", "whole": "all pixels"},
+        "units": "grey levels; mean_abs = mean over R,G,B of |oracle-reference|; "
+        "rms2 = mean over R,G,B of (oracle-reference)^2",
+        "regions": {
+            "interior": "rows 40-389, cols 20-389",
+            "top": "rows 0-39",
+            "whole": "all pixels",
+        },
         "runs": {},
     }
     stats = {}
@@ -184,18 +206,23 @@ def main():
                 f"{s['interior']['rms2']:.2f}/{s['top']['rms2']:.2f}"
             )
         print(line)
-        print("   bands 0-59 by 5:", " ".join(f"{v:.2f}" for v in per_pass[sorted(per_pass)[-1]]["row_bands_5_0_59"]))
-        print("   col0 rows 0-10:", " ".join(f"{v:.0f}" for v in per_pass[sorted(per_pass)[-1]]["col0_rows_0_10"]))
+        print(
+            "   bands 0-59 by 5:",
+            " ".join(f"{v:.2f}" for v in per_pass[sorted(per_pass)[-1]]["row_bands_5_0_59"]),
+        )
+        print(
+            "   col0 rows 0-10:",
+            " ".join(f"{v:.0f}" for v in per_pass[sorted(per_pass)[-1]]["col0_rows_0_10"]),
+        )
         if "floor" in entry:
             f = entry["floor"]
+            imp = entry["implied_original_passes_whole"]
+            imp_text = "n/a" if imp is None else f"{imp:.0f}"
             print(
-                "   floor a/b whole %.1f/%.3f interior %.1f/%.3f top %.1f/%.3f  implied original passes (whole) %s"
-                % (
-                    f["whole"]["a"], f["whole"]["b"], f["interior"]["a"], f["interior"]["b"],
-                    f["top"]["a"], f["top"]["b"],
-                    "n/a" if entry["implied_original_passes_whole"] is None
-                    else "%.0f" % entry["implied_original_passes_whole"],
-                )
+                f"   floor a/b whole {f['whole']['a']:.1f}/{f['whole']['b']:.3f} "
+                f"interior {f['interior']['a']:.1f}/{f['interior']['b']:.3f} "
+                f"top {f['top']['a']:.1f}/{f['top']['b']:.3f}  "
+                f"implied original passes (whole) {imp_text}"
             )
     with open(os.path.join(HERE, "results.json"), "w") as fh:
         json.dump(results, fh, indent=1)
