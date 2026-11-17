@@ -24,7 +24,8 @@ The decision compares, per material, the ensemble of per-seed means of the spher
 
 - Painterly with ``bounce = cycles`` (16 seeds, 256 passes),
 - Painterly with ``bounce = smallpaint`` (16 seeds, 256 passes), and
-- Cycles (16 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian, Max Bounces 1),
+- Cycles (16 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian, Filter Glossy off
+  with blur_glossy 0 (CYCLES_RENDER_SCRIPT, this file only), Max Bounces 1),
 
 by ``painterly_analysis.ensemble.decide`` at alpha 0.01 (a sign-flip test of each side's values
 about the Cycles ensemble mean, Holm-corrected). For ``bounce = cycles`` the Holm family is the five
@@ -73,6 +74,16 @@ def _load_module(name: str) -> ModuleType:
 glossy = _load_module("test_cycles_glossy")
 select = glossy.select
 
+# The Cycles render script of test_cycles_select.py with Filter Glossy off: ``blur_glossy = 0``
+# (scene.cycles.blur_glossy; Cycles' default 1.0 widens later-bounce glossy closures by
+# surface_shader.h:189-213, which biases furnace comparisons; SPEC §4, steward d4d76bf). The
+# replacement is made here, in this file only, so the other tests keep the add-on default.
+CYCLES_BLUR_ANCHOR = "    c.sample_clamp_direct = args.clamp\n"
+CYCLES_RENDER_SCRIPT = select.CYCLES_RENDER_SCRIPT.replace(
+    CYCLES_BLUR_ANCHOR, "    c.blur_glossy = 0.0\n" + CYCLES_BLUR_ANCHOR, 1
+)
+assert CYCLES_RENDER_SCRIPT.count("c.blur_glossy = 0.0") == 1
+
 # The family-wise level of the decision (alpha = 0.01, as the other statistical tests).
 ALPHA = 0.01
 # Renders per ensemble, on each side: seeds 1 to 16 (as test_cycles_glossy.py).
@@ -106,12 +117,17 @@ GAP_KEYS = ("sheen.r0.3", "sheen.r0.7")
 # The Holm family of the bounce = cycles decision: every key but the gap keys.
 HOLM_KEYS = [key for key in ALL_KEYS if key not in GAP_KEYS]
 GAP_REASON = (
-    "Recorded gap E, not a tolerance: the sheen keys in bounce = cycles against Cycles (16 seeds, "
-    "sign-flip, alpha 0.01). sheen.r0.3: ratio 0.9880466, p 3.05e-5, variance ratio 4.17; "
-    "sheen.r0.7: ratio 0.9993504, p 3.05e-5, variance ratio 8.13 (the first run of this file). The "
-    "other five keys are not rejected. The cause is not measured: the sampler's colour equals the "
-    "vendored sampler's for the same draws (test_cycles_shaped.cpp), and R1's offline G2 ratios "
-    "(0.9982 to 1.0075) do not reach 0.988. Strict xfail: this test fails loudly when the gap "
+    "Recorded gap E, not a tolerance: the sheen keys in bounce = cycles against Cycles with Filter "
+    "Glossy off (blur_glossy = 0, 16 seeds, sign-flip, alpha 0.01). sheen.r0.3: ratio 0.9880466, "
+    "p 3.05e-5, variance ratio 4.17; sheen.r0.7: ratio 0.9993504, p 3.05e-5, variance ratio 8.13. "
+    "Filter Glossy does not move them: the run with blur_glossy 1.0 gave the same ratios to seven "
+    "digits. The other five keys are not rejected. Offline probe (2): a Python port of the "
+    "vendored bsdf_sheen.h (eval, sampler, LTC table of shader.tables) at cos 0.95 to 0.05 and "
+    "roughness 0.3 and 0.7 gives the sampler's mean eval/pdf against the hemisphere integral of "
+    "eval within 5e-7 (every accepted draw has eval/pdf 1), and the cosine-moment of the sampler "
+    "against the grid within 2e-5. So the closure's sampler and pdf agree with each other; the gap "
+    "is not in them. The table albedo only sets the closure selection weight, which cancels for a "
+    "single closure. The gap is not located. Strict xfail: this test fails loudly when the gap "
     "closes."
 )
 
@@ -259,7 +275,7 @@ def _write_scripts(tmp_path: Path) -> tuple[Path, Path, Path]:
     scene_script = tmp_path / "make_sphere.py"
     scene_script.write_text(SPHERE_SCRIPT, encoding="utf-8")
     cycles_script = tmp_path / "render_cycles_select.py"
-    cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
+    cycles_script.write_text(CYCLES_RENDER_SCRIPT, encoding="utf-8")
     painterly_script = tmp_path / "render_painterly_select.py"
     painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
     return scene_script, cycles_script, painterly_script
