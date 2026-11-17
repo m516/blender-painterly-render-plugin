@@ -827,16 +827,41 @@ namespace {
 /* The side of the smallpaint camera of the reference-count cases. */
 constexpr int REFERENCE_SIDE = 8;
 
-/* Geometry.Position -> VectorTransform.Vector -> Emission.Color: NODE_VECTOR_TRANSFORM, which the
- * SVM refuses (test_cycles_svm_unsupported.cpp), so a world that still references it throws. */
+/* A graph that the SVM refuses: 2 * SVM_STACK_SIZE values stay live at once (the live-values graph
+ * of test_cycles_svm_unsupported.cpp), so the compiler logs a stack error and device_update
+ * throws, whatever the Cycles scheduler does. A refused world shader is the premise of the case
+ * below. (V1X-VECTRANSFORM: Vector Transform has a case now. NODE_AOV_START cannot stand in: no
+ * AOV Output node type is vendored, so no graph emits it. NODE_ENTER_BUMP_EVAL needs a shader's
+ * displacement method, which PainterlyScene keeps private.) */
 unique_ptr<ShaderGraph> unsupported_graph()
 {
+  const int n = 2 * SVM_STACK_SIZE;
   unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
   ShaderNode *geometry = create_node_by_name(*graph, "geometry");
-  ShaderNode *transform = create_node_by_name(*graph, "vector_transform");
+  ShaderNode *split = create_node_by_name(*graph, "separate_xyz");
+  graph->connect(geometry->output("Position"), split->input("Vector"));
+
+  /* Math's default operation is Add, so each node adds 1 to the previous value. */
+  std::vector<ShaderNode *> values;
+  ShaderOutput *previous = split->output("X");
+  for (int i = 0; i < n; i++) {
+    ShaderNode *add = create_node_by_name(*graph, "math");
+    graph->connect(previous, add->input("Value1"));
+    add->input("Value2")->set(1.0f);
+    values.push_back(add);
+    previous = add->output("Value");
+  }
+
+  ShaderOutput *acc = values[n - 1]->output("Value");
+  for (int i = n - 2; i >= 0; i--) {
+    ShaderNode *add = create_node_by_name(*graph, "math");
+    graph->connect(acc, add->input("Value1"));
+    graph->connect(values[i]->output("Value"), add->input("Value2"));
+    acc = add->output("Value");
+  }
+
   ShaderNode *emission = create_node_by_name(*graph, "emission");
-  graph->connect(geometry->output("Position"), transform->input("Vector"));
-  graph->connect(transform->output("Vector"), emission->input("Color"));
+  graph->connect(acc, emission->input("Strength"));
   graph->connect(emission->output("Emission"), graph->output()->input("Surface"));
   return graph;
 }

@@ -732,6 +732,25 @@ def _vector_rotate_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
+def _vector_transform_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `transform_type`, `convert_from` and `convert_to` (VectorTransformNode.inc:5-14).
+
+    Args:
+        node: a ``ShaderNodeVectorTransform``. Its ``vector_type`` (POINT, VECTOR or NORMAL),
+            ``convert_from`` and ``convert_to`` (WORLD, OBJECT or CAMERA) are the identifiers
+            that shader.cpp:555-562 hands to Cycles' enums; enum_name lowercases each one.
+
+    Returns:
+        ``{"transform_type": str, "convert_from": str, "convert_to": str}``, each a NodeEnum name
+        (``point``/``vector``/``normal``; ``world``/``object``/``camera``).
+    """
+    return {
+        "transform_type": enum_name(node.vector_type),
+        "convert_from": enum_name(node.convert_from),
+        "convert_to": enum_name(node.convert_to),
+    }
+
+
 # The Cycles type names of the Mix classes (MixFloatNode.inc:3, MixVectorNode.inc:3,
 # MixVectorNonUniformNode.inc:3, MixColorNode.inc:3) and the Blender settings that pick them
 # (shader.cpp:467-493): VECTOR with UNIFORM or NON_UNIFORM, RGBA, and anything else (FLOAT,
@@ -1652,6 +1671,12 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # AttributeNode, which finds nothing on a mesh surface.
     "ShaderNodeVolumeInfo": NodeRow(
         "volume_info", (), ("Color", "Density", "Flame", "Temperature")
+    ),
+    # VectorTransformNode.inc:3-20 (V1X-VECTRANSFORM, batch 24). One linkable input `Vector` and one
+    # output `Vector`; `Type`, `Convert From` and `Convert To` are the parameters (SOCKET_ENUM,
+    # not SOCKET_IN_). The enum identifiers of bpy 5.2.2 lowercase onto the NodeEnum names.
+    "ShaderNodeVectorTransform": NodeRow(
+        "vector_transform", ("Vector",), ("Vector",), _vector_transform_parameters
     ),
 }
 

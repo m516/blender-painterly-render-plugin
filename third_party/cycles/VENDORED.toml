@@ -1534,6 +1534,14 @@ upstream_sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c
 sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c9d6"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/vector_transform.h"
+dest = "kernel/svm/vector_transform.h"
+upstream_sha256 = "4075ac6aa6a4681efd2ba49acf70973182e52d5f41b54bf6a6d438f66e161bd9"
+sha256 = "4075ac6aa6a4681efd2ba49acf70973182e52d5f41b54bf6a6d438f66e161bd9"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -6841,3 +6849,12 @@ anchor = "TranslucentBsdfNode::compile"
 params = "OSLCompiler"
 upstream_lines = [2921, 2924]
 sha256 = "86f1db9a71319336620a85614f563a7ebe47105d5ab145ee5bb10c3bb3cc6333"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_VECTOR_TRANSFORM"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_VECTOR_TRANSFORM"
+upstream_lines = [545, 547]
+sha256 = "f8975e51d7f14227ae4357f8c54e2f3a5a3df989604a7755d4c7e444b6690720"
