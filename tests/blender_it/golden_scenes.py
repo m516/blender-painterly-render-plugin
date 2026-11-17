@@ -562,6 +562,16 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "gabor_2d": _batch_builder("golden_batch_21_scenes.py", "gabor_2d_scene"),
     "gabor_3d": _batch_builder("golden_batch_21_scenes.py", "gabor_3d_scene"),
     "vector_curves": _batch_builder("golden_batch_21_scenes.py", "vector_curves_scene"),
+    # Batch 24 (V1X-VECTRANSFORM): golden_batch_24_scenes.py, loaded by path when called.
+    "point_world_to_object": _batch_builder(
+        "golden_batch_24_scenes.py", "point_world_to_object_scene"
+    ),
+    "vector_camera_to_world": _batch_builder(
+        "golden_batch_24_scenes.py", "vector_camera_to_world_scene"
+    ),
+    "normal_object_to_camera": _batch_builder(
+        "golden_batch_24_scenes.py", "normal_object_to_camera_scene"
+    ),
     # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
