@@ -7,6 +7,7 @@
  * Every function is a pure function of its arguments. Nothing is stored between calls, so lanes,
  * rows and passes can be evaluated in any order and on any thread. */
 
+#include <cmath>
 #include <cstdint>
 
 #include "painterly/kernel/types.h"
@@ -75,6 +76,28 @@ ccl_device_inline double painterly_rng_signed(
     uint seed, uint purpose, uint depth, uint a, uint b, uint c)
 {
   return 2.0 * painterly_rng_unit(seed, purpose, depth, a, b, c) - 1.0;
+}
+
+/* The fractional part, x - floor(x), for x >= 0 (SPEC §4, frac()). */
+ccl_device_inline double painterly_frac(double x)
+{
+  return x - std::floor(x);
+}
+
+/* SPEC §4, cycles-mode draw (bounce = cycles, and every lobe sampled in that mode): u_i =
+ * frac(vdc(k_f)
+ * + a_i), where a_i = rng_unit(seed, PURPOSE_BOUNCE_SHIFT, depth, i, 0, pass) is the per-pass
+ * Cranley-Patterson shift of dimension i (i = 0, 1, 2). k_f = base + depth + 1 is the draw index
+ * of the pixel's chain (painterly_bounce_base). One shift per dimension: u1 and u2 never share a
+ * shift (experiment R1). The diffuse bounce and the glossy lobes both call this, so there is one
+ * implementation. */
+ccl_device_inline double painterly_cycles_uniform(
+    const KernelPainterlyIntegrator &p, uint64_t k_f, int pass, int depth, uint dimension)
+{
+  const double x = painterly_vdc(k_f);
+  const double a = painterly_rng_unit(
+      p.seed, PURPOSE_BOUNCE_SHIFT, uint(depth), dimension, 0u, uint(pass));
+  return painterly_frac(x + a);
 }
 
 /* K0 of the chain that starts at (row, lane_in_row, pass), after the phase lock (SPEC §3, §8).

@@ -17,6 +17,7 @@
 #include "painterly/kernel/bvh/bvh.h"
 #include "painterly/kernel/camera/camera.h"
 #include "painterly/kernel/closure/bounce.h"
+#include "painterly/kernel/closure/cycles_sampled.h"
 #include "painterly/kernel/closure/lobe.h"
 #include "painterly/kernel/geom/analytic.h"
 #include "painterly/kernel/geom/triangle.h"
@@ -266,11 +267,16 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
 
     /* The closure hash takes the vertex index: depth + transparent_depth (SPEC §2, §6). In
      * smallpaint mode transparent_depth is 0, so it is depth. */
-    int lobe_index = 0;
-    const KernelPainterlyLobe lobe = painterly_select_lobe(
-        kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth, &lobe_index);
+    /* bounce = cycles selects a node material's lobes by the closures' sample weights (SPEC §6,
+     * "Lobe selection"); smallpaint and constant materials select by their lobe weights. */
+    const double *select_weights = p.bounce == BOUNCE_CYCLES ? hit.select_weights : nullptr;
+    const PainterlyLobeChoice choice = painterly_choose_lobe(
+        kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth, select_weights);
+    const KernelPainterlyLobe lobe = choice.lobe;
+    /* The roughness squared of the chosen lobe's closure (collect.h), which widens the next ray's
+     * dD (painterly_bounce_differentials). */
     const float lobe_roughness_squared = hit.roughness_squared != nullptr ?
-                                             float(hit.roughness_squared[lobe_index]) :
+                                             float(hit.roughness_squared[choice.index]) :
                                              0.0f;
     /* The lobe normal (SPEC §6, "Lobe normal"; both bounce modes). A constant material, an
      * analytic hit and a node closure at the SVM's default bounce about the hit normal N, as the
@@ -305,11 +311,42 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, cost, lobe.weight};
         break;
       }
-      case LOBE_MIRROR:
-        painterly_mirror_bounce(N_lobe, &ray);
-        painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
-        scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
+      case LOBE_MIRROR: {
+        /* bounce = cycles: a node lobe of the cycles-sampled set is sampled by Cycles' own sampler
+         * of its closure, with the cycles-mode draw (SPEC §4, "Cycles-sampled lobes"). The lobe's
+         * closure is the one at hit.closures[choice.index] in the hit's ShaderData. K is not
+         * advanced (SPEC §6). Every other mirror keeps the mirror bounce. */
+        const bool cycles_sampled = p.bounce == BOUNCE_CYCLES && hit.closures != nullptr &&
+                                    painterly_cycles_sampled(
+                                        sd.closure[hit.closures[choice.index]].type);
+        if (cycles_sampled) {
+          const ccl_private ShaderClosure *sc = &sd.closure[hit.closures[choice.index]];
+          const uint64_t base = painterly_bounce_base(
+              p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
+          double3 color;
+          if (painterly_cycles_sampled_bounce(
+                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color))
+          {
+            /* Cycles widens the sampled bounce's dD with the sampled closure's roughness squared
+             * (kernel/integrator/shade_surface.h:585-591). lobe_roughness_squared is that value,
+             * bsdf_get_specular_roughness_squared(sc), collected for this lobe (collect.h). The
+             * dP moves to the hit. */
+            painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
+            scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
+          }
+          else {
+            /* pdf = 0 or eval = 0 (SPEC §4): the path ends with the hit's emission. */
+            scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+            path_ends = true;
+          }
+        }
+        else {
+          painterly_mirror_bounce(N_lobe, &ray);
+          painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
+          scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
+        }
         break;
+      }
       case LOBE_GLASS: {
         /* The glass lobe always gets the unflipped normal, as authored (SPEC §6, "Back faces").
          * A node closure that carries its own N gives that N as the node wrote it: the SVM does

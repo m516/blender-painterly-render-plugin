@@ -22,11 +22,17 @@ CCL_NAMESPACE_BEGIN
  * use. */
 struct PainterlyHitMaterial {
   const KernelPainterlyLobe *lobes;
+  /* closures[k] is the ShaderData closure index of lobes[k] (collect.h). nullptr for a constant
+   * material, whose lobes have no closure. */
+  const int *closures;
   int num_lobes;    /* >= 1 */
   double3 emission; /* Before emission_gain (SPEC §6). */
   /* A surface whose closures are all holdout: no lobe, so the path ends here with its emission
    * (D7, SPEC §6). A holdout beside a lobe does not end the path; its share is black. */
   bool holdout;
+  /* select_weights[k] is lobes[k]'s Cycles selection weight (collect.h), or nullptr for a constant
+   * material, whose lobes select by their weights (SPEC §6). */
+  const double *select_weights;
   /* The roughness squared of each lobe (PainterlySvmMaterial::roughness_squared), or nullptr for a
    * constant material, whose lobes have none: they widen by 0 (painterly/kernel/integrator). */
   const double *roughness_squared;
@@ -61,8 +67,13 @@ painterly_hit_material(PainterlyGlobals kg,
                        const PainterlyPathState *path = nullptr)
 {
   if (material.cycles_shader < 0) {
-    return PainterlyHitMaterial{
-        kg->lobes + material.lobe_offset, material.num_lobes, material.emission, false, nullptr};
+    return PainterlyHitMaterial{kg->lobes + material.lobe_offset,
+                                nullptr,
+                                material.num_lobes,
+                                material.emission,
+                                false,
+                                nullptr,
+                                nullptr};
   }
 
   /* No field of the previous hit carries over: every field before the closure array is zeroed,
@@ -80,9 +91,11 @@ painterly_hit_material(PainterlyGlobals kg,
   painterly_svm_eval_surface(kg->cycles, path, sd);
   painterly_svm_collect(sd, svm, setup_N);
   return PainterlyHitMaterial{svm->lobes,
+                              svm->closure,
                               svm->num_lobes,
                               svm->emission,
                               svm->holdout && svm->no_lobe,
+                              svm->select_weight,
                               svm->roughness_squared};
 }
 

@@ -1027,4 +1027,52 @@ TEST_CASE("painterly lobe selection, bounce = cycles: channel-mean weights (SPEC
   CHECK(uniform_diffuse_seen);
 }
 
+TEST_CASE(
+    "painterly lobe choice, bounce = cycles: the index and p_k with w_k / p_k as the weight "
+    "(V1X-GLOSSY)")
+{
+  Fixture fixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH);
+  KernelPainterlyData data = *fixture.globals.data;
+  data.integrator.bounce = BOUNCE_CYCLES;
+  PainterlyGlobalsCPU kg = fixture.globals;
+  kg.data = &data;
+
+  // Two lobes of channel mean 1/2 each: s = 1/2 for both, so p = 1/2 for each (exact in float64).
+  // The weight of the chosen lobe is then w_k / p_k = 2 w_k, and p_k times it gives w_k back bit
+  // for bit, since 1/2 and 2 are powers of two.
+  std::vector<KernelPainterlyLobe> lobes = {
+      KernelPainterlyLobe{LOBE_MIRROR, make_double3(1.0, 0.0, 0.5), 0.0},
+      KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(0.0, 0.5, 1.0), 0.0}};
+  bool index0_seen = false;
+  bool index1_seen = false;
+  for (int row = 0; row < Fixture::HEIGHT; row++) {
+    for (int col = 0; col < Fixture::WIDTH; col++) {
+      const PainterlyLobeChoice c = painterly_choose_lobe(
+          &kg, lobes.data(), int(lobes.size()), row, col, 0, 0);
+      REQUIRE((c.index == 0 || c.index == 1));
+      CHECK(c.p == 0.5);
+      CHECK(c.lobe.kind == lobes[c.index].kind);
+      CHECK(c.lobe.weight.x * c.p == lobes[c.index].weight.x);
+      CHECK(c.lobe.weight.y * c.p == lobes[c.index].weight.y);
+      CHECK(c.lobe.weight.z * c.p == lobes[c.index].weight.z);
+      // painterly_select_lobe is the same choice without the index and p.
+      const KernelPainterlyLobe same = painterly_select_lobe(
+          &kg, lobes.data(), int(lobes.size()), row, col, 0, 0);
+      CHECK(same.kind == c.lobe.kind);
+      CHECK(same.weight.x == c.lobe.weight.x);
+      index0_seen = index0_seen || (c.index == 0);
+      index1_seen = index1_seen || (c.index == 1);
+    }
+  }
+  CHECK(index0_seen);
+  CHECK(index1_seen);
+
+  // One lobe: index 0 and p = 1, with no draw.
+  const KernelPainterlyLobe single{LOBE_MIRROR, make_double3(0.5, 0.25, 0.125), 0.0};
+  const PainterlyLobeChoice one = painterly_choose_lobe(&kg, &single, 1, 0, 0, 0, 0);
+  CHECK(one.index == 0);
+  CHECK(one.p == 1.0);
+  CHECK(one.lobe.weight.x == 0.5);
+}
+
 CCL_NAMESPACE_END

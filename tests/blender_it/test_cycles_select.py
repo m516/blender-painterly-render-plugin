@@ -10,12 +10,21 @@ rule that uses the wrong weight is biased on this scene.
 The decision compares the ensemble of per-seed means of the sphere's eroded mask (one key,
 ``sphere.mean``: the mean of the RGB channels over the mask) between
 
-- Painterly with ``bounce = cycles`` (8 seeds, 256 passes), and
-- Cycles (8 seeds, 512 samples, Clamp 0),
+- Painterly with ``bounce = cycles`` (16 seeds, 256 passes), and
+- Cycles (16 seeds, 512 samples, Clamp 0),
 
-by ``painterly_analysis.ensemble.compare_ensembles`` at alpha 0.01. The test asserts that the key is
-not rejected. The power guard of ``compare_ensembles`` is checked by the call itself. The variance
-ratio of Painterly's per-seed means to Cycles' is printed and not asserted.
+by ``painterly_analysis.ensemble.decide`` at alpha 0.01: a sign-flip test of Painterly's per-seed
+values about the Cycles ensemble mean, Holm-corrected over the keys (one key here). The test asserts
+that the key is not rejected. The power guard of ``decide`` is checked by the call itself.
+
+Why ``decide`` and not ``compare_ensembles``: the permutation test of ``compare_ensembles`` is
+exact only under exchangeability (equal distributions). Cycles' ensemble is nearly noise-free here
+(the variance ratio of Painterly's per-seed means to Cycles' is 159.5 at 8 seeds), and with unequal
+variances the permutation test rejected a null-true pair at about 2.5 % at alpha 0.01 (simulated at
+a standard-deviation ratio of 12.6, docs/tasks/V1X/CLOSURES-glossy-fixes.md, B). ``decide`` treats
+the Cycles mean as a known value, which is valid when the reference's per-seed spread is far below
+Painterly's (its validity condition is stated in ``ensemble.decide``). The variance ratio is printed
+as a check of that condition, not asserted.
 
 The scene and the render settings are fixed here; the resolution is a scene parameter, not a tuned
 value. The mask is the Cycles render of an emission-only copy of the scene (one sample, filter width
@@ -45,8 +54,10 @@ ZIP_PATH_FILE = REPO_ROOT / "build" / "extension" / "zip_path.txt"
 EXTENSION_MODULE = "bl_ext.user_default.painterly"
 # The family-wise level of the decision (alpha = 0.01, as the other statistical tests).
 ALPHA = 0.01
-# Renders per ensemble, on each side: seeds 1 to 8.
-ENSEMBLE_SIZE = 8
+# Renders per ensemble, on each side: seeds 1 to 16. The exact sign-flip enumeration of 2**16
+# patterns has minimum two-sided p = 2 / 2**16 = 3.1e-5, which clears alpha, Holm-corrected, for one
+# key and for the nine keys of test_cycles_glossy.py.
+ENSEMBLE_SIZE = 16
 # Scene parameter: the square render size. Not tuned.
 RESOLUTION = 200
 # Painterly's and Cycles' sample counts (the card's 256 passes and 512 samples).
@@ -412,19 +423,11 @@ def _seeds(count: int) -> str:
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Golden gap (commit message, 'Golden gaps'): the same rejection occurs with the luma rule "
-        "of 25420a0, so it is not caused by the selection weight. Strict: remove the marker once "
-        "the gap is closed."
-    ),
-)
 def test_cycles_select_matches_cycles_on_a_furnace_sphere(tmp_path: Path) -> None:
     """``bounce = cycles`` lobe selection leaves the furnace sphere's mask mean Cycles-consistent.
 
-    Fails when the key is rejected by compare_ensembles at alpha 0.01. Currently rejected (see the
-    xfail reason); the marker keeps the measurement in the suite without a red run.
+    Fails when the key is rejected by ``ensemble.decide`` at alpha 0.01 (16 seeds per side). The
+    specular lobe is a Cycles-sampled GGX lobe in bounce = cycles (V1X-GLOSSY).
     """
     blender = _require_blender()
     zip_path = _require_zip()
@@ -578,8 +581,8 @@ def test_cycles_select_matches_cycles_on_a_furnace_sphere(tmp_path: Path) -> Non
     painterly_seconds = time.perf_counter() - started
     painterly_keys = _keys_of(painterly_dir, mask)
 
-    # The decision: compare_ensembles at alpha 0.01 (one key, so no Holm correction across keys).
-    comparison = ensemble.compare_ensembles(painterly_keys, cycles_keys, [KEY], alpha=ALPHA)
+    # The decision: decide at alpha 0.01 (one key, so no Holm correction across keys).
+    comparison = ensemble.decide(painterly_keys, cycles_keys, [KEY], alpha=ALPHA)
 
     painterly_means = np.array([k[KEY] for k in painterly_keys])
     cycles_means = np.array([k[KEY] for k in cycles_keys])
