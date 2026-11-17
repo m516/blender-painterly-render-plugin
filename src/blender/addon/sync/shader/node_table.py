@@ -1089,10 +1089,6 @@ def _component_parameters(node: bpy.types.Node) -> dict[str, object]:
 # provided for triangles only: an analytic hit has no primitive, so its Tangent is zero and its
 # Parametric is (1, 0, 0) (shader_data.h, the analytic branch sets u = v = 0 and no dPdu).
 UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
-    ("ShaderNodeNewGeometry", "True Normal"): (
-        "ShaderData.Ng is set to the shading normal N (shader_data.h, painterly_svm_shader_setup), "
-        "not the geometric normal that NODE_GEOM_Ng reads for a smooth-shaded triangle"
-    ),
     ("ShaderNodeNewGeometry", "Pointiness"): (
         "ATTR_STD_POINTINESS is not in the object's attribute map: sync pushes only "
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
@@ -1486,7 +1482,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # GeometryNode.inc:3-15. No linkable input; the nine outputs are the Cycles names. Which of them
     # Painterly provides is UNPROVIDED_OUTPUTS' business (N15 step 1's probe): Position, Normal,
     # Tangent, Incoming, Parametric and Backfacing (NODE_LIGHT_PATH, which reads SD_BACKFACING,
-    # shader_data.h:116-122) are provided; True Normal, Pointiness and Random Per Island are not.
+    # shader_data.h:116-122) and True Normal (NODE_GEOM_Ng, the geometric sd->Ng of a triangle,
+    # shader_data.h:171) are provided; Pointiness and Random Per Island are not.
     "ShaderNodeNewGeometry": NodeRow(
         "geometry",
         (),

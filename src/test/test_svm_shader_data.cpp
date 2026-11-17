@@ -821,4 +821,93 @@ TEST_CASE("painterly svm shader data: du and dv of a one-triangle hit match the 
   CHECK(std::fabs(double(sd.dv.dy) - expected) <= 1e-6);
 }
 
+/* V1X-NODES 26: Geometry's True Normal (NODE_GEOM_Ng) is sd->Ng, the geometric normal of the hit
+ * triangle (shader_data.h, the triangle branch: Ng = normalize(isect.Ng)), and N is the shading
+ * normal. A smooth triangle's N is the corner interpolation and differs from Ng; a flat triangle's
+ * N is Ng. */
+TEST_CASE("painterly svm shader data: True Normal is the geometric Ng of a smooth triangle")
+{
+  const float IDENTITY_TRANSFORM[12] = {
+      1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  /* Geometric normal (2, 0, 0) x (0, 2, 1) = (0, -2, 4); the corners lean away from it. The
+   * triangle is smooth (tri_smooth 1), so N interpolates the corner normals. */
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 0.0f, 2.0f, 1.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.6f, 0.0f, 0.8f, 0.0f, 0.6f, 0.8f};
+  const double3 geometric = normalize(make_double3(0.0, -2.0, 4.0));
+
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const int mesh = scene.add_mesh(vertices, triangles, {material}, normals, {}, {}, {}, {1});
+  scene.add_object(mesh, IDENTITY_TRANSFORM, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* The hit at (u, v) = (0.25, 0.25): the weights (0.5, 0.25, 0.25) of the corners, so
+   * N = (0.15, 0.15, 0.9) before normalization. The ray comes from z = 10 along -z: wi = (0, 0,
+   * 1), dot(Ng, wi) = 4 / sqrt(20) > 0, a front face, so nothing is negated. */
+  const PainterlyRay ray{make_double3(0.5, 0.5, 10.0), make_double3(0.0, 0.0, -1.0)};
+  PainterlyIntersection isect;
+  isect.t = 10.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 0;
+  isect.u = 0.25f;
+  isect.v = 0.25f;
+  isect.Ng = cross(make_double3(2.0, 0.0, 0.0), make_double3(0.0, 2.0, 1.0));
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+  CHECK((sd.flag & SD_BACKFACING) == 0);
+  CHECK(std::fabs(double(sd.Ng.x) - geometric.x) <= 1e-6);
+  CHECK(std::fabs(double(sd.Ng.y) - geometric.y) <= 1e-6);
+  CHECK(std::fabs(double(sd.Ng.z) - geometric.z) <= 1e-6);
+  const double3 interpolated = normalize(make_double3(0.15, 0.15, 0.9));
+  CHECK(std::fabs(double(sd.N.x) - interpolated.x) <= 1e-3);
+  CHECK(std::fabs(double(sd.N.y) - interpolated.y) <= 1e-3);
+  CHECK(std::fabs(double(sd.N.z) - interpolated.z) <= 1e-3);
+  /* The two normals differ at this interior point: True Normal is not the shading normal. */
+  CHECK(std::fabs(double(sd.N.x) - double(sd.Ng.x)) > 0.1);
+}
+
+TEST_CASE("painterly svm shader data: True Normal of a flat triangle is its shading normal")
+{
+  const float IDENTITY_TRANSFORM[12] = {
+      1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  /* The same triangle, flat (tri_smooth 0): N is the geometric normal, so Ng agrees with it. */
+  const std::vector<float> vertices = {0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 0.0f, 2.0f, 1.0f};
+  const std::vector<uint32_t> triangles = {0, 1, 2};
+  const std::vector<float> normals = {0.0f, 0.0f, 1.0f, 0.6f, 0.0f, 0.8f, 0.0f, 0.6f, 0.8f};
+
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const int mesh = scene.add_mesh(vertices, triangles, {material}, normals, {}, {}, {}, {0});
+  scene.add_object(mesh, IDENTITY_TRANSFORM, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+  const PainterlyRay ray{make_double3(0.5, 0.5, 10.0), make_double3(0.0, 0.0, -1.0)};
+  PainterlyIntersection isect;
+  isect.t = 10.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 0;
+  isect.u = 0.25f;
+  isect.v = 0.25f;
+  isect.Ng = cross(make_double3(2.0, 0.0, 0.0), make_double3(0.0, 2.0, 1.0));
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+  CHECK(sd.N.x == sd.Ng.x);
+  CHECK(sd.N.y == sd.Ng.y);
+  CHECK(sd.N.z == sd.Ng.z);
+}
+
 CCL_NAMESPACE_END
