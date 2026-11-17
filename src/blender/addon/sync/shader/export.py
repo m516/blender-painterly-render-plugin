@@ -477,25 +477,50 @@ DISPLACEMENT_MESSAGE = (
     "Painterly: {material}: the Displacement output is evaluated as a bump, which painterly drops:"
     " a painterly lobe has no normal of its own (SPEC §6)"
 )
-DISPLACEMENT_METHOD_MESSAGE = (
-    "Painterly: {material}: the displacement method {method} is rendered as bump only: painterly"
-    " has no true displacement"
+NORMAL_MAP_TANGENT_MESSAGE = (
+    "Painterly: {material}: the Normal Map {node!r} in tangent space outputs the unperturbed"
+    " normal: the mesh sync carries no UV tangents"
 )
-# The Material Output socket a displacement graph links to, and the material setting under which
-# Cycles evaluates that graph only as a bump (blender/shader.cpp:87-99, scene/shader.h).
+TANGENT_UV_MAP_MESSAGE = (
+    "Painterly: {material}: the Tangent node {node!r} in UV Map mode outputs zero: the mesh sync"
+    " carries no UV tangents"
+)
+# The displacement warnings (V1X-DISPBUMP, SPEC §6). A linked Displacement with a linked Surface is
+# Cycles' bump_from_displacement (scene/shader.cpp:546-554): under BUMP it is the whole of Cycles'
+# method and warns nothing. DISPLACEMENT and BOTH move the mesh in Cycles; painterly renders the
+# bump instead until true displacement (v2), so each warns once, naming the deferral.
+DISPLACEMENT_METHOD_MESSAGE = (
+    "Painterly: {material}: the displacement method DISPLACEMENT moves the mesh, which painterly"
+    " does not do until v2: the displacement is rendered as a bump (Cycles shows the displaced"
+    " shape)"
+)
+BOTH_METHOD_MESSAGE = (
+    "Painterly: {material}: the displacement method BOTH moves the mesh, which painterly does not"
+    " do until v2: only the bump is rendered, in world space (Cycles bumps in object space on the"
+    " undisplaced mesh, which differs on a non-uniformly scaled object)"
+)
+VECTOR_DISPLACEMENT_TANGENT_MESSAGE = (
+    "Painterly: {material}: the Vector Displacement {node!r} in tangent space uses the surface"
+    " tangent dPdu: the mesh sync carries no UV tangents"
+)
+# The Material Output sockets a displacement graph links to (Cycles' shader.cpp:546-554).
 DISPLACEMENT_SOCKET: Final = "Displacement"
+SURFACE_SOCKET: Final = "Surface"
 BUMP_ONLY_METHOD: Final = "BUMP"
+DISPLACE_TRUE_METHOD: Final = "DISPLACEMENT"
+DISPLACE_BOTH_METHOD: Final = "BOTH"
 
 
 def batch_19_messages(
     tree: FlattenedTree, material_name: str, displacement_method: str = BUMP_ONLY_METHOD
 ) -> list[str]:
-    """The warnings of a material whose graph uses a batch-19 fallback, in node order.
+    """The warnings of a material whose graph uses a batch-19 or displacement fallback, in order.
 
     One message per Bump node (its output differs from Cycles', docs/tasks/V1X/NODES-batch-19.md),
     then, when the Material Output's Displacement is linked, one message for the dropped bump and
     one more when ``displacement_method`` is not ``BUMP``. Normal Map in tangent space and Tangent
-    in UV Map mode warn no more: they read the mesh's UV tangents (V1X-NORMALMAP).
+    in UV Map mode warn no more: they read the mesh's UV tangents (V1X-NORMALMAP). One message per
+    Vector Displacement in tangent space (V1X-DISPBUMP).
 
     Args:
         tree: the flattened tree of a material.
@@ -512,17 +537,23 @@ def batch_19_messages(
             continue
         if flat_node.idname == "ShaderNodeBump":
             messages.append(BUMP_MESSAGE.format(material=material_name, node=flat_node.name))
+        if flat_node.idname == "ShaderNodeVectorDisplacement" and flat_node.node.space == "TANGENT":
+            messages.append(
+                VECTOR_DISPLACEMENT_TANGENT_MESSAGE.format(
+                    material=material_name, node=flat_node.name
+                )
+            )
     displaced = any(
         link.to_node == OUTPUT_NODE and link.to_socket == DISPLACEMENT_SOCKET for link in tree.links
     )
-    if displaced:
-        messages.append(DISPLACEMENT_MESSAGE.format(material=material_name))
-        if displacement_method != BUMP_ONLY_METHOD:
-            messages.append(
-                DISPLACEMENT_METHOD_MESSAGE.format(
-                    material=material_name, method=displacement_method
-                )
-            )
+    surfaced = any(
+        link.to_node == OUTPUT_NODE and link.to_socket == SURFACE_SOCKET for link in tree.links
+    )
+    if displaced and surfaced:
+        if displacement_method == DISPLACE_TRUE_METHOD:
+            messages.append(DISPLACEMENT_METHOD_MESSAGE.format(material=material_name))
+        elif displacement_method == DISPLACE_BOTH_METHOD:
+            messages.append(BOTH_METHOD_MESSAGE.format(material=material_name))
     return messages
 
 

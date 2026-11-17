@@ -61,9 +61,13 @@ ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
                                                             int row,
                                                             int col,
                                                             int pass,
-                                                            int depth)
+                                                            int depth,
+                                                            int *chosen_index = nullptr)
 {
   if (num_lobes == 1) {
+    if (chosen_index != nullptr) {
+      *chosen_index = 0;
+    }
     return lobes[0];
   }
 
@@ -85,6 +89,9 @@ ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
     /* Uniform choice. u < 1 (SPEC §2), so floor(u * N) lies in [0, N). */
     const int k = int(u * num_lobes);
     chosen = lobes[k];
+    if (chosen_index != nullptr) {
+      *chosen_index = k;
+    }
     p = 1.0 / num_lobes;
   }
   else {
@@ -101,6 +108,9 @@ ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
       }
     }
     chosen = lobes[k];
+    if (chosen_index != nullptr) {
+      *chosen_index = k;
+    }
     p = painterly_select_weight(bounce, chosen.weight) / total;
   }
 

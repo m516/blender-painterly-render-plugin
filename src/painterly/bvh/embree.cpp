@@ -667,4 +667,57 @@ bool painterly_embree_triangle_point_from_uv(
   return true;
 }
 
+/* The world-space partial derivatives of a triangle's position with respect to its barycentrics:
+ * dPdu = A (v1 - v0) and dPdv = A (v2 - v0), with A the linear part of the object's
+ * object_to_world and the corners taken in index order (Cycles' triangle_dPdudv,
+ * kernel/geom/triangle.h:244-260, then object_dir_transform). A baked object's corners are already
+ * in world space (SD_OBJECT_TRANSFORM_APPLIED), so they are not transformed again. object is the
+ * object index of a hit and prim the triangle within its mesh. Returns false, with both zero, when
+ * the indices name no triangle. */
+bool painterly_embree_triangle_dPdudv(
+    const void *bvh, const int object, const int prim, double3 *dPdu, double3 *dPdv)
+{
+  *dPdu = make_double3(0.0, 0.0, 0.0);
+  *dPdv = make_double3(0.0, 0.0, 0.0);
+  const PainterlyEmbreeScene *scene = static_cast<const PainterlyEmbreeScene *>(bvh);
+  if (!scene || object < 0 || size_t(object) >= scene->object_mesh.size() || prim < 0) {
+    return false;
+  }
+  const size_t o = size_t(object);
+  const int mesh = scene->object_mesh[o];
+  if (mesh < 0) {
+    return false;
+  }
+  const std::vector<uint32_t> &triangles = scene->mesh_triangles[size_t(mesh)];
+  const bool baked = scene->object_baked[o] != 0;
+  const std::vector<float> &vertices = baked ? scene->object_world_vertices[o] :
+                                               scene->mesh_vertices[size_t(mesh)];
+  const size_t first = size_t(prim) * PAINTERLY_TRIANGLE_CORNERS;
+  if (first + PAINTERLY_TRIANGLE_CORNERS > triangles.size()) {
+    return false;
+  }
+  double3 corner[PAINTERLY_TRIANGLE_CORNERS];
+  for (int c = 0; c < PAINTERLY_TRIANGLE_CORNERS; c++) {
+    const size_t v = size_t(triangles[first + size_t(c)]) * PAINTERLY_POINT_FLOATS;
+    if (v + PAINTERLY_POINT_FLOATS > vertices.size()) {
+      return false;
+    }
+    corner[c] = make_double3(static_cast<double>(vertices[v]),
+                             static_cast<double>(vertices[v + 1]),
+                             static_cast<double>(vertices[v + 2]));
+  }
+  if (baked) {
+    *dPdu = corner[1] - corner[0];
+    *dPdv = corner[2] - corner[0];
+  }
+  else {
+    /* shader_setup_from_ray maps the object-space edges with object_dir_transform
+     * (shader_data.h:211-212): the linear part of object_to_world, no translation. */
+    const std::array<double, 12> &tfm = scene->object_to_world[o];
+    *dPdu = painterly_transform_direction_3x4(tfm.data(), corner[1] - corner[0]);
+    *dPdv = painterly_transform_direction_3x4(tfm.data(), corner[2] - corner[0]);
+  }
+  return true;
+}
+
 CCL_NAMESPACE_END

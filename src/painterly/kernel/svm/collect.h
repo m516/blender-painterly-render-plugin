@@ -31,6 +31,7 @@
  *   closure's Fresnel payload is a pointer into that object's closure array
  *   (kernel/closure/alloc.h:34-53). */
 
+#include "kernel/closure/bsdf.h"
 #include "kernel/closure/bsdf_microfacet.h"
 #include "kernel/closure/bsdf_util.h"
 #include "kernel/svm/types.h"
@@ -66,6 +67,11 @@ static_assert((painterly_svm_background_feature_mask & KERNEL_FEATURE_NODE_LIGHT
 struct PainterlySvmMaterial {
   /* One lobe per collected closure, in closure order (at most MAX_CLOSURE). */
   KernelPainterlyLobe lobes[MAX_CLOSURE];
+  /* roughness_squared[k] is the roughness squared of lobe k's closure, as Cycles'
+   * bsdf_get_specular_roughness_squared (kernel/closure/bsdf.h:29-43): 0 for a singular closure,
+   * alpha_x * alpha_y for a microfacet, 1 otherwise. It widens the ray differential of the next
+   * ray (painterly/kernel/integrator/path.h), and is 0 for the fallback lobe. */
+  double roughness_squared[MAX_CLOSURE];
   int num_lobes; /* >= 1 */
   /* ShaderData::closure_emission_background if SD_EMISSION is set, else zero. */
   double3 emission;
@@ -356,7 +362,9 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
       continue;
     }
 
-    ccl_private KernelPainterlyLobe *lobe = &material->lobes[material->num_lobes++];
+    const int k = material->num_lobes++;
+    ccl_private KernelPainterlyLobe *lobe = &material->lobes[k];
+    material->roughness_squared[k] = double(bsdf_get_specular_roughness_squared(sc));
     lobe->kind = kind;
     lobe->ior = 0.0;
     /* The closure's own N (SPEC §6, "Lobe normal"). A zero normal means the hit's shading normal
@@ -388,6 +396,7 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
     material->lobes[0].weight = make_double3(0.0);
     material->lobes[0].ior = 0.0;
     material->lobes[0].normal = make_double3(0.0);
+    material->roughness_squared[0] = 0.0;
     material->num_lobes = 1;
   }
 }

@@ -12,6 +12,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -181,7 +182,8 @@ TEST_CASE("painterly svm shader data: a triangle hit carries the mesh's own data
   CHECK(sd.closure_transparent_extinction.y == 0.0f);
   CHECK(sd.closure_transparent_extinction.z == 0.0f);
 
-  /* No differentials and no motion blur (decision 6). */
+  /* No motion blur (decision 6). dP and dI are the transfer of a zero ray (V1X-BUMP), so zero
+   * here. */
   CHECK(sd.time == 0.0f);
   CHECK(sd.ray_dP == 0.0f);
   CHECK(sd.ray_P.x == 0.0f);
@@ -193,10 +195,14 @@ TEST_CASE("painterly svm shader data: a triangle hit carries the mesh's own data
   CHECK(sd.du.dy == 0.0f);
   CHECK(sd.dv.dx == 0.0f);
   CHECK(sd.dv.dy == 0.0f);
+  /* V1X-BUMP (3ca0d28): dPdu and dPdv are the triangle's edges. The corners (3, 1, 2) have
+   * object-space edges v1 - v0 = (0, -1, 0) and v2 - v0 = (-1, 0, 0). The hit is on a back face
+   * (dot(Ng, wi) < 0 with Ng = (0, 0, -1) and wi = (0, 0, 1)), so both are negated:
+   * dPdu = (0, 1, 0) and dPdv = (1, 0, 0). */
   CHECK(sd.dPdu.x == 0.0f);
-  CHECK(sd.dPdu.y == 0.0f);
+  CHECK(sd.dPdu.y == 1.0f);
   CHECK(sd.dPdu.z == 0.0f);
-  CHECK(sd.dPdv.x == 0.0f);
+  CHECK(sd.dPdv.x == 1.0f);
   CHECK(sd.dPdv.y == 0.0f);
   CHECK(sd.dPdv.z == 0.0f);
 }
@@ -745,6 +751,64 @@ TEST_CASE("painterly svm shader data: an instanced triangle's P is Cycles' point
   CHECK(sd.P.z == expected[2]);
   CHECK(sd.object == 0);
   CHECK(sd.prim == 0);
+}
+
+/* du and dv of a one-triangle hit (V1X-BUMP, differential_dudv_compact,
+ * kernel/util/differential.h: 118-167). The triangle (0,0,0) (1,0,0) (0,1,0) under object_to_world
+ * = 2 I has dPdu = (2, 0, 0) and dPdv = (0, 2, 0), and its normal is Ng = (0, 0, 1). The hit has a
+ * compact dP of 1/2 (ray dP 1/2, dD 0), so dP.dx = c (1, -1, 0) and dP.dy = c (1, 1, 0) with c =
+ * (1/2) / sqrt(2), the make_orthonormals basis of Ng (util/math_float3.h:750-757: a = (1, -1, 0) /
+ * sqrt(2), b = Ng x a). Solving dP.dx = dPdu du.dx + dPdv dv.dx gives du.dx = c / 2 and dv.dx = -c
+ * / 2; dP.dy gives du.dy = c / 2 and dv.dy = c / 2. So du = (sqrt(2)/8, sqrt(2)/8) and dv =
+ * (-sqrt(2)/8, sqrt(2)/8). A swap of du and dv changes the sign of du.dx, so the hand value
+ * detects it. Tolerance: the values are float32, computed from c = 0.5 / sqrt(2) through a
+ * normalize of (1, -1, 0) and a cross product; each has an error of a few float32 ulps of 0.18
+ * (2^-23 * 0.18 per operation, about 1.5e-8), so the bound 1e-6 holds with room for every
+ * operation. */
+TEST_CASE("painterly svm shader data: du and dv of a one-triangle hit match the hand value")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  const std::vector<float> one_triangle = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+  const int mesh = scene.add_mesh(one_triangle, {0, 1, 2}, {material}, {}, {}, {});
+  /* object_to_world = 2 I: dPdu = 2 (v1 - v0) and dPdv = 2 (v2 - v0), no translation. */
+  const float two_identity[12] = {
+      2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f};
+  scene.add_object(mesh, two_identity, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  KernelGlobalsCPU cycles;
+  KernelShader shader;
+  const PainterlyGlobalsCPU globals = globals_with_shader(ds, cycles, shader, SD_BSDF);
+
+  /* The ray from z = 5 along -z hits the triangle at P = (0.5, 0.25, 0) with t = 5, which is
+   * P = 0.25 (2, 0, 0) + 0.125 (0, 2, 0), so u = 0.25 and v = 0.125 (the barycentrics of v1 and
+   * v2). Its dP is ray dP 1/2 plus t |d| dD = 0, so ShaderData's dP is exactly 1/2. */
+  const PainterlyRay ray{make_double3(0.5, 0.25, 5.0), make_double3(0.0, 0.0, -1.0), 0.5f, 0.0f};
+  PainterlyIntersection isect;
+  isect.t = 5.0;
+  isect.kind = HIT_TRIANGLE;
+  isect.index = 0;
+  isect.prim = 0;
+  isect.u = 0.25f;
+  isect.v = 0.125f;
+  isect.Ng = make_double3(0.0, 0.0, 4.0);
+
+  ShaderData sd = {};
+  painterly_svm_shader_setup(&globals, ray, isect, 0, &sd);
+
+  CHECK(sd.dP == 0.5f);
+  CHECK(sd.dPdu.x == 2.0f);
+  CHECK(sd.dPdu.y == 0.0f);
+  CHECK(sd.dPdv.x == 0.0f);
+  CHECK(sd.dPdv.y == 2.0f);
+  /* sqrt(2) / 8 = 0.1767766952966369 (hand value, float32 round-off bounded above). */
+  const double expected = 0.1767766952966369;
+  CHECK(std::fabs(double(sd.du.dx) - expected) <= 1e-6);
+  CHECK(std::fabs(double(sd.du.dy) - expected) <= 1e-6);
+  CHECK(std::fabs(double(sd.dv.dx) + expected) <= 1e-6);
+  CHECK(std::fabs(double(sd.dv.dy) - expected) <= 1e-6);
 }
 
 CCL_NAMESPACE_END
