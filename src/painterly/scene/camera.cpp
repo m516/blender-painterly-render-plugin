@@ -3,8 +3,6 @@
 
 #include "painterly/scene/camera.h"
 
-#include <stdexcept>
-
 #include "kernel/types.h"
 #include "util/projection.h"
 #include "util/transform.h"
@@ -13,9 +11,9 @@ CCL_NAMESPACE_BEGIN
 
 namespace {
 
-/* Row-major 3x3 inverse of m, in double, by the cofactor form (as painterly_normal_matrix). Throws
- * std::invalid_argument when det(m) == 0: a singular camera has no inverse plane mapping. */
-void painterly_camera_inverse_3x3(const double m[9], double out[9])
+/* Row-major 3x3 inverse of m, in double, by the cofactor form (as painterly_normal_matrix).
+ * Returns false, and writes nothing, when det(m) == 0. */
+bool painterly_camera_inverse_3x3(const double m[9], double out[9])
 {
   const double c00 = m[4] * m[8] - m[5] * m[7];
   const double c01 = m[5] * m[6] - m[3] * m[8];
@@ -28,7 +26,7 @@ void painterly_camera_inverse_3x3(const double m[9], double out[9])
   const double c22 = m[0] * m[4] - m[1] * m[3];
   const double det = m[0] * c00 + m[1] * c01 + m[2] * c02;
   if (det == 0.0) {
-    throw std::invalid_argument("PainterlyCamera: singular raster_to_camera plane mapping");
+    return false;
   }
   /* The inverse is the transposed cofactor matrix over det. */
   out[0] = c00 / det;
@@ -40,6 +38,22 @@ void painterly_camera_inverse_3x3(const double m[9], double out[9])
   out[6] = c02 / det;
   out[7] = c12 / det;
   out[8] = c22 / det;
+  return true;
+}
+
+/* Row-major 4x4 product out = a * b, in double (the Cycles camera's raster and camera matrices are
+ * composed here, before the one float cast). */
+void painterly_camera_multiply_4x4(const double a[16], const double b[16], double out[16])
+{
+  for (int row = 0; row < 4; row++) {
+    for (int col = 0; col < 4; col++) {
+      double sum = 0.0;
+      for (int k = 0; k < 4; k++) {
+        sum += a[4 * row + k] * b[4 * k + col];
+      }
+      out[4 * row + col] = sum;
+    }
+  }
 }
 
 }  // namespace
@@ -108,19 +122,25 @@ void PainterlyCamera::device_update_cycles(KernelCamera &cam) const
   cam.width = float(width);
   cam.height = float(height);
 
+  /* Blender's camera points along -z, Cycles' along +z (intern/cycles/blender/camera.cpp:391-393):
+   * the camera transform is matrix_world * scale(1, 1, -1), then transform_clear_scale. camera_to_
+   * world holds matrix_world, so the same two steps give Cycles' cameratoworld (the z axis is
+   * flipped, so camera points in front of the camera have z > 0). */
   const double *c = camera_to_world;
-  cam.cameratoworld = make_transform(float(c[0]),
-                                     float(c[1]),
-                                     float(c[2]),
-                                     float(c[3]),
-                                     float(c[4]),
-                                     float(c[5]),
-                                     float(c[6]),
-                                     float(c[7]),
-                                     float(c[8]),
-                                     float(c[9]),
-                                     float(c[10]),
-                                     float(c[11]));
+  const Transform blender_camera_to_world = make_transform(float(c[0]),
+                                                           float(c[1]),
+                                                           float(c[2]),
+                                                           float(c[3]),
+                                                           float(c[4]),
+                                                           float(c[5]),
+                                                           float(c[6]),
+                                                           float(c[7]),
+                                                           float(c[8]),
+                                                           float(c[9]),
+                                                           float(c[10]),
+                                                           float(c[11]));
+  cam.cameratoworld = transform_clear_scale(blender_camera_to_world *
+                                            transform_scale(1.0f, 1.0f, -1.0f));
   /* upstream scene/camera.cpp:284 */
   cam.worldtocamera = transform_inverse(cam.cameratoworld);
 
@@ -131,90 +151,135 @@ void PainterlyCamera::device_update_cycles(KernelCamera &cam) const
     return;
   }
 
+  /* rastertocamera (kernel/camera/camera.h, Cycles' rastertocamera of scene/camera.cpp:251-260)
+   * takes Cycles' raster: origin at the bottom-left corner, y up, in pixels, so that Cycles'
+   * ndc = raster / size (its ndctoraster is scale(width, height) of [0, 1] ndc, camera.cpp:240).
+   * Painterly's raster has its origin at the top-left (SPEC §0), so the raster point is
+   * (x, height - y): Flip_y. The camera is then the Cycles one, z flipped: Flip_z. The product is
+   * Flip_z * raster_to_camera * Flip_y, in double. */
   const double *r = raster_to_camera;
-  cam.rastertocamera = make_projection(float(r[0]),
-                                       float(r[1]),
-                                       float(r[2]),
-                                       float(r[3]),
-                                       float(r[4]),
-                                       float(r[5]),
-                                       float(r[6]),
-                                       float(r[7]),
-                                       float(r[8]),
-                                       float(r[9]),
-                                       float(r[10]),
-                                       float(r[11]),
-                                       float(r[12]),
-                                       float(r[13]),
-                                       float(r[14]),
-                                       float(r[15]));
+  const double flip_y[16] = {
+      1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, double(height), 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0};
+  const double flip_z[16] = {
+      1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0};
+  double raster_flipped[16];
+  painterly_camera_multiply_4x4(r, flip_y, raster_flipped);
+  double rastertocamera_cycles[16];
+  painterly_camera_multiply_4x4(flip_z, raster_flipped, rastertocamera_cycles);
+  const double *q = rastertocamera_cycles;
+  cam.rastertocamera = make_projection(float(q[0]),
+                                       float(q[1]),
+                                       float(q[2]),
+                                       float(q[3]),
+                                       float(q[4]),
+                                       float(q[5]),
+                                       float(q[6]),
+                                       float(q[7]),
+                                       float(q[8]),
+                                       float(q[9]),
+                                       float(q[10]),
+                                       float(q[11]),
+                                       float(q[12]),
+                                       float(q[13]),
+                                       float(q[14]),
+                                       float(q[15]));
 
-  /* The Window output is the raster point's ndc: x = 2 col / W - 1, y = 2 row / H - 1, z = 0
-   * (kernel/camera/camera.h:572-600 applies cam.worldtondc to the world point). The camera-space
-   * image plane is z = -1 (painterly/kernel/camera/camera.h:73-77), so the chain is ndc <- raster
-   * <- image plane (u, v) <- camera space <- world. raster_to_ndc: the definition above.
-   * plane_divide: (x, y, z, 1) -> (x / -z, y / -z, 0, 1). plane_to_raster: the inverse of the
-   * raster -> (x, y) map, i.e. of the 3x3 homogeneous matrix whose rows are raster_to_camera's
-   * rows x, y and w, in double (cofactor form), cast to float. */
-  const double raster_to_ndc_x = 2.0 / double(width);
-  const double raster_to_ndc_y = 2.0 / double(height);
-  const ProjectionTransform raster_to_ndc = make_projection(float(raster_to_ndc_x),
-                                                            0.0f,
-                                                            0.0f,
-                                                            -1.0f,
-                                                            0.0f,
-                                                            float(raster_to_ndc_y),
-                                                            0.0f,
-                                                            -1.0f,
-                                                            0.0f,
-                                                            0.0f,
-                                                            0.0f,
-                                                            0.0f,
-                                                            0.0f,
-                                                            0.0f,
-                                                            0.0f,
-                                                            1.0f);
-
-  const double plane_matrix[9] = {r[0], r[1], r[3], r[4], r[5], r[7], r[12], r[13], r[15]};
-  double plane_inverse[9];
-  painterly_camera_inverse_3x3(plane_matrix, plane_inverse);
-  const double *p = plane_inverse;
-  const ProjectionTransform plane_to_raster = make_projection(float(p[0]),
-                                                              float(p[1]),
-                                                              0.0f,
-                                                              float(p[2]),
-                                                              float(p[3]),
-                                                              float(p[4]),
-                                                              0.0f,
-                                                              float(p[5]),
-                                                              0.0f,
-                                                              0.0f,
-                                                              0.0f,
-                                                              0.0f,
-                                                              float(p[6]),
-                                                              float(p[7]),
-                                                              0.0f,
-                                                              float(p[8]));
-
-  /* (X, Y, Z, 1) -> (X, Y, 0, -Z): the homogeneous w is -Z, and transform_perspective divides by
-   * it. */
-  const ProjectionTransform plane_divide = make_projection(1.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           1.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           0.0f,
-                                                           -1.0f,
-                                                           0.0f);
-  cam.worldtondc = raster_to_ndc * plane_to_raster * plane_divide * cam.worldtocamera;
+  /* worldtondc: Cycles' Window output is the ndc of the point, ndc = raster / size, with
+   * raster = (x, y) of the pixel the camera point projects to (Cycles' raster, as above). The
+   * raster point is found from the camera point by inverting the part of rastertocamera that a
+   * raster point determines:
+   *   perspective: a pixel's ray is the set of camera points proportional to (X, Y, Z), where
+   *     (X, Y, Z) = B (x, y, 1) with B the rows 0-2 and the columns 0, 1, 3 of rastertocamera.
+   *     So (x, y, 1) is proportional to B^-1 (Xc, Yc, Zc), and the divide is by its third term.
+   *   orthographic: a pixel's ray is parallel to the camera's z axis, so (Xc, Yc) fixes the
+   *     pixel: (X, Y, W) = A (x, y, 1) with A the rows 0, 1, 3 and the columns 0, 1, 3, so
+   *     (x, y, 1) is proportional to A^-1 (Xc, Yc, 1), and the divide is by its third term.
+   * The Window output is then ndc = (x / width, y / height, 0), z being zero as in Cycles' kernel
+   * (tex_coord.h, `data.z = 0.0f`). Both cases are the product of ndc_from_camera (a 4 x 4 in
+   * double) and worldtocamera. */
+  const double window_plane_perspective[9] = {
+      q[0], q[1], q[3], q[4], q[5], q[7], q[8], q[9], q[11]};
+  const double window_plane_orthographic[9] = {
+      q[0], q[1], q[3], q[4], q[5], q[7], q[12], q[13], q[15]};
+  double inverse[9];
+  const bool invertible = painterly_camera_inverse_3x3(
+      type == PAINTERLY_CAMERA_ORTHOGRAPHIC ? window_plane_orthographic : window_plane_perspective,
+      inverse);
+  if (!invertible) {
+    /* A camera whose rays have no depth (a singular plane part, e.g. an identity matrix) has no
+     * ray for a camera point, so its Window is zero, as for the smallpaint camera. The beauty
+     * ray generation never reads these matrices, so the render is unaffected. */
+    cam.worldtondc = ProjectionTransform{};
+    return;
+  }
+  const double *g = inverse;
+  const double w = double(width);
+  const double h = double(height);
+  /* With (h0, h1, h2) = g * (camera point), the raster point is (h0 / h2, h1 / h2), so the rows
+   * are ndc_x = h0 / (width * h2), ndc_y = h1 / (height * h2), z = 0, and w = h2: the
+   * transform_perspective divide of the 4 x 4 gives both. The orthographic g acts on (Xc, Yc, 1),
+   * so its Zc column is zero and its constant term sits in the fourth column. */
+  double ndc_from_camera[16];
+  if (type == PAINTERLY_CAMERA_ORTHOGRAPHIC) {
+    const double ndc[16] = {g[0] / w,
+                            g[1] / w,
+                            0.0,
+                            g[2] / w,
+                            g[3] / h,
+                            g[4] / h,
+                            0.0,
+                            g[5] / h,
+                            0.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            g[6],
+                            g[7],
+                            0.0,
+                            g[8]};
+    for (int i = 0; i < 16; i++) {
+      ndc_from_camera[i] = ndc[i];
+    }
+  }
+  else {
+    const double ndc[16] = {g[0] / w,
+                            g[1] / w,
+                            g[2] / w,
+                            0.0,
+                            g[3] / h,
+                            g[4] / h,
+                            g[5] / h,
+                            0.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            0.0,
+                            g[6],
+                            g[7],
+                            g[8],
+                            0.0};
+    for (int i = 0; i < 16; i++) {
+      ndc_from_camera[i] = ndc[i];
+    }
+  }
+  const double *n = ndc_from_camera;
+  const ProjectionTransform camera_to_ndc = make_projection(float(n[0]),
+                                                            float(n[1]),
+                                                            float(n[2]),
+                                                            float(n[3]),
+                                                            float(n[4]),
+                                                            float(n[5]),
+                                                            float(n[6]),
+                                                            float(n[7]),
+                                                            float(n[8]),
+                                                            float(n[9]),
+                                                            float(n[10]),
+                                                            float(n[11]),
+                                                            float(n[12]),
+                                                            float(n[13]),
+                                                            float(n[14]),
+                                                            float(n[15]));
+  cam.worldtondc = camera_to_ndc * cam.worldtocamera;
 }
 
 CCL_NAMESPACE_END

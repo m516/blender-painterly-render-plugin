@@ -143,6 +143,9 @@ target_sources(painterly_tests PRIVATE test_shader_api.cpp)
 # fills for it, and the Texture Coordinate node evaluated on it (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_shader_data.cpp test_svm_tex_coord_hits.cpp)
 
+# M8-FIX-CAMZ: the Cycles camera of the Texture Coordinate node (its z sign and Window), device_update_cycles.
+target_sources(painterly_tests PRIVATE test_camera_cycles.cpp)
+
 # M6b B2: PainterlyScene's Cycles host scene and the shader manager in device_update (cycles_scene, cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_shader_manager.cpp)
 

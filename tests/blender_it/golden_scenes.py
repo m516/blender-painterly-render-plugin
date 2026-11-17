@@ -270,6 +270,9 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 12 (N12): golden_batch_12_scenes.py, loaded by path when its scene is called.
     "mix_shader": _batch_builder("golden_batch_12_scenes.py", "mix_shader_scene"),
     "add_shader": _batch_builder("golden_batch_12_scenes.py", "add_shader_scene"),
+    # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
+    "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
+    "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
