@@ -57,7 +57,10 @@ ccl_device_inline double painterly_diffuse_bounce(const KernelPainterlyIntegrato
    * 0 * inf = NaN for alpha > 0. The cost is then dot(0, N) = 0. d = 0 needs F s = -N exactly,
    * for example u1 = u2 = 0 at K = 0 mod 2^23 (SPEC §2) on a surface with N = -F (1, 0, 0).
    * -0.0 == 0, so a signed zero component counts as zero. */
-  if (d.x != 0.0 || d.y != 0.0 || d.z != 0.0) {
+  /* For alpha = 0 the factor is pow(|d|, -0) = 1 exactly for every |d| (C11 F.10.4.4), and d * 1
+   * is d bit for bit, so the blend is skipped: the default alpha then costs no pow() and no len()
+   * per diffuse bounce (docs/research/R2-render-performance.md). */
+  if (p.alpha != 0.0 && (d.x != 0.0 || d.y != 0.0 || d.z != 0.0)) {
     d = d * std::pow(len(d), -p.alpha);
   }
 

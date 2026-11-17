@@ -210,6 +210,13 @@ TEST_CASE(
       }
 
       CHECK(same_vec(a, b));
+      // CORE-5: the setup zeroes only the fields before the closure array, so a ShaderData whose
+      // every byte is poisoned (0xff: NaN floats, -1 ints) gives the same radiance too.
+      {
+        std::unique_ptr<ShaderData> poisoned = std::make_unique<ShaderData>();
+        std::memset(static_cast<void *>(poisoned.get()), 0xff, sizeof(ShaderData));
+        CHECK(same_vec(painterly_svm_background_radiance(kg, dir, 1, poisoned.get()), b));
+      }
       // The setup fields of "the same ShaderData" (BRIEF.md:193).
       CHECK(same_bits(sd.P.x, sd2.P.x));
       CHECK(same_bits(sd.P.y, sd2.P.y));

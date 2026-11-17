@@ -31,11 +31,19 @@ constexpr double PAINTERLY_RNG_U32_SCALE = 0x1p-32;
  * i). Bits above PAINTERLY_VDC_BITS are ignored. SPEC §2. */
 ccl_device_inline uint painterly_bitrev23(uint k)
 {
-  uint reversed = 0;
-  for (int bit = 0; bit < PAINTERLY_VDC_BITS; bit++) {
-    reversed = (reversed << 1) | ((k >> bit) & 1u);
-  }
-  return reversed;
+  /* Reverse all 32 bits by swapping adjacent bits, then pairs, nibbles, bytes and half-words (the
+   * standard divide-and-conquer bit reversal), so bit i moves to bit 31 - i. The shift by
+   * 32 - PAINTERLY_VDC_BITS then puts bit i at PAINTERLY_VDC_BITS - 1 - i and drops the bits that
+   * came from above PAINTERLY_VDC_BITS. The same integer as one bit per loop step, in 5 steps
+   * instead of 23 (docs/research/R2-render-performance.md). test_sampler.cpp checks painterly_vdc,
+   * and so this, against smallpaint's Halton::next() bit for bit for every K in [1, 2^23). */
+  uint r = k;
+  r = ((r >> 1) & 0x55555555u) | ((r & 0x55555555u) << 1);
+  r = ((r >> 2) & 0x33333333u) | ((r & 0x33333333u) << 2);
+  r = ((r >> 4) & 0x0F0F0F0Fu) | ((r & 0x0F0F0F0Fu) << 4);
+  r = ((r >> 8) & 0x00FF00FFu) | ((r & 0x00FF00FFu) << 8);
+  r = (r >> 16) | (r << 16);
+  return r >> (32 - PAINTERLY_VDC_BITS);
 }
 
 /* vdc(K) = bitrev23(K mod 2^23) * 2^-23; exact in double. SPEC §2. */

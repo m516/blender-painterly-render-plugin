@@ -29,7 +29,7 @@ define PAINTERLY_STAGE_READONLY_SOURCES
 set -e; set --; for a in $(CMAKE_ARGS); do case "$$a" in -DFETCHCONTENT_SOURCE_DIR_*=*) n=$${a#-DFETCHCONTENT_SOURCE_DIR_}; n=$${n%%=*}; d=$${a#*=}; if [ -d "$$d" ] && [ ! -w "$$d" ]; then s="$(1)/_deps-src/$$n"; if [ ! -e "$$s" ]; then mkdir -p "$$(dirname "$$s")"; cp -a "$$d" "$$s"; chmod -R u+w "$$s"; fi; a="-DFETCHCONTENT_SOURCE_DIR_$$n=$$s"; fi;; esac; set -- "$$@" "$$a"; done
 endef
 
-.PHONY: env env-blender blender build oracle wheel extension reference-blend blender-it test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
+.PHONY: bench env env-blender blender build oracle wheel extension reference-blend blender-it test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
 
 # `uv sync` is exact by default and removes every package outside the groups it is given, so `make env` would uninstall the blender group's bpy that `make env-blender` installed; `--inexact` is uv's "Do not remove extraneous packages present in the environment" (`uv sync --help`).
 env:
@@ -65,6 +65,14 @@ test-py: build
 	$(VENV)/bin/python -m pytest -m "not slow" -q
 
 test: test-cpp test-py
+
+# The render benchmark of docs/research/R2-render-performance.md: three scenes built in code, timed `--reps` times (median,
+# min, max, and a hash of the film for bit-identity across builds), or profiled per phase with --mode profile. Not part
+# of `test` or `check`. Example: make bench BENCH_ARGS="--mode profile --scene cornell".
+BENCH_ARGS ?=
+bench: build
+	cmake --build $(BUILD_DIR) --target painterly_bench
+	$(BUILD_DIR)/src/test/painterly_bench $(BENCH_ARGS)
 
 test-slow: build
 	$(VENV)/bin/python -m pytest -q

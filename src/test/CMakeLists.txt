@@ -175,3 +175,13 @@ target_sources(painterly_tests PRIVATE test_svm_path.cpp)
 # M6b B5: the world shader on a miss (painterly/kernel/svm/background_shader.h): a Background or Gradient world evaluated by
 # the SVM, and the constant radiance without one (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_world.cpp)
+
+# Research note R2 (docs/research/R2-render-performance.md): the render benchmark. Not a test (no doctest, no add_test)
+# and not built by `make build` (EXCLUDE_FROM_ALL): `make bench` builds and runs it. It keeps NDEBUG, as the module does,
+# so it times what a user renders.
+add_executable(painterly_bench EXCLUDE_FROM_ALL bench_render.cpp)
+target_link_libraries(painterly_bench PRIVATE
+  cycles_util cycles_graph cycles_kernel cycles_svm cycles_scene painterly_kernel painterly_bvh painterly_integrator
+  painterly_scene)
+painterly_target_warnings(painterly_bench)
+target_compile_definitions(painterly_bench PRIVATE ccl=painterly)

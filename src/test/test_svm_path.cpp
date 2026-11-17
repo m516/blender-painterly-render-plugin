@@ -700,3 +700,76 @@ TEST_CASE("painterly svm path: one ShaderData serves a two-closure hit, then a o
 }
 
 CCL_NAMESPACE_END
+
+CCL_NAMESPACE_BEGIN
+
+namespace {
+
+/* A Principled BSDF with coat, sheen, metallic and transmission all on, so its evaluation
+ * allocates several closures and the Fresnel payloads of closure_alloc_extra() (CORE-5). */
+std::unique_ptr<ShaderGraph> layered_principled_graph()
+{
+  std::unique_ptr<ShaderGraph> graph = new_graph();
+  ShaderNode *principled = create_node_by_name(*graph, "principled_bsdf");
+  principled->input("Base Color")->set(make_float3(0.5f, 0.25f, 0.125f));
+  principled->input("Metallic")->set(0.25f);
+  principled->input("Roughness")->set(0.25f);
+  principled->input("Transmission Weight")->set(0.25f);
+  principled->input("Coat Weight")->set(0.5f);
+  principled->input("Sheen Weight")->set(0.5f);
+  return surface_graph(std::move(graph), principled, "BSDF");
+}
+
+}  // namespace
+
+TEST_CASE("painterly svm path: a poisoned closure array changes no lobe")
+{
+  /* CORE-5: painterly_hit_material zeroes only the fields before the closure array
+   * (painterly_svm_shader_data_clear), because the SVM writes every closure it reads. Here each
+   * graph is evaluated by painterly_hit_material on a ShaderData whose every byte is first set
+   * to a poison byte (0xff: NaN floats and -1 ints; 0x5a: large finite floats and positive
+   * ints), and its lobes must equal the independent evaluation on a fresh ShaderData{}. The
+   * graphs cover each closure family of the collector's policy, an Emission (no closure), a Mix
+   * Shader, a texture and a layered Principled BSDF with Fresnel payloads. */
+  using Builder = std::unique_ptr<ShaderGraph> (*)();
+  const Builder builders[] = {diffuse_graph,
+                              mirror_graph,
+                              glass_graph,
+                              []() { return transparent_graph(make_float3(0.5f, 0.25f, 1.0f)); },
+                              emission_graph,
+                              mix_graph,
+                              checker_graph,
+                              layered_principled_graph};
+  const unsigned char poisons[] = {0xff, 0x5a};
+  for (const Builder build : builders) {
+    PainterlyScene scene;
+    std::vector<int> materials = add_reference_materials(scene);
+    const int node = scene.add_node_material(scene.add_shader(build()));
+    materials[TESTED_OBJECT] = node;
+    build_reference_scene(scene, materials, true);
+    PainterlyDeviceScene ds;
+    scene.device_update(ds);
+    const PainterlyGlobalsCPU kg = ds.globals();
+    const std::vector<std::pair<int, int>> pixels = primary_hits_on(kg, node);
+    REQUIRE(pixels.size() >= HIT_SAMPLES);
+    const size_t stride = pixels.size() / HIT_SAMPLES;
+    for (int i = 0; i < HIT_SAMPLES; i++) {
+      const std::pair<int, int> pixel = pixels[size_t(i) * stride];
+      const PainterlyRay ray = painterly_camera_generate_ray(
+          &kg, pixel.first, pixel.second, 0, true);
+      PainterlyIntersection isect;
+      REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
+      PainterlySvmMaterial reference{};
+      independent_lobes(kg, ray, isect, kg.materials[node].cycles_shader, reference);
+      for (const unsigned char poison : poisons) {
+        std::unique_ptr<ShaderData> sd = std::make_unique<ShaderData>();
+        std::memset(static_cast<void *>(sd.get()), poison, sizeof(ShaderData));
+        PainterlySvmMaterial svm{};
+        painterly_hit_material(&kg, ray, isect, kg.materials[node], sd.get(), &svm);
+        CHECK(describe(svm) == describe(reference));
+      }
+    }
+  }
+}
+
+CCL_NAMESPACE_END
