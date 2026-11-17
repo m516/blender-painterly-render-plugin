@@ -110,7 +110,9 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
 
   /* surface_shader_eval()'s preparation (kernel/svm/collect.h:11-23). */
   sd->shader = cycles_shader;
-  sd->flag = cycles->shaders.fetch(cycles_shader & SHADER_MASK).flags;
+  /* A constant material has no shader (cycles_shader < 0). A ray-trace hit on one still needs its
+   * geometry and normal (V1X-N31, raycast.h:149), so it takes no shader flags. */
+  sd->flag = cycles_shader >= 0 ? cycles->shaders.fetch(cycles_shader & SHADER_MASK).flags : 0;
   sd->lcg_state = 0;
   sd->num_closure = 0;
   sd->num_closure_left = cycles->data.max_closures;

@@ -83,6 +83,9 @@ PainterlyDeviceScene::PainterlyDeviceScene() : cycles_dscene_(make_unique<Device
 {
   cycles_.data.max_closures = MAX_CLOSURE;
   globals_.cycles = &cycles_;
+  /* The ray-trace entry points of the Cycles side reach painterly's globals through this pointer
+   * (V1X-N31, painterly/kernel/bvh/raytrace_shim.h). */
+  cycles_.painterly = &globals_;
 }
 
 void PainterlyDeviceScene::clear_bvh()

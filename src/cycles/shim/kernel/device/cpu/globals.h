@@ -54,6 +54,12 @@ struct KernelGlobalsCPU {
   KernelData data = {};
 
   KernelImageLoadRequestedCPU image_load_requested_cpu;
+
+  /* Back pointer to painterly's PainterlyGlobalsCPU of the same device scene (V1X-N31). Painterly's
+   * ray-trace entry points (painterly/kernel/bvh/raytrace_shim.h) reach the BVH and the objects
+   * through it. Set by PainterlyDeviceScene; null in a bare globals object, where the ray-trace
+   * entry points miss. Declared as const void * so this shim needs no painterly header. */
+  const void *painterly = nullptr;
 };
 
 using KernelGlobals = const KernelGlobalsCPU *;
