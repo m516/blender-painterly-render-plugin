@@ -322,7 +322,7 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "voronoi_1d": _batch_builder("golden_batch_13_scenes.py", "voronoi_1d_scene"),
     "voronoi_normalized": _batch_builder("golden_batch_13_scenes.py", "voronoi_normalized_scene"),
     # Batch 14 (N14): golden_batch_14_scenes.py, loaded by path when its scene is called. Magic and
-    # Wave have no entry: their goldens are not committed (V1X ruling 2, the gaps table of V1X-N14).
+    # Wave are registered below (centred references, experiment 019).
     "gradient": _batch_builder("golden_batch_14_scenes.py", "gradient_scene"),
     "checker": _batch_builder("golden_batch_14_scenes.py", "checker_scene"),
     "brick": _batch_builder("golden_batch_14_scenes.py", "brick_scene"),
@@ -354,8 +354,7 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "separate_combine_color_rgb": _batch_builder(
         "golden_batch_16_scenes.py", "separate_combine_color_rgb_scene"
     ),
-    # The HSV and HSL colour modes are not registered: their scenes miss the band (V1X-N16 gaps
-    # table, EXP-016); their builders stay in golden_batch_16_scenes.py for that experiment.
+    # The HSV and HSL colour modes are registered below (centred references, experiment 019).
     "separate_combine_xyz": _batch_builder(
         "golden_batch_16_scenes.py", "separate_combine_xyz_scene"
     ),
@@ -544,6 +543,50 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
+    # Experiment 019: golden references sample the pixel centre (render_golden.py).
+    # Every scene below meets the band against its centred reference (measured 2026-11-17, one
+    # repetition each; the golden tests decide it). Scenes registered before 019 are above.
+    "noise_baked": _batch_builder("golden_batch_13_scenes.py", "noise_baked_scene"),
+    "voronoi_distance_scaled_baked": _batch_builder(
+        "golden_batch_13_scenes.py", "voronoi_distance_scaled_baked_scene"
+    ),
+    "magic": _batch_builder("golden_batch_14_scenes.py", "magic_scene"),
+    "magic_baked": _batch_builder("golden_batch_14_scenes.py", "magic_baked_scene"),
+    "wave_bands": _batch_builder("golden_batch_14_scenes.py", "wave_scene"),
+    "wave_bands_baked": _batch_builder("golden_batch_14_scenes.py", "wave_bands_baked_scene"),
+    "wave_rings": _batch_builder("golden_batch_14_scenes.py", "wave_rings_scene"),
+    "wave_rings_baked": _batch_builder("golden_batch_14_scenes.py", "wave_rings_baked_scene"),
+    "separate_combine_color_hsv": _batch_builder(
+        "golden_batch_16_scenes.py", "separate_combine_color_hsv_scene"
+    ),
+    "separate_combine_color_hsl": _batch_builder(
+        "golden_batch_16_scenes.py", "separate_combine_color_hsl_scene"
+    ),
+    "vector_map_range_smootherstep": _batch_builder(
+        "golden_batch_16b_scenes.py", "vector_map_range_smootherstep_scene"
+    ),
+    "mix_color_dodge": _batch_builder("golden_batch_16b_scenes.py", "mix_color_dodge_scene"),
+    "mix_color_divide": _batch_builder("golden_batch_16b_scenes.py", "mix_color_divide_scene"),
+    "mix_color_saturation": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_color_saturation_scene"
+    ),
+    "mix_color_value": _batch_builder("golden_batch_16b_scenes.py", "mix_color_value_scene"),
+    "tangent_radial": _batch_builder("golden_batch_19_scenes.py", "tangent_radial_scene"),
+    "normal_map_world": _batch_builder("golden_batch_19_scenes.py", "normal_map_world_scene"),
+    "normal_map_object": _batch_builder("golden_batch_19_scenes.py", "normal_map_object_scene"),
+    "normal_map_blender_world": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_blender_world_scene"
+    ),
+    "normal_map_blender_object": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_blender_object_scene"
+    ),
+    "normal_map_directx": _batch_builder("golden_batch_19_scenes.py", "normal_map_directx_scene"),
+    "normal_map_strength": _batch_builder("golden_batch_19_scenes.py", "normal_map_strength_scene"),
+    "displacement_world": _batch_builder("golden_batch_19_scenes.py", "displacement_world_scene"),
+    "light_path_ray_length": _batch_builder(
+        "golden_light_path_scenes.py", "light_path_ray_length_scene"
+    ),
+    "light_path_glossy": _batch_builder("golden_light_path_scenes.py", "light_path_glossy_scene"),
 }
 # V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
 # module imports bpy only in its builder, so its table loads here without a cycle.

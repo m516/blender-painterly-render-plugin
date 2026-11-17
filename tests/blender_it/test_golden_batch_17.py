@@ -148,11 +148,12 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
     assert cycles.dtype == np.float32
     assert painterly.dtype == np.float32
 
-    # Non-degeneracy: Cycles' render varies in every colour channel, so a constant pair cannot pass
+    # Non-degeneracy: Cycles' render is not constant, so a constant pair cannot pass
     # (N1's rule, test_golden_batch_01.py).
-    for channel in range(COLOUR_CHANNELS):
-        distinct = np.unique(cycles[..., channel]).size
-        assert distinct > 1, f"{scene!r}: Cycles' render is constant in colour channel {channel}"
+    # Over the whole colour image, not per channel: centred references can make a channel constant
+    # (texcoord_generated's blue is 0.5 everywhere).
+    distinct = np.unique(cycles[..., :COLOUR_CHANNELS]).size
+    assert distinct > 1, f"{scene!r}: Cycles' render is constant in colour image"
 
     # The domain: the band decides only a scene whose Cycles radiance stays in [0, DOMAIN_MAX].
     radiance_max = float(cycles[..., :COLOUR_CHANNELS].max())

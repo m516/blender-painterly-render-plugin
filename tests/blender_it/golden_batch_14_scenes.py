@@ -250,3 +250,18 @@ def wave_bands_quarter_scale_scene() -> bpy.types.Scene:
 def wave_rings_quarter_scale_scene() -> bpy.types.Scene:
     """wave_rings_scene (Rings, Spherical, Sawtooth) at QUARTER_SCALE (Wave Rings' golden scene)."""
     return wave_rings_scene(node_scale=QUARTER_SCALE)
+
+
+def magic_baked_scene() -> bpy.types.Scene:
+    """magic_scene on the baked plane, rendered with centred references (experiment 019)."""
+    return magic_scene(baked=True)
+
+
+def wave_bands_baked_scene() -> bpy.types.Scene:
+    """wave_scene (BANDS) on the baked plane; centred references (experiment 019)."""
+    return wave_scene(baked=True)
+
+
+def wave_rings_baked_scene() -> bpy.types.Scene:
+    """wave_rings_scene on the baked plane; centred references (experiment 019)."""
+    return wave_rings_scene(baked=True)
