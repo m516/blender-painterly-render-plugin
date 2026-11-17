@@ -592,4 +592,78 @@ bool painterly_embree_intersect_closest(const void *bvh,
   }
 }
 
+/* The SVM's hit point of a triangle hit: Cycles' triangle_point_from_uv (kernel/geom/
+ * triangle_intersect.h:124-145). It is computed in binary32, as Cycles does: the corners are
+ * a + u (b - a) + v (c - a) on the mesh's vertices, in world space for a baked object (its
+ * vertices already are, Cycles' SD_OBJECT_TRANSFORM_APPLIED) and in object space for an instance,
+ * and an instance's point is then transformed by the object's transform with Cycles'
+ * transform_point (util/transform.h:86-99; its SSE path, which the reference kernel uses: the
+ * translation, then the columns z, y, x, each as a multiply and an add). Ray and Embree are not
+ * involved: u and v are Embree's. Returns false, leaving *P unset, when the scene has no such
+ * triangle. */
+bool painterly_embree_triangle_point_from_uv(
+    const void *bvh, const int object, const int prim, const float u, const float v, float3 *P)
+{
+  if (!bvh || !P || object < 0 || prim < 0) {
+    return false;
+  }
+  const PainterlyEmbreeScene &scene = *static_cast<const PainterlyEmbreeScene *>(bvh);
+  const size_t o = size_t(object);
+  if (o >= scene.object_mesh.size() || scene.object_mesh[o] < 0) {
+    return false;
+  }
+  const size_t mesh = size_t(scene.object_mesh[o]);
+  const std::vector<uint32_t> &triangles = scene.mesh_triangles[mesh];
+  const bool baked = scene.object_baked[o] != 0;
+  const std::vector<float> &vertices = baked ? scene.object_world_vertices[o] :
+                                               scene.mesh_vertices[mesh];
+  const size_t first = size_t(prim) * PAINTERLY_TRIANGLE_CORNERS;
+  if (first + PAINTERLY_TRIANGLE_CORNERS > triangles.size()) {
+    return false;
+  }
+  float corner[PAINTERLY_TRIANGLE_CORNERS][PAINTERLY_POINT_FLOATS];
+  for (int c = 0; c < PAINTERLY_TRIANGLE_CORNERS; c++) {
+    const size_t i = size_t(triangles[first + size_t(c)]) * PAINTERLY_POINT_FLOATS;
+    if (i + PAINTERLY_POINT_FLOATS > vertices.size()) {
+      return false;
+    }
+    for (int k = 0; k < PAINTERLY_POINT_FLOATS; k++) {
+      corner[c][k] = vertices[i + size_t(k)];
+    }
+  }
+  /* a + u (b - a) + v (c - a), component by component, in binary32 (triangle_intersect.h:137). */
+  float point[PAINTERLY_POINT_FLOATS];
+  for (int k = 0; k < PAINTERLY_POINT_FLOATS; k++) {
+    const float a = corner[0][k];
+    const float b = corner[1][k];
+    const float c = corner[2][k];
+    const float ub = u * (b - a);
+    const float vc = v * (c - a);
+    point[k] = (a + ub) + vc;
+  }
+  if (!baked) {
+    /* transform_point(&tfm, P) of the instance's object_to_world, binary32
+     * (util/transform.h:86-99, SSE path). The matrix entries are the floats the scene was built
+     * from, widened exactly. */
+    float m[12];
+    for (int i = 0; i < 12; i++) {
+      m[i] = static_cast<float>(scene.object_to_world[o][size_t(i)]);
+    }
+    /* Row r of the 3x4: (m[4r], m[4r+1], m[4r+2] | m[4r+3]). */
+    float out[3];
+    for (int r = 0; r < 3; r++) {
+      float acc = m[4 * r + 3];
+      acc = point[2] * m[4 * r + 2] + acc;
+      acc = point[1] * m[4 * r + 1] + acc;
+      acc = point[0] * m[4 * r + 0] + acc;
+      out[r] = acc;
+    }
+    point[0] = out[0];
+    point[1] = out[1];
+    point[2] = out[2];
+  }
+  *P = make_float3(point[0], point[1], point[2]);
+  return true;
+}
+
 CCL_NAMESPACE_END

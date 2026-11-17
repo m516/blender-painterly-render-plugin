@@ -98,4 +98,14 @@ bool painterly_embree_intersect_closest(const void *bvh,
                                         double tfar,
                                         PainterlyIntersection *isect);
 
+/* The SVM's hit point of a triangle hit (painterly/kernel/svm/shader_data.h), as Cycles computes
+ * it: triangle_point_from_uv (kernel/geom/triangle_intersect.h:124-145) on the reported triangle's
+ * corners in binary32, from the world-space vertices of a baked object and from the object-space
+ * vertices of an instance, which are then transformed by the object's transform as Cycles does for
+ * an instance. object and prim are as in PainterlyIntersection (object index, triangle in its
+ * mesh); u and v are Embree's barycentrics. Returns false, with *P unset, for a null bvh or an
+ * index outside the scene. */
+bool painterly_embree_triangle_point_from_uv(
+    const void *bvh, int object, int prim, float u, float v, float3 *P);
+
 CCL_NAMESPACE_END
