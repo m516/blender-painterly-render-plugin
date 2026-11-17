@@ -168,8 +168,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Eighty-two idnames and eighty-one Cycles rows (V1X-NODES batch 29 adds IES Texture). Before it,
-    eighty-one idnames and eighty Cycles rows (V1X-NODES batch 32 adds Scene Time). Before it,
+    """Eighty-two idnames and eighty-one Cycles rows (V1X-NODES batch 29 adds IES Texture). Before
+    it, eighty-one idnames and eighty Cycles rows (V1X-NODES batch 32 adds Scene Time). Before it,
     eighty idnames and seventy-nine Cycles rows (V1X-NODES batch 31 adds Raycast). Before it,
     seventy-nine idnames and seventy-eight Cycles rows (V1X-NODES batch 33 adds the Ray Portal
     BSDF); before it, seventy-eight idnames and seventy-seven rows (V1X-N27 adds Sky Texture, which
