@@ -17,11 +17,11 @@ Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Colo
 Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength and Blackbody) and
 batch 20's two (V1X-N20: Attribute and UV Map), V1X-ATTRS's Vertex Color, batch 18's four (V1X-N18:
 Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19: Bump, Normal Map,
-Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and batch 21's nine
-(V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
-Curves Info, Point Info, Volume Info) and the Vector Curves row (V1X-VECCURVES, N21's deviation 1). A node
-outside them has no row and
-:func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide has
+Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and
+batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light
+Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
+(V1X-VECCURVES, N21's deviation 1). A node outside them has no row and :func:`export_graph` reports
+it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
 (shader.cpp:467-493, :518-532), so ``cycles_class`` picks it and :mod:`export` uses it in place of
