@@ -81,3 +81,38 @@ M8 are C++ mutants. No test was strengthened: every mutant was caught by the fir
 | M6 (getter) | `sun_size` reads `sun_intensity` | `test_a_fresh_node_exports_blenders_defaults` | yes |
 | M7 (shim conform) | the first `data[i * 4 + 3] = 1.0f;` in `src/cycles/shim/scene/image.cpp` (the RGB-to-RGBA loop) becomes `0.0f` | `cycles svm batch 28: the sky texture is SkyLoader's texels, RGB with alpha 1` (131072 mismatches) | yes, rebuilt |
 | M8 (device update order) | `src/painterly/scene/device_scene.cpp` replaced by its f120c34 version (copy before compile) | `painterly svm world sky: the device update holds the texture that compile adds` (`REQUIRE(ds.cycles_image_textures.size() == 1)`, got 0) | yes, rebuilt |
+
+### What landed
+
+Card 27 runs in wave 2, after this card, and both cards need the same foundation (one `SkyTextureNode::compile` serves all
+four sky types), so this card built it:
+
+- the vendor_sync `add-upstream` command and the `sky` upstream (the `blender-v5.2.2` checkout, root `intern/sky`);
+- `intern/sky` as the `cycles_sky` library, with its seven files and the licence rows and LICENSES texts they need;
+- `kernel/svm/sky.h` and `scene/image_sky` (the vendored `SkyLoader`);
+- `NODE_TEX_SKY`, the `SkyTextureNode` fragments and the `ShaderNodeTexSky` row, getters and export;
+- the Sky Texture doctests and golden scenes for single and multiple scattering.
+
+### Deviations and open questions
+
+Deviations from the card:
+
+1. SINGLE_SCATTERING bakes a texture too in v5.2.2 (`kernel/svm/sky.h:177-178` samples `texture_id` for every Nishita
+   type; `scene/image_sky.cpp:44-70` bakes either model into a 512x256 texture). The card said it needs no image. Both
+   types use the loader path.
+2. The shim ImageManager gained a loader path (`add_image` takes a loader), `ImageHandle::clear()` and `conform_pixels()`,
+   and a shim `util/image_metadata.h`, because the upstream one needs OpenImageIO. `SkyTextureNode`'s OSL compile throws, as
+   the image nodes' do.
+3. `PainterlyScene::device_update` copied the host image arrays before the shader manager compiles the shaders, so an image
+   that compile adds never reached the kernel. The copy now comes after the compile, with a doctest that fails without the
+   move (mutant M8).
+
+Open questions for Opus:
+
+- `third_party/cycles/README.md`'s licence section should name `sky/` (not hand-edited here).
+- `Scene.add_image` returns the image's index in the kernel `image_textures` array (the `.pyi`). A Sky node compiled during
+  `device_update` also adds an image, so an `add_image` call after a `device_update` without `clear()` no longer returns
+  the kernel index. Binding steward to decide.
+- Card 27 should merge `task/nb28` first and then add only the Preetham and Hosek-Wilkie tests.
+- nb22's planned test must use `ShaderNodeTexIES` (not Sky) as its unknown-node example. This card already switched
+  `test_sync_shader_export.py` and `test_sync_node_materials.py` to IES.
