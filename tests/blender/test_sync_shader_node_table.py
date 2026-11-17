@@ -154,7 +154,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen, Toon and
+    """Seventy-four idnames and seventy-three Cycles rows (V1X-N23 adds the Metallic BSDF). Before
+    it, seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen, Toon and
     Translucent BSDFs). Before them, sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
     adds Light Path): B8's four,
     batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image
@@ -169,8 +170,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
     Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
     Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), V1X-HOLDOUT's one
-    (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), and the Vector
-    Curves row (V1X-VECCURVES, batch 21's deviation 1).
+    (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), the Vector
+    Curves row (V1X-VECCURVES, batch 21's deviation 1), and the Metallic BSDF (V1X-N23).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -199,6 +200,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeBsdfSheen",
         "ShaderNodeBsdfToon",
         "ShaderNodeBsdfTranslucent",
+        "ShaderNodeBsdfMetallic",
         "ShaderNodeMixShader",
         "ShaderNodeAddShader",
         "ShaderNodeBackground",
@@ -273,6 +275,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "sheen_bsdf",
         "toon_bsdf",
         "translucent_bsdf",
+        "metallic_bsdf",
         "mix_closure",
         "add_closure",
         "background_shader",
