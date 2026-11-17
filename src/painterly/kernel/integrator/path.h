@@ -138,6 +138,13 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
       break;
     }
+    if (hit.holdout) {
+      /* A holdout surface has no lobe: the path ends with its emission and draws nothing from K
+       * (D7; Cycles' integrate_surface_holdout, kernel/integrator/shade_surface.h:98-118, with
+       * Film Transparent off). */
+      scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+      break;
+    }
 
     /* The closure hash takes the vertex index: depth + transparent_depth (SPEC §2, §6). In
      * smallpaint mode transparent_depth is 0, so it is depth. */

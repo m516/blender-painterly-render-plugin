@@ -70,6 +70,10 @@ struct PainterlySvmMaterial {
   double3 emission;
   /* Closures that the policy maps to no lobe (painterly_svm_lobe_kind() returns false). */
   int num_dropped;
+  /* SD_HOLDOUT: a Holdout closure is in the surface (kernel/svm/closure.h:1472). */
+  bool holdout;
+  /* No closure gave a lobe, so the one zero-weight lobe below is a fallback, not a closure. */
+  bool no_lobe;
 };
 
 /* The closure policy (Opus decision, card T6.7): the painterly lobe kind of a Cycles closure
@@ -190,6 +194,8 @@ ccl_device_inline double painterly_svm_authored_ior(const float stored)
  * - diffuse, transparent and non-microfacet glossy lobes take the closure weight; a microfacet
  *   mirror takes weight * painterly_svm_reflection_color(); a glass lobe takes
  *   weight * painterly_svm_transmission_color() and the closure's IOR;
+ * - holdout and no_lobe are set from sd->flag and the lobes found (D7): a holdout closure has no
+ *   lobe, so a surface made only of holdout ends its path with its emission (path.h);
  * - if no closure gives a lobe, one LOBE_DIFFUSE lobe of weight 0: smallpaint's light is a
  *   diffuse sphere with cl = 0 whose path keeps bouncing (SPEC §6, "Emitters are surfaces"), and
  *   a painterly material has at least one lobe (KernelPainterlyMaterial::num_lobes). */
@@ -198,6 +204,7 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
 {
   material->num_lobes = 0;
   material->num_dropped = 0;
+  material->holdout = (sd->flag & SD_HOLDOUT) != 0;
   material->emission = (sd->flag & SD_EMISSION) ?
                            make_double3(double(sd->closure_emission_background.x),
                                         double(sd->closure_emission_background.y),
@@ -238,7 +245,8 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
     }
   }
 
-  if (material->num_lobes == 0) {
+  material->no_lobe = material->num_lobes == 0;
+  if (material->no_lobe) {
     material->lobes[0].kind = LOBE_DIFFUSE;
     material->lobes[0].weight = make_double3(0.0);
     material->lobes[0].ior = 0.0;

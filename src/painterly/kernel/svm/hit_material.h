@@ -24,6 +24,9 @@ struct PainterlyHitMaterial {
   const KernelPainterlyLobe *lobes;
   int num_lobes;    /* >= 1 */
   double3 emission; /* Before emission_gain (SPEC §6). */
+  /* A surface whose closures are all holdout: no lobe, so the path ends here with its emission
+   * (D7, SPEC §6). A holdout beside a lobe does not end the path; its share is black. */
+  bool holdout;
 };
 
 /* B4 (BRIEF.md:161-168). For a constant material (material.cycles_shader < 0) this is
@@ -56,7 +59,7 @@ painterly_hit_material(PainterlyGlobals kg,
 {
   if (material.cycles_shader < 0) {
     return PainterlyHitMaterial{
-        kg->lobes + material.lobe_offset, material.num_lobes, material.emission};
+        kg->lobes + material.lobe_offset, material.num_lobes, material.emission, false};
   }
 
   /* No field of the previous hit carries over: every field before the closure array is zeroed,
@@ -69,7 +72,8 @@ painterly_hit_material(PainterlyGlobals kg,
    * gives visibility 0 and flag 0, as before. The wrapper computes both (svm_eval.cpp). */
   painterly_svm_eval_surface(kg->cycles, path, sd);
   painterly_svm_collect(sd, svm);
-  return PainterlyHitMaterial{svm->lobes, svm->num_lobes, svm->emission};
+  return PainterlyHitMaterial{
+      svm->lobes, svm->num_lobes, svm->emission, svm->holdout && svm->no_lobe};
 }
 
 CCL_NAMESPACE_END

@@ -6542,3 +6542,50 @@ anchor = "LightPathNode::compile"
 params = "OSLCompiler"
 upstream_lines = [4575, 4578]
 sha256 = "ee378fd7ddc5910913c273820e7a74f0289547cacda60988dd2c39029ec0ab81"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/HoldoutNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "HoldoutNode"
+upstream_lines = [3179, 3189]
+sha256 = "b179b52ec119dd6aff728fa7351e9018a9e07b7ab57f1fef3d4dfc5ad01be065"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_CLOSURE_HOLDOUT"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_CLOSURE_HOLDOUT"
+upstream_lines = [328, 331]
+sha256 = "74c4ff78d64e857b33b6ae79da8cbfea61fe48c3d2e39abe8cb753d4fa968231"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HoldoutNode.HoldoutNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HoldoutNode::HoldoutNode"
+upstream_lines = [3191, 3191]
+sha256 = "eb49bab7cfcc21b33a4f927f4fbc074648b5d42774ef62b1df1b3d6342c4449f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HoldoutNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HoldoutNode::compile"
+params = "SVMCompiler"
+upstream_lines = [3193, 3206]
+sha256 = "a08161fdb8466cbb72e8607e7880eeccee41b59c3f9f4b7e4b119e6f914047dd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HoldoutNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HoldoutNode::compile"
+params = "OSLCompiler"
+upstream_lines = [3208, 3211]
+sha256 = "6f9250aca6179669ec2ae4de3c50aa0f868ba4b644669e78b23e9c334f4a5342"

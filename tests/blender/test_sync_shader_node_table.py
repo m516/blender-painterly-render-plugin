@@ -60,12 +60,16 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
             [],
             ["Generated", "Normal", "UV", "Object", "Camera", "Window", "Reflection"],
         ),
+        # V1X-HOLDOUT: no linkable input (both mix weights are SVM_INTERNAL); the output is the
+        # closure.
+        "ShaderNodeHoldout": ("holdout", [], ["Holdout"]),
     }
     definitions = {
         "ShaderNodeOutputMaterial": "OutputNode",
         "ShaderNodeOutputWorld": "OutputNode",
         "ShaderNodeEmission": "EmissionNode",
         "ShaderNodeTexCoord": "TextureCoordinateNode",
+        "ShaderNodeHoldout": "HoldoutNode",
     }
     for idname, (cycles, inputs, outputs) in expected.items():
         kind, _, filtered, found_outputs = _definition(definitions[idname])
@@ -77,6 +81,8 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
     # The unfiltered list of Emission keeps its two mix weights, so a vendored change shows here.
     _, emission_unfiltered, _, _ = _definition("EmissionNode")
     assert emission_unfiltered == ["Color", "Strength", "SurfaceMixWeight", "VolumeMixWeight"]
+    _, holdout_unfiltered, _, _ = _definition("HoldoutNode")
+    assert holdout_unfiltered == ["SurfaceMixWeight", "VolumeMixWeight"]
     _, output_unfiltered, _, _ = _definition("OutputNode")
     assert output_unfiltered == ["Surface", "Volume", "Displacement", "Normal"]
 
@@ -161,7 +167,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     and Camera Data), batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement), and
     batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
     Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
-    Curves Info, Point Info, Volume Info), and V1X-LIGHTPATH's one (Light Path).
+    Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), and V1X-HOLDOUT's one (Holdout;
+    the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -172,6 +179,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeOutputWorld",
         "ShaderNodeEmission",
         "ShaderNodeTexCoord",
+        "ShaderNodeHoldout",
         "ShaderNodeValue",
         "ShaderNodeRGB",
         "ShaderNodeMath",
@@ -238,6 +246,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
         "emission",
+        "holdout",
         "texture_coordinate",
         "value",
         "color",
