@@ -81,10 +81,16 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
 scenes = _load_by_path("scenes", REPO_ROOT / "tests" / "core" / "scenes.py")
 film = _load_by_path("painterly_film", REPO_ROOT / "src" / "blender" / "addon" / "film.py")
 
-# The preset's configuration (SPEC §8, Smallpaint_Reference.py): 400 px, 50 passes, the image chain.
+# The preset's configuration (SPEC §8, Smallpaint_Reference.py): 400 px, 50 passes, the
+# smallpaint_gui chain (8 threads, timing noise 4; V1X-EXACT-11).
 PRESET_SIZE = 400
 PRESET_PASSES = 50
-PRESET_CHAIN = "image"
+PRESET_CHAIN = "smallpaint_gui"
+# The oracle's chain for the same schedule (SPEC §3, §9 T1): omp-dynamic with the row cost k
+# and the timing noise 4 of the preset.
+ORACLE_CHAIN = "omp-dynamic:8"
+ORACLE_DYN_COST = "k"
+ORACLE_DYN_NOISE = "4"
 PRESET_EXPOSURE = 1.0
 # The fast variant: 64 px at 4 passes, the only overrides of the file's settings.
 FAST_SIZE = 64
@@ -227,8 +233,9 @@ def oracle_options(
 ) -> dict[str, object]:
     """The oracle's options for the file's configuration.
 
-    The preset sets the chain (image), the passes, the seed (0) and the knobs of SPEC §8. The oracle
-    gets the same configuration: the reference knobs of ``scenes.ORACLE_EXACT_KNOBS`` without their
+    The preset sets the chain (smallpaint_gui, the oracle's omp-dynamic:8 with --dyn-cost k and
+    --dyn-noise 4), the passes, the seed (0) and the knobs of SPEC §8. The oracle gets the same
+    configuration: the reference knobs of ``scenes.ORACLE_EXACT_KNOBS`` without their
     generator, the generator named by ``halton`` (``"exact"`` for T1, ``None`` for the ensemble's
     default), the image-plane jitter the render reports, and one thread, so one sequence is
     rendered.
@@ -237,7 +244,9 @@ def oracle_options(
     options: dict[str, object] = {
         "size": size,
         "passes": passes,
-        "chain": PRESET_CHAIN,
+        "chain": ORACLE_CHAIN,
+        "dyn_cost": ORACLE_DYN_COST,
+        "dyn_noise": ORACLE_DYN_NOISE,
         "ghost": GHOST,
         "alpha": scenes.oracle_float(0.0),
         "u2": "same",

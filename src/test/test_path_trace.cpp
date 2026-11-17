@@ -292,7 +292,7 @@ TEST_CASE("painterly lane scheduler: the constructor accepts the knob domain and
 
   // An unknown chain, and a lane_length below 1 for CHAIN_LANE. Any lane_length >= 1 is valid,
   // the largest int included (TQ.1 F1).
-  p.chain = CHAIN_LANE + 1;
+  p.chain = CHAIN_SMALLPAINT_GUI + 1;
   CHECK_THROWS_AS(PainterlyPathTrace(scene.globals, buffers, pool), std::invalid_argument);
   p.chain = CHAIN_LANE;
   p.lane_length = 0;

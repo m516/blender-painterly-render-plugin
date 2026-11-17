@@ -10,9 +10,9 @@ Run by ``tests/blender_it/test_exact_reference_blend.py`` as::
         <blend> <out_dir> core [--size N] [--passes N]
 
 The file is rendered with the settings it carries, which the Smallpaint Reference preset sets
-(chain image, 50 passes, seed 0, 400 x 400). The only overrides are the ones the command line names:
-``--size`` and ``--passes`` for the fast variant, and ``--seeds`` for the ensemble. Nothing else is
-set here.
+(chain smallpaint_gui, 50 passes, seed 0, 400 x 400). The only overrides are the ones the command
+line names: ``--size`` and ``--passes`` for the fast variant, and ``--seeds`` for the ensemble.
+Nothing else is set here.
 
 ``render`` mode writes, for each seed, ``<out_dir>/seed-<seed>/blender.npy`` (the Combined pixels,
 float32, bottom row first, Blender's order) and ``blender.json`` (the metadata the test checks). The

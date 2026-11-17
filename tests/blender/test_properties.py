@@ -652,10 +652,11 @@ def test_the_shipped_preset_touches_no_lights(name: str) -> None:
 
 
 def test_the_object_preset_sets_the_reference_configuration(settings) -> None:
-    """Choosing "Smallpaint Reference" gives the GUI configuration of SPEC §8 for a scene built from
-    Blender objects: the image chain, 50 passes, seed 0, smallpaint units, scene-linear output,
-    smallpaint's diffuse gain and spiral frame, a 400x400 image at 100 %, the Raw view and its
-    display pins, and the built-in checkbox off. The preset does not unset ``passes``."""
+    """Choosing "Smallpaint Reference" gives the GUI configuration of SPEC §8 for a scene built
+    from Blender objects: the smallpaint_gui chain with 8 threads and noise 4, 50 passes, seed 0,
+    smallpaint units, scene-linear output, smallpaint's diffuse gain and spiral frame, a 400x400
+    image at 100 %, the Raw view and its display pins, and the built-in checkbox off. The preset
+    does not unset ``passes``."""
     # A state that differs from the preset in every setting it names, so a setting the file leaves
     # alone is caught. The pass count is not the generated default (1024), so an unset passes would
     # show as 1024 here.
@@ -684,7 +685,9 @@ def test_the_object_preset_sets_the_reference_configuration(settings) -> None:
     path = preset_file(OBJECT_PRESET_NAME)
     exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
 
-    assert settings.chain == "image"
+    assert settings.chain == "smallpaint_gui"
+    assert settings.gui_threads == 8
+    assert settings.gui_timing_noise == 4.0
     assert settings.passes == 50
     assert settings.seed == 0
     assert settings.units == "smallpaint"
