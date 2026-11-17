@@ -6495,3 +6495,50 @@ anchor = "VolumeInfoNode::compile"
 params = "OSLCompiler"
 upstream_lines = [5138, 5138]
 sha256 = "89cfeee5e4fea9a269fb75099d29b6235b2530ac8b1d88fdbc1c9d813531c7f2"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_LIGHT_PATH"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_LIGHT_PATH"
+upstream_lines = [391, 399]
+sha256 = "868d188b8273beddd8edeefd09924048e667c86f83723ebe108f00fd610048de"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/LightPathNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "LightPathNode"
+upstream_lines = [4392, 4413]
+sha256 = "7e5584eb6c1ac7e7356926ca6fc58e9d7fb01ce7f6b3b677ac14c4fd4fcd1e70"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LightPathNode.LightPathNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LightPathNode::LightPathNode"
+upstream_lines = [4415, 4418]
+sha256 = "9d4dd9f7876d95fb09d3a04bf3ea85521a40b6a65eef87494497a1c0d8901064"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LightPathNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LightPathNode::compile"
+params = "SVMCompiler"
+upstream_lines = [4420, 4573]
+sha256 = "9740a9ce0ca4777b8a02d4807d829f450991d44d42ceb1fec1c7085d2d3861c2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LightPathNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LightPathNode::compile"
+params = "OSLCompiler"
+upstream_lines = [4575, 4578]
+sha256 = "ee378fd7ddc5910913c273820e7a74f0289547cacda60988dd2c39029ec0ab81"

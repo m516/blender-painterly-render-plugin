@@ -19,14 +19,15 @@ CCL_NAMESPACE_BEGIN
  * shader case. The result is before emission_gain, which the path applies. */
 ccl_device_inline double3 painterly_background_radiance(PainterlyGlobals kg,
                                                         const double3 d,
-                                                        ccl_private ShaderData *sd)
+                                                        ccl_private ShaderData *sd,
+                                                        const PainterlyPathState *path = nullptr)
 {
   const KernelPainterlyBackground &background = kg->data->background;
   const double3 dir = normalize(d);
   /* SPEC §6 (:226): the world is constant in M3-M5 and a node graph from M6. `cycles_shader < 0`
    * is today's line, and it neither reads nor writes `sd`. */
   double3 L = (background.cycles_shader >= 0) ?
-                  painterly_svm_background_radiance(kg, dir, background.cycles_shader, sd) :
+                  painterly_svm_background_radiance(kg, dir, background.cycles_shader, sd, path) :
                   background.radiance;
   for (int i = 0; i < background.num_suns; i++) {
     const KernelPainterlySun &sun = kg->suns[i];

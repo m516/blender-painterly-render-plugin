@@ -407,4 +407,45 @@ TEST_CASE("painterly svm world: one sun over a Background world adds to it, then
   }
 }
 
+TEST_CASE("light path: a world's Ray Depth is the missed ray's bounce plus one")
+{
+  // R2 and Cycles: the background shader runs with the path's flag | PATH_RAY_EMISSION
+  // (kernel/integrator/shade_background.h:86-87), and Light Path's Ray Depth adds 1 when
+  // PATH_RAY_EMISSION is set (kernel/svm/light_path.h:65-69). The world is a Background of Color
+  // (0.5, 0.25, 0.125) whose Strength is Ray Depth, so a miss gives Color * (bounce + 1); with no
+  // path (nullptr, flag 0) Ray Depth is 0. Every value is dyadic, so the comparison is exact.
+  PainterlyScene scene;
+  scene.set_camera_smallpaint(SIZE, SIZE);
+  KernelPainterlyLobe lobe{};
+  lobe.kind = LOBE_DIFFUSE;
+  lobe.weight = make_double3(1.0, 1.0, 1.0);
+  const int material = scene.add_material({lobe}, make_double3(0.0));
+  scene.add_plane(make_double3(0.0, 1.0, 0.0), 0.0, material, -1);
+  std::unique_ptr<ShaderGraph> graph = std::make_unique<ShaderGraph>();
+  ShaderNode *light = create_node_by_name(*graph, "light_path");
+  ShaderNode *background = create_node_by_name(*graph, "background_shader");
+  background->input("Color")->set(make_float3(0.5f, 0.25f, 0.125f));
+  graph->connect(light->output("Ray Depth"), background->input("Strength"));
+  graph->connect(background->output("Background"), graph->output()->input("Surface"));
+  scene.set_background_shader(scene.add_shader(std::move(graph)));
+
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU globals = ds.globals();
+  const PainterlyGlobals kg = &globals;
+  const double3 dir = make_double3(0.0, 0.0, -1.0);
+  ShaderData sd;
+
+  PainterlyPathState path = painterly_path_state_camera();
+  // A camera ray that misses: bounce 0, so Ray Depth 1.
+  CHECK(same_vec(painterly_background_radiance(kg, dir, &sd, &path),
+                 make_double3(0.5, 0.25, 0.125)));
+  // After one diffuse bounce: bounce 1, so Ray Depth 2.
+  painterly_path_state_next(&path, LOBE_DIFFUSE);
+  CHECK(
+      same_vec(painterly_background_radiance(kg, dir, &sd, &path), make_double3(1.0, 0.5, 0.25)));
+  // No path: flag 0, so Ray Depth 0 and no radiance.
+  CHECK(same_vec(painterly_background_radiance(kg, dir, &sd), make_double3(0.0, 0.0, 0.0)));
+}
+
 CCL_NAMESPACE_END

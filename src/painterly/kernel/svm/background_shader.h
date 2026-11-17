@@ -11,6 +11,7 @@
 #include <cfloat> /* FLT_MAX, upstream geom/shader_data.h:406. */
 
 #include "painterly/kernel/globals.h"
+#include "painterly/kernel/integrator/path_state.h"
 #include "painterly/kernel/svm/collect.h"
 #include "painterly/kernel/svm/shader_data.h"
 #include "painterly/kernel/svm/svm_eval.h"
@@ -66,17 +67,24 @@ ccl_device_inline void painterly_svm_background_setup(PainterlyGlobals kg,
 /* See ## Interface. The value is the summed weight of the Background closures, which is what
  * surface_shader_background() returns (upstream integrator/surface_shader.h:1191-1197) and the
  * expression painterly_svm_collect() uses for a material's emission (collect.h:170-174). */
-ccl_device_inline double3 painterly_svm_background_radiance(PainterlyGlobals kg,
-                                                            const double3 dir,
-                                                            const int cycles_shader,
-                                                            ccl_private ShaderData *sd)
+ccl_device_inline double3
+painterly_svm_background_radiance(PainterlyGlobals kg,
+                                  const double3 dir,
+                                  const int cycles_shader,
+                                  ccl_private ShaderData *sd,
+                                  const PainterlyPathState *path = nullptr)
 {
   painterly_svm_background_setup(kg, dir, cycles_shader, sd);
   /* collect.h:17-18 and upstream surface_shader.h:1270-1274: the closure budget is
    * kernel_data.max_closures, written after the setup so it is the value this evaluation runs
    * with. */
   sd->num_closure_left = int(kg->cycles->data.max_closures);
-  painterly_svm_eval_background(kg->cycles, sd);
+  /* R2: a miss sees the path state of the ray that missed, as Cycles' background shader gets it:
+   * the visibility unmasked and the flag with PATH_RAY_EMISSION
+   * (kernel/integrator/shade_background.h:46-47, :86-87), so Light Path's Ray Depth is the bounce
+   * plus one (kernel/svm/light_path.h:65-69). nullptr (no path) gives visibility 0 and flag 0, as
+   * the evaluation did before the path state. The wrapper computes both (svm_eval.cpp). */
+  painterly_svm_eval_background(kg->cycles, path, sd);
   if ((sd->flag & SD_EMISSION) == 0) {
     return make_double3(0.0);
   }

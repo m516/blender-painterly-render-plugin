@@ -6,11 +6,11 @@
  * their sizes.
  *
  * The refusal has four causes that the vendored compiler can reach: a node type without a case
- * (NODE_LIGHT_PATH, NODE_VECTOR_TRANSFORM; V1X-N19 gave NODE_CLOSURE_SET_NORMAL and NODE_SET_BUMP
- * their cases, so their two graphs below now update), a shader whose
- * live values overflow the SVM stack (SVMCompiler::stack_find_offset logs an error and
- * compile_type clears the program), and a usage mark that a previous update left behind. Each case
- * builds its graph and updates a scene through the public device_update.
+ * (NODE_VECTOR_TRANSFORM; V1X-N19 gave NODE_CLOSURE_SET_NORMAL and NODE_SET_BUMP their cases, and
+ * V1X-LIGHTPATH gave NODE_LIGHT_PATH one, so the Geometry Backfacing graph below now updates), a
+ * shader whose live values overflow the SVM stack (SVMCompiler::stack_find_offset logs an error
+ * and compile_type clears the program), and a usage mark that a previous update left behind. Each
+ * case builds its graph and updates a scene through the public device_update.
  *
  * Every name of these cases starts with "cycles svm unsupported:" or "cycles svm binder:", so the
  * verify lines of M6a-T6.1 to M6a-T6.8 do not count them. */
@@ -102,7 +102,9 @@ void emission_to_surface(ShaderGraph &graph, ShaderNode *emission)
 }
 
 /* Geometry.Backfacing -> Emission.Strength: the Backfacing output is NODE_LIGHT_PATH
- * (GeometryNode::compile). */
+ * (GeometryNode::compile). V1X-LIGHTPATH gave NODE_LIGHT_PATH a case, so the core accepts the
+ * graph; Painterly's node table still drops the link (UNPROVIDED_OUTPUTS), since SD_BACKFACING is
+ * never set. */
 unique_ptr<ShaderGraph> backfacing_graph()
 {
   unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
@@ -259,8 +261,11 @@ TEST_CASE(
 {
   /* Each graph is refused in its own scene, by the node type its compile emits (see the graph's
    * comment). */
-  expect_refused(backfacing_graph(), "backfacing", "NODE_LIGHT_PATH");
   expect_refused(vector_transform_graph(), "vector_transform", "NODE_VECTOR_TRANSFORM");
+  /* V1X-LIGHTPATH: NODE_LIGHT_PATH has a case, so the Backfacing graph is accepted. */
+  unique_ptr<Scene> scene = make_scene();
+  add_shader(*scene, "backfacing", backfacing_graph());
+  CHECK(!update_error(*scene).has_value());
 }
 
 TEST_CASE(
@@ -338,7 +343,7 @@ TEST_CASE("cycles svm unsupported: the case table and the node names follow the 
   CHECK(painterly_svm_has_case[NODE_END]);
   CHECK(painterly_svm_has_case[NODE_MATH]);
   CHECK(painterly_svm_has_case[NODE_TEX_IMAGE_BOX_DERIVATIVE]);
-  CHECK(!painterly_svm_has_case[NODE_LIGHT_PATH]);
+  CHECK(painterly_svm_has_case[NODE_LIGHT_PATH]);
   CHECK(painterly_svm_has_case[NODE_SET_BUMP]);
   CHECK(!painterly_svm_has_case[NODE_VECTOR_TRANSFORM]);
   CHECK(!painterly_svm_has_case[NODE_PAD1]);

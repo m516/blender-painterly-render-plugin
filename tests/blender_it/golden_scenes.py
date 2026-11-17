@@ -361,6 +361,8 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "attribute_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_uv_scene"),
     "attribute_generated": _batch_builder("golden_batch_20_scenes.py", "attribute_generated_scene"),
     "attribute_fac": _batch_builder("golden_batch_20_scenes.py", "attribute_fac_scene"),
+    # V1X-LIGHTPATH: golden_light_path_scenes.py, loaded by path when its scene is called.
+    "light_path_camera": _batch_builder("golden_light_path_scenes.py", "light_path_camera_scene"),
     # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
     "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
     "smooth_sphere_fresnel": _batch_builder(

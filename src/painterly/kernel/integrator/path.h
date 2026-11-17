@@ -20,6 +20,7 @@
 #include "painterly/kernel/geom/analytic.h"
 #include "painterly/kernel/geom/triangle.h"
 #include "painterly/kernel/globals.h"
+#include "painterly/kernel/integrator/path_state.h"
 #include "painterly/kernel/light/background.h"
 #include "painterly/kernel/light/spot.h"
 #include "painterly/kernel/svm/hit_material.h"
@@ -71,6 +72,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
    * name differs from util/simd.h:90's namespace-scope global, which -Wshadow would report. */
   const double3 black = make_double3(0.0);
   PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, pass, true);
+  /* R2 (SPEC §6, "Path state"): the path state of the ray that makes each hit. It starts as the
+   * camera ray and is updated after every sampled lobe (painterly_path_state_next). */
+  PainterlyPathState path = painterly_path_state_camera();
   int n = 0;
   /* B4: one ShaderData and one collector result per call, reused for every bounce (BRIEF.md:168).
    * The SVM writes the closures into sd, and the collector reads that same object in place: a
@@ -86,7 +90,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     PainterlyIntersection isect;
     if (!painterly_scene_intersect(kg, ray, &isect)) {
       /* A miss: the background, scaled by emission_gain (SPEC §6). */
-      const double3 background = painterly_background_radiance(kg, ray.d, &sd);
+      const double3 background = painterly_background_radiance(kg, ray.d, &sd, &path);
       scratch[n++] = PainterlyPathVertex{
           VERTEX_END, painterly_emission_term(background, p.emission_gain), 0.0, black};
       break;
@@ -106,7 +110,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     /* B4: the lobes and the emission of this hit, constant or from the SVM (BRIEF.md:163-166).
      * The SVM gets the ray as it was before the hit, because painterly_svm_shader_setup computes
      * P = ray.o + ray.d * t from it (Opus ruling 2). So ray.o becomes P only after the call. */
-    const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm);
+    const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm, &path);
     ray.o = P;
 
     /* Emission. A spot ghost sphere scales it by the cone falloff at its normal (SPEC §5). The
@@ -174,6 +178,8 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         path_ends = true;
         break;
     }
+    /* The state of the next hit's ray: the lobe that was sampled (SPEC §6, "Path state"). */
+    painterly_path_state_next(&path, lobe.kind);
     if (path_ends) {
       break;
     }

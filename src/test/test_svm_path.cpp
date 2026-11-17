@@ -773,4 +773,91 @@ TEST_CASE("painterly svm path: a poisoned closure array changes no lobe")
   }
 }
 
+namespace {
+
+/* Mix color, Fac = the Light Path output `output_name`, Color1 (0.5, 0.25, 0.125), Color2 (0.25,
+ * 0.125, 0.0625), into a Diffuse BSDF. The diffuse lobe is Color1 where the output is 0 and Color2
+ * where it is 1: Mix at Fac 0 or 1 returns Color1 or Color2 exactly (dyadic values). */
+std::unique_ptr<ShaderGraph> light_path_mix_graph(const char *output_name)
+{
+  std::unique_ptr<ShaderGraph> graph = new_graph();
+  ShaderNode *light = create_node_by_name(*graph, "light_path");
+  ShaderNode *mix = create_node_by_name(*graph, "mix");
+  ShaderNode *diffuse = create_node_by_name(*graph, "diffuse_bsdf");
+  mix->input("Color1")->set(make_float3(0.5f, 0.25f, 0.125f));
+  mix->input("Color2")->set(make_float3(0.25f, 0.125f, 0.0625f));
+  graph->connect(light->output(output_name), mix->input("Fac"));
+  graph->connect(mix->output("Color"), diffuse->input("Color"));
+  return surface_graph(std::move(graph), diffuse, "BSDF");
+}
+
+}  // namespace
+
+TEST_CASE("light path: a hit's node graph sees the camera ray through painterly_hit_material")
+{
+  /* R2: the node graph of a hit sees the path state of the ray that made it. The Light Path
+   * node here selects Color2 only if the state's visibility carries the shadow bit, so the lobe
+   * must be Color1 (Is Shadow Ray 0). This goes through painterly_hit_material, the function
+   * that passes the path to the SVM (hit_material.h), which the SVM-only test cannot reach. */
+  PainterlyScene scene;
+  std::vector<int> materials = add_reference_materials(scene);
+  const int node = scene.add_node_material(
+      scene.add_shader(light_path_mix_graph("Is Shadow Ray")));
+  materials[TESTED_OBJECT] = node;
+  build_reference_scene(scene, materials, true);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+
+  const std::vector<std::pair<int, int>> pixels = primary_hits_on(kg, node);
+  REQUIRE(!pixels.empty());
+  const PainterlyRay ray = painterly_camera_generate_ray(
+      &kg, pixels[0].first, pixels[0].second, 0, true);
+  PainterlyIntersection isect;
+  REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
+  ShaderData sd;
+  PainterlySvmMaterial svm{};
+  const PainterlyPathState camera = painterly_path_state_camera();
+  painterly_hit_material(&kg, ray, isect, kg.materials[node], &sd, &svm, &camera);
+  REQUIRE(svm.num_lobes == 1);
+  CHECK(svm.lobes[0].kind == LOBE_DIFFUSE);
+  /* Exact (CLAUDE.md rule 2): Mix at Fac 0 returns Color1, and the lobe weight is the closure
+   * weight in double. */
+  CHECK(same_vec(svm.lobes[0].weight, make_double3(0.5, 0.25, 0.125)));
+}
+
+TEST_CASE("light path: a hit after a glass refraction sees Is Glossy Ray 1")
+{
+  /* R2 and Cycles: path_state_next gives a refraction through smooth glass (LABEL_TRANSMIT |
+   * LABEL_SINGULAR) TRANSMIT and GLOSSY visibility (kernel/integrator/path_state.h:198, :221),
+   * and the surface shader reads that visibility unmasked (kernel/integrator/shade_surface.h:774,
+   * :788-789; path_state_ray_visibility() masks it for intersection only,
+   * kernel/integrator/intersect_closest.h:362). So Is Glossy Ray is 1 and the lobe is Color2.
+   * The camera ray only places the hit; Light Path reads the state. */
+  PainterlyScene scene;
+  std::vector<int> materials = add_reference_materials(scene);
+  const int node = scene.add_node_material(
+      scene.add_shader(light_path_mix_graph("Is Glossy Ray")));
+  materials[TESTED_OBJECT] = node;
+  build_reference_scene(scene, materials, true);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+
+  const std::vector<std::pair<int, int>> pixels = primary_hits_on(kg, node);
+  REQUIRE(!pixels.empty());
+  const PainterlyRay ray = painterly_camera_generate_ray(
+      &kg, pixels[0].first, pixels[0].second, 0, true);
+  PainterlyIntersection isect;
+  REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
+  ShaderData sd;
+  PainterlySvmMaterial svm{};
+  PainterlyPathState glass = painterly_path_state_camera();
+  painterly_path_state_next(&glass, LOBE_GLASS);
+  painterly_hit_material(&kg, ray, isect, kg.materials[node], &sd, &svm, &glass);
+  REQUIRE(svm.num_lobes == 1);
+  CHECK(svm.lobes[0].kind == LOBE_DIFFUSE);
+  CHECK(same_vec(svm.lobes[0].weight, make_double3(0.25, 0.125, 0.0625)));
+}
+
 CCL_NAMESPACE_END

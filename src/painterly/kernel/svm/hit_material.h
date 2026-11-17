@@ -8,6 +8,7 @@
  * emission, from one SVM evaluation at the hit (painterly/kernel/svm/collect.h, "Contract"). */
 
 #include "painterly/kernel/globals.h"
+#include "painterly/kernel/integrator/path_state.h"
 #include "painterly/kernel/svm/collect.h"
 #include "painterly/kernel/svm/shader_data.h"
 #include "painterly/kernel/svm/svm_eval.h"
@@ -30,25 +31,28 @@ struct PainterlyHitMaterial {
  * what painterly_trace_pixel read before this card, so its output cannot change. For a node
  * material it evaluates the shader at the hit and collects:
  *   painterly_svm_shader_setup -> svm_eval_nodes<surface mask> -> painterly_svm_collect.
- * `ray` is the ray as it was before the hit (Opus ruling 2): painterly_svm_shader_setup computes
- * P = ray.o + ray.d * isect.t from it. `sd` and `svm` are the caller's scratch, one per
- * painterly_trace_pixel call and reused for every bounce. They are overwritten here on every
- * node-material hit and are not read before that. The clearing below is defensive: the setup
- * already zeroes num_closure, the emission and the transparency (shader_data.h), so an earlier
- * hit's closure list is never read past num_closure. It zeroes the fields before the closure
- * array only (CORE-5); no test input makes the difference to a whole-ShaderData zeroing
- * observable (test_svm_path.cpp, "one ShaderData serves a two-closure hit, then a one-closure
- * hit" and "a poisoned closure array changes no lobe"). The evaluation follows collect.h's
- * contract: surface mask, SHADER_TYPE_SURFACE, path_visibility 0, path_flag 0, and the setup's
- * num_closure 0, num_closure_left kernel_data.max_closures, lcg_state 0. The SVM draws no random
- * number, so K is untouched (SPEC §2, §6; BRIEF.md:65-66). */
+ * `path` is the path state of that ray (path_state.h; R2; nullptr for none): the node graph's
+ * Light Path reads it. `ray` is the ray as it was before the hit (Opus ruling 2):
+ * painterly_svm_shader_setup computes P = ray.o + ray.d * isect.t from it. `sd` and `svm` are the
+ * caller's scratch, one per painterly_trace_pixel call and reused for every bounce. They are
+ * overwritten here on every node-material hit and are not read before that. The clearing below is
+ * defensive: the setup already zeroes num_closure, the emission and the transparency
+ * (shader_data.h), so an earlier hit's closure list is never read past num_closure. It zeroes the
+ * fields before the closure array only (CORE-5); no test input makes the difference to a
+ * whole-ShaderData zeroing observable (test_svm_path.cpp, "one ShaderData serves a two-closure
+ * hit, then a one-closure hit" and "a poisoned closure array changes no lobe"). The evaluation
+ * follows collect.h's contract: surface mask, SHADER_TYPE_SURFACE, the path state of the ray
+ * (path_visibility and path_flag from it, R2), and the setup's num_closure 0, num_closure_left
+ * kernel_data.max_closures, lcg_state 0. The SVM draws no random number, so K is untouched (SPEC
+ * §2, §6; BRIEF.md:65-66). */
 ccl_device_inline PainterlyHitMaterial
 painterly_hit_material(PainterlyGlobals kg,
                        const PainterlyRay &ray,
                        const PainterlyIntersection &isect,
                        const KernelPainterlyMaterial &material,
                        ccl_private ShaderData *sd,
-                       ccl_private PainterlySvmMaterial *svm)
+                       ccl_private PainterlySvmMaterial *svm,
+                       const PainterlyPathState *path = nullptr)
 {
   if (material.cycles_shader < 0) {
     return PainterlyHitMaterial{
@@ -59,7 +63,11 @@ painterly_hit_material(PainterlyGlobals kg,
    * and the SVM writes a closure before it reads it (painterly_svm_shader_data_clear, CORE-5). */
   painterly_svm_shader_data_clear(sd);
   painterly_svm_shader_setup(kg, ray, isect, material.cycles_shader, sd);
-  painterly_svm_eval_surface(kg->cycles, sd);
+  /* R2 (SPEC §6, "Path state"): the node graph sees the path state of the ray that made the hit,
+   * its visibility unmasked and its flag, as Cycles' surface shader gets them
+   * (kernel/integrator/shade_surface.h:774-789). nullptr (no path, as the SVM tests evaluate)
+   * gives visibility 0 and flag 0, as before. The wrapper computes both (svm_eval.cpp). */
+  painterly_svm_eval_surface(kg->cycles, path, sd);
   painterly_svm_collect(sd, svm);
   return PainterlyHitMaterial{svm->lobes, svm->num_lobes, svm->emission};
 }
