@@ -214,13 +214,25 @@ def test_binding_accepts_the_rows_and_clear_resets_them() -> None:
 
 
 class _RecordingScene:
-    """A ``_painterly.Scene`` stand-in that records the ``set_colour_rows`` calls, in order."""
+    """A ``_painterly.Scene`` stand-in that records ``set_colour_rows`` and ``set_time`` calls."""
 
     def __init__(self, calls: list) -> None:
         self.calls = calls
 
     def set_colour_rows(self, xyz_to_rgb, rec709_to_rgb) -> None:
         self.calls.append(("set_colour_rows", xyz_to_rgb, rec709_to_rgb))
+
+    def set_time(self, seconds: float, frame: float) -> None:
+        self.calls.append(("set_time", seconds, frame))
+
+
+def _scene_time_scene():
+    """A ``bpy.types.Scene`` stand-in with the fields ``scene_time`` reads: 24 fps, frame 1."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        render=SimpleNamespace(fps=24, fps_base=1.0), frame_current=1, frame_subframe=0.0
+    )
 
 
 def _stub_sync_content(monkeypatch, config, order: list) -> None:
@@ -254,13 +266,16 @@ def test_sync_content_sets_the_colour_rows_once_before_the_content(monkeypatch) 
     order: list = []
     calls: list = []
     _stub_sync_content(monkeypatch, config, order)
-    depsgraph = SimpleNamespace(scene=None, view_layer=SimpleNamespace(world_override=None))
+    depsgraph = SimpleNamespace(
+        scene=_scene_time_scene(), view_layer=SimpleNamespace(world_override=None)
+    )
 
     sync_pkg.sync_content(_RecordingScene(calls), depsgraph, settings=None)
 
-    assert [call[0] for call in calls] == ["set_colour_rows"]
+    assert [call[0] for call in calls] == ["set_colour_rows", "set_time"]
     assert np.array_equal(calls[0][1], _matrix(EXPECTED_XYZ_TO_RGB["ACEScg"]))
     assert np.array_equal(calls[0][2], _matrix(EXPECTED_REC709_TO_RGB["ACEScg"]))
+    assert calls[1] == ("set_time", 1 / 24, 1.0)
     assert order == ["materials", "geometry", "lights", "world"]
 
 
@@ -277,9 +292,11 @@ def test_sync_content_without_pyopencolorio_keeps_the_textbook_rows(monkeypatch)
     calls: list = []
     _stub_sync_content(monkeypatch, None, order)
     monkeypatch.setattr(sync_pkg, "colour_config", no_ocio)
-    depsgraph = SimpleNamespace(scene=None, view_layer=SimpleNamespace(world_override=None))
+    depsgraph = SimpleNamespace(
+        scene=_scene_time_scene(), view_layer=SimpleNamespace(world_override=None)
+    )
 
     sync_pkg.sync_content(_RecordingScene(calls), depsgraph, settings=None)
 
-    assert calls == []
+    assert [call[0] for call in calls] == ["set_time"]
     assert order == ["materials", "geometry", "lights", "world"]

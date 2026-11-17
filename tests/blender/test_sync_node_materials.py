@@ -80,6 +80,9 @@ class RecordingScene:
     def set_background(self, radiance) -> None:
         self.calls.append(("set_background", tuple(radiance)))
 
+    def set_time(self, seconds: float, frame: float) -> None:
+        self.calls.append(("set_time", seconds, frame))
+
     def add_image(
         self, pixels, colorspace="scene_linear", alpha_type="auto", interpolation="linear", **kwargs
     ) -> int:
@@ -641,7 +644,11 @@ def test_build_scene_ends_the_colour_space_cache_when_the_sync_stops_early(monke
 
     monkeypatch.setattr(sync_image, "_classify", spy)
     with pytest.raises(RuntimeError, match="the sync stops here"):
-        sync_package.build_scene(SimpleNamespace(), SimpleNamespace(), 4, 4)
+        # The depsgraph carries the scene's time, which every content sync reads (Scene Time).
+        time_scene = SimpleNamespace(
+            render=SimpleNamespace(fps=24, fps_base=1.0), frame_current=1, frame_subframe=0.0
+        )
+        sync_package.build_scene(SimpleNamespace(scene=time_scene), SimpleNamespace(), 4, 4)
     sync_image.classify_colorspace("sRGB")
     sync_image.classify_colorspace("sRGB")
     assert calls == ["sRGB", "sRGB"]
