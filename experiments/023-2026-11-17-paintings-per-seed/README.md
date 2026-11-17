@@ -148,29 +148,154 @@ Columns: smallpaint | current cycles (022) | P0 odd stride | P2 seed 1 | P2 seed
 bottom: Cornell, materials, suzanne, reference. The Cornell row is 64 passes throughout. In the three showcase rows the
 P2 seed 1 and P2 seed 2 cells are 256 passes; every other cell is 64 passes (Cycles: 64 samples).
 
+## Results: many seeds
+
+Run by `many023.py` (plain Python with the project venv; output in `results.json` under `many_seeds` and
+`persistence_decomposition`). No render was made for this round: it reads the renders of the first round and the
+64-pass variants P3 (4 paintings per render, 64 seeds) and P4 (16 paintings, 64 seeds), and P2 and P0 with 256 and 64
+seeds. The first-round numbers above are unchanged; they used the first 8 seeds of P2 (the script reproduces their
+p-values exactly, `first8_check_P2` = 0).
+
+Reference: the Cycles ensemble `e15/cycles` (8 renders, 64 samples each). Its value per key is the mean of the 8 renders;
+SE of that value 1.2e-5 (boxes.r) to 9.9e-5 (green.g).
+
+**(a) Mean test.** Each variant's seeds are split into 16 equal blocks in seed order (16 seeds per block for P2, 4 for the
+others). The block means minus the Cycles value are tested with `ensemble.sign_flip_pvalue` (two-sided, exact over 2^16
+patterns; min attainable p 3.1e-5); Holm over the 8 keys at alpha 0.01. z = (mean - ref)/SE, which equals
+(ratio - 1)/(SE/ref).
+
+P2 (1 painting per render, 256 seeds): 0/8 rejected.
+
+| key | mean | SE | ratio | z | p | block means (min-max) | rejected |
+|---|---|---|---|---|---|---|---|
+| boxes.r | 0.15984 | 0.0080 | 1.056 | 1.06 | 0.301 | 0.0947-0.2100 | no |
+| boxes.g | 0.15461 | 0.0074 | 1.081 | 1.56 | 0.157 | 0.0890-0.2059 | no |
+| boxes.b | 0.13216 | 0.0073 | 1.092 | 1.53 | 0.152 | 0.0733-0.1840 | no |
+| white.r | 0.31659 | 0.0065 | 0.979 | -1.07 | 0.245 | 0.2757-0.3636 | no |
+| white.g | 0.32026 | 0.0065 | 0.959 | -2.11 | 0.0032 | 0.2816-0.3486 | no (Holm threshold 0.00125) |
+| white.b | 0.27138 | 0.0059 | 0.964 | -1.69 | 0.0173 | 0.2387-0.2967 | no |
+| red.r | 0.49538 | 0.0143 | 1.006 | 0.21 | 0.799 | 0.3900-0.5476 | no |
+| green.g | 0.53410 | 0.0124 | 0.984 | -0.70 | 0.374 | 0.4707-0.5878 | no |
+
+P3 (4 paintings per render, 64 seeds): 0/8 rejected. Unadjusted p is below 0.05 on seven keys: the three boxes keys are high (ratio 1.13-1.18) and the white, red and
+green keys low (0.93-0.96); none passes Holm.
+
+| key | mean | SE | ratio | z | p | rejected |
+|---|---|---|---|---|---|---|
+| boxes.r | 0.17178 | 0.0100 | 1.135 | 2.02 | 0.039 | no |
+| boxes.g | 0.16189 | 0.0085 | 1.132 | 2.21 | 0.028 | no |
+| boxes.b | 0.14215 | 0.0086 | 1.175 | 2.46 | 0.012 | no |
+| white.r | 0.30694 | 0.0069 | 0.949 | -2.38 | 0.0070 | no |
+| white.g | 0.31402 | 0.0074 | 0.940 | -2.71 | 0.0051 | no |
+| white.b | 0.26204 | 0.0068 | 0.931 | -2.83 | 0.0038 | no |
+| red.r | 0.47029 | 0.0152 | 0.955 | -1.45 | 0.094 | no |
+| green.g | 0.51205 | 0.0133 | 0.943 | -2.31 | 0.0041 | no |
+
+P4 (16 paintings, 64 seeds): 0/8 rejected; ratios 0.99-1.01, p 0.39-0.99.
+P0 (64 paintings, 64 seeds): 0/8 rejected; ratios 0.991-1.007, p 0.24-0.83.
+
+**(b) 8-seed artefact.** 1000 random 8-seed subsets (numpy `default_rng(0)`, without replacement within a subset), each
+through `ensemble.compare_ensembles` (alpha 0.01, Holm over 8 keys) against the Cycles ensemble.
+
+| set | subsets | any key rejected | mean rejected keys | >= 5 keys rejected | per-key rejection rate (range) |
+|---|---|---|---|---|---|
+| P2, 256 seeds | 1000 | 6.6% | 0.149 | 7 (0.7%) | 1.4%-2.5% |
+| P0, 64 seeds | 1000 | 5.2% | 0.086 | 1 (0.1%) | 0.8%-1.5% |
+
+P2 subset histogram of rejected keys (0 to 8): 934, 28, 15, 12, 4, 3, 4, 0, 0. P0: 948, 29, 15, 6, 1, 1, 0, 0, 0.
+The first round's P2 seeds 1-8 rejected 5 of 8 keys; under this design 5 or more rejections occur in 7 of 1000 subsets.
+
+**(c) Typical render, per key.** P2 and P0 against the Cycles value; skew is the sample skewness (bias-corrected); the
+last column is the Cycles ensemble's SD over P0's SD.
+
+| key | P2 median/Cycles | P2 fraction below | P2 skew | P0 median/Cycles | P0 fraction below | P0 skew | Cycles skew | P2 SD/P0 SD | Cycles SD/P0 SD |
+|---|---|---|---|---|---|---|---|---|---|
+| boxes.r | 0.914 | 0.55 | 1.09 | 1.006 | 0.45 | -0.21 | -0.04 | 6.7 | 0.0018 |
+| boxes.g | 0.947 | 0.53 | 0.82 | 1.003 | 0.48 | -0.24 | 0.07 | 8.2 | 0.0037 |
+| boxes.b | 0.956 | 0.52 | 1.04 | 1.009 | 0.47 | -0.23 | 0.10 | 7.6 | 0.0024 |
+| white.r | 0.938 | 0.59 | 0.43 | 0.992 | 0.61 | 0.56 | -0.33 | 8.3 | 0.0080 |
+| white.g | 0.925 | 0.59 | 0.43 | 0.989 | 0.61 | 0.34 | 0.47 | 7.7 | 0.0056 |
+| white.b | 0.930 | 0.57 | 0.32 | 0.987 | 0.61 | 0.59 | -0.69 | 7.9 | 0.0051 |
+| red.r | 0.857 | 0.60 | 0.85 | 0.985 | 0.55 | -0.11 | -0.27 | 8.6 | 0.0089 |
+| green.g | 1.001 | 0.50 | 0.19 | 0.992 | 0.55 | 0.52 | 0.15 | 6.9 | 0.0097 |
+
+P2 means over the 256 seeds are 0.96-1.09 of Cycles (section (a)); the medians are 0.86-1.00.
+
+**(d) Knob: paintings per render.** Median over seeds against the Cycles value, fraction of seeds below it, and SD over
+P0's SD, per key.
+
+| key | 1 painting (P2, n=256): median ratio / fraction below / SD ratio | 4 (P3, n=64) | 16 (P4, n=64) | 64 (P0, n=64) |
+|---|---|---|---|---|
+| boxes.r | 0.914 / 0.55 / 6.7 | 1.135 / 0.41 / 4.2 | 1.014 / 0.47 / 2.1 | 1.006 / 0.45 / 1.0 |
+| boxes.g | 0.947 / 0.53 / 8.2 | 1.120 / 0.41 / 4.7 | 1.016 / 0.47 / 2.4 | 1.003 / 0.48 / 1.0 |
+| boxes.b | 0.956 / 0.52 / 7.6 | 1.151 / 0.38 / 4.5 | 0.989 / 0.52 / 2.3 | 1.009 / 0.47 / 1.0 |
+| white.r | 0.938 / 0.59 / 8.3 | 0.955 / 0.61 / 4.5 | 0.996 / 0.53 / 2.3 | 0.992 / 0.61 / 1.0 |
+| white.g | 0.925 / 0.59 / 7.7 | 0.943 / 0.59 / 4.4 | 0.992 / 0.56 / 2.1 | 0.989 / 0.61 / 1.0 |
+| white.b | 0.930 / 0.57 / 7.9 | 0.957 / 0.59 / 4.5 | 0.985 / 0.56 / 2.1 | 0.987 / 0.61 / 1.0 |
+| red.r | 0.857 / 0.60 / 8.6 | 0.933 / 0.66 / 4.6 | 1.005 / 0.47 / 2.3 | 0.985 / 0.55 / 1.0 |
+| green.g | 1.001 / 0.50 / 6.9 | 0.926 / 0.62 / 3.7 | 1.001 / 0.50 / 2.0 | 0.992 / 0.55 / 1.0 |
+
+**(e) Look of the painting.** 022's fingerprint statistics (`look_metric` normalisation and clipping) on
+r_i = I_i - mean(Cycles) for each of P2's 256 seeds. The P2 range is the 0.5th to 99.5th percentile over those seeds.
+Smallpaint's painting point is `dev_point` of S0's 8 seeds: its mean image minus the Cycles mean, normalised by S0's
+per-render deviation scale. The P2 values use their own stack's scale, so the two are normalised by different scales.
+
+| statistic | P2 median | P2 0.5th-99.5th | smallpaint point | inside | smallpaint percentile in P2 |
+|---|---|---|---|---|---|
+| rho_row | 0.708 | 0.586-0.773 | 0.920 | **no** (above) | 100 |
+| aniso | -0.439 | -1.993-1.409 | -0.267 | yes | 60 |
+| coh_mean | 0.457 | 0.388-0.523 | 0.651 | **no** (above) | 100 |
+| orient_R | 0.077 | 0.009-0.226 | 0.124 | yes | 78 |
+| horiz_frac | 0.359 | 0.255-0.444 | 0.318 | yes | 14 |
+| len_major | 14.23 | 13.98-14.37 | 14.14 | yes | 16 |
+| elong | 1.595 | 1.366-1.863 | 1.441 | yes | 6 |
+| edge_align | 0.849 | 0.781-0.919 | 0.853 | yes | 58 |
+
+Smallpaint's point is inside P2's central 99% on 6 of 8 statistics; it is outside on rho_row and coh_mean, above the
+99.5th percentile of P2 on both.
+
+Row-lock flag (022's residual form: `ensemble_stats` of each variant against S0, with Cycles as geometry and grain;
+`judge.verdict`; row-locked when the mean aniso exceeds its bound):
+
+| variant | seeds | mean aniso | bound | row-locked | fingerprint statistics inside smallpaint's intervals |
+|---|---|---|---|---|---|
+| P0 | 64 | -0.131 | 0.041 | no | 1 of 8 |
+| P2 | 256 | -0.360 | 0.035 | no | 1 of 8 |
+
+**(f) Persistence decomposition**, from the first round's RMS numbers (seed 1 minus seed 2; RMS over linear RGB). With
+d^2 = p^2 + n^2 at 64 passes and d^2 = p^2 + n^2/4 at 256 passes, n^2 = (d64^2 - d256^2) * 4/3 and p^2 = d64^2 - n^2.
+
+| variant | d at 64 passes | d at 256 passes | n (noise at 64 passes) | p (painting difference) |
+|---|---|---|---|---|
+| C0 | 0.503 | 0.256 | 0.500 | 0.056 |
+| P2 | 0.660 | 0.524 | 0.462 | 0.470 |
+
+This is one pair of seeds at both pass counts, so p and n are estimates from that pair and p for C0 is a small difference
+of two squared numbers (p^2 = 0.003).
+
 ## Conclusion
 
-The hypothesis is not confirmed on the Cornell box or on the showcase scenes, and the mechanism it names does not hold
-as stated:
-- **Persistence: not found.** P2 changes between 64 and 256 passes (RMS 0.27-0.29) about as much as C0 does (0.31), and
-  two seeds at 256 passes differ more than C0's do (0.52 vs 0.26). One shift per seed does not give a painting that
-  stops changing with passes.
-- **Bias: found.** With one shift per seed (P1, P2), the Cornell means are 0.66-1.90 of Cycles (5/8 keys Holm-rejected),
-  seed SD is 7x P0's, and on the showcase P2 is 0.73 (suzanne) and 0.93 (materials) of Cycles, 3/3 rejected in each. The
-  per-seed values are bimodal (boxes.r at seeds 1, 2, 6 near 0.46, the rest 0.17-0.29), so 8 seeds may be too few; this
-  run does not separate a real bias from that. The unbiasedness step of the hypothesis is not confirmed, and the cause is
-  not identified.
-- **Odd stride: works, on its own.** P0 removes the row lock (`aniso` -0.13 against C0's 1.49; C0 is row-locked, P0 is not),
-  and is unbiased on Cornell (0.980-1.032, 0/8 rejected, min p 0.16). It is grain-like (1-3 of 8 fingerprint statistics
-  inside smallpaint's intervals), with no strokes.
-- **Shift per 16 passes (P3):** 1/8 rejected, seed SD 5x P0's, and grain-like on the residual.
-- **Power check (M1):** biased (2/8 rejected, 0.68-1.78), as the variable stride predicts.
+Criteria as set for this round; each is answered from the tables above.
 
-Open for Opus: whether the 8-seed bias of P1/P2 shrinks with more seeds (cheap: a render is about 5 s at 64 passes on
-Cornell; 32 seeds of P0 and P1 would settle it, not run here). The `reference` showcase scene gives 0.41 of Cycles for the
-022 current-cycles render as well, so that scene's `cycles` mode does not match `painterly-cycles` in the way the other
-scenes do; this confound is not investigated here.
+- **P2 is unbiased over seeds: yes.** No key is Holm-rejected in (a) with 256 seeds (smallest p 0.0032, white.g; the
+  Holm threshold for it is 0.00125). The per-key SE of the P2 mean is 2-6% of the Cycles value, so this test does not
+  exclude biases of a few per cent.
+- **The first round's 8-seed rejections are an artefact: not shown.** The criterion needs most 8-seed subsets to reject.
+  They do not: 6.6% of P2 subsets reject any key (mean 0.15 keys), and 5 or more of 8 keys rejected occurs in 7 of 1000 subsets.
+  P0, which is unbiased on the same test, rejects in 5.2% of subsets, so the 8-seed design rejects a few per cent of the
+  time without any bias. The first round's P2 rejections are therefore a tail outcome of seeds 1-8, and the first
+  round's "bias found" conclusion is withdrawn.
+- **The painting persists: yes, on this pair.** p is 0.47 for P2 against 0.056 for C0, and the noise n is about the same
+  (0.46 and 0.50). One seed pair is the only evidence for this decomposition.
+- **Typical render: darker than Cycles for one painting per render; the knob removes it.** P2's median is below the
+  Cycles value on 7 of 8 keys (median ratio 0.86-1.00; 0.50-0.60 of seeds below), while its mean matches Cycles. The
+  gap is a positive skew (0.2-1.1; Cycles -0.7 to 0.5). P3 (4 paintings) has median ratios 1.12-1.15 on the boxes keys
+  and 0.93-0.96 on the others; P4 (16) and P0 (64) have medians within about 1.5% of Cycles on every key. SD over seeds
+  is 6.7-8.6 times P0's for one painting, 3.7-4.7 times for four, 2.0-2.4 for sixteen.
+- **The painting resembles smallpaint's: on 6 of 8 statistics.** Smallpaint's point is inside P2's central 99% for
+  aniso, orient_R, horiz_frac, len_major, elong and edge_align; it lies above P2's 99.5th percentile for rho_row and
+  coh_mean. P2's residual is not row-locked.
 
-**Limits.** 8 seeds at 64 passes; 2 seeds at 256 passes; one Cornell scene and three showcase scenes; P3 not on the
-showcase. The Cycles ensemble of Cornell has 64 samples. The leave-one-out residuals of an ensemble are not independent.
-The `reference` confound above. The bias test ignores that the 8 keys are correlated.
+Limits: 256 seeds for P2, 64 for the other variants, 8 Cycles renders (64 samples each), one Cornell scene, one seed
+pair for (f). The 8 keys are correlated; Holm does not account for that beyond the family-wise bound. The showcase scenes
+were not re-analysed in this round.
