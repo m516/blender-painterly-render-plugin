@@ -242,6 +242,35 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         /* Spiral diffuse (SPEC §4). This is the only vertex that draws from K. */
         /* bounce selects smallpaint's draw or the Cycles-consistent one (SPEC §4). The smallpaint
          * call is unchanged. */
+        /* bounce = cycles: a node lobe whose closure is a shaped closure of the cycles-sampled set
+         * (V1X-SHEENTOON, SPEC §4 "Shaped closures") is sampled by Cycles' own sampler of that
+         * closure, with the cycles-mode draw, and its vertex colour is (sc->weight / p_k) * eval /
+         * pdf. K advances by one as for every LOBE_DIFFUSE lobe (SPEC §4, S4-1), though the draw
+         * does not read it, so k_consumed does not depend on bounce. Lambert and the other lobes
+         * keep the draws below. */
+        const int closure = (p.bounce == BOUNCE_CYCLES && hit.closures != nullptr) ?
+                                hit.closures[choice.index] :
+                                -1;
+        if (closure >= 0 && painterly_cycles_sampled(sd.closure[closure].type)) {
+          *K += 1;
+          const ccl_private ShaderClosure *sc = &sd.closure[closure];
+          const uint64_t base = painterly_bounce_base(
+              p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
+          double3 color;
+          if (painterly_cycles_sampled_bounce(
+                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color))
+          {
+            /* cost 1: the diffuse family takes diffuse_gain as Lambert does (SPEC §4). */
+            scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, 1.0, color};
+          }
+          else {
+            /* pdf = 0 or eval = 0 (SPEC §4): the path ends with the hit's emission. The vertex is
+             * still a diffuse one with cost 0, so the K draws recorded equal k_consumed. */
+            scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, 0.0, black};
+            path_ends = true;
+          }
+          break;
+        }
         double cost;
         if (p.bounce == BOUNCE_CYCLES) {
           const uint64_t base = painterly_bounce_base(
