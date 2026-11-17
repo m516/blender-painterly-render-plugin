@@ -55,6 +55,7 @@ class PainterlyIntegrator : public Node {
   NODE_SOCKET_API(int, lane_length)
   NODE_SOCKET_API(int, gui_threads)
   NODE_SOCKET_API(float, gui_timing_noise)
+  NODE_SOCKET_API(int, gui_window_memory_mb)
   NODE_SOCKET_API(uint, seed)
   NODE_SOCKET_API(bool, seed_per_frame)
   NODE_SOCKET_API(int, passes)

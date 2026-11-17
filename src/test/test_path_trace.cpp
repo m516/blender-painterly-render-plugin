@@ -147,11 +147,13 @@ TEST_CASE("painterly lane scheduler: smallpaint_gui sums are byte-identical for 
   scene.data.integrator.gui_threads = GUI_VIRTUAL_THREADS;
   scene.data.integrator.gui_timing_noise = GUI_TIMING_NOISE;
 
-  const auto render = [&](const int threads, const std::vector<std::pair<int, int>> &batches) {
+  const auto render = [&](const int threads,
+                          const std::vector<std::pair<int, int>> &batches,
+                          const uint64_t budget) {
     PainterlyThreadPool pool(threads);
     PainterlyRenderBuffers buffers;
     buffers.reset(Fixture::WIDTH, Fixture::HEIGHT);
-    PainterlyPathTrace trace(scene.globals, buffers, pool);
+    PainterlyPathTrace trace(scene.globals, buffers, pool, budget);
     const std::atomic<bool> never_cancelled{false};
     for (const auto &[begin, end] : batches) {
       CHECK(trace.render_passes(begin, end, never_cancelled));
@@ -160,7 +162,8 @@ TEST_CASE("painterly lane scheduler: smallpaint_gui sums are byte-identical for 
     return buffers;
   };
 
-  const PainterlyRenderBuffers reference = render(1, {{0, GUI_PASSES}});
+  const uint64_t budget = PAINTERLY_GUI_WINDOW_DEFAULT_BYTES;
+  const PainterlyRenderBuffers reference = render(1, {{0, GUI_PASSES}}, budget);
   uint64_t draws = 0;
   for (const uint64_t k : reference.k_consumed) {
     draws += k;
@@ -171,9 +174,39 @@ TEST_CASE("painterly lane scheduler: smallpaint_gui sums are byte-identical for 
 
   for (const int threads : {2, 7, 16}) {
     INFO("workers=", threads);
-    CHECK(bit_identical(reference, render(threads, {{0, GUI_PASSES}})));
-    CHECK(bit_identical(reference, render(threads, {{0, 5}, {5, 11}, {11, GUI_PASSES}})));
+    CHECK(bit_identical(reference, render(threads, {{0, GUI_PASSES}}, budget)));
+    CHECK(bit_identical(reference, render(threads, {{0, 5}, {5, 11}, {11, GUI_PASSES}}, budget)));
   }
+
+  // The memory budget sets the window, and so the passes in flight, but not the output: a budget
+  // of one pass gives serial windows, and a budget of three passes gives windows of three.
+  const uint64_t pixels = uint64_t(Fixture::WIDTH) * uint64_t(Fixture::HEIGHT);
+  const uint64_t pass_bytes = pixels * uint64_t(sizeof(PainterlyPathResult));
+  for (const uint64_t budget_bytes : {uint64_t(1), 3 * pass_bytes}) {
+    INFO("budget=", budget_bytes);
+    CHECK(bit_identical(reference, render(16, {{0, GUI_PASSES}}, budget_bytes)));
+  }
+}
+
+// V1X-GUISPEED-2: the window is one pass per worker, bounded by the memory budget (path_trace.h).
+TEST_CASE("painterly lane scheduler: the smallpaint_gui window is bounded by its memory budget")
+{
+  constexpr uint64_t MIB = uint64_t(1) << 20;
+  const uint64_t per_pass = uint64_t(10 * 10) * uint64_t(sizeof(PainterlyPathResult));
+  // A small image and many workers: one pass per worker.
+  CHECK(PainterlyPathTrace::gui_window_passes(16, 4, 4, 1024 * MIB) == 16);
+  CHECK(PainterlyPathTrace::gui_window_passes(8, 400, 400, PAINTERLY_GUI_WINDOW_DEFAULT_BYTES) ==
+        8);
+  // A huge image: not even one pass fits in the budget, and the window is still one pass.
+  CHECK(PainterlyPathTrace::gui_window_passes(16, 100000, 100000, 1024 * MIB) == 1);
+  // A budget of 1 MiB at 400 x 400 holds 0.2 passes, so the window is one.
+  CHECK(PainterlyPathTrace::gui_window_passes(16, 400, 400, MIB) == 1);
+  // The floor: five passes of a 10 x 10 image fit exactly, and one byte less holds four.
+  CHECK(PainterlyPathTrace::gui_window_passes(16, 10, 10, 5 * per_pass) == 5);
+  CHECK(PainterlyPathTrace::gui_window_passes(16, 10, 10, 5 * per_pass - 1) == 4);
+  // A budget of zero, or no workers, still gives one pass.
+  CHECK(PainterlyPathTrace::gui_window_passes(8, 400, 400, 0) == 1);
+  CHECK(PainterlyPathTrace::gui_window_passes(0, 4, 4, MIB) == 1);
 }
 
 TEST_CASE("painterly thread pool: every index runs once, on a worker below num_threads")

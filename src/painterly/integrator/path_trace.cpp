@@ -80,8 +80,9 @@ void store_rgb(std::vector<float> &values, const int64_t pixel, const double3 v)
 
 PainterlyPathTrace::PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
                                        PainterlyRenderBuffers &buffers,
-                                       PainterlyThreadPool &pool)
-    : kg_(&kg), buffers_(buffers), pool_(pool)
+                                       PainterlyThreadPool &pool,
+                                       const uint64_t gui_window_bytes)
+    : kg_(&kg), buffers_(buffers), pool_(pool), gui_window_bytes_(gui_window_bytes)
 {
   const KernelPainterlyIntegrator &p = kg.data->integrator;
   if (p.chain != CHAIN_IMAGE && p.chain != CHAIN_ROW && p.chain != CHAIN_LANE &&
@@ -248,6 +249,23 @@ bool PainterlyPathTrace::render_lanes(const int pass_begin,
   return !interrupted.load();
 }
 
+int PainterlyPathTrace::gui_window_passes(const int threads,
+                                          const int width,
+                                          const int height,
+                                          const uint64_t budget_bytes)
+{
+  /* One window buffers a PainterlyPathResult per pixel for each of its passes, so the bytes of a
+   * pass are pixels * sizeof(PainterlyPathResult) (32 bytes: types.h). The budget fits
+   * floor(budget / bytes) passes; the window is at most one pass per worker and at least one. */
+  const int workers = std::max(threads, 1);
+  const uint64_t pixels = uint64_t(std::max(width, 0)) * uint64_t(std::max(height, 0));
+  if (pixels == 0) {
+    return workers;
+  }
+  const uint64_t fit = budget_bytes / (pixels * uint64_t(sizeof(PainterlyPathResult)));
+  return int(std::max<uint64_t>(1, std::min<uint64_t>(uint64_t(workers), fit)));
+}
+
 bool PainterlyPathTrace::render_gui_passes(const int pass_begin,
                                            const int pass_end,
                                            const std::atomic<bool> &cancel)
@@ -260,14 +278,13 @@ bool PainterlyPathTrace::render_gui_passes(const int pass_begin,
    * per-pixel results, and the window is then added to the film in increasing pass order (SPEC
    * §7), so every pixel sums its passes in the same order as the serial render. The output does
    * not depend on the number of workers (test_path_trace.cpp). */
-  const KernelPainterlyIntegrator &p = kg_->data->integrator;
   const int width = buffers_.width;
   const int height = buffers_.height;
   const size_t pixels = size_t(width) * size_t(height);
-  /* The window holds one pass per worker. Its memory is window * pixels *
-   * sizeof(PainterlyPathResult) (32 bytes per pixel), which bounds how far the tracing runs ahead
+  /* The window holds one pass per worker, as far as gui_window_bytes_ allows: its memory is
+   * window * pixels * sizeof(PainterlyPathResult), which bounds how far the tracing runs ahead
    * of the fold. */
-  const int window = pool_.num_threads();
+  const int window = gui_window_passes(pool_.num_threads(), width, height, gui_window_bytes_);
   if (gui_pass_results_.size() < size_t(window)) {
     gui_pass_results_.resize(size_t(window));
   }

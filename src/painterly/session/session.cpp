@@ -56,6 +56,11 @@ void PainterlySession::start(const int passes, const int batch, const uint32_t d
   /* The snapshot, on the caller thread (T3.14). It may throw, and then the session stays in the
    * state it had. */
   scene_->device_update(device_scene_);
+  /* gui_window_memory_mb is not a kernel field, so the window's budget is read here, with the
+   * snapshot. The socket is in MiB (2^20 bytes); the minimum of 1 is the UI's, and a value below
+   * 1 gives a budget of zero, which the window clamps to one pass. */
+  const int gui_window_mb = scene_->integrator.get_gui_window_memory_mb();
+  const uint64_t gui_window_bytes = gui_window_mb > 0 ? uint64_t(gui_window_mb) << 20 : 0;
 
   const KernelPainterlyCamera &cam = device_scene_.data.cam;
   /* The state this start() replaces. std::thread's constructor can throw (a thread resource
@@ -97,7 +102,8 @@ void PainterlySession::start(const int passes, const int batch, const uint32_t d
     state_ = PainterlySessionState::STATE_RENDERING;
   }
   try {
-    render_thread_ = std::thread(&PainterlySession::render, this, passes, batch, data_passes);
+    render_thread_ = std::thread(
+        &PainterlySession::render, this, passes, batch, data_passes, gui_window_bytes);
   }
   catch (...) {
     /* std::thread threw, so no worker will ever leave STATE_RENDERING. Put back everything the
@@ -163,22 +169,35 @@ PainterlyRenderBuffers PainterlySession::buffers_copy() const
   return published_;
 }
 
-void PainterlySession::render(const int passes, const int batch, const uint32_t data_passes)
+int painterly_session_batch(const int chain, const int batch, const int gui_window)
+{
+  return chain == CHAIN_SMALLPAINT_GUI ? std::max(batch, gui_window) : batch;
+}
+
+void PainterlySession::render(const int passes,
+                              const int batch,
+                              const uint32_t data_passes,
+                              const uint64_t gui_window_bytes)
 {
   try {
     const PainterlyGlobalsCPU kg = device_scene_.globals();
     /* The working buffers of the render thread. published_ only ever receives finished batches. */
     PainterlyRenderBuffers buffers;
     buffers.reset(kg.data->cam.width, kg.data->cam.height, data_passes);
-    PainterlyPathTrace trace(kg, buffers, pool_);
+    PainterlyPathTrace trace(kg, buffers, pool_, gui_window_bytes);
     trace.render_object_id();
     trace.render_data_passes();
-    for (int pass_begin = 0; pass_begin < passes; pass_begin += batch) {
+    /* The smallpaint_gui batch is the window (painterly_session_batch), so one render_passes call
+     * traces a whole window at once. The progress still updates after each batch. */
+    const int window = PainterlyPathTrace::gui_window_passes(
+        pool_.num_threads(), kg.data->cam.width, kg.data->cam.height, gui_window_bytes);
+    const int stride = painterly_session_batch(kg.data->integrator.chain, batch, window);
+    for (int pass_begin = 0; pass_begin < passes; pass_begin += stride) {
       if (cancel_requested_.load()) {
         finish(PainterlySessionState::STATE_CANCELLED, std::string());
         return;
       }
-      const int pass_end = std::min(pass_begin + batch, passes);
+      const int pass_end = std::min(pass_begin + stride, passes);
       if (!trace.render_passes(pass_begin, pass_end, cancel_requested_)) {
         /* A pass of this batch saw the cancel request: passes_done stays at the last finished
          * batch, so the published buffers are consistent (T3.12, render_passes). */

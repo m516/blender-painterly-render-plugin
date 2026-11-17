@@ -53,6 +53,9 @@ NODE_DEFINE(PainterlyIntegrator)
   /* SPEC §3, experiment 027: E in the row cost k_row * (1 + E * u). 4 is the optimum over three
    * seeds (experiment 027). */
   SOCKET_FLOAT(gui_timing_noise, "GUI Timing Noise", 4.0f);
+  /* A performance knob of the smallpaint_gui chain, not an image knob (SPEC §3): the memory the
+   * parallel window of passes may use, in MiB (2^20 bytes). 1024 MiB is the default. */
+  SOCKET_INT(gui_window_memory_mb, "GUI Window Memory", 1024);
   /* The oracle's --seed default 0 (src/app/smallpaint_oracle.cpp, Options::seed), so default
    * renders match the oracle (T4.4). */
   SOCKET_UINT(seed, "Seed", 0);
@@ -191,6 +194,18 @@ const std::vector<PainterlySocketUIInfo> &painterly_integrator_ui_info()
        "its draws times 1 + noise times a hashed number in [0, 1). 4 is the optimum over three "
        "seeds "
        "(experiment 027). Only read when Chain is Smallpaint GUI",
+       "Sampling"},
+      /* SPEC §3: the memory budget of the smallpaint_gui window, at least one MiB. */
+      {"gui_window_memory_mb",
+       1,
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       "GUI Window Memory",
+       "Memory in MiB that the parallel smallpaint_gui window may use. The window traces one "
+       "pass per worker, and each pass buffers 32 bytes per pixel, so at most budget divided by "
+       "that many bytes passes run at once, and at least one. A speed knob only: the image does "
+       "not change. Only read when Chain is Smallpaint GUI",
        "Sampling"},
       {"seed",
        0,

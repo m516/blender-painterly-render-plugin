@@ -660,4 +660,18 @@ TEST_CASE(
   scene.device_update(ds);
 }
 
+// V1X-GUISPEED-2: the session's batch. A smallpaint_gui batch is at least one window, so that its
+// passes run in parallel; the other chains keep the batch the caller asked for.
+TEST_CASE(
+    "painterly session: the batch of smallpaint_gui is at least the window, other chains keep "
+    "theirs")
+{
+  CHECK(painterly_session_batch(CHAIN_SMALLPAINT_GUI, 1, 8) == 8);
+  CHECK(painterly_session_batch(CHAIN_SMALLPAINT_GUI, 16, 8) == 16);
+  CHECK(painterly_session_batch(CHAIN_SMALLPAINT_GUI, 3, 1) == 3);
+  CHECK(painterly_session_batch(CHAIN_ROW, 1, 8) == 1);
+  CHECK(painterly_session_batch(CHAIN_IMAGE, 4, 8) == 4);
+  CHECK(painterly_session_batch(CHAIN_LANE, 1, 8) == 1);
+}
+
 CCL_NAMESPACE_END

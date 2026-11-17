@@ -88,6 +88,9 @@ ACTIVITY = {
     # The GUI threads and the timing noise are read only by the smallpaint_gui chain (SPEC §3).
     "gui_threads": lambda settings: settings.chain == "smallpaint_gui",
     "gui_timing_noise": lambda settings: settings.chain == "smallpaint_gui",
+    # The window's memory budget bounds the passes that run at once, which only the chain reads
+    # (SPEC §3; V1X-GUISPEED-2).
+    "gui_window_memory_mb": lambda settings: settings.chain == "smallpaint_gui",
     # The phase lock applies to the row and lane chains only (SPEC §3,
     # `src/painterly/scene/integrator.cpp:206`).
     "k0_phase_lock_bits": lambda settings: settings.chain in ("row", "lane"),

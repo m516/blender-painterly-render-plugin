@@ -688,6 +688,8 @@ def test_the_object_preset_sets_the_reference_configuration(settings) -> None:
     assert settings.chain == "smallpaint_gui"
     assert settings.gui_threads == 8
     assert settings.gui_timing_noise == 4.0
+    # V1X-GUISPEED-2: a speed knob the preset does not name, at its socket default.
+    assert settings.gui_window_memory_mb == 1024
     assert settings.passes == 50
     assert settings.seed == 0
     assert settings.units == "smallpaint"

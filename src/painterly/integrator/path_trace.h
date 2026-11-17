@@ -19,16 +19,30 @@
 
 CCL_NAMESPACE_BEGIN
 
+/* The default memory budget of the smallpaint_gui window, in bytes: the socket default of
+ * gui_window_memory_mb (1024 MiB, src/painterly/scene/integrator.cpp). */
+inline constexpr uint64_t PAINTERLY_GUI_WINDOW_DEFAULT_BYTES = uint64_t(1024) << 20;
+
 class PainterlyPathTrace {
  public:
   /* Throws std::invalid_argument when the chain is unknown, lane_length < 1 for CHAIN_LANE,
    * k0_phase_lock_bits is outside [0, PAINTERLY_K0_BITS], max_depth < 1, transparent_max_depth <
    * 0, or buffers do not have the camera's size. A lane_length above the width is valid: its lane
    * is the whole row (SPEC §3). kg (and the arrays it points to), the buffers and the pool must
-   * outlive this object. */
+   * outlive this object. gui_window_bytes is the memory budget of the CHAIN_SMALLPAINT_GUI window
+   * (gui_window_passes); it never changes the output. */
   PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
                      PainterlyRenderBuffers &buffers,
-                     PainterlyThreadPool &pool);
+                     PainterlyThreadPool &pool,
+                     uint64_t gui_window_bytes = PAINTERLY_GUI_WINDOW_DEFAULT_BYTES);
+
+  /* The number of smallpaint_gui passes that one window traces at once, for a pool of `threads`
+   * workers, an image of width x height pixels and a budget of budget_bytes:
+   *   max(1, min(threads, floor(budget_bytes / (pixels * sizeof(PainterlyPathResult))))).
+   * sizeof(PainterlyPathResult) is 32 bytes: a double3 radiance (3 x 8) and a uint64_t k_consumed
+   * (8). It is the per-pixel size of the window's result buffers (types.h). A window never holds
+   * fewer than one pass, so a budget below one pass still renders, one pass at a time. */
+  static int gui_window_passes(int threads, int width, int height, uint64_t budget_bytes);
 
   /* Renders passes [pass_begin, pass_end) in SPEC §3 order and adds them to buffers (SPEC §7).
    *   pass_begin must equal buffers.passes_done, so that every pixel sums its passes in increasing
@@ -90,6 +104,8 @@ class PainterlyPathTrace {
   /* CHAIN_SMALLPAINT_GUI: one buffer of per-pixel results per worker, reused across calls. A
    * window of passes fills them and then folds them into the film in pass order. */
   std::vector<std::vector<PainterlyPathResult>> gui_pass_results_;
+  /* The memory budget of the smallpaint_gui window, in bytes (gui_window_passes). */
+  uint64_t gui_window_bytes_;
 };
 
 CCL_NAMESPACE_END
