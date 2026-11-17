@@ -507,7 +507,7 @@ TEST_CASE(
   MirrorBounceScene miss(0.0, 1.0e30);
   miss.globals.num_analytic = 0;
 
-  std::vector<PainterlyPathVertex> scratch(Fixture::MAX_DEPTH);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(unclipped.data.integrator));
   uint64_t K = 0;
   const PainterlyPathResult background = painterly_trace_pixel(
       miss.kg(), 0, 0, 0, &K, scratch.data());
