@@ -721,11 +721,13 @@ def test_integrator_sockets_are_complete() -> None:
     }
     groups = {"Sampling", "Brush", "Path", "Lights", "Film"}
     sockets = _painterly.integrator_sockets()
-    assert len(sockets) == 26
+    assert len(sockets) == 28
     names = [socket["name"] for socket in sockets]
     assert names == [
         "chain",
         "lane_length",
+        "gui_threads",
+        "gui_timing_noise",
         "seed",
         "seed_per_frame",
         "passes",
@@ -769,7 +771,7 @@ def test_integrator_sockets_are_complete() -> None:
             assert isinstance(item, str)
 
     # The enum items are the C++ value order (D16), and the default is one of them.
-    assert by_name["chain"]["enum_items"] == ["image", "row", "lane"]
+    assert by_name["chain"]["enum_items"] == ["image", "row", "lane", "smallpaint_gui"]
     assert by_name["chain"]["default"] == "row"
     assert by_name["bounce"]["enum_items"] == ["smallpaint", "cycles"]
     assert by_name["bounce"]["default"] == "smallpaint"
@@ -782,6 +784,15 @@ def test_integrator_sockets_are_complete() -> None:
 
     # The other socket types and their defaults, as painterly/scene/integrator.cpp sets them.
     assert by_name["lane_length"]["type"] == "int" and by_name["lane_length"]["default"] == 16
+    # SPEC §3, §8: the smallpaint_gui chain's thread count (8) and timing noise (4), with the UI
+    # minimum of 1 for the threads and 0 for the noise.
+    assert by_name["gui_threads"]["type"] == "int" and by_name["gui_threads"]["default"] == 8
+    assert by_name["gui_threads"]["min"] == 1.0
+    assert by_name["gui_timing_noise"]["type"] == "float"
+    assert by_name["gui_timing_noise"]["default"] == 4.0
+    assert by_name["gui_timing_noise"]["min"] == 0.0
+    assert by_name["gui_threads"]["group"] == "Sampling"
+    assert by_name["gui_timing_noise"]["group"] == "Sampling"
     assert by_name["seed"]["type"] == "uint" and by_name["seed"]["default"] == 0
     assert by_name["seed_per_frame"]["type"] == "boolean"
     assert by_name["seed_per_frame"]["default"] is False

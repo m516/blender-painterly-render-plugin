@@ -18,6 +18,7 @@ NODE_DEFINE(PainterlyIntegrator)
   chain_values.insert("image", CHAIN_IMAGE);
   chain_values.insert("row", CHAIN_ROW);
   chain_values.insert("lane", CHAIN_LANE);
+  chain_values.insert("smallpaint_gui", CHAIN_SMALLPAINT_GUI);
 
   static NodeEnum u2_mode_values;
   /* SPEC §4. */
@@ -46,6 +47,12 @@ NODE_DEFINE(PainterlyIntegrator)
   SOCKET_ENUM(chain, "Chain", chain_values, CHAIN_ROW);
   /* SPEC §3: 16 is the stylization default of the lane length (experiment 003). */
   SOCKET_INT(lane_length, "Lane Length", 16);
+  /* SPEC §3, experiment 024: the 2017 GUI build's OpenMP thread count. 8 is the value that
+   * reproduces the reference's frozen top-left column (experiment 024), so it is the default. */
+  SOCKET_INT(gui_threads, "GUI Threads", 8);
+  /* SPEC §3, experiment 027: E in the row cost k_row * (1 + E * u). 4 is the optimum over three
+   * seeds (experiment 027). */
+  SOCKET_FLOAT(gui_timing_noise, "GUI Timing Noise", 4.0f);
   /* The oracle's --seed default 0 (src/app/smallpaint_oracle.cpp, Options::seed), so default
    * renders match the oracle (T4.4). */
   SOCKET_UINT(seed, "Seed", 0);
@@ -112,6 +119,8 @@ void PainterlyIntegrator::device_update(KernelPainterlyIntegrator &kp) const
    * double(float); booleans become 0/1. */
   kp.chain = get_chain();
   kp.lane_length = get_lane_length();
+  kp.gui_threads = get_gui_threads();
+  kp.gui_timing_noise = double(get_gui_timing_noise());
   kp.seed = get_seed();
   kp.bounce = get_bounce();
   kp.u2_mode = get_u2_mode();
@@ -158,6 +167,31 @@ const std::vector<PainterlySocketUIInfo> &painterly_integrator_ui_info()
        "line up in columns across rows",
        "Sampling"},
       /* seed is a uint; Blender's IntProperty is int32, so the UI maximum is 2^31 - 1 (T4.2). */
+      /* SPEC §3: the thread count of the smallpaint_gui chain, at least one. */
+      {"gui_threads",
+       1,
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       "GUI Threads",
+       "Virtual threads of the smallpaint_gui chain: each pass hands its rows to this many "
+       "threads, "
+       "as the 2017 GUI build did with OpenMP. 8 reproduces the reference image's top-left column "
+       "(experiment 024). Only read when Chain is Smallpaint GUI",
+       "Sampling"},
+      /* SPEC §3: the noise of the smallpaint_gui chain's row costs, at least zero. */
+      {"gui_timing_noise",
+       0,
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       "GUI Timing Noise",
+       "Relative noise of each row's simulated thread time in the smallpaint_gui chain: a row "
+       "costs "
+       "its draws times 1 + noise times a hashed number in [0, 1). 4 is the optimum over three "
+       "seeds "
+       "(experiment 027). Only read when Chain is Smallpaint GUI",
+       "Sampling"},
       {"seed",
        0,
        2147483647,

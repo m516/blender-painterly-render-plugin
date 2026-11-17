@@ -4,6 +4,7 @@
 #include "painterly/integrator/path_trace.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -83,11 +84,23 @@ PainterlyPathTrace::PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
     : kg_(&kg), buffers_(buffers), pool_(pool)
 {
   const KernelPainterlyIntegrator &p = kg.data->integrator;
-  if (p.chain != CHAIN_IMAGE && p.chain != CHAIN_ROW && p.chain != CHAIN_LANE) {
+  if (p.chain != CHAIN_IMAGE && p.chain != CHAIN_ROW && p.chain != CHAIN_LANE &&
+      p.chain != CHAIN_SMALLPAINT_GUI)
+  {
     throw std::invalid_argument("PainterlyPathTrace: unknown chain " + std::to_string(p.chain));
   }
   if (p.chain == CHAIN_LANE && p.lane_length < 1) {
     throw std::invalid_argument("PainterlyPathTrace: lane_length must be >= 1 for CHAIN_LANE");
+  }
+  /* SPEC §3, smallpaint_gui: at least one virtual thread, and a timing noise that is not negative
+   * (the row cost k_row * (1 + E * u) must not shrink below k_row). */
+  if (p.chain == CHAIN_SMALLPAINT_GUI && p.gui_threads < 1) {
+    throw std::invalid_argument(
+        "PainterlyPathTrace: gui_threads must be >= 1 for CHAIN_SMALLPAINT_GUI");
+  }
+  if (p.chain == CHAIN_SMALLPAINT_GUI && !(p.gui_timing_noise >= 0.0)) {
+    throw std::invalid_argument(
+        "PainterlyPathTrace: gui_timing_noise must be >= 0 for CHAIN_SMALLPAINT_GUI");
   }
   /* The phase lock clears low bits of the 22-bit K0 (SPEC §3, §8), so q lies in
    * [0, PAINTERLY_K0_BITS]. Outside it, the shift 1u << q of painterly_chain_start is undefined
@@ -149,9 +162,16 @@ bool PainterlyPathTrace::render_passes(const int pass_begin,
   }
 
   const KernelPainterlyIntegrator &p = kg_->data->integrator;
-  const bool completed = (p.chain == CHAIN_IMAGE) ?
-                             render_image_chain(pass_begin, pass_end, cancel) :
-                             render_lanes(pass_begin, pass_end, cancel);
+  bool completed = false;
+  if (p.chain == CHAIN_IMAGE) {
+    completed = render_image_chain(pass_begin, pass_end, cancel);
+  }
+  else if (p.chain == CHAIN_SMALLPAINT_GUI) {
+    completed = render_gui_passes(pass_begin, pass_end, cancel);
+  }
+  else {
+    completed = render_lanes(pass_begin, pass_end, cancel);
+  }
   if (completed) {
     buffers_.passes_done = pass_end;
   }
@@ -226,6 +246,63 @@ bool PainterlyPathTrace::render_lanes(const int pass_begin,
     }
   });
   return !interrupted.load();
+}
+
+bool PainterlyPathTrace::render_gui_passes(const int pass_begin,
+                                           const int pass_end,
+                                           const std::atomic<bool> &cancel)
+{
+  /* Port of the oracle's omp-dynamic chain (src/app/smallpaint_oracle.cpp, ChainKind::omp_dynamic,
+   * with --dyn-cost k and --dyn-noise E) for the schedule of SPEC §3. Each pass is simulated as
+   * the 2017 build's `schedule(dynamic)` region: T virtual threads, each with its own K and clock,
+   * all starting at 0. Passes are independent, since every pass restarts K at 0. They run in
+   * increasing order here, so that every pixel adds its passes in the order of SPEC §7. */
+  const KernelPainterlyIntegrator &p = kg_->data->integrator;
+  const int width = buffers_.width;
+  const int height = buffers_.height;
+  const int threads = p.gui_threads;
+  PainterlyPathVertex *scratch = scratch_[0].data();
+  std::vector<uint64_t> virtual_K(static_cast<size_t>(threads));
+  std::vector<uint64_t> virtual_finish(static_cast<size_t>(threads));
+
+  for (int pass = pass_begin; pass < pass_end; pass++) {
+    /* Every thread starts the pass with K = 0 and clock 0 (the firstprivate copy of hal, hal2). */
+    std::fill(virtual_K.begin(), virtual_K.end(), uint64_t(0));
+    std::fill(virtual_finish.begin(), virtual_finish.end(), uint64_t(0));
+    for (int row = 0; row < height; row++) {
+      if (cancel.load()) {
+        return false;
+      }
+      /* Rows 0 .. T-1 go to threads 0 .. T-1 at time 0. A later row goes to the thread whose
+       * current row finishes first, the lowest id on a tie (strict `<`, so the first minimum). */
+      int t = row;
+      if (row >= threads) {
+        t = 0;
+        for (int u = 1; u < threads; u++) {
+          if (virtual_finish[size_t(u)] < virtual_finish[size_t(t)]) {
+            t = u;
+          }
+        }
+      }
+      const uint64_t start = virtual_finish[size_t(t)];
+      const uint64_t K_before = virtual_K[size_t(t)];
+      uint64_t K = K_before;
+      for (int col = 0; col < width; col++) {
+        const PainterlyPathResult result = painterly_trace_pixel(kg_, row, col, pass, &K, scratch);
+        accumulate_pixel(buffers_, row, col, result);
+      }
+      virtual_K[size_t(t)] = K;
+      /* The row's cost is its consumed draws, k_row = K - K_before (the oracle's hal.index delta),
+       * times 1 + E * u with u = rng_unit(seed, PURPOSE_GUI_TIMING, 0, row, 0, pass) (SPEC §2,
+       * §3). llround is the oracle's rounding, so the two schedules agree on every row. */
+      const uint64_t k_row = K - K_before;
+      const double u = painterly_rng_unit(
+          p.seed, PURPOSE_GUI_TIMING, 0, uint(row), 0u, uint(pass));
+      const uint64_t cost = uint64_t(std::llround(double(k_row) * (1.0 + p.gui_timing_noise * u)));
+      virtual_finish[size_t(t)] = start + cost;
+    }
+  }
+  return true;
 }
 
 void PainterlyPathTrace::render_object_id()

@@ -17,7 +17,11 @@ import bpy
 painterly = bpy.context.scene.painterly
 
 # The reference configuration (SPEC §8, "Presets").
-painterly.chain = "image"
+painterly.chain = "smallpaint_gui"
+# SPEC §3, §8: the 2017 GUI build's schedule: 8 virtual threads and a timing noise of 4 (experiments
+# 024 and 027).
+painterly.gui_threads = 8
+painterly.gui_timing_noise = 4.0
 painterly.passes = 50
 painterly.seed = 0
 # SPEC §6: the reference look is smallpaint's own units.

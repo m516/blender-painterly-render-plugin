@@ -22,6 +22,7 @@ enum PainterlyRngPurpose : uint {
   PURPOSE_CLOSURE = 3,
   PURPOSE_LANE_K0 = 4,
   PURPOSE_BOUNCE_SHIFT = 5, /* SPEC §2, bounce = cycles only (SPEC §4). */
+  PURPOSE_GUI_TIMING = 6,   /* SPEC §2, chain smallpaint_gui only (SPEC §3). */
 };
 
 /* SPEC §3. */
@@ -29,6 +30,10 @@ enum PainterlyChain : int {
   CHAIN_IMAGE = 0, /* One chain over the whole render, continuous across passes (reference). */
   CHAIN_ROW = 1,   /* One chain per (row, pass). */
   CHAIN_LANE = 2,  /* One chain per (lane, pass); lanes are `lane_length` pixels of a row. */
+  /* SPEC §3: the 2017 GUI build's OpenMP schedule, per pass `gui_threads` virtual threads
+   * restarting K at 0, rows handed to the thread that finishes first under a hashed timing noise.
+   */
+  CHAIN_SMALLPAINT_GUI = 3,
 };
 
 /* SPEC §4, knob bounce: smallpaint's diffuse draw and weight, or the Cycles-consistent bounce. */
@@ -153,8 +158,10 @@ struct KernelPainterlyCamera {
 /* Every knob in SPEC §8 that affects the kernel. Defaults live in painterly/scene/integrator.cpp
  * (NODE_DEFINE). */
 struct KernelPainterlyIntegrator {
-  int chain;       /* PainterlyChain */
-  int lane_length; /* >= 1, CHAIN_LANE only. */
+  int chain;               /* PainterlyChain */
+  int lane_length;         /* >= 1, CHAIN_LANE only. */
+  int gui_threads;         /* >= 1, CHAIN_SMALLPAINT_GUI only (SPEC §3; default 8). */
+  double gui_timing_noise; /* >= 0, CHAIN_SMALLPAINT_GUI only (SPEC §3; default 4). */
   uint seed;
   int bounce;                 /* PainterlyBounce (SPEC §4). */
   int u2_mode;                /* PainterlyU2Mode */

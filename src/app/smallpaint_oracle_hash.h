@@ -154,10 +154,13 @@ inline double rng_signed(const uint32_t seed,
 // U2: only with u2_mode independent; (row, col, pass), depth = bounce depth.
 // CLOSURE: (row, col, pass), depth = bounce depth.
 // LANE_K0: (row, lane_in_row, pass), depth 0.
-// DYN_NOISE: (row, 0, pass), depth 0; only omp-dynamic --dyn-noise (experiment 026).
+// GUI_TIMING: (row, 0, pass), depth 0; only omp-dynamic --dyn-noise (experiment 026) and the core
+// chain smallpaint_gui (SPEC §2, §3). Value 6 since the GUI chain was adopted; it was 5 (the
+// core's PURPOSE_BOUNCE_SHIFT) until then, so the noise realisation of experiments 026-027 changed
+// with the rename.
 constexpr uint32_t PURPOSE_JITTER_X = 0;
 constexpr uint32_t PURPOSE_JITTER_Y = 1;
 constexpr uint32_t PURPOSE_U2 = 2;
 constexpr uint32_t PURPOSE_CLOSURE = 3;
 constexpr uint32_t PURPOSE_LANE_K0 = 4;
-constexpr uint32_t PURPOSE_DYN_NOISE = 5;
+constexpr uint32_t PURPOSE_GUI_TIMING = 6;

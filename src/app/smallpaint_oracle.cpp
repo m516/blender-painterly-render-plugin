@@ -520,7 +520,7 @@ void run_chain(const Options& o, const Scene& scene, Film& film, const pl& param
 		// the row has been rendered, so the schedule is simulated in row order. The result depends only on the seed.
 		const int threads_v = o.chain_param;
 		const bool cost_is_k = o.dyn_cost == "k";
-		// --dyn-noise (experiment 026): E > 0 multiplies each row's cost by (1 + E*u), u = rng_unit(seed, DYN_NOISE, 0,
+		// --dyn-noise (experiment 026): E > 0 multiplies each row's cost by (1 + E*u), u = rng_unit(seed, PURPOSE_GUI_TIMING, 0,
 		// row, 0, pass). uniform gives each row after the first T a thread drawn from the same hash (t = floor(T*u)).
 		const bool uniform = o.dyn_noise == "uniform";
 		const double noise_e = uniform ? 0.0 : strtod(o.dyn_noise.c_str(), nullptr);
@@ -536,7 +536,7 @@ void run_chain(const Options& o, const Scene& scene, Film& film, const pl& param
 				for (int i = 0; i < n; ++i) {
 					int t = i;
 					if (uniform && i >= threads_v) {
-						t = min((int)(rng_unit(o.seed, PURPOSE_DYN_NOISE, 0, (uint32_t)i, 0, (uint32_t)s) * threads_v), threads_v - 1);
+						t = min((int)(rng_unit(o.seed, PURPOSE_GUI_TIMING, 0, (uint32_t)i, 0, (uint32_t)s) * threads_v), threads_v - 1);
 					} else if (i >= threads_v) {
 						t = 0;
 						for (int u = 1; u < threads_v; ++u)
@@ -548,7 +548,7 @@ void run_chain(const Options& o, const Scene& scene, Film& film, const pl& param
 					for (int j = 0; j < n; ++j) take_sample(scene, p, hal[t], hal2[t], film, o.seed, i, j, s);
 					uint64_t cost = cost_is_k ? hal[t].index - k_before : g_traced_segments - segments_before;
 					if (noise_e > 0) {
-						const double u = rng_unit(o.seed, PURPOSE_DYN_NOISE, 0, (uint32_t)i, 0, (uint32_t)s);
+						const double u = rng_unit(o.seed, PURPOSE_GUI_TIMING, 0, (uint32_t)i, 0, (uint32_t)s);
 						cost = (uint64_t)llround((double)cost * (1.0 + noise_e * u));
 					}
 					finish[t] = start + cost;

@@ -343,6 +343,8 @@ ACTIVITY_ENTRIES = {
     "max_depth": ("reference_scene", (False, True), (True, False)),
     "spiral_frame": ("reference_scene", (False, True), (True, False)),
     "lane_length": ("chain", ("lane", True), ("row", False)),
+    "gui_threads": ("chain", ("smallpaint_gui", True), ("row", False)),
+    "gui_timing_noise": ("chain", ("smallpaint_gui", True), ("row", False)),
     "k0_phase_lock_bits": ("chain", ("row", True), ("image", False)),
     "exposure": ("output_mode", ("scene_linear", True), ("display_referred", False)),
     "spiral_rotation": ("spiral_frame", ("camera", True), ("smallpaint", False)),
@@ -357,7 +359,7 @@ ACTIVITY_ENTRIES = {
 def test_the_activity_table_has_exactly_the_entries_that_have_a_mode(
     addon: ModuleType, settings
 ) -> None:
-    """The table's keys are the twelve knobs whose effect depends on another setting, and no
+    """The table's keys are the fourteen knobs whose effect depends on another setting, and no
     others.
     """
     assert set(ui.ACTIVITY) == set(ACTIVITY_ENTRIES)
@@ -571,6 +573,8 @@ def test_the_display_settings_operator_runs_through_blender(
 # The knobs the shipped Smallpaint Reference preset names (EXACT-06, V1X-EXACT-05).
 PRESET_NAMED_KNOBS = (
     "chain",
+    "gui_threads",
+    "gui_timing_noise",
     "passes",
     "seed",
     "reference_scene",
@@ -618,6 +622,8 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     # The knobs the file names (SPEC §8 reference configuration, SPEC §1 and §7 spiral frame).
     assert {name for name in stored if settings.is_property_set(name)} == {
         "chain",
+        "gui_threads",
+        "gui_timing_noise",
         "passes",
         "seed",
         "reference_scene",
@@ -698,6 +704,8 @@ def test_the_add_preset_operator_round_trips_every_setting(
     saved = {
         "chain": "lane",
         "lane_length": 8,
+        "gui_threads": 5,
+        "gui_timing_noise": 2.5,
         "seed": 7,
         "seed_per_frame": True,
         "passes": 32,

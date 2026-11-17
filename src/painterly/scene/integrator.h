@@ -53,6 +53,8 @@ class PainterlyIntegrator : public Node {
   /* SPEC §8 socket table, in table order (T3.13). */
   NODE_SOCKET_API(int, chain)
   NODE_SOCKET_API(int, lane_length)
+  NODE_SOCKET_API(int, gui_threads)
+  NODE_SOCKET_API(float, gui_timing_noise)
   NODE_SOCKET_API(uint, seed)
   NODE_SOCKET_API(bool, seed_per_frame)
   NODE_SOCKET_API(int, passes)
