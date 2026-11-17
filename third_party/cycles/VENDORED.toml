@@ -1534,6 +1534,14 @@ upstream_sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c
 sha256 = "45cadc4977cc47b1d8a0926190e3069e9640d9e1fdec47c0b0475229ae16c9d6"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/raycast.h"
+dest = "kernel/svm/raycast.h"
+upstream_sha256 = "e95767dd78495da4d6a7974d5d747e37719a4cfba0de0b1611f03b02095cb128"
+sha256 = "e95767dd78495da4d6a7974d5d747e37719a4cfba0de0b1611f03b02095cb128"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -6841,3 +6849,98 @@ anchor = "TranslucentBsdfNode::compile"
 params = "OSLCompiler"
 upstream_lines = [2921, 2924]
 sha256 = "86f1db9a71319336620a85614f563a7ebe47105d5ab145ee5bb10c3bb3cc6333"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_RAYCAST"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_RAYCAST"
+unguard = "__SHADER_RAYTRACE__"
+upstream_lines = [575, 580]
+sha256 = "2bcb2962a59bcaa3e54a0531dc4162c318049a8f67874aa0002d2483bc146978"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/get_socket_type"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "get_socket_type"
+upstream_lines = [8176, 8189]
+sha256 = "6252cd2704fb686fcba3f33f0a939c5d8f235242ebc2afdb5e6caf08792cb0a3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/get_node_attribute_output_type"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "get_node_attribute_output_type"
+upstream_lines = [8191, 8204]
+sha256 = "01242d9b248816e6c4e218d1a9e7c3413b04a8bf31371371d1fdc4a6e626b34b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/RaycastNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "RaycastNode"
+upstream_lines = [8206, 8223]
+sha256 = "c6622d2f3e5e558eb087611974fe03fcb3be80d588dc4de55209b98b0137e437"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RaycastNode.RaycastNode-void"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RaycastNode::RaycastNode"
+params = ""
+upstream_lines = [8225, 8225]
+sha256 = "10f96ebe71db6ee70f1acfba15af490c1657ed068894f9fa652eaa1b05c466da"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RaycastNode.RaycastNode-const_RaycastNode_other"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RaycastNode::RaycastNode"
+params = "const RaycastNode &other"
+upstream_lines = [8227, 8242]
+sha256 = "4c3a0fd807e4f22e514fe031b8c64aabbc52c760b07dbb54d19e015ee578ed80"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RaycastNode.global_attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RaycastNode::global_attributes"
+upstream_lines = [8244, 8251]
+sha256 = "c95079bab9bacbfd26e4eaf7cfd95d11bbacc58050a749aaa20d98b4bf281fe9"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RaycastNode.add_output_attribute_socket"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RaycastNode::add_output_attribute_socket"
+upstream_lines = [8253, 8279]
+sha256 = "ad4fe47dfa89be302ed842a171ca2653f39c6b4c6fc28f7a5c9122277745d5aa"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RaycastNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RaycastNode::compile"
+params = "SVMCompiler"
+upstream_lines = [8281, 8326]
+sha256 = "1fad2c43965733e8c4270ab4bb6a73c29e1a797c7619b8d7eacf5b7f53593789"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RaycastNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RaycastNode::compile"
+params = "OSLCompiler"
+upstream_lines = [8328, 8392]
+sha256 = "9264f9ac9a1116a5f9b379727b7d910516636a30da94dfc77ddee71c0d727c15"

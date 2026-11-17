@@ -10,10 +10,6 @@
 
 #include "painterly/kernel/svm/svm_eval.h"
 
-/* The ray-trace entry points of Cycles' Raycast node, before the generated evaluation includes the
- * node headers that call them (V1X-N31, painterly/kernel/bvh/raytrace_shim.h). */
-#include "painterly/kernel/bvh/raytrace_shim.h"
-
 #include "svm_eval_nodes.h"
 
 #include "painterly/kernel/svm/collect.h"
