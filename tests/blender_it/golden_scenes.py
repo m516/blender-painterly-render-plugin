@@ -250,6 +250,28 @@ def _batch_builder(module_file: str, name: str) -> Callable[[], bpy.types.Scene]
     return builder
 
 
+def _colour_builder(name: str) -> Callable[[], bpy.types.Scene]:
+    """A builder of the V1X-COLOUR scene ``name``, loading ``golden_colour_scenes.py`` by path
+    when it is called (as :func:`_batch_builder` loads a batch module)."""
+
+    def builder() -> bpy.types.Scene:
+        module = _load_beside("golden_colour_scenes.py")
+        return module.build_colour_scene(name)
+
+    return builder
+
+
+def _load_beside(module_file: str) -> ModuleType:
+    """The module ``module_file`` beside this file, loaded by path."""
+    path = Path(__file__).resolve().parent / module_file
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"no module spec for {path}")
+    module: ModuleType = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 # The node name -> builder registry. A batch card adds `"<node>": _batch_builder(...)` here.
 GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "texcoord_generated": build,
@@ -274,6 +296,11 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
 }
+# V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
+# module imports bpy only in its builder, so its table loads here without a cycle.
+GOLDEN_SCENES.update(
+    {name: _colour_builder(name) for name in _load_beside("golden_colour_scenes.py").COLOUR_SCENES}
+)
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
 # build()'s keywords; the experiment names them L1-L10, N1-N5, F1 and C1-C4 (step 4 of the card).

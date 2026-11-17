@@ -6,7 +6,8 @@ The colour space of an image decides how the core stores it (``scene/image.h``, 
 ``PainterlyImageColorSpace``). Upstream Cycles decides it with OpenColorIO in
 ``ColorSpaceManager::detect_known_colorspace()`` (``intern/cycles/util/colorspace.cpp:281-383``).
 Painterly has no OCIO, so :func:`classify_colorspace` is a Python port of that function, and it
-reads Blender's own colour configuration through Blender's bundled ``PyOpenColorIO``. The class is
+reads the configuration Cycles reads, OCIO's current one (whose ``scene_linear`` role is the file's
+working colour space), through Blender's bundled ``PyOpenColorIO``. The class is
 a storage decision, not a display transform: it says how the pixels are stored and sampled, and it
 never changes a pixel's value.
 
@@ -21,7 +22,6 @@ code the export uses.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
@@ -91,7 +91,17 @@ def ocio_module():
 
 
 def colour_config():
-    """Return Blender's colour configuration, ``datafiles/colormanagement/config.ocio``.
+    """Return the OCIO configuration Cycles reads: ``PyOpenColorIO.GetCurrentConfig()``.
+
+    Cycles takes every colour-space decision from ``OCIO::GetCurrentConfig()``
+    (``intern/cycles/util/colorspace.cpp:57, 101, 185, 289``). Blender installs its configuration
+    there, with the ``scene_linear`` role set to the file's working colour space
+    (``bpy.data.colorspace.working_space``: Linear Rec.709, Linear Rec.2020 or ACEScg). Blender's
+    bundled ``PyOpenColorIO`` shares that current configuration: after
+    ``bpy.ops.wm.set_working_color_space(working_space="ACEScg")`` its ``scene_linear`` is
+    ``ACEScg`` (measured on Blender 5.2.2, V1X-COLOUR card). The file on disk,
+    ``datafiles/colormanagement/config.ocio``, always says Linear Rec.709, so reading it classified
+    an sRGB byte image as ``scene_linear_srgb`` under ACEScg, where Cycles converts it.
 
     Raises:
         RuntimeError: when PyOpenColorIO is not importable, as in painterly's project venv.
@@ -103,10 +113,7 @@ def colour_config():
             "sync.image: PyOpenColorIO is not importable; the image colour space needs Blender's "
             "own Python"
         ) from error
-    path = os.path.join(
-        bpy.utils.resource_path("LOCAL"), "datafiles", "colormanagement", "config.ocio"
-    )
-    return ocio.Config.CreateFromFile(path)
+    return ocio.GetCurrentConfig()
 
 
 def _compare_floats(a: np.float32, b: np.float32, abs_diff: np.float32, ulp_diff: int) -> bool:
@@ -199,8 +206,8 @@ def classify_colorspace(colorspace: str) -> ImageColorspace:
 
     Between :func:`begin_sync` and :func:`end_sync` each name is classified once, however many
     image nodes and images use it. Outside a sync every call classifies (see :func:`_classify`).
-    The OCIO configuration is fixed for the Blender session, so a cached class is the class a
-    fresh call would give.
+    The OCIO configuration changes only with the file's working colour space, which does not change
+    during a sync, so a cached class is the class a fresh call would give.
 
     Args:
         colorspace: a colour-space name of Blender's configuration, such as ``"sRGB"``.
@@ -220,12 +227,12 @@ def classify_colorspace(colorspace: str) -> ImageColorspace:
 
 
 def _classify(colorspace: str) -> ImageColorspace:
-    """Return the storage class of ``colorspace`` in Blender's own configuration.
+    """Return the storage class of ``colorspace`` in Blender's current configuration.
 
     The order is upstream's (``detect_known_colorspace()``, colorspace.cpp:281-383): the builtin
     names, then ``colorspace_is_data()`` (colorspace.cpp:171-206), then ``is_builtin_colorspace()``.
-    A colour space in none of the three classes is ``"converted"``. This reloads the configuration
-    on each call, so callers go through :func:`classify_colorspace`.
+    A colour space in none of the three classes is ``"converted"``. This scans 256 byte levels on
+    each call, so callers go through :func:`classify_colorspace`.
 
     Args:
         colorspace: a colour-space name of Blender's configuration, such as ``"sRGB"``.
@@ -315,6 +322,32 @@ def converted_pixels(
     return np.concatenate([out_rgb, out[..., 3:4]], axis=-1).astype(np.float32)
 
 
+# The largest finite half float: float_to_half_image clamps to it (util/half.h:284-287).
+_HALF_MAX = np.float32(65504.0)
+
+
+def byte_pixels_as_half(pixels: np.ndarray) -> np.ndarray:
+    """The byte image's pixels as Cycles hands them to OCIO: each ``b / 255`` rounded to half.
+
+    A byte image in a converted colour space is stored as half floats, and Cycles widens the bytes
+    to half *before* the conversion: ``load_half_pixels`` writes
+    ``float_to_half_image(b * (1 / 255))`` (``intern/cycles/blender/image.cpp:135-153, 208``; the
+    type is chosen at ``util/image_metadata.cpp:139-146``), and ``processor_apply_pixels_rgba``
+    reads those halves back as floats (``util/colorspace.cpp:470-500``). ``float_to_half_image``
+    clamps to +-65504 and rounds to nearest (``util/half.h:195, 284-287``), as numpy's float16
+    cast does. Converting the float32 ``b / 255`` instead moves a texel by one half ulp (V1X-COLOUR
+    card, "Measurements").
+
+    Args:
+        pixels: float32 RGBA as Blender holds a byte image, ``b * (1 / 255)``.
+
+    Returns:
+        A new float32 array of the same shape, each value exactly a half float.
+    """
+    clamped = np.clip(np.asarray(pixels, dtype=np.float32), -_HALF_MAX, _HALF_MAX)
+    return clamped.astype(np.float16).astype(np.float32)
+
+
 def export_image(
     scene_core: Scene,
     image: bpy.types.Image,
@@ -333,7 +366,8 @@ def export_image(
     (intern/cycles/blender/image.cpp:72-84). A byte image's class is :func:`classify_colorspace` of
     its colour space (image.cpp:85-91). The alpha type is
     ``image.alpha_mode`` through :data:`_ALPHA_TYPE`. A converted byte image also passes its
-    scene-linear pixels, from the source pixels, as ``converted``.
+    scene-linear pixels as ``converted``, converted from the source pixels rounded to half as
+    Cycles rounds them (:func:`byte_pixels_as_half`).
 
     Args:
         scene_core: the core ``Scene`` the image is added to.
@@ -367,7 +401,7 @@ def export_image(
     converted = None
     if colorspace == "converted":
         apply = scene_linear_processor(image.colorspace_settings.name)
-        converted = converted_pixels(pixels, alpha_type, apply)
+        converted = converted_pixels(byte_pixels_as_half(pixels), alpha_type, apply)
     return scene_core.add_image(
         source,
         colorspace=colorspace,
