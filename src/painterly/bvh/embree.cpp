@@ -57,6 +57,50 @@ void check_embree(const char *what)
   }
 }
 
+/* The determinant of a 3x3 part of a row-major 3x4 transform, in binary64. */
+double determinant_3x3(const float m[12])
+{
+  double a[3][3];
+  for (int r = 0; r < 3; ++r) {
+    for (int c = 0; c < 3; ++c) {
+      a[r][c] = static_cast<double>(m[PAINTERLY_TRANSFORM_3X4_ROW_STRIDE * r + c]);
+    }
+  }
+  return a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
+         a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+         a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+}
+
+/* Cycles' transform_point (util/transform.h:86-99, the SSE path) in binary32, the order that
+ * apply_static_transforms uses to write a single-user mesh's vertices (scene/mesh.cpp:552-562).
+ * For each output row i the sum is ((T_i + z m_i2) + y m_i1) + x m_i0: the translation first, then
+ * the z, y and x columns, each product and sum rounded to binary32. The SSE madd is a * b + c with
+ * no fused multiply-add, and -ffp-contract=off keeps the compiler from fusing it here. */
+std::array<float, 3> bake_point(const float m[12], const float v[3])
+{
+  std::array<float, 3> out{};
+  for (int i = 0; i < 3; ++i) {
+    const float *row = m + PAINTERLY_TRANSFORM_3X4_ROW_STRIDE * i;
+    float r = row[3];
+    r = v[2] * row[2] + r;
+    r = v[1] * row[1] + r;
+    r = v[0] * row[0] + r;
+    out[size_t(i)] = r;
+  }
+  return out;
+}
+
+/* The intersect filter of every closest-hit query. Cycles' filter
+ * (kernel_embree_filter_intersection_func, kernel/device/cpu/bvh.h:503-508) accepts the closest
+ * hits of this query, and so does this one: leaving the valid mask as Embree set it accepts the
+ * hit. The scene flag RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS makes Embree use the filter
+ * passed in the arguments (cycles/bvh/embree.cpp:130-133), which changes the traversal (experiment
+ * 017, Results). */
+void painterly_accept_hit(const RTCFilterFunctionNArguments *args)
+{
+  (void)args;
+}
+
 /* Releases an Embree geometry handle when it leaves scope, so that an exception cannot leak it. An
  * attached geometry is kept alive by its scene, so the handle is released right after the attach.
  */
@@ -96,7 +140,10 @@ struct PainterlyEmbreeScene {
    * scene's lifetime. */
   std::vector<std::vector<float>> mesh_vertices;
   std::vector<std::vector<uint32_t>> mesh_triangles;
-  /* Top-level scene: one instance per object whose mesh has triangles. */
+  /* Top-level scene: one entry per object whose mesh has triangles. A shared mesh's object is an
+   * instance of its mesh scene; a single-user mesh's object is a triangle geometry with
+   * world-space vertices (baked, below), attached directly. A hit reports the entry's ID as geomID
+   * (a baked object) or instID[0] (an instance). */
   RTCScene top = nullptr;
   /* Indexed by the instance geometry ID that a hit reports in hit.instID[0]: the object index, and
    * the object's normal matrix (A^-1)^T from painterly_normal_matrix. */
@@ -108,6 +155,17 @@ struct PainterlyEmbreeScene {
    * transform is kept at that precision. */
   std::vector<int> object_mesh;
   std::vector<std::array<double, 12>> object_to_world;
+  /* Indexed by the object index. A baked object (its mesh has one user, as Cycles bakes a
+   * single-user mesh, scene/object.cpp:1180-1235) has its triangles in world space in the
+   * top-level scene, and object_world_vertices[object] holds those vertices
+   * (PAINTERLY_POINT_FLOATS per vertex, binary32, from bake_point), so the refine of its hits
+   * reads world-space corners. object_determinant[object] is det(A): the cross product of a
+   * baked triangle's world-space edges is det(A) * (A^-T n), so a baked hit's Ng is divided by
+   * det(A) to give the A^-T n that an instance hit returns, on either sign of det(A) (Cycles
+   * keeps normals on negative scale, scene/object.cpp:206-209). */
+  std::vector<unsigned char> object_baked;
+  std::vector<std::vector<float>> object_world_vertices;
+  std::vector<double> object_determinant;
 
   PainterlyEmbreeScene() = default;
   PainterlyEmbreeScene(const PainterlyEmbreeScene &) = delete;
@@ -139,6 +197,16 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
     throw std::invalid_argument("painterly_embree_scene_create: objects is null");
   }
 
+  /* The users of each mesh. Cycles' apply_static_transforms bakes a mesh with one user into world
+   * space and keeps a shared mesh instanced (scene/object.cpp:1180-1191, :1226-1235). */
+  std::vector<int> users(num_meshes, 0);
+  for (size_t o = 0; o < num_objects; ++o) {
+    if (objects[o].mesh < 0 || static_cast<size_t>(objects[o].mesh) >= num_meshes) {
+      throw std::invalid_argument("painterly_embree_scene_create: object mesh index out of range");
+    }
+    ++users[static_cast<size_t>(objects[o].mesh)];
+  }
+
   const RTCDevice device = embree_device();
   /* From here on the unique_ptr owns the Embree handles: an exception releases them in the
    * destructor. */
@@ -160,6 +228,12 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
         throw std::invalid_argument("painterly_embree_scene_create: triangle index out of range");
       }
     }
+    /* The scene's own copy of the corner indices, for the refine of a hit's t. */
+    scene->mesh_triangles[m].assign(
+        mesh.triangles, mesh.triangles + PAINTERLY_TRIANGLE_CORNERS * mesh.num_triangles);
+    if (users[m] <= 1) {
+      continue; /* A single-user mesh is baked per object below: no mesh scene. */
+    }
 
     RTCScene mesh_scene = rtcNewScene(device);
     if (!mesh_scene) {
@@ -167,7 +241,8 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
       throw std::runtime_error("painterly_embree_scene_create: rtcNewScene failed");
     }
     scene->meshes[m] = mesh_scene;
-    rtcSetSceneFlags(mesh_scene, RTC_SCENE_FLAG_ROBUST);
+    rtcSetSceneFlags(mesh_scene,
+                     RTC_SCENE_FLAG_ROBUST | RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS);
     rtcSetSceneBuildQuality(mesh_scene, RTC_BUILD_QUALITY_HIGH);
 
     PainterlyEmbreeGeometryHandle geometry(rtcNewGeometry(device, RTC_GEOMETRY_TYPE_TRIANGLE));
@@ -206,8 +281,6 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
     std::copy(mesh.triangles,
               mesh.triangles + PAINTERLY_TRIANGLE_CORNERS * mesh.num_triangles,
               index_buffer);
-    scene->mesh_triangles[m].assign(
-        mesh.triangles, mesh.triangles + PAINTERLY_TRIANGLE_CORNERS * mesh.num_triangles);
 
     rtcCommitGeometry(geometry.get());
     rtcAttachGeometry(mesh_scene, geometry.get());
@@ -220,46 +293,99 @@ PainterlyEmbreeScene *painterly_embree_scene_create(const PainterlyEmbreeMeshInp
     check_embree("painterly_embree_scene_create: rtcNewScene (top level)");
     throw std::runtime_error("painterly_embree_scene_create: rtcNewScene failed");
   }
-  rtcSetSceneFlags(scene->top, RTC_SCENE_FLAG_ROBUST);
+  rtcSetSceneFlags(scene->top,
+                   RTC_SCENE_FLAG_ROBUST | RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS);
   rtcSetSceneBuildQuality(scene->top, RTC_BUILD_QUALITY_HIGH);
 
   /* Indexed by the object index: -1 until an instance is attached. */
   scene->object_mesh.assign(num_objects, -1);
   scene->object_to_world.resize(num_objects);
+  scene->object_baked.assign(num_objects, 0);
+  scene->object_world_vertices.resize(num_objects);
+  scene->object_determinant.assign(num_objects, 0.0);
   for (size_t o = 0; o < num_objects; ++o) {
     const PainterlyEmbreeObjectInput &object = objects[o];
-    if (object.mesh < 0 || static_cast<size_t>(object.mesh) >= num_meshes) {
-      throw std::invalid_argument("painterly_embree_scene_create: object mesh index out of range");
-    }
     if (!object.object_to_world) {
       throw std::invalid_argument("painterly_embree_scene_create: object_to_world is null");
     }
-    const RTCScene mesh_scene = scene->meshes[object.mesh];
-    if (!mesh_scene) {
+    const PainterlyEmbreeMeshInput &mesh = meshes[object.mesh];
+    if (mesh.num_triangles == 0) {
       continue; /* A mesh without triangles cannot be hit. */
     }
     std::array<double, 9> normal_matrix;
     painterly_normal_matrix(object.object_to_world, normal_matrix.data());
 
-    PainterlyEmbreeGeometryHandle instance(rtcNewGeometry(device, RTC_GEOMETRY_TYPE_INSTANCE));
-    if (!instance.get()) {
-      check_embree("painterly_embree_scene_create: rtcNewGeometry (instance)");
-      throw std::runtime_error("painterly_embree_scene_create: rtcNewGeometry failed");
-    }
-    rtcSetGeometryInstancedScene(instance.get(), mesh_scene);
-    rtcSetGeometryTransform(
-        instance.get(), 0, RTC_FORMAT_FLOAT3X4_ROW_MAJOR, object.object_to_world);
     /* The mesh and the transform, widened to binary64, for the refine of a hit's t. The widening
      * is exact: every binary32 value is a binary64 value. */
     scene->object_mesh[o] = object.mesh;
     for (int i = 0; i < 12; ++i) {
       scene->object_to_world[o][size_t(i)] = static_cast<double>(object.object_to_world[i]);
     }
-    rtcCommitGeometry(instance.get());
-    /* Instance IDs are the positions in scene->object, so a hit's instID[0] indexes scene->object.
-     */
-    rtcAttachGeometryByID(
-        scene->top, instance.get(), static_cast<unsigned int>(scene->object.size()));
+    scene->object_determinant[o] = determinant_3x3(object.object_to_world);
+
+    /* Instance IDs are the positions in scene->object, so a hit's ID indexes scene->object. */
+    const unsigned int top_id = static_cast<unsigned int>(scene->object.size());
+    if (users[static_cast<size_t>(object.mesh)] == 1) {
+      /* Baked: the object's triangles in world space, as Cycles' apply_static_transforms writes
+       * them (scene/mesh.cpp:552-562), attached to the top-level scene with no instance. */
+      std::vector<float> world(PAINTERLY_POINT_FLOATS * mesh.num_vertices);
+      for (size_t v = 0; v < mesh.num_vertices; ++v) {
+        const std::array<float, 3> p = bake_point(object.object_to_world,
+                                                  mesh.vertices + PAINTERLY_POINT_FLOATS * v);
+        std::copy(p.begin(), p.end(), world.begin() + PAINTERLY_POINT_FLOATS * v);
+      }
+
+      PainterlyEmbreeGeometryHandle geometry(rtcNewGeometry(device, RTC_GEOMETRY_TYPE_TRIANGLE));
+      if (!geometry.get()) {
+        check_embree("painterly_embree_scene_create: rtcNewGeometry (baked triangle)");
+        throw std::runtime_error("painterly_embree_scene_create: rtcNewGeometry failed");
+      }
+      float *vertex_buffer = static_cast<float *>(
+          rtcSetNewGeometryBuffer(geometry.get(),
+                                  RTC_BUFFER_TYPE_VERTEX,
+                                  0,
+                                  RTC_FORMAT_FLOAT3,
+                                  PAINTERLY_POINT_FLOATS * sizeof(float),
+                                  mesh.num_vertices));
+      if (!vertex_buffer) {
+        check_embree("painterly_embree_scene_create: baked vertex buffer");
+        throw std::runtime_error("painterly_embree_scene_create: vertex buffer allocation failed");
+      }
+      std::copy(world.begin(), world.end(), vertex_buffer);
+
+      unsigned int *index_buffer = static_cast<unsigned int *>(
+          rtcSetNewGeometryBuffer(geometry.get(),
+                                  RTC_BUFFER_TYPE_INDEX,
+                                  0,
+                                  RTC_FORMAT_UINT3,
+                                  PAINTERLY_TRIANGLE_CORNERS * sizeof(unsigned int),
+                                  mesh.num_triangles));
+      if (!index_buffer) {
+        check_embree("painterly_embree_scene_create: baked index buffer");
+        throw std::runtime_error("painterly_embree_scene_create: index buffer allocation failed");
+      }
+      std::copy(mesh.triangles,
+                mesh.triangles + PAINTERLY_TRIANGLE_CORNERS * mesh.num_triangles,
+                index_buffer);
+
+      rtcCommitGeometry(geometry.get());
+      rtcAttachGeometryByID(scene->top, geometry.get(), top_id);
+      scene->object_baked[o] = 1;
+      scene->object_world_vertices[o] = std::move(world);
+    }
+    else {
+      const RTCScene mesh_scene = scene->meshes[static_cast<size_t>(object.mesh)];
+      PainterlyEmbreeGeometryHandle instance(rtcNewGeometry(device, RTC_GEOMETRY_TYPE_INSTANCE));
+      if (!instance.get()) {
+        check_embree("painterly_embree_scene_create: rtcNewGeometry (instance)");
+        throw std::runtime_error("painterly_embree_scene_create: rtcNewGeometry failed");
+      }
+      rtcSetGeometryInstancedScene(instance.get(), mesh_scene);
+      rtcSetGeometryTransform(
+          instance.get(), 0, RTC_FORMAT_FLOAT3X4_ROW_MAJOR, object.object_to_world);
+      rtcCommitGeometry(instance.get());
+      rtcAttachGeometryByID(scene->top, instance.get(), top_id);
+    }
     scene->object.push_back(static_cast<int>(o));
     scene->normal_to_world.push_back(normal_matrix);
   }
@@ -286,12 +412,12 @@ namespace {
  * analytic scene's root for a ray that starts on a plane is exactly 0, so the quad scene drew one
  * diffuse sample fewer there (M3-FIX-T3.17c).
  *
- * The refine. The reported triangle's three object-space corners, mapped to world space by
- * object_to_world in binary64, define the triangle's plane; its root along the ray is
- * t = dot(normal, v0 - o) / dot(normal, d) with normal = (v1 - v0) x (v2 - v0). The object, the
- * triangle, the barycentrics and Ng stay Embree's, so an edge still resolves to the triangle
- * Embree chose. The root is the binary64 root of the plane through the world corners; the
- * round-off bound that a doctest checks against is derived in
+ * The refine. The reported triangle's three corners in world space define the triangle's plane:
+ * for a baked object they are the world-space vertices the scene holds (object_world_vertices),
+ * and for an instance they are the object-space corners mapped by object_to_world in binary64.
+ * The normal is (v1 - v0) x (v2 - v0) and the root is t = dot(normal, v0 - o) / dot(normal, d).
+ * The object, the triangle, the barycentrics and Ng stay Embree's, so an edge still resolves to
+ * the triangle Embree chose. The round-off bound that a doctest checks against is derived in
  * src/test/test_triangle_diagnostics.cpp.
  *
  * Returns `reported_t` unchanged when the denominator is 0 (the ray runs in the plane) or the root
@@ -311,25 +437,28 @@ double refine_triangle_t(const PainterlyEmbreeScene &scene,
     return reported_t;
   }
   const std::vector<uint32_t> &triangles = scene.mesh_triangles[size_t(mesh)];
-  const std::vector<float> &vertices = scene.mesh_vertices[size_t(mesh)];
+  const bool baked = scene.object_baked[object] != 0;
+  const std::vector<float> &vertices = baked ? scene.object_world_vertices[object] :
+                                               scene.mesh_vertices[size_t(mesh)];
   const std::array<double, 12> &tfm = scene.object_to_world[object];
   const size_t first = size_t(prim) * PAINTERLY_TRIANGLE_CORNERS;
   if (first + PAINTERLY_TRIANGLE_CORNERS > triangles.size()) {
     return reported_t;
   }
-  /* The world corners: r0 x + r1 y + r2 z + r3 per row, in binary64 (painterly_transform_*_3x4's
-   * row-major 3x4 layout, the one object_to_world uses). */
+  /* The corners in world space, in binary64. A baked object's vertices already are; an instance's
+   * are mapped by its transform (painterly_transform_*_3x4's row-major 3x4 layout). */
   double3 corner[3];
   for (int c = 0; c < PAINTERLY_TRIANGLE_CORNERS; c++) {
     const size_t v = size_t(triangles[first + size_t(c)]) * PAINTERLY_POINT_FLOATS;
     if (v + PAINTERLY_POINT_FLOATS > vertices.size()) {
       return reported_t;
     }
-    const double3 p_object = make_double3(static_cast<double>(vertices[v]),
-                                          static_cast<double>(vertices[v + 1]),
-                                          static_cast<double>(vertices[v + 2]));
-    corner[c] = painterly_transform_direction_3x4(tfm.data(), p_object) +
-                painterly_transform_translation_3x4(tfm.data());
+    const double3 p = make_double3(static_cast<double>(vertices[v]),
+                                   static_cast<double>(vertices[v + 1]),
+                                   static_cast<double>(vertices[v + 2]));
+    corner[c] = baked ? p :
+                        painterly_transform_direction_3x4(tfm.data(), p) +
+                            painterly_transform_translation_3x4(tfm.data());
   }
   const double3 normal = cross(corner[1] - corner[0], corner[2] - corner[0]);
   const double denominator = dot(normal, ray.d);
@@ -338,6 +467,15 @@ double refine_triangle_t(const PainterlyEmbreeScene &scene,
   }
   const double t = dot(normal, corner[0] - ray.o) / denominator;
   return std::isfinite(t) ? t : reported_t;
+}
+
+/* The closest-hit query's arguments: the accept-all filter (painterly_accept_hit). */
+RTCIntersectArguments closest_hit_arguments()
+{
+  RTCIntersectArguments args;
+  rtcInitIntersectArguments(&args);
+  args.filter = painterly_accept_hit;
+  return args;
 }
 
 }  // namespace
@@ -371,6 +509,7 @@ bool painterly_embree_intersect_closest(const void *bvh,
    * a self-hit, one binary32 step past the surface that was reported. */
   float near_limit = static_cast<float>(tnear);
   const float far_limit = static_cast<float>(tfar);
+  RTCIntersectArguments args = closest_hit_arguments();
 
   /* The self-hit guard. A refined root below the near limit means Embree reported the surface the
    * ray starts on: a binary32 self-hit, which a plane that is not axis-aligned can produce (the
@@ -387,35 +526,43 @@ bool painterly_embree_intersect_closest(const void *bvh,
     rayhit.hit.primID = RTC_INVALID_GEOMETRY_ID;
     rayhit.hit.instID[0] = RTC_INVALID_GEOMETRY_ID;
 
-    rtcIntersect1(scene->top, &rayhit);
+    rtcIntersect1(scene->top, &rayhit, &args);
 
     if (rayhit.hit.geomID == RTC_INVALID_GEOMETRY_ID) {
       *isect = PainterlyIntersection{};
       return false;
     }
 
-    /* instID[0] indexes scene->object, whose entry is the object index that names the mesh and the
-     * transform. */
-    const unsigned int instance = rayhit.hit.instID[0];
+    /* A hit in an instance reports the instance's ID in instID[0]; a baked object's triangle is
+     * attached to the top-level scene, and its ID is geomID. Either ID indexes scene->object. */
+    const bool instanced = rayhit.hit.instID[0] != RTC_INVALID_GEOMETRY_ID;
+    const unsigned int entry = instanced ? rayhit.hit.instID[0] : rayhit.hit.geomID;
+    const unsigned int object = unsigned(scene->object[entry]);
     const double reported_t = static_cast<double>(rayhit.ray.tfar);
-    const double t = refine_triangle_t(
-        *scene, unsigned(scene->object[instance]), rayhit.hit.primID, ray, reported_t);
+    const double t = refine_triangle_t(*scene, object, rayhit.hit.primID, ray, reported_t);
     if (t >= tnear) {
-      /* An instance hit: the top-level scene holds only instances, so instID[0] names the object.
-       * The normal is in object space and goes to world space through the object's normal matrix,
-       * the matrix that the scene stores as KernelPainterlyObject::normal_to_world. */
-      const std::array<double, 9> &normal_matrix = scene->normal_to_world[instance];
-      const double3 ng_object = make_double3(static_cast<double>(rayhit.hit.Ng_x),
+      const double3 ng_embree = make_double3(static_cast<double>(rayhit.hit.Ng_x),
                                              static_cast<double>(rayhit.hit.Ng_y),
                                              static_cast<double>(rayhit.hit.Ng_z));
 
       isect->t = t;
       isect->kind = HIT_TRIANGLE;
-      isect->index = scene->object[instance];
+      isect->index = static_cast<int>(object);
       isect->prim = static_cast<int>(rayhit.hit.primID);
       isect->u = rayhit.hit.u;
       isect->v = rayhit.hit.v;
-      isect->Ng = transform_direction_3x3(normal_matrix.data(), ng_object);
+      if (scene->object_baked[object]) {
+        /* Embree's Ng of the world-space triangle is det(A) * (A^-T n); dividing by det(A) gives
+         * the instance path's A^-T n, with the same sign on negative scale. */
+        const double det = scene->object_determinant[object];
+        isect->Ng = det != 0.0 ? ng_embree / det : ng_embree;
+      }
+      else {
+        /* An instance hit: the normal is in object space and goes to world space through the
+         * object's normal matrix, the matrix that the scene stores as
+         * KernelPainterlyObject::normal_to_world. */
+        isect->Ng = transform_direction_3x3(scene->normal_to_world[entry].data(), ng_embree);
+      }
       return true;
     }
 

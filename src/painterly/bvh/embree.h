@@ -7,10 +7,13 @@
  * (unnormalized rays: t is parametric along ray.d). The hit record is PainterlyIntersection
  * (painterly/kernel/globals.h). Embree stays out of this header: only embree.cpp includes it.
  *
- * Structure. One RTCScene per mesh holds one triangle geometry. A top-level scene holds one
- * instance per object, with the object's transform. A hit reports the object index (the position
- * of the object in the objects array), the triangle within its mesh, and the barycentrics of
- * Embree's convention: p = (1 - u - v) v0 + u v1 + v v2.
+ * Structure. One RTCScene per shared mesh (a mesh with more than one object) holds one triangle
+ * geometry. A top-level scene holds one entry per object: an instance of its shared mesh's scene,
+ * or, for a mesh with one user, the object's triangles with their vertices in world space, as
+ * Cycles' apply_static_transforms bakes a single-user mesh (scene/object.cpp:1172-1235; experiment
+ * 017, Conclusion). A hit reports the object index (the position of the object in the objects
+ * array), the triangle within its mesh, and the barycentrics of Embree's convention:
+ * p = (1 - u - v) v0 + u v1 + v v2.
  *
  * Normals. Embree returns the geometric normal of an instance hit in object space: (v1 - v0) x
  * (v2 - v0) for the corners in index order (Embree 4.4.1
@@ -24,7 +27,9 @@
  *
  * Watertightness. Every RTCScene has RTC_SCENE_FLAG_ROBUST: a ray through an edge shared by two
  * triangles hits one of them. T3.17 and T5.4 compare object ids on interior pixels, so this
- * matters there.
+ * matters there. Every RTCScene also has RTC_SCENE_FLAG_FILTER_FUNCTION_IN_ARGUMENTS, and the
+ * closest-hit query passes its filter in RTCIntersectArguments, as Cycles does
+ * (cycles/bvh/embree.cpp :130-133, kernel/device/cpu/bvh.h:503-508).
  *
  * Determinism scope. On one machine and one ISA, Embree's triangle hits are deterministic. They
  * are not identical across ISAs: Embree's AVX2 kernels use explicit FMA, which -ffp-contract=off
