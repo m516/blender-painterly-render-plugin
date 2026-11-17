@@ -43,6 +43,13 @@ includes = [
   "kernel/svm/white_noise.h",
   # T6.8: the image and environment texture evaluators (kernel/svm/svm.h:55).
   "kernel/svm/image.h",
+  # V1X-N21: the Gabor, Light Falloff, Normal and Radial Tiling evaluators, in the order of kernel/svm/svm.h:49-65.
+  # light_path.h also defines svm_node_light_path, a template that no case instantiates (NODE_LIGHT_PATH stays in
+  # `unsupported`).
+  "kernel/svm/gabor.h",
+  "kernel/svm/light_path.h",
+  "kernel/svm/normal.h",
+  "kernel/svm/radial_tiling.h",
 ]
 cases = [
   "NODE_END",
@@ -117,6 +124,14 @@ cases = [
   "NODE_TEX_IMAGE_BOX_DERIVATIVE",
   "NODE_TEX_ENVIRONMENT",
   "NODE_TEX_ENVIRONMENT_DERIVATIVE",
+  # V1X-N21: Curves Info and Point Info (kernel/svm/svm.h:406-415, under __HAIR__ and __POINTCLOUD__, both defined by
+  # kernel/features.h), Gabor, Normal, Light Falloff and Radial Tiling (:463-509).
+  "NODE_HAIR_INFO",
+  "NODE_POINT_INFO",
+  "NODE_TEX_GABOR",
+  "NODE_NORMAL",
+  "NODE_LIGHT_FALLOFF",
+  "NODE_RADIAL_TILING",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).

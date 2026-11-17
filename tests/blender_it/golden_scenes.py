@@ -270,6 +270,24 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # Batch 12 (N12): golden_batch_12_scenes.py, loaded by path when its scene is called.
     "mix_shader": _batch_builder("golden_batch_12_scenes.py", "mix_shader_scene"),
     "add_shader": _batch_builder("golden_batch_12_scenes.py", "add_shader_scene"),
+    # Batch 21 (V1X-N21): golden_batch_21_scenes.py, loaded by path when its scene is called.
+    "float_curve": _batch_builder("golden_batch_21_scenes.py", "float_curve_scene"),
+    "mix_legacy_multiply": _batch_builder("golden_batch_21_scenes.py", "mix_legacy_multiply_scene"),
+    "mix_legacy_overlay": _batch_builder("golden_batch_21_scenes.py", "mix_legacy_overlay_scene"),
+    "mix_legacy_hue": _batch_builder("golden_batch_21_scenes.py", "mix_legacy_hue_scene"),
+    "mix_legacy_add_clamp": _batch_builder(
+        "golden_batch_21_scenes.py", "mix_legacy_add_clamp_scene"
+    ),
+    "normal": _batch_builder("golden_batch_21_scenes.py", "normal_scene"),
+    "radial_tiling": _batch_builder("golden_batch_21_scenes.py", "radial_tiling_scene"),
+    "light_falloff_linear": _batch_builder(
+        "golden_batch_21_scenes.py", "light_falloff_linear_scene"
+    ),
+    "light_falloff_constant_smooth": _batch_builder(
+        "golden_batch_21_scenes.py", "light_falloff_constant_smooth_scene"
+    ),
+    "gabor_2d": _batch_builder("golden_batch_21_scenes.py", "gabor_2d_scene"),
+    "gabor_3d": _batch_builder("golden_batch_21_scenes.py", "gabor_3d_scene"),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is

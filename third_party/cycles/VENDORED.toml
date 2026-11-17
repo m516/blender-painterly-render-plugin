@@ -1438,6 +1438,46 @@ upstream_sha256 = "ba9a1a78f46bda84138e9d1dec5f440f2216fa3832b5dba603834dc7925f9
 sha256 = "ba9a1a78f46bda84138e9d1dec5f440f2216fa3832b5dba603834dc7925f9048"
 patched = false
 
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/normal.h"
+dest = "kernel/svm/normal.h"
+upstream_sha256 = "26e7daa1c532479aa0b70da367a98fe970e7460a6e85f752103e7a43d2a6423a"
+sha256 = "26e7daa1c532479aa0b70da367a98fe970e7460a6e85f752103e7a43d2a6423a"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/radial_tiling.h"
+dest = "kernel/svm/radial_tiling.h"
+upstream_sha256 = "834725eb27c14337164afb3f45bd86fff85cd37d45643cffe7d4c3b7fe9dae96"
+sha256 = "834725eb27c14337164afb3f45bd86fff85cd37d45643cffe7d4c3b7fe9dae96"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/radial_tiling_shared.h"
+dest = "kernel/svm/radial_tiling_shared.h"
+upstream_sha256 = "adab763a5772baca55f40e9ad0aa0cc1942b8bee87f898fe3e4aaa0601ebeeb3"
+sha256 = "adab763a5772baca55f40e9ad0aa0cc1942b8bee87f898fe3e4aaa0601ebeeb3"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/light_path.h"
+dest = "kernel/svm/light_path.h"
+upstream_sha256 = "6e6e2ad590fac2e665328e38dbd65ce9251f150c0ceb626f98bf9cefbb1d86c8"
+sha256 = "6e6e2ad590fac2e665328e38dbd65ce9251f150c0ceb626f98bf9cefbb1d86c8"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/gabor.h"
+dest = "kernel/svm/gabor.h"
+upstream_sha256 = "babfa3faabc6cb95346354ebb18bf9b2d4f9d5ed8455ed4c1da686aa84cd9e35"
+sha256 = "babfa3faabc6cb95346354ebb18bf9b2d4f9d5ed8455ed4c1da686aa84cd9e35"
+patched = false
+
 [[fragment]]
 name = "kernel/svm/svm_h/svm_case/NODE_END"
 upstream = "cycles"
@@ -5256,3 +5296,509 @@ kind = "member"
 anchor = "MixVectorNonUniformNode::is_linear_operation"
 upstream_lines = [5810, 5813]
 sha256 = "5b6155b16af30d799b67bb05a1a477a2a5c651743310e2db25ad6b5fb6a1f60b"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_HAIR_INFO"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_HAIR_INFO"
+upstream_lines = [406, 410]
+sha256 = "2afc1ab647dfcc0bf3de14a869a97ab0affbb1bf56282477bc551432711e6865"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_POINT_INFO"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_POINT_INFO"
+upstream_lines = [411, 415]
+sha256 = "3c375b4dba2e55f02419f327cd40a3d7bcfe52060106417f38beef84133ea212"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_TEX_GABOR"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_TEX_GABOR"
+upstream_lines = [463, 465]
+sha256 = "47530ff9683e94a58796ee73ce05e21da046c033f1d5c5f5265fb50e5ea4f3f1"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_NORMAL"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_NORMAL"
+upstream_lines = [481, 483]
+sha256 = "9a78dd391b832d50f09939044383fbe382cb7ea0f77187a13e00fee00cadc870"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_LIGHT_FALLOFF"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_LIGHT_FALLOFF"
+upstream_lines = [484, 486]
+sha256 = "ac6c893712445b01057f512da0b97f784f92c1a4a154e555f81108e5384fd041"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_RADIAL_TILING"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_RADIAL_TILING"
+upstream_lines = [508, 511]
+sha256 = "d786a36efabb3f99388e02705ad1297e22424b8d2480429a19ca2fa6d8c13272"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/FloatCurveNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "FloatCurveNode"
+upstream_lines = [7424, 7439]
+sha256 = "922b8ce35f2fa0fd449fffddf48b222a3fc7f35e331f3c7a02eb7af71641e338"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/VectorCurvesNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "VectorCurvesNode"
+upstream_lines = [7388, 7403]
+sha256 = "3dba438c43f799a5c78dab52becfc29204b42f0528af154df8cdf7627c466d50"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MixNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MixNode"
+upstream_lines = [5466, 5501]
+sha256 = "107725b2bd7bc305ba46621d10b5f277b6050a89ebf5517022aefe3535ef11b7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/NormalNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "NormalNode"
+upstream_lines = [1792, 1804]
+sha256 = "0e9d7ec948a55b78ccf9d32de8d8298a909d7715a21e8a7f2191ee4ab7ab3be1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/RadialTilingNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "RadialTilingNode"
+upstream_lines = [7854, 7869]
+sha256 = "a1da47e87bc1d8804364cc3c73d51dd9b48d1710f597e74b12e4fde10bd19040"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/LightFalloffNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "LightFalloffNode"
+upstream_lines = [4582, 4594]
+sha256 = "6dd4e186a0c4fc6ebb7c96dc7e0818dd16ca01c874c6e647be96c3ed123588e9"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/GaborTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "GaborTextureNode"
+upstream_lines = [1251, 1274]
+sha256 = "f3ed5bf4d30ded27e83ae137fc73f764249a901fa0f72c3ebee069946e0c0226"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/HairInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "HairInfoNode"
+upstream_lines = [4890, 4902]
+sha256 = "7515fd2e95b71a4b125852698f07cfe66b4c2e477ca0031cce38d9026cdd9f9f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/PointInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "PointInfoNode"
+upstream_lines = [5001, 5010]
+sha256 = "cc1036cf481669d083ecf6b3b01a1b2267da861e8e95b303151a4fc4e3a1c30f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/VolumeInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "VolumeInfoNode"
+upstream_lines = [5068, 5078]
+sha256 = "e263660c05a39e846b3c8121162bde3b59e4d306fec1ab933c15dd618190484b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/FloatCurveNode.FloatCurveNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "FloatCurveNode::FloatCurveNode"
+upstream_lines = [7441, 7441]
+sha256 = "be7572583e766d8cde7036ac438e5a0e38beb9c55d8195ace7726701d9a95c94"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/FloatCurveNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "FloatCurveNode::constant_fold"
+upstream_lines = [7443, 7462]
+sha256 = "590b5159015e8db28f8c257172d58e6c41345da03efbb5accbadeacb1cd2a39b"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorCurvesNode.VectorCurvesNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorCurvesNode::VectorCurvesNode"
+upstream_lines = [7405, 7405]
+sha256 = "2ee79b9b062d2e450efb2ec3446f9e10f8f344907ffe16de2d671047055bead7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorCurvesNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorCurvesNode::constant_fold"
+upstream_lines = [7407, 7410]
+sha256 = "e34e135496c9962f31622ab4a7aa47376b5bf92f79eb13ae12481f063f9c0648"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.MixNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::MixNode"
+upstream_lines = [5503, 5503]
+sha256 = "d8b52d9b2cf8072a42d2d8ea0a9458995395b5ef6041fd6a7908e9d6fed96c2c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::constant_fold"
+upstream_lines = [5539, 5547]
+sha256 = "db219df4d7b58e18ef8dce62ddc0f064024188473512767ef451e67a1596d9bf"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.is_linear_operation"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::is_linear_operation"
+upstream_lines = [5549, 5561]
+sha256 = "580c356ef728fa3291594ccb107cff4a1613c53071da5f1b3def7b43f32bb781"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/NormalNode.NormalNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "NormalNode::NormalNode"
+upstream_lines = [1806, 1806]
+sha256 = "5d037f714d02b4276f0342410b0dbf9d690e4d64c1c85c4ee542657829267d09"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RadialTilingNode.RadialTilingNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RadialTilingNode::RadialTilingNode"
+upstream_lines = [7871, 7871]
+sha256 = "be74aacbaec2b8f579972d4a0866078d23dc78b722691735e4c140753f02dedc"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LightFalloffNode.LightFalloffNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LightFalloffNode::LightFalloffNode"
+upstream_lines = [4596, 4596]
+sha256 = "6cc492da51310103c38a60bbdac8e2e8024b0e2ce7c8e22e9d73c09111913086"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/GaborTextureNode.GaborTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "GaborTextureNode::GaborTextureNode"
+upstream_lines = [1276, 1276]
+sha256 = "f614e597a05c80ea75af9600d7d632048a078864d336700e79903f215e8771c2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HairInfoNode.HairInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HairInfoNode::HairInfoNode"
+upstream_lines = [4904, 4904]
+sha256 = "a2a60924376d41582ddb8e33b371957b3caa128317e55ffb1af1e24a216a2499"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HairInfoNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HairInfoNode::attributes"
+upstream_lines = [4906, 4924]
+sha256 = "5c337cfebdf47ed9b4f8d6c7f402676a4c6a81b1eb695a9e63dba8e9de317386"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/PointInfoNode.PointInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "PointInfoNode::PointInfoNode"
+upstream_lines = [5012, 5012]
+sha256 = "0c4745cce90a341d491158e37cc9ff035b7ba0f6f46d687e2f80dfe58d574814"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/PointInfoNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "PointInfoNode::attributes"
+upstream_lines = [5014, 5023]
+sha256 = "88d3596358283c1334d4343923e6b2f4efbe46f560db1fba24ca2c3f92aaa996"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VolumeInfoNode.VolumeInfoNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VolumeInfoNode::VolumeInfoNode"
+upstream_lines = [5080, 5080]
+sha256 = "9e641e986d4bf70f48a9c15830087411a80e4a493fb1a1e3530c035a122677fb"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VolumeInfoNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VolumeInfoNode::attributes"
+upstream_lines = [5085, 5103]
+sha256 = "37e0f49f283b57d4db084e96c6d750d95c1a47d12f97578049fb6b1f00f0ab0d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VolumeInfoNode.expand"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VolumeInfoNode::expand"
+upstream_lines = [5105, 5134]
+sha256 = "e4e50ffbbb3c32bf0f88e63bf5c8c3eae869b4aa9ef93713f53f9b3ba4fb7033"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VolumeInfoNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VolumeInfoNode::compile"
+params = "SVMCompiler &"
+upstream_lines = [5136, 5136]
+sha256 = "552a9cde51773d83ed74a5a084b4a45b53eb826b55c854144d4dd3e7110bdc76"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VolumeInfoNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VolumeInfoNode::compile"
+params = "OSLCompiler &"
+upstream_lines = [5138, 5138]
+sha256 = "89cfeee5e4fea9a269fb75099d29b6235b2530ac8b1d88fdbc1c9d813531c7f2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/FloatCurveNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "FloatCurveNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7464, 7484]
+sha256 = "dee1af285da16db1a7af65b6898f596e67247b01f72d9edefc30101359076522"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorCurvesNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorCurvesNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7412, 7415]
+sha256 = "e8c74584e746c1b3cdfad7029586d4d55b80fb7a59870572702910f6b1c50eed"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5505, 5530]
+sha256 = "f5a106f3ce55caf0550c891b1a63db9037ec38e75e8cc752c0f3733778760342"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/NormalNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "NormalNode::compile"
+params = "SVMCompiler"
+upstream_lines = [1808, 1820]
+sha256 = "09fb2b2a82698421ba07b825dee67f6440fea4cf4be25083fe77fb882ebf2ae1"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RadialTilingNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RadialTilingNode::compile"
+params = "SVMCompiler"
+upstream_lines = [7873, 7887]
+sha256 = "0dffd6409a618f9c44a538c9da27309b0384fca57bcf98d9e00bf335b82bee8d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LightFalloffNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LightFalloffNode::compile"
+params = "SVMCompiler"
+upstream_lines = [4598, 4635]
+sha256 = "1de44613f7ec26881fa6bd98e498a7689aa2d251b40980a044c77c2add94f9b2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/GaborTextureNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "GaborTextureNode::compile"
+params = "SVMCompiler"
+upstream_lines = [1278, 1300]
+sha256 = "cf077a3c8fc8eb8902719c46c8f97829df5b4d38a8f4067c9013b3f773bf6d7e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HairInfoNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HairInfoNode::compile"
+params = "SVMCompiler"
+upstream_lines = [4926, 4992]
+sha256 = "79f6a30f3c50b7480956e1ec10b40dd0bd3d242d32839b64973d6aaa78b0e507"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/PointInfoNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "PointInfoNode::compile"
+params = "SVMCompiler"
+upstream_lines = [5025, 5059]
+sha256 = "17af1ce0e4b8723d19da485e33f893a142836bdb24f6b8b12c9daa20242ba3fe"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/FloatCurveNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "FloatCurveNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7486, 7497]
+sha256 = "3ce95f3e248aedcedf0d3bf06a0f3fd8dd7063ea20e2ae2508ee97255d8edc53"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorCurvesNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorCurvesNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7417, 7420]
+sha256 = "0ffe088c0a3874dbd4b148d967e0db1a95db2c6caf6dc0881a925061c28d58b0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MixNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MixNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5532, 5537]
+sha256 = "fd00b73cb9a348bdf6bd06749255012f326811f6a04be3cf77fc05aee45a6d0e"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/NormalNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "NormalNode::compile"
+params = "OSLCompiler"
+upstream_lines = [1822, 1826]
+sha256 = "fe3ee555fc70a5e61718dfef477bc3e92fd2eb5985bb4074df208b1a099c3f77"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/RadialTilingNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "RadialTilingNode::compile"
+params = "OSLCompiler"
+upstream_lines = [7889, 7893]
+sha256 = "879254cf13440998904001bdfe8b42465ebb7010bfaaef2c39c07514bb85a4a7"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/LightFalloffNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "LightFalloffNode::compile"
+params = "OSLCompiler"
+upstream_lines = [4637, 4640]
+sha256 = "d9c4a09c5ee2fb4801f80ac155a6286063cecb71e03592d4647fc71ed2d73314"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/GaborTextureNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "GaborTextureNode::compile"
+params = "OSLCompiler"
+upstream_lines = [1302, 1307]
+sha256 = "92494a402352082fcb9d2d63c585534df36e010a2018c126b1f7ca6afe3df76d"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/HairInfoNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "HairInfoNode::compile"
+params = "OSLCompiler"
+upstream_lines = [4994, 4997]
+sha256 = "c78dc5ee85b8dffcc2ad8cc6a3764f2be22c771ec9d90794c35c0a55ab29f426"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/PointInfoNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "PointInfoNode::compile"
+params = "OSLCompiler"
+upstream_lines = [5061, 5064]
+sha256 = "0876330f320026c1dd5d4439464a52493966ad35e272222b42d2605bad4de2b6"

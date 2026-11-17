@@ -10,8 +10,10 @@ transcribed from the vendored node definition named beside it. The table holds B
 batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
 Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
 Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row) and batch 12's three (N12: Mix Shader, Add Shader and
-Background). A node outside them has no row and :func:`export_graph` reports it.
+Transparent BSDFs; Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and
+Background) and batch 21's nine (V1X-N21: Float Curve, Mix (Legacy), Normal, Radial Tiling, Light
+Falloff, Gabor Texture, Curves Info, Point Info and Volume Info). A node outside them has no row and
+:func:`export_graph` reports it.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
@@ -342,6 +344,98 @@ def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"mapping_type": enum_name(node.vector_type)}
 
 
+def _float_curve_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `curve`, `min_x`, `max_x` and `extrapolate`: curve 0 sampled at 257 positions.
+
+    ``curvemapping_float_to_array`` (blender/util.h:192-216) gives sample ``i`` as the curve at
+    ``t = min_x + i / 256 * (max_x - min_x)``, where ``min_x`` and ``max_x`` are the first and last
+    point x of the one curve (``curvemapping_minmax`` with one curve, shader.cpp:403-405);
+    ``extrapolate`` is ``CUMA_EXTEND_EXTRAPOLATE`` (shader.cpp:406). ``update()`` rebuilds the
+    curve's table first, as the upstream ``BKE_curvemapping_changed_all`` does.
+
+    Args:
+        node: a ``ShaderNodeFloatCurve``.
+
+    Returns:
+        ``{"curve": 257 floats, "min_x": float, "max_x": float, "extrapolate": bool}``, unitless.
+    """
+    mapping = node.mapping
+    mapping.update()
+    curve = mapping.curves[0]
+    min_x = float(curve.points[0].location[0])
+    max_x = float(curve.points[-1].location[0])
+    positions = (min_x + i / (RAMP_SAMPLES - 1) * (max_x - min_x) for i in range(RAMP_SAMPLES))
+    return {
+        "curve": tuple(float(mapping.evaluate(curve, t)) for t in positions),
+        "min_x": min_x,
+        "max_x": max_x,
+        "extrapolate": mapping.extend == "EXTRAPOLATED",
+    }
+
+
+def _mix_legacy_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `mix_type` and `use_clamp` of Mix (Legacy) (MixNode.inc:5-27, shader.cpp:461-466).
+
+    ``blend_type`` is Blender's ``custom1``; each of its 19 bpy 5.2.2 identifiers lowercases onto
+    MixNode's ``NodeEnum`` name (``SOFT_LIGHT`` -> ``soft_light``), so :func:`enum_name` maps it
+    (batch 21's test pins both sides). ``use_clamp`` is ``custom2 & SHD_MIXRGB_CLAMP``.
+
+    Args:
+        node: a ``ShaderNodeMixRGB``.
+
+    Returns:
+        ``{"mix_type": str, "use_clamp": bool}``.
+    """
+    return {"mix_type": enum_name(node.blend_type), "use_clamp": bool(node.use_clamp)}
+
+
+def _normal_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `direction` (NormalNode.inc:5): the vector Blender stores on the `Normal` output.
+
+    Args:
+        node: a ``ShaderNodeNormal``; Cycles reads the output socket's default
+            (``get_node_output_vector``, shader.cpp:563-567). The kernel normalizes it
+            (kernel/svm/normal.h:18).
+
+    Returns:
+        ``{"direction": (x, y, z)}``.
+    """
+    return {"direction": tuple(float(value) for value in node.outputs["Normal"].default_value)}
+
+
+def _radial_tiling_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `use_normalize` (RadialTilingNode.inc:5), Blender's `normalize` (shader.cpp:1147).
+
+    Args:
+        node: a ``ShaderNodeRadialTiling``.
+
+    Returns:
+        ``{"use_normalize": bool}``.
+    """
+    return {"use_normalize": bool(node.normalize)}
+
+
+# The Cycles NodeEnum names of the Gabor Texture's `type` (GaborTextureNode.inc:7-10). RNA's `2D`
+# and `3D` are Cycles' names too, but `enum_name` would lowercase them, so both are listed here.
+# Private to this row.
+_GABOR_TYPE_NAMES: Final[Mapping[str, str]] = {"2D": "2D", "3D": "3D"}
+
+
+def _gabor_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `type` of the Gabor Texture (GaborTextureNode.inc:7-10, shader.cpp:1077-1083).
+
+    The TEXTURE_MAPPING_DEFINE members are the identity mapping, which this export does not read,
+    as batch 13's texture rows do not.
+
+    Args:
+        node: a ``ShaderNodeTexGabor``; its ``gabor_type`` is Cycles' ``type``.
+
+    Returns:
+        ``{"type": str}``.
+    """
+    return {"type": _GABOR_TYPE_NAMES[node.gabor_type]}
+
+
 # The 31 linkable inputs of PrincipledBsdfNode.inc:21-60, in file order: the file's 32 SOCKET_IN_
 # lines less the internal SurfaceMixWeight (:62).
 PRINCIPLED_INPUTS: Final[tuple[str, ...]] = (
@@ -515,6 +609,50 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
     "ShaderNodeBackground": NodeRow("background_shader", ("Color", "Strength"), ("Background",)),
+    # FloatCurveNode.inc:1-16. `Curve` is a FLOAT_ARRAY parameter; `Min X`, `Max X`, `Extrapolate`
+    # scalars; `Factor` and `Value` are the linkable inputs and `Value` the output.
+    "ShaderNodeFloatCurve": NodeRow(
+        "float_curve", ("Factor", "Value"), ("Value",), _float_curve_parameters
+    ),
+    # MixNode.inc:1-36 (Blender's Mix (Legacy), shader.cpp:461-466). `Type` and `Use Clamp` are
+    # parameters; `Fac`, `Color1` and `Color2` the inputs.
+    "ShaderNodeMixRGB": NodeRow(
+        "mix", ("Fac", "Color1", "Color2"), ("Color",), _mix_legacy_parameters
+    ),
+    # NormalNode.inc:1-13. `direction` is a parameter (SOCKET_VECTOR) that Blender keeps on the
+    # `Normal` output; `Normal` is also the one input, and `Dot` the second output.
+    "ShaderNodeNormal": NodeRow("normal", ("Normal",), ("Normal", "Dot"), _normal_parameters),
+    # RadialTilingNode.inc:1-16. `Normalize` is a parameter; three inputs, four outputs.
+    "ShaderNodeRadialTiling": NodeRow(
+        "radial_tiling",
+        ("Vector", "Sides", "Roundness"),
+        ("Segment Coordinates", "Segment ID", "Segment Width", "Segment Rotation"),
+        _radial_tiling_parameters,
+    ),
+    # LightFalloffNode.inc:1-13. No parameter; reads sd->ray_length (kernel/svm/light_path.h).
+    "ShaderNodeLightFalloff": NodeRow(
+        "light_falloff", ("Strength", "Smooth"), ("Quadratic", "Linear", "Constant")
+    ),
+    # GaborTextureNode.inc:1-24. `Type` is a parameter; Vector is LINK_TEXTURE_GENERATED.
+    "ShaderNodeTexGabor": NodeRow(
+        "gabor_texture",
+        ("Vector", "Scale", "Frequency", "Anisotropy", "Orientation 2D", "Orientation 3D"),
+        ("Value", "Phase", "Intensity"),
+        _gabor_texture_parameters,
+    ),
+    # HairInfoNode.inc:1-13 (Blender's Curves Info). Outputs only; each is constant on a mesh.
+    "ShaderNodeHairInfo": NodeRow(
+        "hair_info",
+        (),
+        ("Is Strand", "Intercept", "Length", "Thickness", "Tangent Normal", "Random"),
+    ),
+    # PointInfoNode.inc:1-10. Outputs only; each is constant on a mesh.
+    "ShaderNodePointInfo": NodeRow("point_info", (), ("Position", "Radius", "Random")),
+    # VolumeInfoNode.inc:1-11. Outputs only; VolumeInfoNode::expand relinks each to an
+    # AttributeNode, which finds nothing on a mesh surface.
+    "ShaderNodeVolumeInfo": NodeRow(
+        "volume_info", (), ("Color", "Density", "Flame", "Temperature")
+    ),
 }
 
 
