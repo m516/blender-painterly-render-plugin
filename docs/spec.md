@@ -277,8 +277,11 @@ of the Principled BSDF's lower layers under its coat, sheen and specular albedo 
 unsupported node graphs (`material.py`) keeps its own additive three-lobe split.
 
 **Lobe normal (both modes).** Each lobe carries its closure's shading normal `N_c`: the `N` that the SVM wrote for that
-closure, which is the hit's shading normal unless a node (Bump, Normal Map, a BSDF's Normal input) changed it. A
-constant lobe carries the hit's shading normal. The diffuse, mirror and transparent bounces use the lobe's normal
+closure, which is the hit's shading normal unless a node (Bump, Normal Map, a BSDF's Normal input) changed it. Cycles'
+valid-specular-reflection correction of a glossy or glass closure's normal (`maybe_ensure_valid_specular_reflection`,
+`kernel/closure/bsdf_util.h:399-409`) is not a node change: such a lobe carries the hit's shading normal, and in
+`bounce = cycles` the Cycles sampler of that closure applies the correction itself, as Cycles does. A constant lobe
+carries the hit's shading normal. The diffuse, mirror and transparent bounces use the lobe's normal
 (flipped to face the incoming ray when `two_sided`, as the next paragraph and "Triangles" say), and the glass lobe uses
 its authored, unflipped normal. In `bounce = smallpaint` on the reference scene, whose closures have no normal node,
 `N_c` equals the hit's normal and every value is unchanged.
