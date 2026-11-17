@@ -558,4 +558,83 @@ TEST_CASE("shaped closures, bounce = smallpaint: bit-identical to the stored tab
   CHECK(hash.h == SMALLPAINT_OREN_NAYAR);
 }
 
+/* Analytic hits (SPEC Decision 6) carry sd->object = OBJECT_NONE. The vendored shadow terminator
+ * reads kernel_data_fetch(objects, sd->object) in bsdf_sample() and bsdf_eval() (bsdf.h:317 and
+ * :651), and OBJECT_NONE is -1 as an index. Painterly's cycles-sampled bounce calls the vendored
+ * samplers directly and never those two functions, so it reads no object at all. This test pins
+ * that: the bounce is bit-identical for sd->object = OBJECT_NONE and for object 0, with a sentinel
+ * entry before the objects array (index -1) and object 0 carrying shadow offsets 3 and 2. A read
+ * of either entry by the bounce would scale eval by a different factor and change the samples. */
+TEST_CASE("analytic hits: the cycles-sampled bounce never reads the object (OBJECT_NONE)")
+{
+  const KernelPainterlyIntegrator p = test_integrator();
+  unique_ptr<Scene> scene = make_scene();
+  add_shader(*scene, [] {
+    std::unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+    const NodeType *type = NodeType::find(ustring("diffuse_bsdf"));
+    REQUIRE(type != nullptr);
+    ShaderNode *node = graph->create_node(type);
+    graph->connect(node->output("BSDF"), graph->output()->input("Surface"));
+    return graph;
+  }());
+  compile(*scene);
+
+  KernelObject storage[2] = {};
+  KernelObject *objects = storage + 1;
+  storage[0].shadow_terminator_shading_offset = 3.0f;
+  objects[0].shadow_terminator_shading_offset = 2.0f;
+
+  for (const ShapedCase &c : CASES) {
+    int successes = 0;
+    for (const bool back_face : {false, true}) {
+      Evaluation e;
+      evaluate(*scene, back_face, c, e);
+      e.globals->objects.data = objects;
+      e.globals->objects.width = 1;
+      const ccl_private ShaderClosure *sc = &e.sd.closure[0];
+      /* One draw of the bounce for the hit's object `object`: returns ok, and the direction and
+       * colour through the out-parameters. */
+      auto run = [&](const int object,
+                     const uint64_t base,
+                     const int pass,
+                     const int depth,
+                     double3 *dir,
+                     double3 *color) {
+        e.sd.object = object;
+        PainterlyRay ray;
+        ray.o = make_double3(0.0);
+        ray.d = make_double3(0.0);
+        *color = make_double3(0.0);
+        const bool ok = painterly_cycles_sampled_bounce(
+            e.globals.get(), p, &e.sd, sc, 0.5, base, pass, depth, &ray, color);
+        *dir = ray.d;
+        return ok;
+      };
+      for (int row = 0; row < 4; row++) {
+        for (int pass = 0; pass < 2; pass++) {
+          for (int depth = 0; depth < 2; depth++) {
+            const uint64_t base = painterly_bounce_base(p, 0, 0, row, row + 1, pass);
+            double3 dir_none = make_double3(0.0), dir_zero = make_double3(0.0);
+            double3 color_none = make_double3(0.0), color_zero = make_double3(0.0);
+            const bool ok_none = run(OBJECT_NONE, base, pass, depth, &dir_none, &color_none);
+            const bool ok_zero = run(0, base, pass, depth, &dir_zero, &color_zero);
+            CHECK(ok_none == ok_zero);
+            if (ok_none && ok_zero) {
+              successes++;
+              CHECK(dir_none.x == dir_zero.x);
+              CHECK(dir_none.y == dir_zero.y);
+              CHECK(dir_none.z == dir_zero.z);
+              CHECK(color_none.x == color_zero.x);
+              CHECK(color_none.y == color_zero.y);
+              CHECK(color_none.z == color_zero.z);
+            }
+          }
+        }
+      }
+    }
+    // Non-vacuous: each closure is sampled on some draws.
+    CHECK(successes > 0);
+  }
+}
+
 CCL_NAMESPACE_END
