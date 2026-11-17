@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The statistical test of Bump through the compact ray differentials (V1X-BUMP, SPEC §6, D8).
 
-The scene is a plane of Checker height under a Bump node (Distance 1, Strength 1), lit by a spot
-light that covers the centre of the plane and leaves its corners unlit. The plane's Normal drives
-the Diffuse BSDF. The flat control is the same scene with the Bump Strength at 0, so its normal is
-the unperturbed normal.
+The scene is a plane of Checker height under a Bump node (Distance 1, Strength 1), lit by one
+emissive quad above it (an area light: Painterly's point and spot lights are ghost spheres that
+do not match Cycles' brightness, SPEC §5 and §6, so a point or spot light would not be compared
+like with like; the emissive quad is the light of test_normal_map_it and test_lobe_normal). The
+plane's Normal drives the Diffuse BSDF. The flat control is the same scene with the Bump Strength
+at 0, so its normal is the unperturbed normal.
 
 Two keys are decided with ``painterly_analysis.ensemble.compare_ensembles`` at alpha 0.01, Holm
 over the keys: the mean over the lit square and the mean over the unlit square. Both are eroded
@@ -55,14 +57,15 @@ ORTHO_SCALE = 2.2
 # The Checker's Scale over the Generated coordinates, and the Bump Distance (world-independent).
 CHECKER_SCALE = 5.0
 BUMP_DISTANCE = 1.0
-# The spot light: its height above the plane, its total cone angle, and its power in watts. The
-# cone's radius on the plane is SPOT_HEIGHT tan(SPOT_ANGLE / 2) = 2 tan(20 degrees) = 0.728 units,
-# so the lit square (|x|, |y| <= LIT_HALF_UNITS) lies inside it and the unlit corners do not.
-SPOT_HEIGHT = 2.0
-SPOT_ANGLE_DEG = 40.0
-SPOT_POWER_W = 50.0
+# The light: an emissive quad of half-width LIGHT_HALF, centred at LIGHT_LOCATION and facing down,
+# with Emission Strength LIGHT_RADIANCE (the emitter of test_normal_map_it: at (2, 2, 2) the quad
+# is outside the camera's frame, and it lights the plane from the +x +y side, so the bump shows).
+LIGHT_LOCATION = (2.0, 2.0, 2.0)
+LIGHT_HALF = 0.5
+LIGHT_RADIANCE = 3.0
 CAMERA_HEIGHT = 5.0
-# The lit square's half-width, and the unlit square's band (world units from the centre).
+# The lit square's half-width, and the unlit square's band (world units from the centre). The keys
+# keep the names of the spot-light design; with the emissive quad both are regions of the plane.
 LIT_HALF_UNITS = 0.4
 UNLIT_INNER_UNITS = 0.8
 UNLIT_OUTER_UNITS = 1.0
@@ -117,7 +120,7 @@ def parse_args():
 
 
 def build(args):
-    """The plane with a Checker-height Bump, a spot light and an orthographic camera."""
+    """The plane with a Checker-height Bump, an emissive quad light and an orthographic camera."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     mesh = bpy.data.meshes.new("Plane")
@@ -149,12 +152,31 @@ def build(args):
     tree.links.new(diffuse.outputs["BSDF"], output.inputs["Surface"])
     plane.data.materials.append(material)
 
-    light_data = bpy.data.lights.new("Spot", "SPOT")
-    light_data.energy = __SPOT_POWER__
-    light_data.spot_size = math.radians(__SPOT_ANGLE__)
-    light_data.spot_blend = 0.0
-    light = bpy.data.objects.new("Spot", light_data)
-    light.location = (0.0, 0.0, __SPOT_HEIGHT__)
+    # The emissive quad: two triangles over the square of half-width __LIGHT_HALF__, centred at
+    # __LIGHT_LOCATION__, facing down (normal -Z). Its Emission is one-sided.
+    lx, ly, lz = __LIGHT_LOCATION__
+    half = __LIGHT_HALF__
+    light_corners = [
+        (lx - half, ly - half, lz),
+        (lx - half, ly + half, lz),
+        (lx + half, ly + half, lz),
+        (lx + half, ly - half, lz),
+    ]
+    light_mesh = bpy.data.meshes.new("Light")
+    light_mesh.from_pydata(light_corners, [], [(0, 1, 2), (0, 2, 3)])
+    light_mesh.update()
+    light_material = bpy.data.materials.new("Light")
+    light_material.use_nodes = True
+    light_tree = light_material.node_tree
+    for node in list(light_tree.nodes):
+        light_tree.nodes.remove(node)
+    light_output = light_tree.nodes.new("ShaderNodeOutputMaterial")
+    emission = light_tree.nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    emission.inputs["Strength"].default_value = __LIGHT_RADIANCE__
+    light_tree.links.new(emission.outputs["Emission"], light_output.inputs["Surface"])
+    light_mesh.materials.append(light_material)
+    light = bpy.data.objects.new("Light", light_mesh)
     scene.collection.objects.link(light)
 
     camera_data = bpy.data.cameras.new("Camera")
@@ -172,6 +194,12 @@ def build(args):
     render.image_settings.file_format = "OPEN_EXR"
     render.image_settings.color_depth = "32"
     render.image_settings.color_mode = "RGBA"
+    # Raw: both engines' radiance, unmapped (the convention of test_normal_map_it).
+    view = scene.view_settings
+    view.view_transform = "Raw"
+    view.look = "None"
+    view.exposure = 0.0
+    view.gamma = 1.0
     args.blend.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(args.blend))
 
@@ -250,9 +278,9 @@ def _render_script() -> str:
     replacements = {
         "__CHECKER_SCALE__": repr(CHECKER_SCALE),
         "__BUMP_DISTANCE__": repr(BUMP_DISTANCE),
-        "__SPOT_POWER__": repr(SPOT_POWER_W),
-        "__SPOT_ANGLE__": repr(SPOT_ANGLE_DEG),
-        "__SPOT_HEIGHT__": repr(SPOT_HEIGHT),
+        "__LIGHT_LOCATION__": repr(LIGHT_LOCATION),
+        "__LIGHT_HALF__": repr(LIGHT_HALF),
+        "__LIGHT_RADIANCE__": repr(LIGHT_RADIANCE),
         "__ORTHO_SCALE__": repr(ORTHO_SCALE),
         "__CAMERA_HEIGHT__": repr(CAMERA_HEIGHT),
         "__RESOLUTION__": str(RESOLUTION),
