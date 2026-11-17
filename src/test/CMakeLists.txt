@@ -151,6 +151,8 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_20.cpp)
 # (cycles_svm).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_21.cpp)
 target_sources(painterly_tests PRIVATE test_light_path.cpp)
+# V1X-NORMALMAP (node batch 19): the tangent-space Normal Map and the UV-map Tangent SVM cases (cycles_svm).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_19.cpp)
 
 # T6.8: image texture SVM nodes (cycles_svm) and the in-memory ImageManager (cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_images.cpp)

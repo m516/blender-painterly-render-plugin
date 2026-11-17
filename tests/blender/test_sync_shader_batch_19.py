@@ -21,8 +21,6 @@ from painterly.sync.shader.export import (
     BUMP_MESSAGE,
     DISPLACEMENT_MESSAGE,
     DISPLACEMENT_METHOD_MESSAGE,
-    NORMAL_MAP_TANGENT_MESSAGE,
-    TANGENT_UV_MAP_MESSAGE,
     batch_19_messages,
     export_graph,
 )
@@ -248,11 +246,14 @@ def _flat_material(idname: str | None, **settings: object) -> tuple[bpy.types.Ma
 
 
 def test_a_material_without_batch_19_fallbacks_has_no_message() -> None:
-    """Normal Map in World space and Tangent Radial are exact: no message."""
+    """Normal Map in World space and Tangent Radial are exact: no message. Normal Map in tangent
+    space and Tangent in UV Map mode read the mesh's UV tangents (V1X-NORMALMAP): no message."""
     for idname, settings in (
         (None, {}),
         ("ShaderNodeNormalMap", {"space": "WORLD"}),
+        ("ShaderNodeNormalMap", {"space": "TANGENT"}),
         ("ShaderNodeTangent", {"direction_type": "RADIAL"}),
+        ("ShaderNodeTangent", {"direction_type": "UV_MAP"}),
         ("ShaderNodeDisplacement", {}),
     ):
         material, flat = _flat_material(idname, **settings)
@@ -260,12 +261,8 @@ def test_a_material_without_batch_19_fallbacks_has_no_message() -> None:
 
 
 def test_each_node_fallback_has_its_message() -> None:
-    """Bump, Normal Map in tangent space and Tangent in UV Map mode each warn, naming the node."""
-    cases = (
-        ("ShaderNodeBump", {}, BUMP_MESSAGE),
-        ("ShaderNodeNormalMap", {"space": "TANGENT"}, NORMAL_MAP_TANGENT_MESSAGE),
-        ("ShaderNodeTangent", {"direction_type": "UV_MAP"}, TANGENT_UV_MAP_MESSAGE),
-    )
+    """Bump warns, naming the node."""
+    cases = (("ShaderNodeBump", {}, BUMP_MESSAGE),)
     for idname, settings, message in cases:
         material, flat = _flat_material(idname, **settings)
         assert batch_19_messages(flat, material.name) == [
@@ -409,4 +406,42 @@ def test_the_bump_scene_exports_these_lists(tmp_path: Path) -> None:
         ]
         + EMIT_VECTOR_NODES,
         [(0, "Normal", 2, "Vector1")] + EMIT_VECTOR_LINKS + [(1, "Generated", 0, "Height")],
+    )
+
+
+@pytest.mark.parametrize(
+    ("builder", "convention", "strength"),
+    [
+        ("normal_map_tangent_scene", "opengl", 1.0),
+        ("normal_map_tangent_dx_scene", "directx", 1.0),
+        ("normal_map_tangent_strength_scene", "opengl", 0.5),
+    ],
+)
+def test_the_tangent_space_normal_map_scenes_export_these_lists(
+    tmp_path: Path, builder: str, convention: str, strength: float
+) -> None:
+    """V1X-NORMALMAP: a tangent-space Normal Map of the render map (attribute ``""``, so the sync
+    exports ``uv_tangent``), its Color the constant (0.75, 0.25, 1), into _emit_vector. The
+    exported tangent and sign are the mesh's; the node itself lists no tangent input."""
+    material = _reloaded_material(tmp_path, getattr(_load_batch_module(), builder))
+    parameters = {
+        "space": "tangent",
+        "convention": convention,
+        "base": "displaced",
+        "attribute": "",
+    }
+    assert export_graph(flatten_tree(material.node_tree)) == (
+        [("normal_map", parameters, {"Strength": strength, "Color": (0.75, 0.25, 1.0)})]
+        + EMIT_VECTOR_NODES,
+        [(0, "Normal", 2, "Vector1")] + EMIT_VECTOR_LINKS,
+    )
+
+
+def test_the_tangent_uv_map_scene_exports_these_lists(tmp_path: Path) -> None:
+    """tangent_uv_map_scene: a Tangent in UV Map mode of the render map (attribute ``""``)."""
+    material = _reloaded_material(tmp_path, _load_batch_module().tangent_uv_map_scene)
+    assert export_graph(flatten_tree(material.node_tree)) == (
+        [("tangent", {"direction_type": "uv_map", "axis": "z", "attribute": ""}, {})]
+        + EMIT_VECTOR_NODES,
+        [(0, "Tangent", 2, "Vector1")] + EMIT_VECTOR_LINKS,
     )
