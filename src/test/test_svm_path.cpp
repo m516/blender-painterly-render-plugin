@@ -904,40 +904,98 @@ TEST_CASE("light path: a hit after a glass refraction sees Is Glossy Ray 1")
   CHECK(same_vec(svm.lobes[0].weight, make_double3(0.25, 0.125, 0.0625)));
 }
 
-TEST_CASE(
-    "analytic primitives: an inside hit of a node glass keeps the closure normal it was given")
+TEST_CASE("analytic primitives: an inside hit of a node glass is a back face, as a triangle is")
 {
-  /* An analytic sphere keeps its outward normal (SPEC §6, "Back faces"), so a ray leaving the
-   * sphere's centre hits it from inside: Ng is (0, 0, 1) and wi is (0, 0, -1), dot(Ng, wi) = -1.
-   * Cycles' ensure_valid_specular_reflection asserts dot(wi, Ng) >= 0 (bsdf_util.h:327); the
-   * test build is Release (NDEBUG), so the assertion is compiled out and this case checks the
-   * value: the glass closure should keep the N the Normal node gave. */
-  PainterlyScene scene;
-  const int node = scene.add_node_material(scene.add_shader(tilted_glass_graph()));
-  scene.add_sphere(make_double3(0.0), 1.0, node, SPHERE_EXACT, -1, nullptr);
-  scene.set_camera_smallpaint(WIDTH, HEIGHT);
-  PainterlyDeviceScene ds;
-  scene.device_update(ds);
-  const PainterlyGlobalsCPU kg = ds.globals();
+  /* An analytic sphere keeps its outward normal (SPEC §6, "Back faces"), and a ray from its centre
+   * hits it from inside: Ng is (0, 0, 1) and wi is (0, 0, -1), so dot(Ng, wi) = -1. Shader setup
+   * treats that hit as a back face, as Cycles does for a triangle (shader_data.h:116-121): it sets
+   * SD_BACKFACING and negates N and Ng, so Ng faces wi and Cycles' valid-reflection correction is
+   * defined (bsdf_util.h:327). The expected state is the one of a triangle back face: the same
+   * ray hits a triangle at z = 1 whose geometric normal is the sphere's outward normal, so the
+   * triangle's SD_BACKFACING, N and Ng are computed here, not copied. The lobe normal is the
+   * authored Normal input: a back face does not negate an authored normal (SPEC §6). */
   const PainterlyRay ray{make_double3(0.0), make_double3(0.0, 0.0, 1.0)};
-  PainterlyIntersection isect;
-  REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
-  REQUIRE(isect.kind == HIT_ANALYTIC);
-  ShaderData sd;
-  PainterlySvmMaterial svm{};
+  const float identity[12] = {
+      1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+
+  PainterlyScene sphere_scene;
+  const int sphere_node = sphere_scene.add_node_material(
+      sphere_scene.add_shader(tilted_glass_graph()));
+  sphere_scene.add_sphere(make_double3(0.0), 1.0, sphere_node, SPHERE_EXACT, -1, nullptr);
+  sphere_scene.set_camera_smallpaint(WIDTH, HEIGHT);
+  PainterlyDeviceScene sphere_ds;
+  sphere_scene.device_update(sphere_ds);
+  const PainterlyGlobalsCPU sphere_kg = sphere_ds.globals();
+  PainterlyIntersection sphere_isect;
+  REQUIRE(painterly_scene_intersect(&sphere_kg, ray, &sphere_isect));
+  REQUIRE(sphere_isect.kind == HIT_ANALYTIC);
+  ShaderData sphere_sd;
+  PainterlySvmMaterial sphere_svm{};
   const PainterlyPathState camera = painterly_path_state_camera();
-  painterly_hit_material(&kg, ray, isect, kg.materials[node], &sd, &svm, &camera);
-  /* Premise: an inside hit, and no back face in Cycles' sense (analytic primitives never set it).
-   */
-  CHECK(dot(sd.Ng, sd.wi) < 0.0f);
-  CHECK((sd.flag & SD_BACKFACING) == 0);
-  REQUIRE(svm.num_lobes == 1);
-  CHECK(svm.lobes[0].kind == LOBE_GLASS);
-  /* The closure's N is stored in lobe.normal unless it equals the hit's normal (collect.h:364).
-   * It should be the authored N, normalised as the SVM normalises a Normal input. */
+  painterly_hit_material(&sphere_kg,
+                         ray,
+                         sphere_isect,
+                         sphere_kg.materials[sphere_node],
+                         &sphere_sd,
+                         &sphere_svm,
+                         &camera);
+
+  /* The equivalent triangle: the square-ish triangle at z = 1 that the ray meets at (0, 0, 1). */
+  PainterlyScene triangle_scene;
+  const int triangle_node = triangle_scene.add_node_material(
+      triangle_scene.add_shader(tilted_glass_graph()));
+  const std::vector<float> vertices = {-2.0f, -2.0f, 1.0f, 2.0f, -2.0f, 1.0f, 0.0f, 2.0f, 1.0f};
+  const int mesh = triangle_scene.add_mesh(vertices, {0, 1, 2}, {triangle_node}, {}, {}, {});
+  triangle_scene.add_object(mesh, identity, -1);
+  triangle_scene.set_camera_smallpaint(WIDTH, HEIGHT);
+  PainterlyDeviceScene triangle_ds;
+  triangle_scene.device_update(triangle_ds);
+  const PainterlyGlobalsCPU triangle_kg = triangle_ds.globals();
+  PainterlyIntersection triangle_isect;
+  REQUIRE(painterly_scene_intersect(&triangle_kg, ray, &triangle_isect));
+  REQUIRE(triangle_isect.kind == HIT_TRIANGLE);
+  ShaderData triangle_sd;
+  PainterlySvmMaterial triangle_svm{};
+  painterly_hit_material(&triangle_kg,
+                         ray,
+                         triangle_isect,
+                         triangle_kg.materials[triangle_node],
+                         &triangle_sd,
+                         &triangle_svm,
+                         &camera);
+
+  /* Premise, both hits: an inside hit of a back face, so Ng faces wi after shader setup. */
+  CHECK((triangle_sd.flag & SD_BACKFACING) != 0);
+  CHECK((sphere_sd.flag & SD_BACKFACING) != 0);
+  CHECK(dot(triangle_sd.Ng, triangle_sd.wi) > 0.0f);
+  CHECK(dot(sphere_sd.Ng, sphere_sd.wi) > 0.0f);
+  /* The analytic back face has the triangle's state exactly: N and Ng are the negated outward
+   * normal, as the triangle's are. */
+  CHECK(sphere_sd.Ng.x == triangle_sd.Ng.x);
+  CHECK(sphere_sd.Ng.y == triangle_sd.Ng.y);
+  CHECK(sphere_sd.Ng.z == triangle_sd.Ng.z);
+  CHECK(sphere_sd.N.x == triangle_sd.N.x);
+  CHECK(sphere_sd.N.y == triangle_sd.N.y);
+  CHECK(sphere_sd.N.z == triangle_sd.N.z);
+  CHECK(sphere_sd.Ng.z == -1.0f);
+  CHECK(sphere_sd.N.z == -1.0f);
+  /* The glass closure's IOR is inverted on the back face, as the triangle's is (the SVM stores
+   * 1/ior, kernel/svm/closure.h:816). */
+  REQUIRE(sphere_svm.num_lobes == 1);
+  REQUIRE(triangle_svm.num_lobes == 1);
+  CHECK(sphere_svm.lobes[0].kind == LOBE_GLASS);
+  CHECK(triangle_svm.lobes[0].kind == LOBE_GLASS);
+  CHECK(sphere_svm.lobes[0].ior == triangle_svm.lobes[0].ior);
+  CHECK(sphere_svm.lobes[0].ior == double(1.45f));
+  /* The authored Normal input, normalised as the SVM normalises it. It is float32 arithmetic in
+   * the Combine XYZ node, so the comparison is to the normalised float values with a bound on
+   * their round-off. */
   const double3 authored = normalize(make_double3(0.2, 0.0, 0.98));
-  const double3 diff = svm.lobes[0].normal - authored;
+  const double3 diff = sphere_svm.lobes[0].normal - authored;
   CHECK(dot(diff, diff) < 1e-10);
+  CHECK(sphere_svm.lobes[0].normal.x == triangle_svm.lobes[0].normal.x);
+  CHECK(sphere_svm.lobes[0].normal.y == triangle_svm.lobes[0].normal.y);
+  CHECK(sphere_svm.lobes[0].normal.z == triangle_svm.lobes[0].normal.z);
 }
 
 CCL_NAMESPACE_END

@@ -393,10 +393,11 @@ TEST_CASE("shaped closures: the set has the seven shaped closures and no other c
   for (const ShapedCase &c : CASES) {
     CHECK(painterly_cycles_sampled(c.type));
   }
-  // Outside the set: plain Lambert (SPEC §4), the transparent and the glass closures.
+  // Outside the set: plain Lambert (SPEC §4) and the transparent closure. The glass closures are
+  // in the set from V1X-TRANSMISSION (test_cycles_glass.cpp).
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_DIFFUSE_ID));
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_TRANSPARENT_ID));
-  CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID));
 }
 
 TEST_CASE("shaped closures: each sampler's direction and colour, exact, front and back faces")

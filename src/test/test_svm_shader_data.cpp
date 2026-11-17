@@ -253,8 +253,9 @@ TEST_CASE("painterly svm shader data: an analytic hit has the NONE values")
     CHECK(sd.Ng.y == sd.N.y);
   }
 
-  /* The plane, hit at P = (0, 1, 0) by the ray from the origin along +y with t = 1. Its normal is
-   * the plane's unit normal (0, 1, 0). */
+  /* The plane, hit at P = (0, 1, 0) by the ray from the origin along +y with t = 1. The origin is
+   * on the side the plane's normal (0, 1, 0) faces away from, so this is a back face: dot(Ng, wi)
+   * = -1 < 0, and shader setup negates N and Ng and sets SD_BACKFACING (SPEC §6, "Back faces"). */
   {
     const PainterlyRay ray{make_double3(0.0), make_double3(0.0, 1.0, 0.0)};
     PainterlyIntersection isect;
@@ -274,8 +275,9 @@ TEST_CASE("painterly svm shader data: an analytic hit has the NONE values")
     CHECK(sd.P.z == 0.0f);
     CHECK(sd.wi.y == -1.0f);
     CHECK(sd.ray_length == 1.0f);
+    CHECK((sd.flag & SD_BACKFACING) != 0);
     CHECK(sd.N.x == 0.0f);
-    CHECK(sd.N.y == 1.0f);
+    CHECK(sd.N.y == -1.0f);
     CHECK(sd.N.z == 0.0f);
     CHECK(sd.Ng.y == sd.N.y);
   }

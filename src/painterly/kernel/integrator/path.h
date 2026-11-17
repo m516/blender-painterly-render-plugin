@@ -18,6 +18,7 @@
 #include "painterly/kernel/camera/camera.h"
 #include "painterly/kernel/closure/bounce.h"
 #include "painterly/kernel/closure/cycles_sampled.h"
+#include "painterly/kernel/closure/filter_glossy.h"
 #include "painterly/kernel/closure/lobe.h"
 #include "painterly/kernel/geom/analytic.h"
 #include "painterly/kernel/geom/triangle.h"
@@ -80,13 +81,23 @@ ccl_device_inline bool painterly_lobe_has_normal(const double3 lobe_normal)
 /* Cycles' shade_surface.h:580-595: the next ray's dP is the hit's dP, and its dD is the incoming
  * dD widened by the bounced lobe's roughness squared. The transparent continuation keeps the
  * direction, so its roughness is 0 and only dP moves to the new origin (the hit). */
-ccl_device_inline void painterly_bounce_differentials(PainterlyRay *ray,
-                                                      const float hit_dP,
-                                                      const float lobe_roughness_squared)
+ccl_device_inline void painterly_bounce_differentials(
+    PainterlyRay *ray,
+    const float hit_dP,
+    const float lobe_roughness_squared,
+    const float widen_scale = PAINTERLY_DIFFERENTIAL_WIDEN_SCALE)
 {
-  ray->dD = painterly_widen_dD(ray->dD, lobe_roughness_squared);
+  ray->dD = painterly_widen_dD(ray->dD, lobe_roughness_squared, widen_scale);
   ray->dP = hit_dP;
 }
+
+/* The state a path ends with (V1X-LIGHTPATHS; a test seam, the path's own values): min_ray_pdf
+ * (FLT_MAX until a non-transparent bounce) and the direction differential dD of the last ray. A
+ * caller that does not need them passes nullptr. */
+struct PainterlyPathProbe {
+  float min_ray_pdf;
+  float dD;
+};
 
 /* One painterly path for pixel (row, col) of `pass`, continuing the sequence counter *K (SPEC §2,
  * §6). scratch holds at least painterly_scratch_vertices(p) vertices. In bounce = cycles the
@@ -97,10 +108,21 @@ ccl_device_inline void painterly_bounce_differentials(PainterlyRay *ray,
  * hits"). In bounce = smallpaint the loop breaks at depth >= max_depth before every intersection,
  * so it records at most max_depth non-transparent ones. Returns the radiance and the number of K
  * draws consumed, which equals the number of VERTEX_DIFFUSE vertices recorded. */
-ccl_device PainterlyPathResult painterly_trace_pixel(
-    PainterlyGlobals kg, int row, int col, int pass, uint64_t *K, PainterlyPathVertex *scratch)
+ccl_device PainterlyPathResult painterly_trace_pixel(PainterlyGlobals kg,
+                                                     int row,
+                                                     int col,
+                                                     int pass,
+                                                     uint64_t *K,
+                                                     PainterlyPathVertex *scratch,
+                                                     PainterlyPathProbe *probe = nullptr)
 {
   const KernelPainterlyIntegrator &p = kg->data->integrator;
+  /* V1X-LIGHTPATHS: the widening scale of this scene, min(1, Filter Glossy) (Cycles'
+   * integrator.differential_widen_scale, scene/integrator.cpp:270). Without Cycles' globals it is
+   * the default, 1. */
+  const float widen_scale = kg->cycles != nullptr ?
+                                kg->cycles->data.integrator.differential_widen_scale :
+                                PAINTERLY_DIFFERENTIAL_WIDEN_SCALE;
   const uint64_t K_start = *K;
   /* No radiance: the color of a VERTEX_END vertex and the start of the backward evaluation. The
    * name differs from util/simd.h:90's namespace-scope global, which -Wshadow would report. */
@@ -241,7 +263,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       }
       /* Straight continuation: ray.d is unchanged. depth is not incremented, so the next hit is
        * also a last bounce. */
-      painterly_bounce_differentials(&ray, hit_dP, 0.0f);
+      painterly_bounce_differentials(&ray, hit_dP, 0.0f, widen_scale);
       scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, transparent_weight};
       transparent_depth++;
       continue;
@@ -275,6 +297,13 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       }
     }
     bool path_ends = false;
+    /* V1X-LIGHTPATHS: the chosen closure was sampled by its Cycles sampler, and that sampler's pdf
+     * (Cycles' pdf of the bounce, for min_ray_pdf). */
+    bool sampled_by_cycles = false;
+    float sampled_pdf = 0.0f;
+    /* The lobe kind that the path state sees (SPEC §6, "Path state"): the lobe's own, unless a
+     * cycles-sampled glass lobe reflects. */
+    int path_kind = lobe.kind;
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {
         /* Spiral diffuse (SPEC §4). This is the only vertex that draws from K. */
@@ -295,11 +324,24 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           const uint64_t base = painterly_bounce_base(
               p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
           double3 color;
-          if (painterly_cycles_sampled_bounce(
-                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color))
+          int label = LABEL_NONE;
+          if (painterly_cycles_sampled_bounce(kg->cycles,
+                                              p,
+                                              &sd,
+                                              sc,
+                                              choice.p,
+                                              base,
+                                              pass,
+                                              depth,
+                                              &ray,
+                                              &color,
+                                              &label,
+                                              &sampled_pdf,
+                                              widen_scale))
           {
             /* The sampled bounce widens dD inside painterly_cycles_sampled_bounce; only dP moves
              * to the hit here (the caller's share of Cycles' shade_surface.h:580-595). */
+            sampled_by_cycles = true;
             ray.dP = hit_dP;
             /* cost 1: the diffuse family takes diffuse_gain as Lambert does (SPEC §4). */
             scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, 1.0, color};
@@ -321,7 +363,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         else {
           cost = painterly_diffuse_bounce(p, N_lobe, K, row, col, pass, depth, &ray);
         }
-        painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
+        painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared, widen_scale);
         scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, cost, lobe.weight};
         break;
       }
@@ -338,12 +380,25 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           const uint64_t base = painterly_bounce_base(
               p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
           double3 color;
-          if (painterly_cycles_sampled_bounce(
-                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color))
+          int label = LABEL_NONE;
+          if (painterly_cycles_sampled_bounce(kg->cycles,
+                                              p,
+                                              &sd,
+                                              sc,
+                                              choice.p,
+                                              base,
+                                              pass,
+                                              depth,
+                                              &ray,
+                                              &color,
+                                              &label,
+                                              &sampled_pdf,
+                                              widen_scale))
           {
-            /* The sampled bounce widens dD with the average roughness squared of the hit's
+            /* The sampled bounce widened dD with the average roughness squared of the blurred
              * closures, as Cycles does (painterly_cycles_sampled_bounce, cycles_sampled.h). Only
              * dP moves to the hit here. */
+            sampled_by_cycles = true;
             ray.dP = hit_dP;
             scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
           }
@@ -355,12 +410,63 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         }
         else {
           painterly_mirror_bounce(N_lobe, &ray);
-          painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
+          painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared, widen_scale);
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         }
         break;
       }
       case LOBE_GLASS: {
+        /* bounce = cycles: a node glass or refraction closure of the cycles-sampled set (SPEC §4,
+         * "Cycles-sampled lobes"), on a triangle or an analytic primitive, is sampled by Cycles'
+         * own sampler on sd, with the cycles-mode draw. The sampler reads the closure's N as the
+         * SVM left it, negated on a back face (SPEC §6, "Back faces"), and the closure's IOR as
+         * the SVM stored it, inverted on a back face (kernel/svm/closure.h:760, :816), so lobe.ior
+         * is not used. An analytic inside hit is a back face (shader_data.h), so it gets the same
+         * convention as a triangle back face and Cycles' sampler does not reject it. Refraction
+         * and reflection (a total internal reflection included) both continue the path, as
+         * Cycles' sampler gives them. K is not advanced. Every other glass lobe keeps
+         * painterly_glass_bounce, which takes the outward normal of an analytic primitive. */
+        const bool cycles_sampled = p.bounce == BOUNCE_CYCLES && hit.closures != nullptr &&
+                                    painterly_cycles_sampled(
+                                        sd.closure[hit.closures[choice.index]].type);
+        if (cycles_sampled) {
+          const ccl_private ShaderClosure *sc = &sd.closure[hit.closures[choice.index]];
+          const uint64_t base = painterly_bounce_base(
+              p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
+          double3 color;
+          int label = LABEL_NONE;
+          if (painterly_cycles_sampled_bounce(kg->cycles,
+                                              p,
+                                              &sd,
+                                              sc,
+                                              choice.p,
+                                              base,
+                                              pass,
+                                              depth,
+                                              &ray,
+                                              &color,
+                                              &label,
+                                              &sampled_pdf,
+                                              widen_scale))
+          {
+            /* The sampled bounce widens dD with the average roughness squared of the blurred
+             * closures, the same rule as every cycles-sampled bounce (cycles_sampled.h). The dP
+             * moves to the hit. */
+            sampled_by_cycles = true;
+            ray.dP = hit_dP;
+            scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
+            /* The path state of the sampled ray (SPEC §6, "Path state"): a refraction is a
+             * transmission, a reflection a mirror-type (singular or glossy) bounce, as Cycles'
+             * label gives them. */
+            path_kind = (label & LABEL_TRANSMIT) ? LOBE_GLASS : LOBE_MIRROR;
+          }
+          else {
+            /* pdf = 0 or eval = 0 (SPEC §4): the path ends with the hit's emission. */
+            scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+            path_ends = true;
+          }
+          break;
+        }
         /* The glass lobe always gets the unflipped normal, as authored (SPEC §6, "Back faces").
          * A node closure that carries its own N gives that N as the node wrote it: the SVM does
          * not negate an authored Normal input on a back face, only the default N it starts from
@@ -370,7 +476,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           N_glass = lobe.normal;
         }
         if (painterly_glass_bounce(N_glass, lobe.ior, &ray)) {
-          painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
+          painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared, widen_scale);
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         }
         else {
@@ -383,7 +489,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       case LOBE_TRANSPARENT:
         /* Straight continuation: ray.d is unchanged (SPEC §6). The budget is checked before the
          * lobe is selected, so this vertex is always within it. */
-        painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
+        painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared, widen_scale);
         scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         break;
       default:
@@ -394,8 +500,37 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         path_ends = true;
         break;
     }
+    /* Cycles' min_ray_pdf (shade_surface.h:609-613, V1X-LIGHTPATHS): after a non-transparent
+     * bounce it becomes the smaller of itself and the pdf Cycles gives the bounce direction under
+     * the hit's closure mixture. A cycles-sampled lobe has its sampler's pdf. A diffuse lobe of a
+     * node material has the bsdf_eval pdf of its closure, and a constant material Cycles' Lambert
+     * pdf. A mirror or glass lobe drawn without a Cycles sampler is singular: 1e6 (no change). A
+     * transparent lobe changes nothing. The direction is the one just drawn (ray.d). */
+    if (cycles_bounce && !path_ends && lobe.kind != LOBE_TRANSPARENT) {
+      const int chosen = hit.closures != nullptr ? hit.closures[choice.index] : -1;
+      const double3 wo_d = normalize(ray.d);
+      const float3 wo = make_float3(float(wo_d.x), float(wo_d.y), float(wo_d.z));
+      float pdf;
+      if (sampled_by_cycles) {
+        pdf = sampled_pdf;
+      }
+      else if (lobe.kind == LOBE_DIFFUSE) {
+        pdf = painterly_diffuse_pdf(N_lobe, wo_d);
+        if (chosen >= 0 && CLOSURE_IS_BSDF(sd.closure[chosen].type)) {
+          pdf = painterly_closure_pdf(kg->cycles, &sd, &sd.closure[chosen], wo);
+        }
+      }
+      else {
+        pdf = PAINTERLY_SINGULAR_PDF;
+      }
+      const float pdf_mix = chosen >= 0 ? painterly_bounce_pdf(kg->cycles, &sd, chosen, pdf, wo) :
+                                          pdf;
+      if (pdf_mix < path.min_ray_pdf) {
+        path.min_ray_pdf = pdf_mix;
+      }
+    }
     /* The state of the next hit's ray: the lobe that was sampled (SPEC §6, "Path state"). */
-    painterly_path_state_next(&path, lobe.kind);
+    painterly_path_state_next(&path, path_kind);
     if (path_ends) {
       break;
     }
@@ -412,6 +547,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     else {
       depth++;
     }
+  }
+
+  if (probe != nullptr) {
+    probe->min_ray_pdf = path.min_ray_pdf;
+    probe->dD = ray.dD;
   }
 
   /* Backward evaluation (SPEC §6), last vertex first. Each operation matches smallpaint's order:

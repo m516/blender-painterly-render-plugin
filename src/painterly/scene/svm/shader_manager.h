@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -77,6 +78,19 @@ class PainterlyShaderManager : public ShaderManager {
    * (scene->background->get_shader(scene), scene/svm.cpp:49), which the shim Scene does not
    * have. */
   const Shader *background_shader = nullptr;
+
+  /* V1X-LIGHTPATHS: Cycles' Light Paths values of the scene (scene/integrator.cpp:267-270,
+   * sync.cpp:383-385), set by PainterlyScene::device_update before the update: Filter Glossy
+   * (blur_glossy, 1.0 by default), and the two Caustics toggles (true by default). The defaults
+   * are Cycles' own, so a manager that is never told them behaves as before. */
+  void set_light_path(const float blur_glossy,
+                      const bool caustics_reflective,
+                      const bool caustics_refractive)
+  {
+    light_path_blur_glossy_ = blur_glossy;
+    light_path_caustics_reflective_ = caustics_reflective;
+    light_path_caustics_refractive_ = caustics_refractive;
+  }
 
   /* TQ.4 F5: the one entry point. Each step is a precondition of the next (shader ids, then the
    * jump table, then the lookup tables), and add_table resizes lookup_table, so the caller binds
@@ -367,6 +381,20 @@ class PainterlyShaderManager : public ShaderManager {
     kfilm->rgb_to_y = make_float4(rgb_to_y);
     dscene->data.max_closures = MAX_CLOSURE;
 
+    /* Cycles' Integrator::device_update (scene/integrator.cpp:267-270), with the values of the
+     * scene's Light Paths (V1X-LIGHTPATHS; set_light_path). The caustics toggles are read by the
+     * SVM only (__CAUSTICS_TRICKS__, kernel/features.h:138: kernel/svm/closure.h). At the defaults
+     * (true, true) no glossy, glass or refraction closure is dropped (closure.h:280-285, 354-359,
+     * 565-571, 669-675, 742-748, 785-796). filter_glossy is 1/blur_glossy, FLT_MAX when the blur
+     * is off (the blur itself, kernel/integrator/surface_shader.h:185-213, is
+     * painterly_filter_glossy in the path); differential_widen_scale is min(1, blur_glossy). */
+    dscene->data.integrator.caustics_reflective = light_path_caustics_reflective_;
+    dscene->data.integrator.caustics_refractive = light_path_caustics_refractive_;
+    dscene->data.integrator.filter_glossy = (light_path_blur_glossy_ == 0.0f) ?
+                                                std::numeric_limits<float>::max() :
+                                                1.0f / light_path_blur_glossy_;
+    dscene->data.integrator.differential_widen_scale = std::min(1.0f, light_path_blur_glossy_);
+
     if (scene->shaders.empty()) {
       return;
     }
@@ -450,15 +478,13 @@ class PainterlyShaderManager : public ShaderManager {
     /* integrator */
     KernelIntegrator *kintegrator = &dscene->data.integrator;
     kintegrator->transparent_shadows = has_transparent_shadow;
-    /* Not upstream's place (card T6.7): Cycles' Integrator::device_update writes these from its
-     * sockets "Reflective Caustics" and "Refractive Caustics", which default to true
-     * (scene/integrator.cpp:119-120, 267-268). Painterly has no Cycles Integrator. Both stay true,
-     * so that __CAUSTICS_TRICKS__ (kernel/features.h:138) never drops a glossy, glass or
-     * refraction closure (kernel/svm/closure.h:280-285, 354-359, 565-571, 669-675, 742-748,
-     * 785-796). */
-    kintegrator->caustics_reflective = true;
-    kintegrator->caustics_refractive = true;
   }
+
+ private:
+  /* V1X-LIGHTPATHS: the Light Paths values (set_light_path); Cycles' defaults. */
+  float light_path_blur_glossy_ = 1.0f;
+  bool light_path_caustics_reflective_ = true;
+  bool light_path_caustics_refractive_ = true;
 };
 
 CCL_NAMESPACE_END

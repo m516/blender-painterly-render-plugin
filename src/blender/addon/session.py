@@ -53,6 +53,41 @@ def resolution(scene) -> tuple[int, int]:
     )
 
 
+# V1X-LIGHTPATHS: the Light Paths knobs that bounce = cycles reads from scene.cycles, with Cycles'
+# own defaults (scene/integrator.cpp:119-121; properties.py blur_glossy 1.0, both caustics true).
+LIGHT_PATH_DEFAULTS: dict[str, object] = {
+    "filter_glossy": 1.0,
+    "caustics_reflective": True,
+    "caustics_refractive": True,
+}
+
+
+def light_path_knobs(settings, scene) -> dict[str, object]:
+    """The Filter Glossy and Caustics knobs of the core, from Cycles' Light Paths settings.
+
+    The three values are Cycles' own (``scene.cycles.blur_glossy``, ``caustics_reflective``,
+    ``caustics_refractive``), so a scene set up for Cycles renders the same here (SPEC §6).
+    They apply only in ``bounce = cycles``: smallpaint mode and reference mode pass the defaults
+    whatever the scene says, so that the smallpaint look is unchanged. A scene without a Cycles
+    add-on, or one that lacks an attribute, gets the default of that attribute.
+
+    Args:
+        settings: ``scene.painterly``, the add-on's render settings.
+        scene: the Blender scene, whose ``cycles`` property group holds the three values.
+
+    Returns:
+        ``filter_glossy``, ``caustics_reflective`` and ``caustics_refractive``.
+    """
+    if settings.bounce != "cycles" or settings.reference_scene:
+        return dict(LIGHT_PATH_DEFAULTS)
+    cycles = getattr(scene, "cycles", None)
+    return {
+        "filter_glossy": float(getattr(cycles, "blur_glossy", 1.0)),
+        "caustics_reflective": bool(getattr(cycles, "caustics_reflective", True)),
+        "caustics_refractive": bool(getattr(cycles, "caustics_refractive", True)),
+    }
+
+
 def integrator_knobs(settings, scene) -> dict[str, object]:
     """The integrator knobs of ``settings``, by socket name.
 
@@ -73,6 +108,7 @@ def integrator_knobs(settings, scene) -> dict[str, object]:
         knobs[socket["name"]] = tuple(value) if socket["type"] == "vector" else value
     if settings.seed_per_frame:
         knobs["seed"] = int(settings.seed) + int(scene.frame_current)
+    knobs.update(light_path_knobs(settings, scene))
     return knobs
 
 

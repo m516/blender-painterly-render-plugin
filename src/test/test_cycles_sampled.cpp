@@ -193,12 +193,16 @@ TEST_CASE("cycles-sampled set: the glossy closures of the set and no other closu
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_ID));
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_BECKMANN_ID));
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID));
-  // The shaped closures entered the set with V1X-SHEENTOON (test_cycles_shaped.cpp). Outside it:
-  // plain Lambert (SPEC §4) and glass, which keep their own cards.
+  // The shaped closures entered the set with V1X-SHEENTOON (test_cycles_shaped.cpp), and the
+  // glass and refraction closures with V1X-TRANSMISSION (test_cycles_glass.cpp).
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_ASHIKHMIN_VELVET_ID));
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_GLOSSY_TOON_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID));
+  // Outside the set: plain Lambert (SPEC §4, the diffuse family keeps its own card).
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_DIFFUSE_ID));
-  CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID));
 }
 
 TEST_CASE("cycles-mode draw: one shift per dimension, u3 uses shift index 2 (SPEC §4)")
@@ -291,8 +295,10 @@ TEST_CASE("cycles-sampled bounce: the vendored sampler with the cycles-mode draw
             ray.o = make_double3(0.0);
             ray.d = make_double3(0.0);
             double3 color = make_double3(0.0);
+            int got_label = LABEL_NONE;
             const bool ok = painterly_cycles_sampled_bounce(
-                e.globals.get(), p, &e.sd, sc, p_k, base, pass, depth, &ray, &color);
+                e.globals.get(), p, &e.sd, sc, p_k, base, pass, depth, &ray, &color, &got_label);
+            CHECK(got_label == label);
             const bool want_ok = label != LABEL_NONE && pdf != 0.0f &&
                                  (eval.x != 0.0f || eval.y != 0.0f || eval.z != 0.0f);
             CHECK(ok == want_ok);
@@ -588,8 +594,9 @@ TEST_CASE("cycles-sampled bounce widens dD with the closures' average roughness,
           ray.dP = 0.0f;
           ray.dD = 0.0f;
           double3 color = make_double3(0.0);
+          int bounce_label = LABEL_NONE;
           REQUIRE(painterly_cycles_sampled_bounce(
-              e.globals.get(), p, &e.sd, sc, p_k, base, pass, depth, &ray, &color));
+              e.globals.get(), p, &e.sd, sc, p_k, base, pass, depth, &ray, &color, &bounce_label));
           sampled++;
           // Cycles' bsdf_widen_dD with the average, scale 1: dD = sqrt(avg) from dD = 0.
           CHECK(ray.dD == std::sqrt(avg));

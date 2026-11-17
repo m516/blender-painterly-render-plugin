@@ -191,16 +191,19 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
     sd->object_flag = 0;
     sd->u = 0.0f;
     sd->v = 0.0f;
+    /* The outward normal of the primitive (SPEC §6, "Back faces"). A ray inside the sphere hits
+     * its back face, so the same convention as the triangle branch above applies: dot(Ng, wi) < 0
+     * sets SD_BACKFACING and negates N and Ng (kernel/geom/shader_data.h:116-121). The SVM then
+     * inverts a glass closure's IOR, the collector undoes it (collect.h), and Ng faces wi, so
+     * Cycles' valid-reflection correction (bsdf_util.h:399-409, which asserts dot(wi, Ng) >= 0)
+     * holds as it does for a triangle back face. */
     const double3 N = painterly_analytic_normal(kg->analytic[isect.index], P);
     sd->N = make_float3(N);
     sd->Ng = make_float3(N);
-    /* Cycles' valid-reflection correction (bsdf_util.h:399-409) asserts dot(wi, Ng) >= 0
-     * (bsdf_util.h:327) and lifts a specular N towards Ng. An analytic primitive keeps its outward
-     * normal (SPEC §6, "Back faces"), so on an inside hit Ng faces away from wi and the correction
-     * cannot be defined: the SVM skips it (SD_USE_BUMP_MAP_CORRECTION) and the closures keep the N
-     * they were given. A triangle never gets here, because its Ng is flipped above. */
     if (dot(sd->Ng, sd->wi) < 0.0f) {
-      sd->flag &= ~SD_USE_BUMP_MAP_CORRECTION;
+      sd->flag |= SD_BACKFACING;
+      sd->Ng = -sd->Ng;
+      sd->N = -sd->N;
     }
   }
 }

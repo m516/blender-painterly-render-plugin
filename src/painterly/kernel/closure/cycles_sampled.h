@@ -29,18 +29,23 @@ constexpr float PAINTERLY_FLOAT_BELOW_ONE = 0x1.fffffep-1f;
 /* The closure types of the cycles-sampled set (SPEC §4, "Cycles-sampled lobes" and "Shaped
  * closures"): the glossy family of the Glossy BSDF, Principled's specular, metallic and coat
  * layers (GGX, with multiscatter GGX as its energy_scale variant, which the SVM stores as GGX),
- * Beckmann and Ashikhmin-Shirley (V1X-GLOSSY), and the shaped closures of V1X-SHEENTOON (D4):
- * sheen, velvet (Ashikhmin velvet), diffuse toon, glossy toon, translucent, rough translucent and
- * Oren-Nayar. Plain Lambert (CLOSURE_BSDF_DIFFUSE_ID) stays on §4's draw. Glass and refraction
- * keep their own card. Rough translucent is written by the vendored SVM only for a thin-walled
- * Principled subsurface (bsdf_thin_subsurface_setup); Burley and the diffuse ramp are __OSL__ only
- * and are not in the set. */
+ * Beckmann and Ashikhmin-Shirley (V1X-GLOSSY); the microfacet glass and refraction closures (GGX
+ * and Beckmann; multiscatter glass is stored as GGX glass; V1X-TRANSMISSION); and the shaped
+ * closures of V1X-SHEENTOON (D4): sheen, velvet (Ashikhmin velvet), diffuse toon, glossy toon,
+ * translucent, rough translucent and Oren-Nayar. Plain Lambert (CLOSURE_BSDF_DIFFUSE_ID) stays on
+ * §4's draw. Rough translucent is written by the vendored SVM only for a thin-walled Principled
+ * subsurface (bsdf_thin_subsurface_setup); Burley and the diffuse ramp are __OSL__ only and are
+ * not in the set. */
 ccl_device_inline bool painterly_cycles_sampled(const ClosureType type)
 {
   switch (type) {
     case CLOSURE_BSDF_MICROFACET_GGX_ID:
     case CLOSURE_BSDF_MICROFACET_BECKMANN_ID:
     case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID:
     case CLOSURE_BSDF_SHEEN_ID:
     case CLOSURE_BSDF_ASHIKHMIN_VELVET_ID:
     case CLOSURE_BSDF_DIFFUSE_TOON_ID:
@@ -105,6 +110,14 @@ ccl_device_inline int painterly_sample_cycles_closure(KernelGlobals kg,
     case CLOSURE_BSDF_MICROFACET_BECKMANN_ID:
       return bsdf_microfacet_beckmann_sample(
           kg, sc, sd->Ng, sd->wi, rand, eval, wo, pdf, &sampled_roughness, &eta);
+    case CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
+      return bsdf_microfacet_ggx_sample(
+          kg, sc, sd->Ng, sd->wi, rand, eval, wo, pdf, &sampled_roughness, &eta);
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID:
+      return bsdf_microfacet_beckmann_sample(
+          kg, sc, sd->Ng, sd->wi, rand, eval, wo, pdf, &sampled_roughness, &eta);
     case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
       return bsdf_ashikhmin_shirley_sample(
           sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf, &sampled_roughness);
@@ -135,29 +148,38 @@ ccl_device_inline int painterly_sample_cycles_closure(KernelGlobals kg,
 
 /* Cycles' filter-glossy widening scale of the ray differentials:
  * integrator.differential_widen_scale = min(1, filter_glossy)
- * (intern/cycles/scene/integrator.cpp:270), with Blender's default Filter Glossy of 1.0
- * (scene/integrator.cpp:121 is 0.0 only in the SOCKET default; Blender's scene default is 1.0).
- * Painterly has no Filter Glossy socket, so the default is the value. */
+ * (intern/cycles/scene/integrator.cpp:270). Painterly reads it from the vendored KernelIntegrator
+ * of the scene (V1X-LIGHTPATHS; shader_manager.h writes min(1, blur_glossy)), and this constant is
+ * its value at the default Filter Glossy of 1.0 (scene/integrator.cpp:121 is 0.0 only in the
+ * SOCKET default; Blender's scene default is 1.0). It is also the value without Cycles' globals.
+ */
 constexpr float PAINTERLY_DIFFERENTIAL_WIDEN_SCALE = 1.0f;
 
 /* Cycles' bsdf_widen_dD (kernel/closure/bsdf.h:77-87): a non-specular bounce widens the direction
  * differential to at least scale * sqrt(roughness squared). A zero roughness leaves it as it is.
  */
-ccl_device_inline float painterly_widen_dD(const float prev_dD, const float avg_roughness_squared)
+ccl_device_inline float painterly_widen_dD(const float prev_dD,
+                                           const float avg_roughness_squared,
+                                           const float scale = PAINTERLY_DIFFERENTIAL_WIDEN_SCALE)
 {
   if (!(avg_roughness_squared > 0.0f)) {
     return prev_dD;
   }
-  return max(prev_dD, PAINTERLY_DIFFERENTIAL_WIDEN_SCALE * sqrtf(avg_roughness_squared));
+  return max(prev_dD, scale * sqrtf(avg_roughness_squared));
 }
 
+/* Lambert's normalisation 1 / pi (kernel/closure/bsdf_diffuse.h). */
+constexpr double PAINTERLY_INV_PI = 0.31830988618379067154;
+
 /* The pdf of closure `sc` at direction wo, as Cycles' bsdf_eval (kernel/closure/bsdf.h) returns
- * it, for the closures' own pdfs. bsdf_eval also multiplies the evaluation by a shadow terminator
- * read from the hit's object (kernel_data_fetch(objects, sd->object)), and an analytic hit has no
- * object (OBJECT_NONE, shader_data.h), so this helper omits that read. The shadow terminator
- * scales only the evaluation, never the pdf, so the pdf is Cycles'. The bump shadowing term still
- * zeroes it, as bsdf_eval does (bsdf.h, its early return). The switch repeats bsdf_eval's cases
- * one for one. Like bsdf_sample() in D2, the per-object data is not read. */
+ * it, for the closures of the set (and the other closures with a Cycles eval, the hair closures
+ * included). It is the one pdf of the path: the averaged widening below and min_ray_pdf
+ * (filter_glossy.h, painterly_bounce_pdf) both read it. bsdf_eval also multiplies the evaluation
+ * by a shadow terminator read from the hit's object (kernel_data_fetch(objects, sd->object)), and
+ * an analytic hit has no object (OBJECT_NONE, shader_data.h), so this helper omits that read. The
+ * shadow terminator scales only the evaluation, never the pdf, so the pdf is Cycles'. The bump
+ * shadowing term still zeroes it, as bsdf_eval does (bsdf.h, its early return). The switch repeats
+ * bsdf_eval's cases one for one. Like bsdf_sample() in D2, the per-object data is not read. */
 ccl_device_inline float painterly_closure_pdf(KernelGlobals kg,
                                               ccl_private ShaderData *sd,
                                               const ccl_private ShaderClosure *sc,
@@ -230,8 +252,12 @@ ccl_device_inline float painterly_closure_pdf(KernelGlobals kg,
       bsdf_sheen_eval(sc, sd->wi, wo, &pdf);
       break;
 #endif
-    default:
-      break;
+    default: {
+      /* A BSDF the switch lacks is outside the set: Lambert's pdf of its normal, the pdf of the
+       * diffuse bounce Painterly draws (painterly_diffuse_pdf, filter_glossy.h). */
+      const float cos_theta = dot(sc->N, wo);
+      return cos_theta > 0.0f ? cos_theta * float(PAINTERLY_INV_PI) : 0.0f;
+    }
   }
   return pdf;
 }
@@ -280,26 +306,37 @@ ccl_device_inline float painterly_cycles_sampled_avg_roughness_squared(
  * colour (sc->weight / p_k) * eval / pdf per channel, in double from the float results. p_k is
  * the lobe's selection probability (painterly_choose_lobe). Returns false when the sample has
  * pdf = 0 or eval = 0, or the sampler rejects it: the path then ends with the hit's emission
- * (SPEC §4), and ray is left unchanged. K is not touched: a mirror lobe does not advance it (SPEC
- * §6). The caller sets ray->dP to the hit. */
-ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
-                                                       const KernelPainterlyIntegrator &p,
-                                                       ccl_private ShaderData *sd,
-                                                       const ccl_private ShaderClosure *sc,
-                                                       const double p_k,
-                                                       const uint64_t base,
-                                                       const int pass,
-                                                       const int depth,
-                                                       PainterlyRay *ray,
-                                                       double3 *color)
+ * (SPEC §4). `label` receives the sampler's label (LABEL_TRANSMIT for a refraction, LABEL_REFLECT
+ * for a reflection, as the path state needs it; LABEL_NONE on rejection). pdf_out, when not null,
+ * receives the sampler's pdf (V1X-LIGHTPATHS: min_ray_pdf). K is not touched: a mirror or glass
+ * lobe does not advance it (SPEC §6). The caller sets ray->dP to the hit. */
+ccl_device_inline bool painterly_cycles_sampled_bounce(
+    KernelGlobals kg,
+    const KernelPainterlyIntegrator &p,
+    ccl_private ShaderData *sd,
+    const ccl_private ShaderClosure *sc,
+    const double p_k,
+    const uint64_t base,
+    const int pass,
+    const int depth,
+    PainterlyRay *ray,
+    double3 *color,
+    int *label = nullptr,
+    float *pdf_out = nullptr,
+    const float widen_scale = PAINTERLY_DIFFERENTIAL_WIDEN_SCALE)
 {
   const uint64_t k_f = base + uint64_t(depth) + 1;
   const float3 rand = painterly_cycles_rand(p, k_f, pass, depth);
   Spectrum eval;
   float3 wo;
   float pdf;
-  const int label = painterly_sample_cycles_closure(kg, sd, sc, rand, &eval, &wo, &pdf);
-  if (label == LABEL_NONE || pdf == 0.0f || (eval.x == 0.0f && eval.y == 0.0f && eval.z == 0.0f)) {
+  const int sampled_label = painterly_sample_cycles_closure(kg, sd, sc, rand, &eval, &wo, &pdf);
+  if (label != nullptr) {
+    *label = sampled_label;
+  }
+  if (sampled_label == LABEL_NONE || pdf == 0.0f ||
+      (eval.x == 0.0f && eval.y == 0.0f && eval.z == 0.0f))
+  {
     return false;
   }
 
@@ -309,8 +346,14 @@ ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                         double(sc->weight.y) / p_k * double(eval.y) / pdf_d,
                         double(sc->weight.z) / p_k * double(eval.z) / pdf_d);
   ray->d = make_double3(double(wo.x), double(wo.y), double(wo.z));
+  if (pdf_out != nullptr) {
+    *pdf_out = pdf;
+  }
+  /* Cycles widens the sampled bounce's dD with the average roughness squared of the closures,
+   * after the blur of Filter Glossy (painterly_cycles_sampled_avg_roughness_squared), for every
+   * cycles-sampled bounce (glass included). */
   ray->dD = painterly_widen_dD(
-      ray->dD, painterly_cycles_sampled_avg_roughness_squared(kg, sd, sc, pdf, wo));
+      ray->dD, painterly_cycles_sampled_avg_roughness_squared(kg, sd, sc, pdf, wo), widen_scale);
   return true;
 }
 

@@ -7,6 +7,7 @@
  * material gives its flattened lobes; a node material gives the closure collector's lobes and
  * emission, from one SVM evaluation at the hit (painterly/kernel/svm/collect.h, "Contract"). */
 
+#include "painterly/kernel/closure/filter_glossy.h"
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/integrator/path_state.h"
 #include "painterly/kernel/svm/collect.h"
@@ -89,6 +90,14 @@ painterly_hit_material(PainterlyGlobals kg,
    * (kernel/integrator/shade_surface.h:774-789). nullptr (no path, as the SVM tests evaluate)
    * gives visibility 0 and flag 0, as before. The wrapper computes both (svm_eval.cpp). */
   painterly_svm_eval_surface(kg->cycles, path, sd);
+  /* V1X-LIGHTPATHS: Filter Glossy blurs the closures of this hit before they are collected, as
+   * Cycles blurs them before the lobes are sampled (kernel/integrator/surface_shader.h:185-213).
+   * The collector then sees a smooth closure as the rough lobe it has become. Only bounce = cycles
+   * (smallpaint's closures are never blurred), and only with a path: the first hit, whose
+   * min_ray_pdf is FLT_MAX, is never blurred. */
+  if (kg->data->integrator.bounce == BOUNCE_CYCLES && path != nullptr && kg->cycles != nullptr) {
+    painterly_filter_glossy(sd, kg->cycles->data.integrator.filter_glossy, path->min_ray_pdf);
+  }
   painterly_svm_collect(sd, svm, setup_N);
   return PainterlyHitMaterial{svm->lobes,
                               svm->closure,

@@ -26,8 +26,8 @@ The decision compares, per material, the ensemble of per-seed means of the spher
 
 - Painterly with ``bounce = cycles`` (16 seeds, 256 passes),
 - Painterly with ``bounce = smallpaint`` (16 seeds, 256 passes), and
-- Cycles (16 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian, Filter Glossy off
-  with blur_glossy 0 (CYCLES_RENDER_SCRIPT, this file only), Max Bounces 1),
+- Cycles (16 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian, Filter Glossy at
+  Blender's default 1.0 as both renderers, Max Bounces 1),
 
 by ``painterly_analysis.ensemble.decide`` at alpha 0.01 (a sign-flip test of each side's values
 about the Cycles ensemble mean, Holm-corrected). For ``bounce = cycles`` the Holm family is the five
@@ -76,15 +76,9 @@ def _load_module(name: str) -> ModuleType:
 glossy = _load_module("test_cycles_glossy")
 select = glossy.select
 
-# The Cycles render script of test_cycles_select.py with Filter Glossy off: ``blur_glossy = 0``
-# (scene.cycles.blur_glossy; Cycles' default 1.0 widens later-bounce glossy closures by
-# surface_shader.h:189-213, which biases furnace comparisons; SPEC §4, steward d4d76bf). The
-# replacement is made here, in this file only, so the other tests keep the add-on default.
-CYCLES_BLUR_ANCHOR = "    c.sample_clamp_direct = args.clamp\n"
-CYCLES_RENDER_SCRIPT = select.CYCLES_RENDER_SCRIPT.replace(
-    CYCLES_BLUR_ANCHOR, "    c.blur_glossy = 0.0\n" + CYCLES_BLUR_ANCHOR, 1
-)
-assert CYCLES_RENDER_SCRIPT.count("c.blur_glossy = 0.0") == 1
+# The Cycles render script of test_cycles_select.py, unchanged: Filter Glossy at Blender's default
+# 1.0, as the Painterly side (SPEC §6, "Filter Glossy and Caustics").
+CYCLES_RENDER_SCRIPT = select.CYCLES_RENDER_SCRIPT
 
 # The family-wise level of the decision (alpha = 0.01, as the other statistical tests).
 ALPHA = 0.01
@@ -120,9 +114,9 @@ GAP_KEYS = ("sheen.r0.3", "sheen.r0.7")
 HOLM_KEYS = [key for key in ALL_KEYS if key not in GAP_KEYS]
 GAP_REASON = (
     "Recorded gap E, not a tolerance: the sheen keys in bounce = cycles against Cycles with Filter "
-    "Glossy off (blur_glossy = 0, 16 seeds, sign-flip, alpha 0.01). sheen.r0.3: ratio 0.9880466, "
+    "Glossy at its default 1.0 (16 seeds, sign-flip, alpha 0.01). sheen.r0.3: ratio 0.9880466, "
     "p 3.05e-5, variance ratio 4.17; sheen.r0.7: ratio 0.9993504, p 3.05e-5, variance ratio 8.13. "
-    "Filter Glossy does not move them: the run with blur_glossy 1.0 gave the same ratios to seven "
+    "Filter Glossy does not move them: the run with blur_glossy 0 gave the same ratios to seven "
     "digits. The other five keys are not rejected. Offline probe (2): a Python port of the "
     "vendored bsdf_sheen.h (eval, sampler, LTC table of shader.tables) at cos 0.95 to 0.05 and "
     "roughness 0.3 and 0.7 gives the sampler's mean eval/pdf against the hemisphere integral of "

@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include "kernel/globals.h"
 #include "kernel/types.h"
@@ -45,6 +46,11 @@ struct PainterlyPathState {
   int glossy_bounce;       /* Glossy Depth: glossy and singular reflections. */
   int transmission_bounce; /* Transmission Depth. */
   int transparent_bounce;  /* Transparent Depth. */
+  /* Cycles' min_ray_pdf (kernel/integrator/path_state.h:62, shade_surface.h:609-613): the smallest
+   * pdf of the bounces so far, which Filter Glossy turns into the blur (V1X-LIGHTPATHS). FLT_MAX
+   * at the camera ray. Only bounce = cycles updates it (path.h); the Light Path node does not read
+   * it. */
+  float min_ray_pdf;
 };
 
 /* The state of a camera ray at depth 0: path_state_init_integrator
@@ -61,6 +67,7 @@ ccl_device_inline PainterlyPathState painterly_path_state_camera()
   state.glossy_bounce = 0;
   state.transmission_bounce = 0;
   state.transparent_bounce = 0;
+  state.min_ray_pdf = std::numeric_limits<float>::max();
   return state;
 }
 

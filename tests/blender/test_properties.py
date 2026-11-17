@@ -336,10 +336,13 @@ class FakePanel:
 
 def test_drawing_a_panel_shows_its_group_in_socket_order(addon: ModuleType) -> None:
     """Each panel draws its socket group in socket order, with split properties."""
+    # V1X-LIGHTPATHS: the Path panel does not draw the three core copies of Cycles' Light Paths
+    # (they are written from scene.cycles), and it draws those Cycles properties after its group.
+    hidden = ("filter_glossy", "caustics_reflective", "caustics_refractive")
     panel_extras = {
         "RENDER_PT_painterly_sampling": ["batch", "threads"],
         "RENDER_PT_painterly_brush": ["spiral_object"],
-        "RENDER_PT_painterly_path": [],
+        "RENDER_PT_painterly_path": ["blur_glossy", "caustics_reflective", "caustics_refractive"],
         "RENDER_PT_painterly_lights": [],
         "RENDER_PT_painterly_film": ["reference_scene"],
     }
@@ -349,10 +352,13 @@ def test_drawing_a_panel_shows_its_group_in_socket_order(addon: ModuleType) -> N
         panel = FakePanel()
         cls.draw(panel, bpy.context)
         assert panel.layout.use_property_split
+        group = [
+            name
+            for name in properties.SOCKET_GROUPS[cls.bl_label]
+            if not (cls.bl_label == "Path" and name in hidden)
+        ]
         assert panel.layout.properties == (
-            panel_prefix.get(cls.__name__, [])
-            + list(properties.SOCKET_GROUPS[cls.bl_label])
-            + panel_extras[cls.__name__]
+            panel_prefix.get(cls.__name__, []) + group + panel_extras[cls.__name__]
         ), cls.__name__
 
 
