@@ -30,7 +30,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ..properties import UNITS_BLENDER
+from ..properties import UNITS_BLENDER, UNITS_SMALLPAINT, effective_units
+from .decimal import decimal_value, decimal_vector
 from .geometry import SyncStats, _visible, object_key
 from .material import NO_WEIGHT, WarnOnce
 
@@ -264,12 +265,20 @@ def _add_ghost_sphere(
         spot: ``(axis, cos_half_angle, blend)`` for a spot, or ``None`` for a point light.
         emission: the sphere's emission, from :func:`light_emission`.
     """
-    centre = tuple(float(channel) for channel in matrix[:3, 3])
+    # Under smallpaint units the lamp is read as typed (SPEC §6, decimal_value): its centre and
+    # radius are the doubles of the decimals that name their float32s. Blender units keep the
+    # float32 reading, so no Blender-units golden moves.
+    if effective_units(settings) == UNITS_SMALLPAINT:
+        centre = decimal_vector(matrix[:3, 3])
+        radius = decimal_value(light.shadow_soft_size)
+    else:
+        centre = tuple(float(channel) for channel in matrix[:3, 3])
+        radius = float(light.shadow_soft_size)
     material = _emitter_material(scene_core, emission)
     ghost = bool(settings.ghost_lights and light.painterly.ghost)
     scene_core.add_sphere(
         centre,
-        float(light.shadow_soft_size),
+        radius,
         material,
         intersection="ghost" if ghost else "exact",
         object_id=object_id,

@@ -328,6 +328,39 @@ class OBJECT_PT_painterly(bpy.types.Panel):
             layout.label(text="Location and rotation are ignored; the normal and offset give it.")
 
 
+# Blender's point and spot light types (Light.type), the lights a ghost sphere is made of (SPEC §5).
+GHOST_LIGHT_TYPES = ("POINT", "SPOT")
+
+
+class DATA_PT_painterly_light(bpy.types.Panel):
+    """The Light-data panel of a point or spot light: its ghost flag (V1X-EXACT-04, SPEC §5).
+
+    The flag is ``light.painterly.ghost``. The scene's Ghost Lights switch must also be on for the
+    light to be a ghost sphere; the property's description says so as its tooltip.
+    """
+
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "data"
+    bl_label = "Painterly"
+    COMPAT_ENGINES = {"PAINTERLY"}
+
+    @classmethod
+    def poll(cls, context):
+        light = getattr(context, "light", None)
+        return (
+            context.engine in cls.COMPAT_ENGINES
+            and light is not None
+            and light.type in GHOST_LIGHT_TYPES
+        )
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.prop(context.light.painterly, "ghost")
+
+
 classes = (
     RENDER_PT_painterly_sampling,
     RENDER_PT_painterly_brush,
@@ -370,6 +403,9 @@ camera_classes = (DATA_PT_painterly_camera,)
 
 # The Object-properties panel of V1X-EXACT-02, registered with the others.
 object_classes = (OBJECT_PT_painterly,)
+
+# The panels of the Light properties (V1X-EXACT-04), registered after the render panels.
+light_data_classes = (DATA_PT_painterly_light,)
 
 # Blender's render panels that Painterly does not use, so it does not lend them to our engine.
 EXCLUDE_PANELS = {
@@ -420,7 +456,7 @@ def register() -> None:
         panel.COMPAT_ENGINES.add("PAINTERLY")
     getattr(bpy.types, PASSES_PARENT_PANEL).COMPAT_ENGINES.add("PAINTERLY")
 
-    for cls in classes + view_layer_classes + camera_classes + object_classes:
+    for cls in classes + view_layer_classes + camera_classes + object_classes + light_data_classes:
         register_class(cls)
 
 
@@ -428,7 +464,7 @@ def unregister() -> None:
     """Undo :func:`register`."""
     from bpy.utils import unregister_class
 
-    for cls in classes + view_layer_classes + camera_classes + object_classes:
+    for cls in classes + view_layer_classes + camera_classes + object_classes + light_data_classes:
         unregister_class(cls)
 
     for panel in get_panels():

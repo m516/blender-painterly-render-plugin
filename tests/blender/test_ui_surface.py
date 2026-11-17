@@ -911,3 +911,49 @@ def test_the_object_panel_draws_no_plane_settings_for_a_sphere(addon: ModuleType
         assert "plane_offset" not in [name for name, _ in records.properties]
     finally:
         _remove_object_and_mesh(obj, data)
+
+
+# --------------------------------------------------------------------------------------------
+# V1X-EXACT-04: the Light-data panel draws the ghost flag of a point or spot light.
+# --------------------------------------------------------------------------------------------
+
+
+def _draw_light_panel(light, engine: str = "PAINTERLY") -> Records | None:
+    """Draw the Light-data panel of ``light`` into a recording layout, or None if polled out."""
+    context = SimpleNamespace(engine=engine, light=light)
+    if not ui.DATA_PT_painterly_light.poll(context):
+        return None
+    panel = FakePanel()
+    ui.DATA_PT_painterly_light.draw(panel, context)
+    return panel.layout.records
+
+
+@pytest.mark.parametrize("kind", ["POINT", "SPOT"])
+def test_the_light_data_panel_draws_the_ghost_flag(addon: ModuleType, kind: str) -> None:
+    """A point or spot light's Light-data panel draws ``ghost``, the flag the tooltip describes."""
+    light = bpy.data.lights.new("EXACT-04 panel", kind)
+    try:
+        records = _draw_light_panel(light)
+        assert records is not None
+        assert [name for name, _ in records.properties] == ["ghost"]
+    finally:
+        bpy.data.lights.remove(light)
+
+
+def test_the_light_data_panel_is_not_drawn_for_other_lights(addon: ModuleType) -> None:
+    """A sun or area light has no ghost sphere, so the panel is polled out for it."""
+    for kind in ("SUN", "AREA"):
+        light = bpy.data.lights.new("EXACT-04 panel", kind)
+        try:
+            assert _draw_light_panel(light) is None
+        finally:
+            bpy.data.lights.remove(light)
+
+
+def test_the_light_data_panel_is_polled_out_of_other_engines(addon: ModuleType) -> None:
+    """The panel belongs to the engine: another engine's Light tab does not show it."""
+    light = bpy.data.lights.new("EXACT-04 panel", "POINT")
+    try:
+        assert _draw_light_panel(light, engine="BLENDER_EEVEE") is None
+    finally:
+        bpy.data.lights.remove(light)
