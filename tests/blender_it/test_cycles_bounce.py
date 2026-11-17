@@ -4,7 +4,8 @@
 
 The scene and the decision are those of experiment 015
 (``experiments/015-2026-11-04-cycles-bounce``): its Cornell box rebuilt by its ``make_scene.py``,
-its eight keys and eroded masks, and its Cycles settings (``exp_config``). The test renders the
+its eight keys and eroded masks, and its Cycles settings (``exp_config``), except the pixel
+footprint, which is the matched one of SPEC §7 (experiment 021; see below). The test renders the
 core with ``bounce = cycles`` (no prototype environment variable) and compares its ensemble of
 per-key means with an ensemble of Cycles renders by
 ``painterly_analysis.ensemble.compare_ensembles`` at alpha 0.01, Holm-corrected over the keys.
@@ -59,7 +60,8 @@ MASK_LABEL_SEED = 1
 # integrator knobs the experiment does not set keep their defaults.
 
 # The embedded Blender script that renders Painterly with the knobs of experiment 015 (its
-# render_painterly.py), plus the bounce knob, which that script does not set. It is written into
+# render_painterly.py), plus the bounce knob and the jitter (the matched footprint), which that
+# script does not set. It is written into
 # the test's tmp directory and run by the same Blender as the experiment's scripts.
 PAINTERLY_RENDER_SCRIPT = '''\
 """Render one .blend through the installed Painterly extension, one render per seed (embedded)."""
@@ -88,6 +90,7 @@ def parse_args():
     parser.add_argument("--spiral-frame", type=str, required=True)
     parser.add_argument("--units", type=str, required=True)
     parser.add_argument("--bounce", type=str, required=True)
+    parser.add_argument("--jitter", type=float, required=True)
     parser.add_argument("--resolution", type=int, required=True)
     return parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 
@@ -117,6 +120,7 @@ def main():
     s.seed_per_frame = False
     s.threads = args.threads
     s.bounce = args.bounce
+    s.jitter = args.jitter
     for seed in seeds:
         stem = args.out_dir / f"seed-{seed:02d}"
         if stem.with_suffix(".npy").exists():
@@ -156,6 +160,14 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
 
 # The experiment's pre-registered constants (resolution, Cycles, the masks, the keys, Painterly).
 cfg = _load_by_path("exp_config", EXPERIMENT / "exp_config.py")
+# The matched pixel footprint of every statistical comparison (SPEC §7, experiment 021), as in
+# test_cycles_select.py: Painterly's jitter is 0.5/F (the whole pixel), and Cycles' pixel filter is
+# a box of width 1 px. render_cycles.py takes the filter as arguments, so the test passes these to
+# the experiment's script; the experiment's own defaults (Gaussian 1.5) are not changed, and the
+# mask render keeps them.
+PAINTERLY_JITTER = 0.5 / cfg.RESOLUTION
+CYCLES_FILTER_TYPE = "BOX"
+CYCLES_FILTER_WIDTH = 1.0
 
 
 def _require_blender() -> Path:
@@ -330,6 +342,10 @@ def test_cycles_bounce_matches_cycles_and_smallpaint_does_not(tmp_path: Path) ->
             str(cycles_dir),
             "--seeds",
             _seeds(ENSEMBLE_SIZE),
+            "--filter-width",
+            str(CYCLES_FILTER_WIDTH),
+            "--filter-type",
+            CYCLES_FILTER_TYPE,
         ],
         env,
         "Cycles renders",
@@ -372,6 +388,8 @@ def test_cycles_bounce_matches_cycles_and_smallpaint_does_not(tmp_path: Path) ->
                 cfg.PAINTERLY_UNITS,
                 "--bounce",
                 bounce,
+                "--jitter",
+                repr(PAINTERLY_JITTER),
                 "--resolution",
                 str(cfg.RESOLUTION),
             ],

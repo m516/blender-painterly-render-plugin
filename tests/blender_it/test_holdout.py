@@ -55,6 +55,10 @@ ALPHA = helpers.ALPHA
 ENSEMBLE_SIZE = helpers.ENSEMBLE_SIZE
 BOUNCE_CYCLES = helpers.BOUNCE_CYCLES
 PAINTERLY_RENDER_SCRIPT = helpers.PAINTERLY_RENDER_SCRIPT
+# The matched pixel footprint (SPEC §7, experiment 021), from test_cycles_bounce.py.
+PAINTERLY_JITTER = helpers.PAINTERLY_JITTER
+CYCLES_FILTER_TYPE = helpers.CYCLES_FILTER_TYPE
+CYCLES_FILTER_WIDTH = helpers.CYCLES_FILTER_WIDTH
 
 # The three keys, and their eroded masks in pixels (rows, columns) of the 500 x 500 render. The
 # planes cover columns 50..150, 200..300 and 350..450 and rows 200..300; each mask is the plane
@@ -282,6 +286,10 @@ def test_holdout_and_eevee_only_nodes_match_cycles(tmp_path: Path) -> None:
             helpers._seeds(ENSEMBLE_SIZE),
             "--samples",
             str(HOLDOUT_CYCLES_SAMPLES),
+            "--filter-width",
+            str(CYCLES_FILTER_WIDTH),
+            "--filter-type",
+            CYCLES_FILTER_TYPE,
         ],
         env,
         "Cycles renders",
@@ -318,6 +326,8 @@ def test_holdout_and_eevee_only_nodes_match_cycles(tmp_path: Path) -> None:
             cfg.PAINTERLY_UNITS,
             "--bounce",
             BOUNCE_CYCLES,
+            "--jitter",
+            repr(PAINTERLY_JITTER),
             "--resolution",
             str(cfg.RESOLUTION),
         ],

@@ -64,8 +64,11 @@ CYCLES_SAMPLES = 512
 CYCLES_MAX_BOUNCES = 4
 CYCLES_TRANSPARENT_MAX_BOUNCES = 8
 CYCLES_CLAMP = 0.0
-CYCLES_FILTER_TYPE = "GAUSSIAN"
-CYCLES_FILTER_WIDTH = 1.5
+# The matched pixel footprint (SPEC §7, experiment 021), as in test_cycles_select.py: Painterly's
+# jitter is 0.5/F (the whole pixel) and Cycles' pixel filter is a box of width 1 px.
+PAINTERLY_JITTER = 0.5 / RESOLUTION
+CYCLES_FILTER_TYPE = "BOX"
+CYCLES_FILTER_WIDTH = 1.0
 
 # The embedded Blender script that builds the scene and saves it as a .blend. It runs in the same
 # Blender as the renders, with --factory-startup.
@@ -288,6 +291,7 @@ def parse_args():
     parser.add_argument("--spiral-frame", type=str, required=True)
     parser.add_argument("--units", type=str, required=True)
     parser.add_argument("--bounce", type=str, required=True)
+    parser.add_argument("--jitter", type=float, required=True)
     parser.add_argument("--resolution", type=int, required=True)
     return parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 
@@ -318,6 +322,7 @@ def main():
     s.seed_per_frame = False
     s.threads = args.threads
     s.bounce = args.bounce
+    s.jitter = args.jitter
     for seed in seeds:
         stem = args.out_dir / f"seed-{seed:02d}"
         if stem.with_suffix(".npy").exists():
@@ -540,6 +545,8 @@ def ensembles(tmp_path_factory: pytest.TempPathFactory) -> dict:
                 UNITS,
                 "--bounce",
                 bounce,
+                "--jitter",
+                repr(PAINTERLY_JITTER),
                 "--resolution",
                 str(RESOLUTION),
             ],

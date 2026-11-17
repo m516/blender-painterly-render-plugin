@@ -25,9 +25,10 @@ Deviations from the card, recorded here so the reader can check them:
 - The resolution is experiment 015's 500 x 500 (``cfg.RESOLUTION``): ``render_cycles.py`` forces
   it, so the Painterly renders use it too.
 
-Everything else is the experiment 015 procedure: its Cycles settings (``exp_config``), its
-``render_cycles.py``, its eroded-mask keys, and ``PAINTERLY_RENDER_SCRIPT`` (the render script of
-``test_cycles_bounce.py``, loaded by path). The ensembles are ``ENSEMBLE_SIZE`` renders on each side
+Everything else is the experiment 015 procedure: its Cycles settings (``exp_config``, except the
+matched pixel footprint of SPEC §7, experiment 021), its ``render_cycles.py``, its eroded-mask
+keys, and ``PAINTERLY_RENDER_SCRIPT`` (the render script of ``test_cycles_bounce.py``, loaded by
+path). The ensembles are ``ENSEMBLE_SIZE`` renders on each side
 (seeds 1 to 8), with Painterly at ``PASSES_MAIN`` passes and Cycles at 512 samples, Clamp 0.
 
 It is slow, marked ``slow``, and skips exactly as the other Blender tests do (``BLENDER`` unset, or
@@ -213,6 +214,11 @@ cb = _load_by_path("test_cycles_bounce", CYCLE_TEST)
 cfg = cb.cfg
 # The side of the square render: experiment 015's, which render_cycles.py forces.
 RESOLUTION = cfg.RESOLUTION
+# The matched pixel footprint (SPEC §7, experiment 021), from test_cycles_bounce.py: Painterly's
+# jitter 0.5/F and Cycles' box of width 1 px. The mask render keeps the experiment's filter.
+PAINTERLY_JITTER = cb.PAINTERLY_JITTER
+CYCLES_FILTER_TYPE = cb.CYCLES_FILTER_TYPE
+CYCLES_FILTER_WIDTH = cb.CYCLES_FILTER_WIDTH
 
 
 def _erode(mask: np.ndarray) -> np.ndarray:
@@ -334,13 +340,13 @@ def test_lobe_normal_matches_cycles_and_power_rejects_the_untilted(tmp_path: Pat
             "--samples",
             str(cfg.CYCLES_SAMPLES),
             "--filter-width",
-            str(cfg.CYCLES_FILTER_WIDTH),
+            str(CYCLES_FILTER_WIDTH),
             "--max-bounces",
             str(cfg.CYCLES_MAX_BOUNCES),
             "--clamp",
             str(cfg.CYCLES_CLAMP),
             "--filter-type",
-            cfg.CYCLES_FILTER_TYPE,
+            CYCLES_FILTER_TYPE,
         ],
         env,
         "Cycles renders (tilted)",
@@ -384,6 +390,8 @@ def test_lobe_normal_matches_cycles_and_power_rejects_the_untilted(tmp_path: Pat
                 cfg.PAINTERLY_UNITS,
                 "--bounce",
                 BOUNCE,
+                "--jitter",
+                repr(PAINTERLY_JITTER),
                 "--resolution",
                 str(RESOLUTION),
             ],

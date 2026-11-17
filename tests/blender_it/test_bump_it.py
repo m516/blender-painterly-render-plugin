@@ -93,6 +93,12 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
 
 # The experiment's pre-registered Painterly and Cycles settings (passes, chain, samples, clamp).
 cfg = _load_by_path("exp_config", EXPERIMENT / "exp_config.py")
+# The matched pixel footprint (SPEC §7, experiment 021; as test_cycles_select.py): Painterly's
+# jitter is 0.5/F (the whole pixel) and Cycles' pixel filter is a box of width 1 px. This test sets
+# the filter itself (Blender's default is a Blackman-Harris of width 1.5), so both are in settings.
+PAINTERLY_JITTER = 0.5 / RESOLUTION
+CYCLES_FILTER_TYPE = "BOX"
+CYCLES_FILTER_WIDTH = 1.0
 
 
 # The embedded Blender script: builds the scene (`build`) or renders one of its .blend files through
@@ -238,11 +244,14 @@ def render(args):
         knobs.seed_per_frame = False
         knobs.threads = settings["threads"]
         knobs.bounce = settings["bounce"]
+        knobs.jitter = settings["jitter"]
     else:
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
         scene.cycles.samples = settings["samples"]
         scene.cycles.use_denoising = False
+        scene.cycles.pixel_filter_type = settings["filter_type"]
+        scene.cycles.filter_width = settings["filter_width"]
         scene.cycles.sample_clamp_direct = settings["clamp"]
         scene.cycles.sample_clamp_indirect = settings["clamp"]
     for seed in [int(s) for s in args.seeds.split(",")]:
@@ -466,6 +475,9 @@ def test_bump_matches_cycles_and_the_flat_control_differs(tmp_path: Path) -> Non
         "spiral_frame": cfg.PAINTERLY_SPIRAL_FRAME,
         "units": cfg.PAINTERLY_UNITS,
         "bounce": BOUNCE_CYCLES,
+        "jitter": PAINTERLY_JITTER,
+        "filter_type": CYCLES_FILTER_TYPE,
+        "filter_width": CYCLES_FILTER_WIDTH,
     }
     keys: dict[str, list[dict[str, float]]] = {}
     seconds: dict[str, float] = {}

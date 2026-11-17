@@ -89,10 +89,12 @@ RESOLUTION = 128
 ORTHO_SCALE = 2.4
 # The keys are means over the pixels whose centres lie within this half-width of the centre.
 INTERIOR_HALF = 0.8
-# Cycles at experiment 015's settings: samples, the Gaussian filter of its runs, no clamp.
+# Cycles at experiment 015's samples and no clamp, with the matched pixel footprint (SPEC §7,
+# experiment 021; as test_cycles_select.py): a box of width 1 px, and Painterly's jitter 0.5/F.
 CYCLES_SAMPLES = 512
-CYCLES_FILTER_TYPE = "GAUSSIAN"
-CYCLES_FILTER_WIDTH = 1.5
+CYCLES_FILTER_TYPE = "BOX"
+CYCLES_FILTER_WIDTH = 1.0
+PAINTERLY_JITTER = 0.5 / RESOLUTION
 CYCLES_MAX_BOUNCES = 128
 CYCLES_CLAMP = 0.0
 # Painterly at experiment 015's settings (the same as test_normal_map_it.py).
@@ -564,6 +566,8 @@ def test_displacement_as_bump_matches_cycles_and_the_flat_control_is_seen(tmp_pa
                 PAINTERLY_UNITS,
                 "--bounce",
                 BOUNCE_CYCLES,
+                "--jitter",
+                repr(PAINTERLY_JITTER),
                 "--resolution",
                 str(RESOLUTION),
             ],
