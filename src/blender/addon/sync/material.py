@@ -35,6 +35,7 @@ from .image import begin_sync
 from .shader.export import (
     animated_image_messages,
     batch_19_messages,
+    deferred_closure_messages,
     export_material,
     tiled_image_messages,
     unprovided_output_messages,
@@ -342,6 +343,7 @@ class MaterialTable:
         tree = None if material is None else material.node_tree
         if tree is None or tree.get_output_node(CYCLES_TARGET) is None:
             return None
+        flat = None
         try:
             flat = flatten_tree(tree)
             pending = tiled_image_messages(flat, self.images)
@@ -356,12 +358,22 @@ class MaterialTable:
             index = export_material(self._scene, flat, self.images)
         except (PainterlyUnsupportedNode, PainterlyUnknownNode) as error:
             self._record(fallback_message(error, f"material {material.name!r}"))
+            # The v2 closures warn whether or not the graph exports (D10): a hair node has no row,
+            # so its material takes the constant fallback, and the warning still applies.
+            if flat is not None:
+                self._record_deferred(flat, material)
             return None
         for message in pending:
             self._record(message)
         for message in batch_19_messages(flat, material.name, material.displacement_method):
             self._record(message)
+        self._record_deferred(flat, material)
         return index
+
+    def _record_deferred(self, flat, material) -> None:
+        """Record the v2 closure warnings of one material (:func:`deferred_closure_messages`)."""
+        for message in deferred_closure_messages(flat, material.name):
+            self._record(message)
 
     def _record(self, message: str) -> None:
         """Keep one sync message in the stats (or the table, with no stats) and warn once.
