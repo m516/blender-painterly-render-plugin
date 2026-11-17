@@ -4,8 +4,8 @@ wheelver).
 The bug this guards: every build of the wheel had one name, so Blender kept the first
 ``_painterly.abi3.so`` it unpacked in the shared extension site-packages and ran a new add-on
 against
-it. This test builds two real wheels from two source states, installs the first zip and then the
-second
+it. This test builds two real wheels of one source tree (the second with the build-id override),
+installs the first zip and then the second
 into one isolated Blender profile, and checks three things:
 
 - the profile's ``_painterly`` is the second build's (its ``version_info()["version"]``);
@@ -15,11 +15,11 @@ into one isolated Blender profile, and checks three things:
 The stale case: the first build's ``.so`` put back over the second build's shows the notice of
 ``painterly.build_check`` and registers no engine, with no traceback.
 
-The second source state is the tree with one comment appended to ``src/blender/python.cpp``; the
-file
-is restored in a ``finally`` and its mtime refreshed. The test is slow (two wheel builds, Blender
-runs)
-and skips without ``$BLENDER``.
+The second build is the same source tree with the build-time override
+``PAINTERLY_BUILD_ID_SUFFIX`` set (tools/wheel_version.py). No source file is edited, so a crash
+leaves the tree clean and a concurrent build never sees a changed source. The override changes the
+version the native module reports, and the test checks that. The test is slow (two wheel builds,
+Blender runs) and skips without ``$BLENDER``.
 """
 
 from __future__ import annotations
@@ -37,13 +37,11 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUILD_TOOL = REPO_ROOT / "tools" / "build_extension.py"
-PYTHON_CPP = REPO_ROOT / "src" / "blender" / "python.cpp"
-# The second source state: one comment at the end of python.cpp, so only that file recompiles.
-CHANGED_SOURCE_NOTE = (
-    b"\n// wheelver integration test: a second source state for the second build.\n"
-)
 DEV_MODE = "dev"
 MODE_ENV = "PAINTERLY_WHEEL_VERSION"
+# The second build's override of the local version label (tools/wheel_version.py).
+SUFFIX_ENV = "PAINTERLY_BUILD_ID_SUFFIX"
+SECOND_SUFFIX = "b"
 # The profile's Python environment for extension wheels (Blender 5.2's Python 3.13, see the add-on
 # docs).
 SITE_PACKAGES = Path("extensions") / ".local" / "lib" / "python3.13" / "site-packages"
@@ -99,27 +97,32 @@ def _run(cmd: list[str], env: dict[str, str], what: str) -> subprocess.Completed
     return proc
 
 
-def _build_wheel(out_dir: Path) -> Path:
+def _build_wheel(out_dir: Path, suffix: str = "") -> Path:
     """Build the painterly-core wheel of the current source state, as ``build_extension`` does.
 
-    The development rule (tools/wheel_version.py) names it; the in-process backend is the project's
-    own.
+    The development rule (tools/wheel_version.py) names it, with ``suffix`` as the build-time
+    override when it is not empty; the in-process backend is the project's own.
     """
     import scikit_build_core.build as backend
 
     out_dir.mkdir(parents=True)
     previous_cwd = Path.cwd()
-    previous_mode = os.environ.get(MODE_ENV)
+    previous = {name: os.environ.get(name) for name in (MODE_ENV, SUFFIX_ENV)}
     os.environ[MODE_ENV] = DEV_MODE
+    if suffix:
+        os.environ[SUFFIX_ENV] = suffix
+    else:
+        os.environ.pop(SUFFIX_ENV, None)
     os.chdir(REPO_ROOT)
     try:
         backend.build_wheel(str(out_dir))
     finally:
         os.chdir(previous_cwd)
-        if previous_mode is None:
-            os.environ.pop(MODE_ENV, None)
-        else:
-            os.environ[MODE_ENV] = previous_mode
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
     wheels = sorted(out_dir.glob("painterly_core-*.whl"), key=lambda path: path.stat().st_mtime)
     assert wheels, f"the backend wrote no wheel to {out_dir}"
     return wheels[-1]
@@ -145,18 +148,15 @@ def _version_of(wheel: Path) -> str:
 
 @pytest.fixture(scope="module")
 def builds(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    """Two wheels from two source states, and the zips of each; built once for the module."""
+    """Two wheels of one source tree, the second with the build-id override; and the zips of each.
+
+    Built once for the module.
+    """
     blender = _blender()
     root = tmp_path_factory.mktemp("wheelver")
     wheel_a = _build_wheel(root / "a-wheel")
     zip_a = _zip_for(blender, wheel_a, root / "a")
-    original = PYTHON_CPP.read_bytes()
-    try:
-        PYTHON_CPP.write_bytes(original + CHANGED_SOURCE_NOTE)
-        wheel_b = _build_wheel(root / "b-wheel")
-    finally:
-        PYTHON_CPP.write_bytes(original)
-        os.utime(PYTHON_CPP, None)
+    wheel_b = _build_wheel(root / "b-wheel", suffix=SECOND_SUFFIX)
     zip_b = _zip_for(blender, wheel_b, root / "b")
     return {
         "blender": blender,
@@ -238,7 +238,8 @@ def test_a_newer_zip_replaces_the_native_module(builds: dict[str, Path]) -> None
     blender = builds["blender"]
     version_a = _version_of(builds["wheel_a"])
     version_b = _version_of(builds["wheel_b"])
-    assert version_a != version_b, "two source states must give two wheel versions"
+    assert version_a != version_b, "the build-id override must give a second wheel version"
+    assert version_b.endswith(f".{SECOND_SUFFIX}"), version_b
 
     env = _profile(builds["root"], "profile-ab")
     _install(blender, env, builds["zip_a"])

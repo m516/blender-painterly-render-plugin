@@ -23,7 +23,10 @@ Rule, with ``base`` the release version (the ``base`` of the ``wheel_version`` e
   below), the local label gains ``.d{digest}``: the first 8 hex digits of a SHA-256 over the path
   and
   bytes of every input file, so two different working trees never share a version. Without git,
-  ``{base}.dev0+nogit.d{digest}``.
+  ``{base}.dev0+nogit.d{digest}``. When the environment variable ``PAINTERLY_BUILD_ID_SUFFIX`` is
+  set (lowercase letters and digits only, for example ``b``), the label gains ``.{suffix}`` at its
+  end: a build-time override that gives one source state a second name, with no edit to any
+  source file. It is read in ``dev`` mode only; ``release`` ignores it.
 
 ``tools/build_extension.py`` sets ``dev`` for the extension's wheel, so the extension's wheel is
 never
@@ -53,6 +56,10 @@ MODE_ENV = "PAINTERLY_WHEEL_VERSION"
 RELEASE = "release"
 DEV = "dev"
 MODES: tuple[str, ...] = (RELEASE, DEV)
+# The build-time override of a development build's local label (dev mode only). Lowercase letters
+# and digits, so the label stays a valid PEP 440 local version segment.
+SUFFIX_ENV = "PAINTERLY_BUILD_ID_SUFFIX"
+SUFFIX_PATTERN = re.compile(r"[0-9a-z]+")
 # What a development build depends on: the wheel's C++ and CMake sources, the vendored Cycles, the
 # build metadata and this rule. Anything else (docs, tests, the add-on's Python) cannot change the
 # native module, and the add-on's stamp is the same version as the wheel that carries it.
@@ -117,32 +124,51 @@ def _digest(root: Path, files: list[str]) -> str:
     return hasher.hexdigest()[:DIGEST_LENGTH]
 
 
-def dev_version(base: str, root: Path = REPO_ROOT) -> str:
-    """The development version of ``base`` for the source state of ``root`` (the rule above)."""
+def build_suffix(environ: Mapping[str, str] | None = None) -> str:
+    """The ``PAINTERLY_BUILD_ID_SUFFIX`` override, or ``""`` when it is unset or empty.
+
+    Raises:
+        ValueError: if the variable is set to anything but lowercase letters and digits.
+    """
+    env = os.environ if environ is None else environ
+    suffix = env.get(SUFFIX_ENV, "")
+    if suffix and not SUFFIX_PATTERN.fullmatch(suffix):
+        raise ValueError(f"{SUFFIX_ENV} must be lowercase letters and digits, not {suffix!r}")
+    return suffix
+
+
+def dev_version(base: str, root: Path = REPO_ROOT, suffix: str = "") -> str:
+    """The development version of ``base`` for the source state of ``root`` (the rule above).
+
+    ``suffix`` is appended to the local label as ``.{suffix}`` when it is not empty.
+    """
+    extra = f".{suffix}" if suffix else ""
     head_count = _git(root, "rev-list", "--count", "HEAD")
     head_sha = _git(root, "rev-parse", f"--short={SHA_LENGTH}", "HEAD")
     files = _input_files(root)
     if head_count is None or head_sha is None:
-        return f"{base}.dev0+nogit.d{_digest(root, files)}"
+        return f"{base}.dev0+nogit.d{_digest(root, files)}{extra}"
     label = f"g{head_sha.strip()}"
     dirty = _git(root, "status", "--porcelain", "--", *INPUTS)
     if dirty is None or dirty.strip():
         label += f".d{_digest(root, files)}"
-    return f"{base}.dev{int(head_count.strip())}+{label}"
+    return f"{base}.dev{int(head_count.strip())}+{label}{extra}"
 
 
 def wheel_version(base: str, mode: str | None = None, root: Path = REPO_ROOT) -> str:
     """The version of the wheel for ``mode`` (``release`` or ``dev``; ``None`` reads the
     environment).
 
+    The build suffix (``PAINTERLY_BUILD_ID_SUFFIX``) is read in ``dev`` mode only.
+
     Raises:
-        ValueError: if the mode is neither ``release`` nor ``dev``.
+        ValueError: if the mode is neither ``release`` nor ``dev``, or the suffix is malformed.
     """
     chosen = os.environ.get(MODE_ENV, RELEASE) if mode is None else mode
     if chosen == RELEASE:
         return base
     if chosen == DEV:
-        return dev_version(base, root)
+        return dev_version(base, root, build_suffix())
     raise ValueError(f"{MODE_ENV} must be one of {MODES}, not {chosen!r}")
 
 

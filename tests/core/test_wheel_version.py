@@ -3,7 +3,9 @@
 Two source states must give two wheel filenames, so that Blender unpacks the new wheel instead of
 keeping the old one of the same name (wheel_manager.py, apply_action). A release build keeps the
 plain
-version. The stamp test checks that the staged add-on carries the version of the wheel it bundles.
+version. The build-id override (``PAINTERLY_BUILD_ID_SUFFIX``) adds a suffix to the development
+version and never to the release one. The stamp test checks that the staged add-on carries the
+version of the wheel it bundles.
 
 Each git test builds its own throwaway repository in ``tmp_path``; the tests do not touch this one.
 """
@@ -34,6 +36,13 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
 
 wheel_version = _load_by_path("wheel_version", REPO_ROOT / "tools" / "wheel_version.py")
 build_extension = _load_by_path("build_extension", REPO_ROOT / "tools" / "build_extension.py")
+
+
+@pytest.fixture(autouse=True)
+def _no_build_suffix_from_the_shell(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A suffix exported in the shell must not change the tests' expected versions."""
+    monkeypatch.delenv(wheel_version.SUFFIX_ENV, raising=False)
+
 
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "test",
@@ -136,6 +145,61 @@ def test_a_tree_without_git_gets_a_digest_version(tmp_path: Path) -> None:
     (root / "src" / "module.cpp").write_text("int a = 2;\n", encoding="utf-8")
     second = wheel_version.wheel_version(BASE, "dev", root)
     assert first.startswith(f"{BASE}.dev0+nogit.d") and first != second
+
+
+def test_the_build_suffix_changes_the_dev_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The override appends its suffix to the local label: one source state, two names."""
+    repo = _make_repo(tmp_path / "repo")
+    plain = wheel_version.wheel_version(BASE, "dev", repo)
+    monkeypatch.setenv(wheel_version.SUFFIX_ENV, "b")
+    suffixed = wheel_version.wheel_version(BASE, "dev", repo)
+    assert suffixed == f"{plain}.b"
+    assert wheel_version.DEV_VERSION.match(suffixed)
+    assert suffixed.split("+", 1)[0] == plain.split("+", 1)[0]
+
+
+def test_the_build_suffix_applies_without_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "archive"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "module.cpp").write_text("int a = 1;\n", encoding="utf-8")
+    monkeypatch.setenv(wheel_version.SUFFIX_ENV, "x9")
+    version = wheel_version.wheel_version(BASE, "dev", root)
+    assert version.startswith(f"{BASE}.dev0+nogit.d") and version.endswith(".x9")
+
+
+def test_release_mode_ignores_the_build_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A release build keeps the plain version even when the override is set."""
+    repo = _make_repo(tmp_path / "repo")
+    monkeypatch.setenv(wheel_version.SUFFIX_ENV, "b")
+    assert wheel_version.wheel_version(BASE, "release", repo) == BASE
+    monkeypatch.setenv(wheel_version.MODE_ENV, "release")
+    assert wheel_version.wheel_version(BASE, root=repo) == BASE
+
+
+def test_an_empty_build_suffix_is_no_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _make_repo(tmp_path / "repo")
+    plain = wheel_version.wheel_version(BASE, "dev", repo)
+    monkeypatch.setenv(wheel_version.SUFFIX_ENV, "")
+    assert wheel_version.wheel_version(BASE, "dev", repo) == plain
+
+
+@pytest.mark.parametrize("bad", ["B", "b-1", "b.c", "b+c", " b"])
+def test_a_malformed_build_suffix_is_refused(
+    bad: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The suffix must be a valid local version segment: lowercase letters and digits."""
+    repo = _make_repo(tmp_path / "repo")
+    monkeypatch.setenv(wheel_version.SUFFIX_ENV, bad)
+    with pytest.raises(ValueError, match="PAINTERLY_BUILD_ID_SUFFIX"):
+        wheel_version.wheel_version(BASE, "dev", repo)
 
 
 def test_dynamic_metadata_returns_the_version_field(monkeypatch: pytest.MonkeyPatch) -> None:
