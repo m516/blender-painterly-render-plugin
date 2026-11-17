@@ -93,6 +93,33 @@ class FlattenedTree:
     output_idname: str  # "ShaderNodeOutputMaterial" or "ShaderNodeOutputWorld"
 
 
+def reached_nodes(tree: FlattenedTree) -> frozenset[int]:
+    """The indices of the graph nodes the output reaches, walking links backwards from it.
+
+    This is the reachability that Cycles' ``ShaderGraph::clean`` applies
+    (``scene/shader_graph.cpp:801-860``): a node that no chain of links leads from to the output is
+    removed, unchecked, before the graph is compiled. Every consumer of a flat graph (the export and
+    its warnings) takes its nodes from this set.
+
+    Args:
+        tree: a flat graph, from :func:`flatten_tree`.
+
+    Returns:
+        The indices into ``tree.nodes`` of the nodes with a link path to :data:`OUTPUT_NODE`.
+    """
+    sources: dict[int, list[int]] = {}
+    for link in tree.links:
+        sources.setdefault(link.to_node, []).append(link.from_node)
+    reached: set[int] = set()
+    pending = list(sources.get(OUTPUT_NODE, []))
+    while pending:
+        index = pending.pop()
+        if index not in reached:
+            reached.add(index)
+            pending.extend(sources.get(index, []))
+    return frozenset(reached)
+
+
 def zone_of(node: bpy.types.Node) -> str | None:
     """Return the zone a node belongs to, or ``None`` for an ordinary node (rule 5, report R8).
 

@@ -582,9 +582,9 @@ def test_a_material_with_no_cycles_output_is_black(lights_scene) -> None:
 def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
     """A Principled Base Color fed by a node warns naming the input, and the default is used.
 
-    Batch 11 gives Principled a row, so the material's fallback is caused by an unlinked Light Path
-    (no row in any batch): the export walks every node, so B8's fallback comes first, then the
-    constant mapper's linked-input warning, as in T5.3.
+    Batch 11 gives Principled a row, so the material's fallback is caused by a Light Path (no row
+    in any batch) whose Is Camera Ray feeds the Roughness, so the output reaches it. B8's fallback
+    comes first, then the constant mapper's linked-input warning, as in T5.3.
     """
     material = bpy.data.materials.new("T5.3 linked base")
     tree = material.node_tree
@@ -594,6 +594,7 @@ def test_a_linked_input_warns_once_and_uses_its_default(lights_scene) -> None:
     tree.links.new(rgb_node.outputs["Color"], principled.inputs["Base Color"])
     light_path = tree.nodes.new("ShaderNodeLightPath")
     light_path.name = "lightpath"
+    tree.links.new(light_path.outputs["Is Camera Ray"], principled.inputs["Roughness"])
     messages: list[str] = []
     scene_core = RecordingScene()
 

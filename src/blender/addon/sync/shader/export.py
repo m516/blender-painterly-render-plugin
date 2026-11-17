@@ -6,6 +6,10 @@
 ``(nodes, links)`` that ``Scene.add_shader`` takes (B6, BRIEF.md:200-202). It follows Cycles'
 ``add_nodes_inlined`` (``intern/cycles/blender/shader.cpp:1334-1523``) on the flat graph:
 
+- only the nodes the output reaches are exported, as Cycles' ``ShaderGraph::clean`` removes the
+  others (``intern/cycles/scene/shader_graph.cpp:801-860``): an unreached node is dropped without a
+  row check, so an unknown node that feeds nothing does not raise
+  (see :func:`~sync.shader.flatten.reached_nodes`);
 - a node is exported as ``(Cycles type name, parameters, linkable input defaults)``: the parameters
   come from the row's getter, and each unlinked, available, non-closure input whose socket has a
   Cycles name gives one default (``shader.cpp:1461-1478``); a row with a ``cycles_class`` getter
@@ -28,7 +32,7 @@ import os
 from typing import TYPE_CHECKING, Final
 
 from ..image import TILED_SOURCE, export_image
-from .flatten import OUTPUT_NODE, FlattenedTree
+from .flatten import OUTPUT_NODE, FlattenedTree, reached_nodes
 from .node_table import (
     CYCLES_OUTPUT,
     NODE_TABLE,
@@ -121,18 +125,21 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
             :func:`~sync.shader.flatten.flatten_tree`.
 
     Returns:
-        ``(nodes, links)`` in the flattened order. A node of an output row is dropped with its
-        links; a link whose socket has no Cycles name in its row is dropped, and so is a link from
-        an output that Painterly does not provide
-        (:data:`~sync.shader.node_table.UNPROVIDED_OUTPUTS`).
+        ``(nodes, links)`` in the flattened order. A node the output does not reach is dropped
+        without a check (Cycles' clean), and so is a node of an output row, with its links; a link
+        whose socket has no Cycles name in its row is dropped, and so is a link from an output that
+        Painterly does not provide (:data:`~sync.shader.node_table.UNPROVIDED_OUTPUTS`).
 
     Raises:
-        PainterlyUnknownNode: a node whose type has no row in
+        PainterlyUnknownNode: a reached node whose type has no row in
             :data:`~sync.shader.node_table.NODE_TABLE`; its ``node_name`` is the node's name.
     """
+    reached = reached_nodes(tree)
     nodes: list[NodeSpec] = []
     new_index: dict[int, int] = {}
     for index, flat_node in enumerate(tree.nodes):
+        if index not in reached:
+            continue
         row = NODE_TABLE.get(flat_node.idname)
         if row is None:
             raise PainterlyUnknownNode(flat_node.name, flat_node.idname)
@@ -223,7 +230,10 @@ def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
     """
     messages: list[str] = []
     named: set[tuple[str, str]] = set()
+    reached = reached_nodes(tree)
     for link in tree.links:
+        if link.from_node not in reached:
+            continue
         flat_node = tree.nodes[link.from_node]
         kind = (flat_node.idname, link.from_socket)
         reason = UNPROVIDED_OUTPUTS.get(kind)
@@ -352,9 +362,10 @@ UNSYNCED_INSTANCER_UV_MESSAGE = (
 def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
     """The warnings for the attribute lookups of ``tree`` that the core cannot answer (V1X-N20).
 
-    A node is checked only when one of its outputs is linked, because Cycles compiles an Attribute
-    or UV Map node's lookup only then (AttributeNode::compile, UVMapNode::compile). The node is
-    still exported as Cycles compiles it; this only says that it reads zero where Cycles may not.
+    A node is checked only when the output reaches it, because Cycles compiles an Attribute or UV
+    Map node's lookup only then (AttributeNode::compile, UVMapNode::compile; the others are removed
+    by ``ShaderGraph::clean``). The node is still exported as Cycles compiles it; this only says
+    that it reads zero where Cycles may not.
 
     Args:
         tree: the flattened tree of a material.
@@ -362,10 +373,10 @@ def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
     Returns:
         One message per such node, in node order, each naming the node and the attribute.
     """
-    linked = {link.from_node for link in tree.links}
+    reached = reached_nodes(tree)
     messages: list[str] = []
     for index, flat_node in enumerate(tree.nodes):
-        if index not in linked or flat_node.idname not in (ATTRIBUTE_IDNAME, UV_MAP_IDNAME):
+        if index not in reached or flat_node.idname not in (ATTRIBUTE_IDNAME, UV_MAP_IDNAME):
             continue
         row = NODE_TABLE[flat_node.idname]
         name = str(row.parameters(flat_node.node)["attribute"])  # type: ignore[misc]
@@ -468,7 +479,10 @@ def batch_19_messages(
         The messages; empty when the graph uses none of these fallbacks.
     """
     messages: list[str] = []
-    for flat_node in tree.nodes:
+    reached = reached_nodes(tree)
+    for index, flat_node in enumerate(tree.nodes):
+        if index not in reached:
+            continue
         node = flat_node.node
         if flat_node.idname == "ShaderNodeBump":
             messages.append(BUMP_MESSAGE.format(material=material_name, node=flat_node.name))

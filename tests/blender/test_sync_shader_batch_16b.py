@@ -445,9 +445,19 @@ MAP_VECTOR = {
 
 
 def _map_float(name: str, clamp: bool = True) -> tuple[list, list]:
+    """A float Map Range reading X. The scene's Combine XYZ feeds nothing, so the output does
+    not reach it, and Cycles' ShaderGraph::clean removes it (shader_graph.cpp:801-860)."""
     steps = {"Steps": 3.0} if name == "stepped" else {}
     spec = ("map_range", {"range_type": name}, {**MAP_FLOAT, **steps, "Clamp": clamp})
-    return _on_xyx(spec, "Value", (1, "X"), "Result")
+    return (
+        [GENERATED, SEPARATE, spec, EMISSION],
+        [
+            (0, "Generated", 1, "Vector"),
+            (1, "X", 2, "Value"),
+            (2, "Result", 3, "Color"),
+            (3, "Emission", -1, "Surface"),
+        ],
+    )
 
 
 def _map_vector(name: str, clamp: bool = True) -> tuple[list, list]:

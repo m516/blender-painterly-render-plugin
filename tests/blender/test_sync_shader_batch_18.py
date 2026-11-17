@@ -258,7 +258,8 @@ def test_the_view_z_depth_scene_exports_these_lists(tmp_path: Path) -> None:
 
 def _tree_with(idname: str, outputs: list[str]) -> bpy.types.NodeTree:
     """A material tree: one ``idname`` node named "info"; each output in ``outputs`` is linked into
-    its own Emission's Strength, and the first Emission is the surface."""
+    its own Emission's Strength, and the Emissions are added into the surface (a chain of Add
+    Shader nodes), so the output reaches every one of them (Cycles' clean keeps only those)."""
     material = bpy.data.materials.new(f"batch 18 {idname}")
     tree = material.node_tree
     for node in list(tree.nodes):
@@ -266,11 +267,18 @@ def _tree_with(idname: str, outputs: list[str]) -> bpy.types.NodeTree:
     output = tree.nodes.new("ShaderNodeOutputMaterial")
     source = tree.nodes.new(idname)
     source.name = "info"
-    for index, socket in enumerate(outputs):
+    surface = None
+    for socket in outputs:
         emit = tree.nodes.new("ShaderNodeEmission")
         tree.links.new(source.outputs[socket], emit.inputs["Strength"])
-        if index == 0:
-            tree.links.new(emit.outputs["Emission"], output.inputs["Surface"])
+        if surface is None:
+            surface = emit.outputs["Emission"]
+        else:
+            add = tree.nodes.new("ShaderNodeAddShader")
+            tree.links.new(surface, add.inputs[0])
+            tree.links.new(emit.outputs["Emission"], add.inputs[1])
+            surface = add.outputs["Shader"]
+    tree.links.new(surface, output.inputs["Surface"])
     return tree
 
 
