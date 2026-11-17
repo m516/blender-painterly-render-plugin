@@ -51,6 +51,20 @@ import bpy
 
 from ..image import alpha_type_of, classify_colorspace
 
+# The EEVEE-only nodes that Cycles does not sync: ``node == nullptr`` in ``add_nodes_inlined``
+# (intern/cycles/blender/shader.cpp:1449-1452), so their output links are dropped and no node is
+# exported (D7, V1X-HOLDOUT). Each maps its Blender idname to its warning, which :mod:`export` gives
+# once per node. A consumer of such a link keeps its socket default (export.py).
+EEVEE_ONLY_NODES: Final[Mapping[str, str]] = {
+    "ShaderNodeEeveeSpecular": (
+        "EEVEE-only: Cycles does not sync it; its links are dropped (the surface it feeds is black)"
+    ),
+    "ShaderNodeShaderToRGB": (
+        "EEVEE-only: Cycles does not sync it; its links are dropped "
+        "(the consumer's default is used)"
+    ),
+}
+
 # The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
 # map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
 # this type is never exported as a node (export.py).
@@ -1184,6 +1198,10 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # AddClosureNode.inc:3-7. No `Fac`: an add has no factor, and its two closures carry the same
     # names as a mix's.
     "ShaderNodeAddShader": NodeRow("add_closure", ("Closure1", "Closure2"), ("Closure",)),
+    # HoldoutNode.inc (scene/shader_nodes.cpp:3179-3189). No linkable input: Blender's Weight is
+    # unavailable (bpy 5.2.2 probe, V1X-HOLDOUT), and Cycles' SurfaceMixWeight is SVM_INTERNAL, so
+    # the row names none. The output is the closure ``Holdout``.
+    "ShaderNodeHoldout": NodeRow("holdout", (), ("Holdout",)),
     # BackgroundNode.inc:3-9. `SurfaceMixWeight` is SVM_INTERNAL (:7) and Blender's own `Weight`
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.

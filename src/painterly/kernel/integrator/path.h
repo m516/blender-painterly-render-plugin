@@ -122,6 +122,13 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
       break;
     }
+    if (hit.holdout) {
+      /* A holdout surface has no lobe: the path ends with its emission and draws nothing from K
+       * (D7; Cycles' integrate_surface_holdout, kernel/integrator/shade_surface.h:98-118, with
+       * Film Transparent off). */
+      scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+      break;
+    }
 
     const KernelPainterlyLobe lobe = painterly_select_lobe(
         kg, hit.lobes, hit.num_lobes, row, col, pass, depth);

@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 from .image import begin_sync
 from .shader.export import (
     batch_19_messages,
+    eevee_only_messages,
     export_material,
     tiled_image_messages,
     unprovided_output_messages,
@@ -63,6 +64,7 @@ CYCLES_TARGET = "CYCLES"
 SURFACE_INPUT = "Surface"
 PRINCIPLED = "ShaderNodeBsdfPrincipled"
 EMISSION = "ShaderNodeEmission"
+HOLDOUT = "ShaderNodeHoldout"
 
 # Shader node types that map to one lobe: node type → (lobe kind, the input that holds the colour).
 # A Glass or Refraction BSDF also reads its IOR (see :func:`_shader`). The Metallic BSDF is
@@ -214,6 +216,14 @@ def _shader(node, warn: Warn) -> tuple[list[Lobe], tuple[float, float, float]]:
         colour = rgb(input_value(node, "Color", warn))
         strength = float(input_value(node, "Strength", warn))
         return [("diffuse", NO_WEIGHT, 0.0)], scaled(colour, strength)
+    if kind == HOLDOUT:
+        # A holdout has no lobe and emits nothing: black, as Cycles renders it with Film >
+        # Transparent off (D7, SPEC §6). The constant mapping cannot write the holdout's alpha.
+        warn(
+            f"Painterly: the holdout node {node.name!r} renders black, as Cycles does with Film "
+            "Transparent off; the constant mapping has no holdout alpha (see docs/install.md)"
+        )
+        return _black()
     if kind in CONSTANT_SHADERS:
         lobe_kind, colour_input = CONSTANT_SHADERS[kind]
         colour = rgb(input_value(node, colour_input, warn))
@@ -349,6 +359,7 @@ class MaterialTable:
                 for message in [
                     *unprovided_output_messages(flat),
                     *unsynced_attribute_messages(flat),
+                    *eevee_only_messages(flat),
                 ]
             ]
             index = export_material(self._scene, flat, self.images)

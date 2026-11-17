@@ -129,6 +129,9 @@ cases = [
   "NODE_CLOSURE_BACKGROUND",
   "NODE_CLOSURE_WEIGHT",
   "NODE_MIX_CLOSURE",
+  # V1X-HOLDOUT: the Holdout closure (HoldoutNode::compile, scene/shader_nodes.cpp:3193-3206). Its
+  # NODE_CLOSURE_SET_WEIGHT is already a case above.
+  "NODE_CLOSURE_HOLDOUT",
   # T6.8: Image Texture (flat and box projection) and Environment Texture, with their derivative variants.
   "NODE_TEX_IMAGE",
   "NODE_TEX_IMAGE_DERIVATIVE",

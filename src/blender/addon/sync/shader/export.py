@@ -30,6 +30,7 @@ from ..image import TILED_SOURCE, export_image
 from .flatten import OUTPUT_NODE, FlattenedTree
 from .node_table import (
     CYCLES_OUTPUT,
+    EEVEE_ONLY_NODES,
     NODE_TABLE,
     UNPROVIDED_OUTPUTS,
     PainterlyUnknownNode,
@@ -87,13 +88,23 @@ def _default_of(socket) -> object | None:
     return None
 
 
-def _node_spec(flat_node) -> NodeSpec:
-    """The ``(type, parameters, defaults)`` of one exported graph node (rule 4, step 6)."""
+def _node_spec(flat_node, released: frozenset[str] = frozenset()) -> NodeSpec:
+    """The ``(type, parameters, defaults)`` of one exported graph node (rule 4, step 6).
+
+    Args:
+        flat_node: the node, from the flat graph.
+        released: the identifiers of its linked inputs whose link :func:`export_graph` drops
+            because the link comes from an EEVEE-only node. Cycles sets every available input's
+            default, linked or not (``set_default_value``, shader.cpp:1461-1478), and a dropped
+            link leaves the default in force, so these inputs get one too.
+    """
     row = NODE_TABLE[flat_node.idname]
     parameters = {} if row.parameters is None else dict(row.parameters(flat_node.node))
     defaults: dict[str, object] = {}
     for socket in flat_node.node.inputs:
-        if socket.is_unavailable or socket.is_linked or socket.type == SHADER_SOCKET_TYPE:
+        if socket.is_unavailable or socket.type == SHADER_SOCKET_TYPE:
+            continue
+        if socket.is_linked and socket.identifier not in released:
             continue
         name = socket_name(flat_node.idname, socket.identifier, "in")
         if name is None:
@@ -129,15 +140,22 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
         PainterlyUnknownNode: a node whose type has no row in
             :data:`~sync.shader.node_table.NODE_TABLE`; its ``node_name`` is the node's name.
     """
+    released: dict[int, set[str]] = {}
+    for link in tree.links:
+        if tree.nodes[link.from_node].idname in EEVEE_ONLY_NODES:
+            released.setdefault(link.to_node, set()).add(link.to_socket)
+
     nodes: list[NodeSpec] = []
     new_index: dict[int, int] = {}
     for index, flat_node in enumerate(tree.nodes):
+        if flat_node.idname in EEVEE_ONLY_NODES:
+            continue  # Cycles does not sync it (node_table.EEVEE_ONLY_NODES); its links go below.
         row = NODE_TABLE.get(flat_node.idname)
         if row is None:
             raise PainterlyUnknownNode(flat_node.name, flat_node.idname)
         if row.cycles_type == CYCLES_OUTPUT:
             continue
-        nodes.append(_node_spec(flat_node))
+        nodes.append(_node_spec(flat_node, frozenset(released.get(index, ()))))
         new_index[index] = len(nodes) - 1
 
     links: list[LinkSpec] = []
@@ -197,6 +215,27 @@ def _export_images(
             parameters = {**parameters, "image": images[key]}
         exported.append((cycles_type, parameters, defaults))
     return exported
+
+
+def eevee_only_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the EEVEE-only nodes of ``tree``, one per node (V1X-HOLDOUT, D7).
+
+    Each such node is absent from the export and its links are dropped (:func:`export_graph`), as
+    Cycles drops them (intern/cycles/blender/shader.cpp:1449-1452). The caller records the messages
+    once per material, as for :func:`unprovided_output_messages`.
+
+    Args:
+        tree: the flattened tree of a material.
+
+    Returns:
+        One message per EEVEE-only node, in node order, naming the node and its idname.
+    """
+    return [
+        f"Painterly: the node {flat_node.name!r} ({flat_node.idname}) is "
+        f"{EEVEE_ONLY_NODES[flat_node.idname]}"
+        for flat_node in tree.nodes
+        if flat_node.idname in EEVEE_ONLY_NODES
+    ]
 
 
 def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
