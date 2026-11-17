@@ -167,10 +167,23 @@ def test_a_converted_class_image_passes_the_converted_floats(monkeypatch, images
     # the converted floats are a separate argument (image.h:57-75).
     assert call["pixels"].dtype == np.uint8
     assert np.array_equal(call["pixels"], np.array([[[51, 102, 153, 255]]], dtype=np.uint8))
-    expected_source = np.array(image.pixels[:], dtype=np.float32).reshape(1, 1, 4)
+    # The processor sees each b / 255 rounded to half, as Cycles converts a byte image's half
+    # storage (blender/image.cpp:135-153): 51 / 255 = 0.2 is not a half, so the rounding shows.
+    source = np.array(image.pixels[:], dtype=np.float32).reshape(1, 1, 4)
+    expected_input = source.astype(np.float16).astype(np.float32)
+    assert not np.array_equal(expected_input, source)
     assert call["colorspace"] == "converted"
     assert call["converted"].dtype == np.float32
-    assert np.array_equal(call["converted"], 2 * expected_source)
+    assert np.array_equal(call["converted"], 2 * expected_input)
+
+
+def test_byte_pixels_as_half_rounds_to_nearest_half():
+    # 0.2 lies between the halves 0.199951171875 and 0.2000732421875 (spacing 2^-13 in
+    # [0.125, 0.25)); the nearest is the lower one. 1.0 and 0.0 are halves already.
+    pixels = np.array([[[0.2, 1.0, 0.0, 1.0]]], dtype=np.float32)
+    out = sync_image.byte_pixels_as_half(pixels)
+    assert out.dtype == np.float32
+    assert out.tolist() == [[[0.199951171875, 1.0, 0.0, 1.0]]]
 
 
 def _counting_classifier(monkeypatch) -> list[str]:
@@ -231,6 +244,49 @@ def test_the_classifier_needs_pyopencolorio_and_names_it(monkeypatch):
     monkeypatch.setattr(sync_image, "ocio_module", missing_module)
     with pytest.raises(RuntimeError, match="PyOpenColorIO"):
         sync_image.classify_colorspace("sRGB")
+
+
+class _FakeSpace:
+    """A colour space of :class:`_FakeConfig`: only ``isData`` is read before the scan."""
+
+    def __init__(self, is_data: bool) -> None:
+        self.is_data = is_data
+
+    def isData(self) -> bool:  # noqa: N802 (OCIO's method name)
+        return self.is_data
+
+
+class _FakeConfig:
+    """An OCIO configuration with one colour space, ``"Tagged"``, data or not."""
+
+    def __init__(self, is_data: bool) -> None:
+        self.space = _FakeSpace(is_data)
+
+    def getColorSpace(self, name: str):  # noqa: N802 (OCIO's method name)
+        return self.space if name == "Tagged" else None
+
+
+class _FakeOcio:
+    """A ``PyOpenColorIO`` stand-in: ``GetCurrentConfig`` is the current configuration (data), and
+    ``Config.CreateFromFile`` would be the file's (not data), so the two give different classes."""
+
+    class Config:
+        @staticmethod
+        def CreateFromFile(path: str) -> _FakeConfig:  # noqa: N802 (OCIO's method name)
+            return _FakeConfig(is_data=False)
+
+    @staticmethod
+    def GetCurrentConfig() -> _FakeConfig:  # noqa: N802 (OCIO's method name)
+        return _FakeConfig(is_data=True)
+
+
+def test_the_classifier_reads_ocios_current_configuration(monkeypatch):
+    # Cycles reads OCIO::GetCurrentConfig() (intern/cycles/util/colorspace.cpp:185, 289), whose
+    # scene_linear role is the file's working colour space; the file on disk is always Linear
+    # Rec.709 (V1X-COLOUR). Under the fake, only the current configuration says "data".
+    monkeypatch.setattr(sync_image, "ocio_module", lambda: _FakeOcio)
+    assert sync_image.colour_config().space.is_data is True
+    assert sync_image.classify_colorspace("Tagged") == "data"
 
 
 def test_export_image_returns_the_index_add_image_returned(monkeypatch, images):
