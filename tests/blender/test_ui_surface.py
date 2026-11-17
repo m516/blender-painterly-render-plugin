@@ -812,3 +812,102 @@ def test_init_calls_the_same_version_check(
     monkeypatch.setattr(engine, "check_native_version", lambda: calls.append(True))
     engine.init()
     assert calls == [True]
+
+
+# --------------------------------------------------------------------------------------------
+# V1X-EXACT-02: the Object > Painterly panel draws the analytic sphere settings (SPEC §5).
+# --------------------------------------------------------------------------------------------
+
+
+class ObjectContext:
+    """The panel's context: the engine and the active object, which is all the panel reads."""
+
+    def __init__(self, obj, engine: str = "PAINTERLY") -> None:
+        self.object = obj
+        self.engine = engine
+
+
+def _remove_object_and_mesh(obj, data) -> None:
+    """Remove a test object and the mesh it used, so the session's bpy.data does not grow."""
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(data)
+
+
+def draw_object_panel(obj) -> Records:
+    """Draw ``OBJECT_PT_painterly`` for ``obj`` with a recording layout."""
+    panel = FakePanel()
+    ui.OBJECT_PT_painterly.draw(panel, ObjectContext(obj))
+    return panel.layout.records
+
+
+def test_the_object_panel_is_a_painterly_object_panel_for_mesh_objects(addon: ModuleType) -> None:
+    assert ui.OBJECT_PT_painterly.bl_context == "object"
+    assert {"PAINTERLY"} == ui.OBJECT_PT_painterly.COMPAT_ENGINES
+    assert ui.OBJECT_PT_painterly in ui.object_classes
+    mesh_data = bpy.data.meshes.new("EXACT-02 poll")
+    mesh = bpy.data.objects.new("EXACT-02 poll mesh", mesh_data)
+    empty = bpy.data.objects.new("EXACT-02 poll empty", None)
+    try:
+        assert ui.OBJECT_PT_painterly.poll(ObjectContext(mesh))
+        assert not ui.OBJECT_PT_painterly.poll(ObjectContext(mesh, engine="BLENDER_EEVEE_NEXT"))
+        assert not ui.OBJECT_PT_painterly.poll(ObjectContext(empty))
+        assert not ui.OBJECT_PT_painterly.poll(ObjectContext(None))
+    finally:
+        _remove_object_and_mesh(mesh, mesh_data)
+        bpy.data.objects.remove(empty)
+
+
+def test_the_object_panel_draws_only_the_shape_for_a_mesh(addon: ModuleType) -> None:
+    data = bpy.data.meshes.new("EXACT-02 shape")
+    obj = bpy.data.objects.new("EXACT-02 shape mesh", data)
+    try:
+        records = draw_object_panel(obj)
+        assert [name for name, _ in records.properties] == ["shape"]
+        assert records.labels == []
+    finally:
+        _remove_object_and_mesh(obj, data)
+
+
+def test_the_object_panel_draws_radius_ghost_and_the_label_for_a_sphere(addon: ModuleType) -> None:
+    data = bpy.data.meshes.new("EXACT-02 sphere")
+    obj = bpy.data.objects.new("EXACT-02 shape sphere", data)
+    try:
+        obj.painterly.shape = "SPHERE"
+        records = draw_object_panel(obj)
+        assert [name for name, _ in records.properties] == ["shape", "sphere_radius", "ghost"]
+        assert [text for text, _ in records.labels] == [
+            "Centre is the object's location; the mesh is only for the viewport."
+        ]
+    finally:
+        _remove_object_and_mesh(obj, data)
+
+
+# --------------------------------------------------------------------------------------------
+# V1X-EXACT-03: the Object > Painterly panel draws the analytic plane settings (SPEC §5).
+# --------------------------------------------------------------------------------------------
+
+
+def test_the_object_panel_draws_normal_offset_and_the_label_for_a_plane(addon: ModuleType) -> None:
+    data = bpy.data.meshes.new("EXACT-03 plane")
+    obj = bpy.data.objects.new("EXACT-03 plane mesh", data)
+    try:
+        obj.painterly.shape = "PLANE"
+        records = draw_object_panel(obj)
+        assert [name for name, _ in records.properties] == ["shape", "plane_normal", "plane_offset"]
+        assert [text for text, _ in records.labels] == [
+            "Location and rotation are ignored; the normal and offset give it."
+        ]
+    finally:
+        _remove_object_and_mesh(obj, data)
+
+
+def test_the_object_panel_draws_no_plane_settings_for_a_sphere(addon: ModuleType) -> None:
+    data = bpy.data.meshes.new("EXACT-03 not plane")
+    obj = bpy.data.objects.new("EXACT-03 not plane mesh", data)
+    try:
+        obj.painterly.shape = "SPHERE"
+        records = draw_object_panel(obj)
+        assert "plane_normal" not in [name for name, _ in records.properties]
+        assert "plane_offset" not in [name for name, _ in records.properties]
+    finally:
+        _remove_object_and_mesh(obj, data)

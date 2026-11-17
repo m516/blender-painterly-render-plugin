@@ -42,6 +42,11 @@ VECTOR_SUBTYPES = {"spiral_rotation": "EULER"}
 UNITS_BLENDER = "blender"
 UNITS_SMALLPAINT = "smallpaint"
 
+# The values of ``object.painterly.shape`` (SPEC §5).
+SHAPE_MESH = "MESH"
+SHAPE_SPHERE = "SPHERE"
+SHAPE_PLANE = "PLANE"
+
 
 def effective_units(settings) -> str:
     """The units the core renders in: smallpaint while ``reference_scene`` is on, else ``units``.
@@ -331,7 +336,88 @@ class PainterlyCameraSettings(bpy.types.PropertyGroup):
         del bpy.types.Camera.painterly
 
 
-classes = (PainterlyRenderSettings, PainterlyLightSettings, PainterlyCameraSettings)
+class PainterlyObjectSettings(bpy.types.PropertyGroup):
+    """``object.painterly``: the add-on's settings of one mesh object (V1X-EXACT-02/03, SPEC §5).
+
+    ``shape`` ``SPHERE`` makes the object an analytic sphere: its centre is its world location, its
+    radius is ``sphere_radius``, and it adds no triangles. ``ghost`` picks the ghost test for it.
+    ``shape`` ``PLANE`` makes it the analytic plane ``n.p + d = 0`` with ``n`` the ``plane_normal``
+    and ``d`` the ``plane_offset``; its location and rotation are ignored.
+    """
+
+    __slots__ = ()
+
+    shape: EnumProperty(
+        name="Shape",
+        description="How this object is rendered: as its triangles, or as an analytic sphere",
+        items=(
+            (SHAPE_MESH, "Mesh", "The object's triangles, as every mesh object is rendered"),
+            (
+                SHAPE_SPHERE,
+                "Sphere",
+                "An analytic sphere at the object's location. The object's scale is ignored, and "
+                "its mesh is only the viewport shape",
+            ),
+            (
+                SHAPE_PLANE,
+                "Plane",
+                "An analytic plane n.p + d = 0 given by Normal and Offset. The object's location "
+                "and rotation are ignored",
+            ),
+        ),
+        default=SHAPE_MESH,
+    )
+
+    sphere_radius: FloatProperty(
+        name="Radius",
+        description="Radius of the analytic sphere, in the scene's units",
+        default=1.0,
+        min=0.0,
+        soft_min=1e-6,
+        subtype="DISTANCE",
+    )
+
+    ghost: BoolProperty(
+        name="Ghost",
+        description="Intersect the sphere with the ghost test (SPEC §5); off uses the exact test",
+        default=True,
+    )
+
+    plane_normal: FloatVectorProperty(
+        name="Normal",
+        description="Normal of the analytic plane; normalised unless already unit (SPEC §5)",
+        size=3,
+        default=(0.0, 0.0, 1.0),
+        subtype="XYZ",
+    )
+
+    plane_offset: FloatProperty(
+        name="Offset",
+        description="The d of the analytic plane n.p + d = 0, for the normal as typed (SPEC §5)",
+        default=0.0,
+    )
+
+    @classmethod
+    def register(cls) -> None:
+        """Attach the group to every object datablock as ``object.painterly``."""
+        bpy.types.Object.painterly = PointerProperty(
+            name="Painterly Object Settings",
+            description="Painterly settings of this object",
+            type=cls,
+        )
+
+    @classmethod
+    def unregister(cls) -> None:
+        """Remove ``object.painterly``."""
+        del bpy.types.Object.painterly
+
+
+classes = (
+    PainterlyRenderSettings,
+    PainterlyLightSettings,
+    PainterlyCameraSettings,
+    PainterlyObjectSettings,
+)
 
 
 def register() -> None:

@@ -293,6 +293,41 @@ class VIEWLAYER_PT_painterly_layer_passes_data(bpy.types.Panel):
                 col.prop(view_layer, data_pass.view_layer_property, text=data_pass.name)
 
 
+class OBJECT_PT_painterly(bpy.types.Panel):
+    """Object > Painterly: the analytic sphere and plane settings of a mesh (EXACT-02/03, SPEC §5).
+
+    The sphere's centre is the object's location and its radius is the value typed here. The mesh is
+    only the viewport shape, and the object's scale is ignored. The plane is its normal and offset,
+    and the object's location and rotation are ignored.
+    """
+
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "object"
+    bl_label = "Painterly"
+    COMPAT_ENGINES = {"PAINTERLY"}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.object
+        return context.engine in cls.COMPAT_ENGINES and obj is not None and obj.type == "MESH"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        settings = context.object.painterly
+        layout.prop(settings, "shape")
+        if settings.shape == properties.SHAPE_SPHERE:
+            layout.prop(settings, "sphere_radius")
+            layout.prop(settings, "ghost")
+            layout.label(text="Centre is the object's location; the mesh is only for the viewport.")
+        elif settings.shape == properties.SHAPE_PLANE:
+            layout.prop(settings, "plane_normal")
+            layout.prop(settings, "plane_offset")
+            layout.label(text="Location and rotation are ignored; the normal and offset give it.")
+
+
 classes = (
     RENDER_PT_painterly_sampling,
     RENDER_PT_painterly_brush,
@@ -332,6 +367,9 @@ view_layer_classes = (VIEWLAYER_PT_painterly_layer_passes_data,)
 
 # The panels of the Camera data properties (V1X-EXACT-05), registered with the render panels.
 camera_classes = (DATA_PT_painterly_camera,)
+
+# The Object-properties panel of V1X-EXACT-02, registered with the others.
+object_classes = (OBJECT_PT_painterly,)
 
 # Blender's render panels that Painterly does not use, so it does not lend them to our engine.
 EXCLUDE_PANELS = {
@@ -382,7 +420,7 @@ def register() -> None:
         panel.COMPAT_ENGINES.add("PAINTERLY")
     getattr(bpy.types, PASSES_PARENT_PANEL).COMPAT_ENGINES.add("PAINTERLY")
 
-    for cls in classes + view_layer_classes + camera_classes:
+    for cls in classes + view_layer_classes + camera_classes + object_classes:
         register_class(cls)
 
 
@@ -390,7 +428,7 @@ def unregister() -> None:
     """Undo :func:`register`."""
     from bpy.utils import unregister_class
 
-    for cls in classes + view_layer_classes + camera_classes:
+    for cls in classes + view_layer_classes + camera_classes + object_classes:
         unregister_class(cls)
 
     for panel in get_panels():
