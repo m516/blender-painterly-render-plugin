@@ -371,14 +371,6 @@ BUMP_MESSAGE = (
     "Painterly: {material}: the Bump node {node!r} outputs its Normal input unchanged: painterly"
     " has no ray differentials, so the bump is lost"
 )
-NORMAL_MAP_TANGENT_MESSAGE = (
-    "Painterly: {material}: the Normal Map {node!r} in tangent space outputs the unperturbed"
-    " normal: the mesh sync carries no UV tangents"
-)
-TANGENT_UV_MAP_MESSAGE = (
-    "Painterly: {material}: the Tangent node {node!r} in UV Map mode outputs zero: the mesh sync"
-    " carries no UV tangents"
-)
 DISPLACEMENT_MESSAGE = (
     "Painterly: {material}: the Displacement output is evaluated as a bump, which painterly drops:"
     " a painterly lobe has no normal of its own (SPEC §6)"
@@ -398,10 +390,10 @@ def batch_19_messages(
 ) -> list[str]:
     """The warnings of a material whose graph uses a batch-19 fallback, in node order.
 
-    One message per Bump node, per Normal Map in tangent space and per Tangent in UV Map mode
-    (their outputs differ from Cycles', docs/tasks/V1X/NODES-batch-19.md), then, when the Material
-    Output's Displacement is linked, one message for the dropped bump and one more when
-    ``displacement_method`` is not ``BUMP``.
+    One message per Bump node (its output differs from Cycles', docs/tasks/V1X/NODES-batch-19.md),
+    then, when the Material Output's Displacement is linked, one message for the dropped bump and
+    one more when ``displacement_method`` is not ``BUMP``. Normal Map in tangent space and Tangent
+    in UV Map mode warn no more: they read the mesh's UV tangents (V1X-NORMALMAP).
 
     Args:
         tree: the flattened tree of a material.
@@ -413,17 +405,8 @@ def batch_19_messages(
     """
     messages: list[str] = []
     for flat_node in tree.nodes:
-        node = flat_node.node
         if flat_node.idname == "ShaderNodeBump":
             messages.append(BUMP_MESSAGE.format(material=material_name, node=flat_node.name))
-        elif flat_node.idname == "ShaderNodeNormalMap" and node.space == "TANGENT":
-            messages.append(
-                NORMAL_MAP_TANGENT_MESSAGE.format(material=material_name, node=flat_node.name)
-            )
-        elif flat_node.idname == "ShaderNodeTangent" and node.direction_type == "UV_MAP":
-            messages.append(
-                TANGENT_UV_MAP_MESSAGE.format(material=material_name, node=flat_node.name)
-            )
     displaced = any(
         link.to_node == OUTPUT_NODE and link.to_socket == DISPLACEMENT_SOCKET for link in tree.links
     )

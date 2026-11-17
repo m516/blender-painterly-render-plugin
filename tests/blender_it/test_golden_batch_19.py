@@ -5,9 +5,9 @@ Each test renders one scene of ``golden_batch_19_scenes.py``, registered in
 ``golden_scenes.GOLDEN_SCENES`` under its name, with B9's ``render_golden.py``, and decides it with
 B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no zip from
 ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``. Bump has no
-golden test: painterly has no ray differentials (docs/tasks/V1X/NODES-batch-19.md). The Tangent,
-Normal Map and World-space Displacement scenes miss the band and are not tested here; their numbers
-are in ``golden_batch_19_scenes.py``'s "Golden gaps".
+golden test: painterly has no ray differentials (docs/tasks/V1X/NODES-batch-19.md). The Tangent
+radial, Normal Map (non-tangent spaces) and World-space Displacement scenes miss the band and are
+not tested here; their numbers are in ``golden_batch_19_scenes.py``'s "Golden gaps".
 """
 
 from __future__ import annotations
@@ -166,10 +166,18 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
     )
 
 
-# The registered scenes of batch 19 (golden_scenes.GOLDEN_SCENES).
+# The registered scenes of batch 19 that meet the band (golden_scenes.GOLDEN_SCENES). The three
+# tangent-space Normal Map scenes and the UV-map Tangent scene read the mesh's UV tangents
+# (V1X-NORMALMAP); a constant Normal Map Color keeps the normal constant on the plane.
 SCENES = (
     "displacement_object",
     "displacement_bump",
+    "normal_map_tangent",
+    "normal_map_tangent_strength",
+    "normal_map_tangent_dx",
+    "tangent_uv_map",
+    "normal_map_mirrored",
+    "normal_map_second_uv",
 )
 
 

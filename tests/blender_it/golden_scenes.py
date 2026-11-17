@@ -377,6 +377,18 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # registered; the misses are in that module's docstring (the golden gaps).
     "displacement_object": _batch_builder("golden_batch_19_scenes.py", "displacement_object_scene"),
     "displacement_bump": _batch_builder("golden_batch_19_scenes.py", "displacement_bump_scene"),
+    "normal_map_tangent": _batch_builder("golden_batch_19_scenes.py", "normal_map_tangent_scene"),
+    "normal_map_tangent_strength": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_tangent_strength_scene"
+    ),
+    "normal_map_tangent_dx": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_tangent_dx_scene"
+    ),
+    "tangent_uv_map": _batch_builder("golden_batch_19_scenes.py", "tangent_uv_map_scene"),
+    "normal_map_mirrored": _batch_builder("golden_batch_19_scenes.py", "normal_map_mirrored_scene"),
+    "normal_map_second_uv": _batch_builder(
+        "golden_batch_19_scenes.py", "normal_map_second_uv_scene"
+    ),
     # Batch 16b (N16b): golden_batch_16b_scenes.py, loaded by path when its scene is called. The
     # DODGE, DIVIDE, SATURATION and VALUE colour mixes and the SMOOTHERSTEP vector Map Range are not
     # registered: they miss the band (V1X-N16b gaps table); their builders stay for EXP-016.

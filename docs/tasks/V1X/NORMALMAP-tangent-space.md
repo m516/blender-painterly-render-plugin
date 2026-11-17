@@ -66,3 +66,39 @@ V1X-MESHATTR (tangent export); V1X-LOBENORMAL (lighting); `steward: binding` (th
 ## Commit
 
 `V1X-NORMALMAP: tangent-space Normal Map and UV-map Tangent read the UV tangents (R10, M1)`.
+
+## Result (2026-11-17, Haiku worker, branch task/normalmap)
+
+Steps, with the measured numbers (commands in the commit message):
+
+1. Preconditions: the MESHATTR test exports `uv_tangent` and `uv_tangent_sign` for a render map and `<map>.tangent`
+   for the others (`src/blender/addon/sync/geometry.py`, `_tangent_entries`); the two warnings are removed (step 4).
+2. Re-measured batch-19 gaps (`tests/blender_it/golden_batch_19_scenes.py`, a scratch copy registering the eight
+   scenes): tangent_radial 7.50, normal_map_world 7.50, normal_map_object 7.56, normal_map_blender_world 7.50,
+   normal_map_blender_object 7.50, normal_map_directx 7.50, normal_map_strength 5.38, displacement_world 1.25 band
+   units. Identical to 2026-11-05: none of them reads a UV tangent, so the cause is still undiagnosed.
+3. Goldens: `normal_map_tangent`, `normal_map_tangent_strength`, `normal_map_tangent_dx`, `tangent_uv_map` meet the
+   band at 0.5 band units. Two mutation scenes were added: `normal_map_mirrored` (a split plane with a mirrored right
+   half, tangent sign -1; meets the band at 0.5 units) and `normal_map_second_uv` (Normal Map naming `UVMap2`, a
+   quarter turn of the render map; meets the band at 0.5 units). No golden gaps.
+4. Warnings removed (`export.py`, `batch_19_messages`); the Bump and Displacement warnings stay.
+5. `tests/blender_it/test_normal_map_it.py` (slow). Deviations, each stated in the file:
+   - Light: an emissive quad at (2, 2, 2), not a point light. One seed at 32 passes gave the point light (100 W,
+     radius 0.1) a Painterly mean of 62.7 against Cycles' 0.247; the quad gave Painterly 0.586 against Cycles' 0.576
+     (inside the frame). The point-light discrepancy (about 250 times) is open (see the commit message).
+   - Resolution 128 px (not 500); keys are means over the interior |x|, |y| <= 0.8.
+   - Power run: the flat-normal control (the plane without its Normal Map) replaces a code mutant; a mutant build
+     would not change this scene, since its tangent sign is +1 everywhere.
+   Numbers of the run (8 seeds each, alpha 0.01, Holm over the three keys, min attainable p 1.55e-4):
+   Cycles mean 0.018631 on each channel; tilted Normal Map mean 0.019188, p = 0.169 (not rejected); flat control
+   mean 0.023017, p = 1.55e-4 (rejected on all three keys). Runtime about 21 s.
+6. Mutations (apply and revert within one command, `cmp` after each): tangent sign ignored
+   (`third_party/cycles/kernel/svm/tex_coord.h`) fails `normal_map_mirrored`; `<map>.tangent` replaced by the render
+   map's tangent (`src/blender/addon/sync/geometry.py`, `calc_tangents` on the render layer) fails
+   `normal_map_second_uv`. A mutant of the generated fragment NormalMapNode.compile is refused by
+   `gen_fragment_units.py` (its sha check), so it was not used.
+7. Doctests: `src/test/test_cycles_svm_batch_19.cpp` (three cases: the tangent-space Normal Map on both
+   triangles and at Strength 0.5; the fallback without a tangent; Tangent in UV Map mode). The sign-ignored mutant
+   fails them.
+
+Open for the coordinator: Painterly's point light (sync/light.py) is about 250 times Cycles' on the card's scene.
