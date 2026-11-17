@@ -201,26 +201,32 @@ def test_a_second_output_node_is_not_exported(tmp_path) -> None:
     assert _export(_reload(tmp_path, material).materials[0].node_tree) == EMISSION_PLANE
 
 
-def test_the_ies_texture_node_has_no_row(tmp_path) -> None:
-    """E7: a Background has a row from batch 12, so the export names the IES Texture linked into it.
+def test_the_ambient_occlusion_node_has_no_row(tmp_path) -> None:
+    """E7: a Background has a row from batch 12, so the export names the Ambient Occlusion linked"
+    "into it.
 
-    The world is B8's E7 world with an IES Texture linked into the Background's Color. IES Texture
-    is in no batch (card 29 writes a proposal only), so the export raises naming it. Sky Texture
-    has a row since V1X-NODES batch 28, so it no longer serves this test.
+    The world is B8's E7 world with an Ambient Occlusion linked into the Background's Color. Ambient
+    Occlusion is card 30 (unsupported, its probe found it infeasible), so the export raises naming
+    it.
+    IES Texture has a row since V1X-NODES batch 29, and Sky Texture since batch 28, so neither
+    serves
+    this test.
     """
     world = _world("evening")
     tree = world.node_tree
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
-    ies = _node(tree, "ShaderNodeTexIES", "ies")
-    tree.links.new(ies.outputs["Fac"], background.inputs["Color"])
+    ao = _node(tree, "ShaderNodeAmbientOcclusion", "ao")
+    tree.links.new(ao.outputs["AO"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     loaded = _reload(tmp_path, world).worlds[0].node_tree
     with pytest.raises(PainterlyUnknownNode) as error:
         _export(loaded)
-    assert str(error.value) == "ies: the node type ShaderNodeTexIES is not in the node table"
-    assert error.value.node_name == "ies"
-    assert error.value.idname == "ShaderNodeTexIES"
+    assert (
+        str(error.value) == "ao: the node type ShaderNodeAmbientOcclusion is not in the node table"
+    )
+    assert error.value.node_name == "ao"
+    assert error.value.idname == "ShaderNodeAmbientOcclusion"
 
 
 def test_an_empty_tree_exports_no_nodes(tmp_path) -> None:

@@ -151,6 +151,10 @@ void PainterlyDeviceScene::bind_globals()
   cycles_.image_textures.width = int(cycles_image_textures.size());
   cycles_.image_info.data = array_or_null(cycles_image_info);
   cycles_.image_info.width = int(cycles_image_info.size());
+  /* The IES table (V1X-NODES batch 29; kernel/util/ies.h reads it as kernel_data_fetch(ies, ...)).
+   */
+  cycles_.ies.data = array_or_null(cycles_ies);
+  cycles_.ies.width = int(cycles_ies.size());
 }
 
 PainterlyGlobalsCPU PainterlyDeviceScene::globals() const
@@ -707,6 +711,10 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<KernelImageInfo> new_image_info(manager_info.begin(), manager_info.end());
   std::vector<std::shared_ptr<const ImageManager::Storage>> new_image_pixels(
       manager_pixels.begin(), manager_pixels.end());
+  /* The IES table of Scene.add_ies (V1X-NODES batch 29). Its last entry is the invalid table that
+   * an ies_light node with no slot reads (LightManager::absent_slot), so it is built with the
+   * slots. */
+  std::vector<float> new_ies = cycles_->light_manager->device_table();
 
   /* --- Commit. Nothing below throws: a vector move assignment is noexcept, set_bvh only swaps
    * pointers and bind_globals only stores pointers and sizes. --- */
@@ -733,6 +741,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.cycles_image_textures = std::move(new_image_textures);
   ds.cycles_image_info = std::move(new_image_info);
   ds.cycles_image_pixels = std::move(new_image_pixels);
+  ds.cycles_ies = std::move(new_ies);
   ds.data = new_data;
   /* The Cycles arrays, by pointer: steal_data() frees this device scene's old array and takes the
    * scratch's, so nothing here throws (util/array.h:113-125). The pointers the previous

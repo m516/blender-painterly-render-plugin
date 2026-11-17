@@ -262,6 +262,10 @@ target_sources(cycles_scene PRIVATE shim/scene/image.cpp shim/scene/image_slot_n
 # ImageTextureNode::compile reads (scene/shader_nodes.cpp:432-485). Built with the other shim util sources.
 target_sources(cycles_util PRIVATE shim/util/colorspace.cpp)
 
+# V1X-NODES batch 29: the IES profile parser (util/ies.cpp, vendored whole: IESFile::load, pack and packed_size, which the
+# shim LightManager calls, shim/scene/light.cpp). It needs the shim util/string.h and the guarded allocator only.
+target_sources(cycles_util PRIVATE ${PAINTERLY_CYCLES_VENDOR}/util/ies.cpp)
+
 # V1X-NODES batch 28: the Sky Texture. Blender's sky models (intern/sky, vendored as third_party/cycles/sky/ from the
 # `sky` upstream of VENDORED.toml) form cycles_sky, as Blender builds them into bf_intern_sky (intern/sky/CMakeLists.txt):
 # the Hosek-Wilkie model that sky_texture_precompute_hosek calls, and the single and multiple scattering models that
@@ -276,3 +280,7 @@ add_library(cycles_sky STATIC
 target_include_directories(cycles_sky SYSTEM PUBLIC "${PAINTERLY_CYCLES_VENDOR}/sky")
 target_link_libraries(cycles_scene PUBLIC cycles_sky)
 target_sources(cycles_scene PRIVATE ${PAINTERLY_CYCLES_VENDOR}/scene/image_sky.cpp shim/scene/sky_texture_node.cpp)
+
+# V1X-NODES batch 29: the IES slots of Scene.add_ies (shim/scene/light.cpp) and the IESLightNode members that Cycles'
+# file loader defines (shim/scene/ies_light_node.cpp), which the vendored IESLightNode compile calls.
+target_sources(cycles_scene PRIVATE shim/scene/light.cpp shim/scene/ies_light_node.cpp)

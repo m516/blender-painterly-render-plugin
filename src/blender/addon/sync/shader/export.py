@@ -231,6 +231,34 @@ def _export_images(
     return exported
 
 
+def _export_ies(scene_core: Scene, nodes: list[NodeSpec]) -> list[NodeSpec]:
+    """Swap each IES light node's ``ies`` profile for the slot of ``Scene.add_ies`` (V1X-NODES"
+    "batch"
+    "29).
+
+    Each node's bytes go to the core, which keys the slot by the bytes: two nodes with equal text
+    share one
+    slot, and an empty or unparsable text takes the invalid slot (binding revision 3, correction 2).
+    The
+    node's ``ies`` parameter is replaced by ``ies_slot``.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` the profiles are added to.
+        nodes: the nodes of :func:`export_graph`; an ``ies_light``'s ``ies`` is its bytes.
+
+    Returns:
+        The nodes, with each ``ies`` parameter an ``ies_slot`` int.
+    """
+    exported: list[NodeSpec] = []
+    for cycles_type, parameters, defaults in nodes:
+        if "ies" in parameters:
+            slot = scene_core.add_ies(parameters["ies"])
+            parameters = {name: value for name, value in parameters.items() if name != "ies"}
+            parameters["ies_slot"] = slot
+        exported.append((cycles_type, parameters, defaults))
+    return exported
+
+
 def eevee_only_messages(tree: FlattenedTree) -> list[str]:
     """The warnings for the dropped nodes of ``tree``, one per node (V1X-HOLDOUT, D7; batch 22).
 
@@ -479,6 +507,7 @@ def export_material(
     """
     nodes, links = export_graph(tree)
     nodes = _export_images(scene_core, nodes, {} if images is None else images)
+    nodes = _export_ies(scene_core, nodes)
     return scene_core.add_node_material(scene_core.add_shader(nodes, links, pass_index=pass_index))
 
 
@@ -498,6 +527,7 @@ def export_world(
     """
     nodes, links = export_graph(tree)
     nodes = _export_images(scene_core, nodes, {} if images is None else images)
+    nodes = _export_ies(scene_core, nodes)
     scene_core.set_background_shader(scene_core.add_shader(nodes, links))
 
 

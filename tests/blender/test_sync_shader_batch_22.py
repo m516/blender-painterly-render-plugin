@@ -176,12 +176,14 @@ def test_a_dropped_node_inside_a_group_is_dropped_too() -> None:
 
 
 def test_an_unrelated_unknown_node_still_falls_back() -> None:
-    """An IES Texture (no row; Sky Texture has one since NODES-batch-28) feeding the surface still
+    """An Ambient Occlusion (no row until card 30; IES Texture has one since NODES-batch-29)"
+    "feeding"
+    "the surface still
     raises: only the dropped nodes are exempt."""
     _, tree, output = _material_tree("ies_still_unknown")
-    ies = tree.nodes.new("ShaderNodeTexIES")
+    ao = tree.nodes.new("ShaderNodeAmbientOcclusion")
     emission = _emission_surface(tree, output)
-    tree.links.new(ies.outputs["Fac"], emission.inputs["Color"])
+    tree.links.new(ao.outputs["AO"], emission.inputs["Color"])
     with pytest.raises(PainterlyUnknownNode):
         export_graph(flatten_tree(tree))
 

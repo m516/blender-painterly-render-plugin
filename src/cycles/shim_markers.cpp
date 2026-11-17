@@ -80,3 +80,10 @@ static_assert(PAINTERLY_SHIM_KERNEL_GEOM_SHADER_DATA_H == 1,
 static_assert(PAINTERLY_SHIM_KERNEL_INTEGRATOR_PATH_STATE_H == 1,
               "kernel/integrator/path_state.h did not resolve to "
               "src/cycles/shim/kernel/integrator/path_state.h");
+
+/* V1X-NODES batch 29: the IES part of Cycles' LightManager (scene/light.h), which scene/scene.h
+ * includes. */
+#include "scene/light.h"
+
+static_assert(PAINTERLY_SHIM_SCENE_LIGHT_H == 1,
+              "scene/light.h did not resolve to src/cycles/shim/scene/light.h");

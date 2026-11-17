@@ -135,8 +135,8 @@ def _unknown_node_material(name: str) -> bpy.types.Material:
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
     principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
     tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
-    lightpath = _node(tree, "ShaderNodeTexIES", "lightpath")
-    tree.links.new(lightpath.outputs["Fac"], principled.inputs["Roughness"])
+    lightpath = _node(tree, "ShaderNodeAmbientOcclusion", "lightpath")
+    tree.links.new(lightpath.outputs["AO"], principled.inputs["Roughness"])
     return material
 
 
@@ -232,7 +232,8 @@ def test_an_unsupported_material_falls_back_to_the_constant_mapping_with_one_war
     MaterialTable(constant).material_index_of(material)
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "Painterly: the node 'lightpath' (ShaderNodeTexIES) is not supported yet; material "
+        "Painterly: the node 'lightpath' (ShaderNodeAmbientOcclusion) is not supported yet; "
+        "material "
         "'principled material' uses constant values instead of its node graph: replace the node "
         "with a supported one (see docs/install.md)"
     ]
@@ -328,8 +329,10 @@ def test_a_world_with_a_supported_graph_sets_the_background_shader() -> None:
 def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypatch) -> None:
     """E16: a world with an unsupported node takes T5.3's constant world, one warning naming it.
 
-    The unsupported node is an IES Texture linked into a Background (N12 step 8: the Background has
-    a row now, the IES Texture has none; Sky Texture has had a row since V1X-NODES batch 28).
+    The unsupported node is an Ambient Occlusion linked into a Background (N12 step 8: the
+    Background has
+    a row now, the Ambient Occlusion has none, card 30; IES Texture has a row since V1X-NODES batch
+    29).
     """
     _fresh(bpy.data.worlds, "evening")
     world = bpy.data.worlds.new("evening")
@@ -337,8 +340,8 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     tree.nodes.clear()
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
-    ies = _node(tree, "ShaderNodeTexIES", "ies")
-    tree.links.new(ies.outputs["Fac"], background.inputs["Color"])
+    ao = _node(tree, "ShaderNodeAmbientOcclusion", "ao")
+    tree.links.new(ao.outputs["AO"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     scene = RecordingScene()
     stats = SyncStats()
@@ -349,7 +352,8 @@ def test_a_world_with_an_unsupported_graph_falls_back_with_one_warning(monkeypat
     sync_world(constant, SimpleNamespace(world=world))
     assert scene.calls == constant.calls
     assert stats.warnings == [
-        "Painterly: the node 'ies' (ShaderNodeTexIES) is not supported yet; the world 'evening' "
+        "Painterly: the node 'ao' (ShaderNodeAmbientOcclusion) is not supported yet; the world "
+        "'evening' "
         "uses constant values instead of its node graph: replace the node with a supported one "
         "(see docs/install.md)"
     ]
@@ -366,7 +370,8 @@ def test_a_material_fallback_reaches_a_recording_warn_once() -> None:
     table.material_index_of(material)
     table.material_index_of(material)
     assert messages == [
-        "Painterly: the node 'lightpath' (ShaderNodeTexIES) is not supported yet; material "
+        "Painterly: the node 'lightpath' (ShaderNodeAmbientOcclusion) is not supported yet; "
+        "material "
         "'principled material' uses constant values instead of its node graph: replace the node "
         "with a supported one (see docs/install.md)"
     ]
@@ -379,10 +384,11 @@ def test_a_world_fallback_is_warned_once_without_stats() -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    lightpath = _node(tree, "ShaderNodeTexIES", "lightpath")
-    tree.links.new(lightpath.outputs["Fac"], background.inputs["Strength"])
+    lightpath = _node(tree, "ShaderNodeAmbientOcclusion", "lightpath")
+    tree.links.new(lightpath.outputs["AO"], background.inputs["Strength"])
     expected = (
-        "Painterly: the node 'lightpath' (ShaderNodeTexIES) is not supported yet; the world "
+        "Painterly: the node 'lightpath' (ShaderNodeAmbientOcclusion) is not supported yet; the "
+        "world "
         "'evening warned' uses constant values instead of its node graph: replace the node with a "
         "supported one (see docs/install.md)"
     )
@@ -405,8 +411,8 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    lightpath = _node(tree, "ShaderNodeTexIES", "lightpath")
-    tree.links.new(lightpath.outputs["Fac"], background.inputs["Strength"])
+    lightpath = _node(tree, "ShaderNodeAmbientOcclusion", "lightpath")
+    tree.links.new(lightpath.outputs["AO"], background.inputs["Strength"])
     messages: list[str] = []
     monkeypatch.setattr(world_sync, "WarnOnce", lambda: messages.append)
     scene = RecordingScene()
@@ -414,7 +420,9 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
     # The constant radiance also warns that Strength is linked (world_radiance), after the fallback.
     assert (
         messages.count(
-            "Painterly: the node 'lightpath' (ShaderNodeTexIES) is not supported yet; the world "
+            "Painterly: the node 'lightpath' (ShaderNodeAmbientOcclusion) is not supported yet; "
+            "the "
+            "world "
             "'evening recorded' uses constant values instead of its node graph: replace the node "
             "with a supported one (see docs/install.md)"
         )
@@ -577,8 +585,8 @@ def test_a_world_fallback_keeps_the_background_radiance_on_the_constant_path() -
     background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
     background.inputs["Strength"].default_value = 2.0
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    lightpath = _node(tree, "ShaderNodeTexIES", "lightpath")
-    tree.links.new(lightpath.outputs["Fac"], background.inputs["Strength"])
+    lightpath = _node(tree, "ShaderNodeAmbientOcclusion", "lightpath")
+    tree.links.new(lightpath.outputs["AO"], background.inputs["Strength"])
     scene = RecordingScene()
     stats = SyncStats()
     sync_world(scene, SimpleNamespace(world=world), stats=stats)

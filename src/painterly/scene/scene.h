@@ -104,6 +104,18 @@ class PainterlyScene {
    * binding names it in the error of an image too large to hold (CORE-6). */
   int image_count() const;
 
+  /* An IES light profile (V1X-NODES batch 29; Cycles' LightManager::add_ies,
+   * scene/light.cpp:1551-1589). `text` is the raw bytes of an IES file (LM-63 text), which the
+   * core parses with the vendored IESFile. Returns the slot, dense from 0 since the last clear():
+   * equal bytes give the same slot, and an empty or unparsable text takes an invalid slot
+   * (ies_is_valid is false for it). */
+  int add_ies(const std::string &text);
+  /* True when the slot's table parsed. Throws std::invalid_argument for a slot that add_ies did
+   * not return since the last clear(). */
+  bool ies_is_valid(int slot) const;
+  /* The number of slots since the last clear(): the index that the next add_ies returns. */
+  int ies_count() const;
+
   /* The ImageHandle of an index that add_image returned, which an image node takes as its image
    * (the `image` parameter of add_shader). Returned by value, so the lock covers the copy
    * (CORE-2). Throws std::invalid_argument for an index that add_image did not return since the

@@ -15,6 +15,7 @@
 
 #include "kernel/types.h"
 #include "scene/image.h"
+#include "scene/light.h"
 #include "scene/shader.h"
 #include "scene/tables.h"
 
@@ -53,6 +54,10 @@ class Scene {
    * Every image that PainterlyScene::add_image adds lives here, and the kernel arrays
    * image_textures and image_info point into it (image.h:191-194). */
   unique_ptr<ImageManager> image_manager = make_unique<ImageManager>();
+  /* Painterly (V1X-NODES batch 29): the IES slots of Scene.add_ies (Cycles' LightManager,
+   * scene/light.h). An ies_light node reads its slot from here (IESLightNode::compile,
+   * scene/shader_nodes.cpp:1460-1477). */
+  unique_ptr<LightManager> light_manager = make_unique<LightManager>();
   DeviceScene dscene;
 
   /* Scene::~Scene calls free_memory(true) (scene/scene.cpp:85-90), which frees the shader

@@ -86,6 +86,9 @@ void PainterlyScene::clear()
    * device_update rebinds them to the new manager. No render may start before that. */
   cycles_->image_manager = make_unique<ImageManager>();
   image_handles_.clear();
+  /* The IES slots are cleared with the images: the next add_ies starts at slot 0 (V1X-NODES batch
+   * 29). */
+  cycles_->light_manager->clear();
 }
 
 /* V1X-NODES batch 32. The values are stored, not validated against Blender: the add-on computes
@@ -219,6 +222,24 @@ int PainterlyScene::add_image(const PainterlyImagePixels &pixels, const ImagePar
   const int index = int(image_handles_.size());
   image_handles_.push_back(cycles_->image_manager->add_image(pixels, params));
   return index;
+}
+
+int PainterlyScene::add_ies(const std::string &text)
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  return cycles_->light_manager->add_ies(text);
+}
+
+bool PainterlyScene::ies_is_valid(const int slot) const
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  return cycles_->light_manager->ies_is_valid(slot);
+}
+
+int PainterlyScene::ies_count() const
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  return cycles_->light_manager->slot_count();
 }
 
 int PainterlyScene::image_count() const

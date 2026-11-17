@@ -57,6 +57,7 @@ from typing import Final, Literal, NamedTuple
 import bpy
 import numpy as np
 
+from ..ies import ies_bytes_of
 from ..image import alpha_type_of, classify_colorspace, frame_file_of, is_image_animated
 
 # The EEVEE-only nodes that Cycles does not sync: ``node == nullptr`` in ``add_nodes_inlined``
@@ -605,6 +606,28 @@ def _sky_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
         "aerosol_density": float(node.aerosol_density),
         "ozone_density": float(node.ozone_density),
     }
+
+
+def _ies_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' IESLightNode members (scene/shader_nodes.cpp:1406-1421) for an IES Texture"
+    "(V1X-NODES"
+    "batch 29).
+
+    ``ies`` is the profile's bytes, read by :func:`~sync.ies.ies_bytes_of` (EXTERNAL reads the file,
+    INTERNAL the Text datablock, as blender/shader.cpp:1115-1131 does). It is not a parameter of the
+    core:
+    :mod:`export` replaces it by ``ies_slot``, the index of ``Scene.add_ies``, before the graph is
+    added
+    (binding revision 3). Cycles' ``filename`` is not read, since the file's bytes are the profile.
+    ``Strength`` and ``Vector`` are linkable inputs, not parameters.
+
+    Args:
+        node: a ``ShaderNodeTexIES``.
+
+    Returns:
+        ``{"ies": bytes}``.
+    """
+    return {"ies": ies_bytes_of(node)}
 
 
 def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
@@ -1626,6 +1649,14 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # Nishita types (V1X-NODES batch 28), and the texture mapping is not read, as in the batch 13
     # rows (see _sky_texture_parameters).
     "ShaderNodeTexSky": NodeRow("sky_texture", ("Vector",), ("Color",), _sky_texture_parameters),
+    # IESLightNode (scene/shader_nodes.cpp:1406-1421; V1X-NODES batch 29). `Strength` and `Vector`
+    # (default zero, as
+    # Blender's socket) are the linkable inputs, in Cycles' order, and `Fac` the output. The profile
+    # is the `ies` parameter
+    # (_ies_texture_parameters), which export turns into the `ies_slot` of Scene.add_ies.
+    "ShaderNodeTexIES": NodeRow(
+        "ies_light", ("Strength", "Vector"), ("Fac",), _ies_texture_parameters
+    ),
     # ClampNode.inc:3-14. `Value`, `Min` and `Max` are floats, the output `Result`; `clamp_type` is
     # a parameter (:6-8), read from Blender's `clamp_type` (shader.cpp:533-536).
     "ShaderNodeClamp": NodeRow("clamp", ("Value", "Min", "Max"), ("Result",), _clamp_parameters),
