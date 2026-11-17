@@ -172,9 +172,11 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
     )
 
 
-# The scenes that meet the band (measured 2026-11-17 with Blender 5.2.2). Both raycast_hit_distance
-# and raycast_is_hit miss it and are in the "Golden gaps" table of the batch's commit message.
-PASSING_SCENES: tuple[str, ...] = ()
+# The scenes that meet the band (measured 2026-11-17 with Blender 5.2.2): raycast_is_hit has max
+# |P - C| = 0.0 and raycast_hit_distance 2.3283064365386963e-10 (0.25 band units). Both render
+# GoldenPlane as the fan of golden_batch_31_scenes.PLANE_FAN_TRIANGLES; the two-triangle quad missed
+# the band on the 64 pixel centres of its diagonal edge (see that module).
+PASSING_SCENES: tuple[str, ...] = ("raycast_hit_distance", "raycast_is_hit")
 
 
 @pytest.mark.slow

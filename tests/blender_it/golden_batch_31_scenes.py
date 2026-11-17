@@ -55,6 +55,16 @@ GROUND_CORNERS = (
     (-1.0, 0.5, -0.25),
 )
 GROUND_TRIANGLES = ((0, 1, 2), (0, 2, 3))
+# GoldenPlane's own triangulation. Its two-triangle quad has a diagonal (local (-1, -1) to (1, 1))
+# whose edge passes through all 64 pixel centres of that diagonal (x - y = 1 in world space,
+# measured 2026-11-17). A ray cast from such a centre starts on that shared edge, and Cycles'
+# Raycast reports a hit at t = 0 there (Is Hit 1, Hit Distance 0), so the reference is not the
+# ray the scene asks for.
+# The fan keeps the four corners and adds one centre vertex off the pixel grid, so no triangle edge
+# passes through a pixel centre (the nearest is 4.1e-4 world units away). Generated's bounds are the
+# corners' bounds, so the texture space is unchanged.
+PLANE_FAN_CENTRE = (-0.3863, -0.3093)
+PLANE_FAN_TRIANGLES = ((0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4))
 
 
 def _golden_scenes() -> ModuleType:
@@ -68,10 +78,24 @@ def _golden_scenes() -> ModuleType:
     return module
 
 
+def _plane_fan(mesh: bpy.types.Mesh) -> None:
+    """Re-triangulate ``mesh`` (the GoldenPlane quad) as PLANE_FAN_TRIANGLES.
+
+    The material slots are kept, because clear_geometry leaves the mesh's materials in place.
+    """
+    corners = [tuple(float(c) for c in corner) for corner in _golden_scenes().PLANE]
+    centre = (*PLANE_FAN_CENTRE, 0.0)
+    mesh.clear_geometry()
+    mesh.from_pydata([*corners, centre], [], PLANE_FAN_TRIANGLES)
+    mesh.update()
+
+
 def _plane_tree() -> tuple[bpy.types.Scene, bpy.types.NodeTree]:
     """The reference scene's plane material, with its node tree emptied for this batch's tree."""
     scene = _golden_scenes().build()
-    material = scene.objects["GoldenPlane"].data.materials[0]
+    plane = scene.objects["GoldenPlane"]
+    _plane_fan(plane.data)
+    material = plane.data.materials[0]
     tree = material.node_tree
     for node in list(tree.nodes):
         tree.nodes.remove(node)
