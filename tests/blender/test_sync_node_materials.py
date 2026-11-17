@@ -124,18 +124,19 @@ def _node(tree: bpy.types.NodeTree, idname: str, name: str) -> bpy.types.Node:
 
 
 def _unknown_node_material(name: str) -> bpy.types.Material:
-    """E5's material: a Principled surface and one unlinked Light Path, which no batch gives a row.
+    """E5's material: a Principled surface and a Light Path, which no batch gives a row.
 
-    Batch 11 gives Principled a row, so the no-row node is an extra one. The Light Path is not
-    linked, and the export still walks it (the flattener visits every node of the tree), so the
-    material falls back. The Principled surface has no unlinked-input warning of its own.
+    Batch 11 gives Principled a row, so the no-row node is an extra one. Its Is Camera Ray feeds the
+    Roughness, so the output reaches it (Cycles' clean keeps it), and the material falls back.
+    An unreached no-row node would not fall back (test_sync_shader_export.py).
     """
     material = _material(name)
     tree = material.node_tree
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
     principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
     tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    lightpath = _node(tree, "ShaderNodeLightPath", "lightpath")
+    tree.links.new(lightpath.outputs["Is Camera Ray"], principled.inputs["Roughness"])
     return material
 
 
@@ -175,11 +176,12 @@ def test_a_material_without_a_cycles_output_is_black() -> None:
 def test_an_unlinked_surface_world_is_black_through_sync_world() -> None:
     """ADDON-1: ``sync_world`` on a world whose output's Surface is unlinked gives black.
 
-    The Background is exported with no link to the World Output, so the background shader has no
-    closure and renders black. The world's viewport colour (0.25, 0.5, 0.75) never reaches the core.
-    This locks the node path's behaviour through ``sync_world`` (the caller, not
-    ``world_radiance``): a sync that sent such a world to its viewport colour would set the
-    background to that colour, and the calls below would differ.
+    The Background has no link to the World Output, so the output does not reach it: Cycles' clean
+    removes it, the background shader is an empty graph with no closure, and it renders black. The
+    world's viewport colour (0.25, 0.5, 0.75) never reaches the core. This locks the node path's
+    behaviour through ``sync_world`` (the caller, not ``world_radiance``): a sync that sent such a
+    world to its viewport colour would set the background to that colour, and the calls below would
+    differ.
     """
     world = _world("unlinked world")
     world.color = (0.25, 0.5, 0.75)
@@ -192,11 +194,7 @@ def test_an_unlinked_surface_world_is_black_through_sync_world() -> None:
     stats = SyncStats()
     sync_world(scene, SimpleNamespace(world=world), stats=stats)
     assert scene.calls == [
-        (
-            "add_shader",
-            [("background_shader", {}, {"Color": (0.25, 0.5, 0.75), "Strength": 1.0})],
-            [],
-        ),
+        ("add_shader", [], []),
         ("set_background_shader", 0),
     ]
     assert stats.warnings == []
@@ -254,11 +252,12 @@ def test_the_warning_is_emitted_once_per_material() -> None:
 
 
 def test_a_zone_in_a_material_tree_falls_back_with_the_zones_message(monkeypatch) -> None:
-    """E14: a closure zone in a material tree takes the constant mapping with B7's message."""
+    """E14: a closure zone the output reaches takes the constant mapping with B7's message."""
     material = _material("zone material")
     tree = material.node_tree
-    _node(tree, "ShaderNodeOutputMaterial", "output")
-    _node(tree, "NodeClosureInput", "zone")
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    zone = _node(tree, "NodeClosureInput", "zone")
+    tree.links.new(zone.outputs["__extend__"], output.inputs["Surface"])
     scene = RecordingScene()
     stats = SyncStats()
     MaterialTable(scene, stats=stats).material_index_of(material)
@@ -272,6 +271,29 @@ def test_a_zone_in_a_material_tree_falls_back_with_the_zones_message(monkeypatch
         "uses constant values instead of its node graph: replace the node with a supported one "
         "(see docs/install.md)"
     ]
+
+
+def test_an_unconnected_repeat_zone_beside_a_principled_exports_normally() -> None:
+    """E21: a repeat zone the output does not reach is dropped (shader_graph.cpp:801-860).
+
+    The material exports as the same material without the zone, with no fallback and no warning.
+    """
+    stats = SyncStats()
+    calls = []
+    for name, with_zone in (("e21 plane", True), ("e21 control", False)):
+        material = _material(name)
+        tree = material.node_tree
+        output = _node(tree, "ShaderNodeOutputMaterial", "output")
+        principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
+        tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+        if with_zone:
+            _node(tree, "GeometryNodeRepeatInput", "repeat")
+        scene = RecordingScene()
+        assert MaterialTable(scene, stats=stats).material_index_of(material) == 0
+        calls.append(scene.calls)
+    assert calls[0] == calls[1]
+    assert [call[0] for call in calls[0]] == ["add_shader", "add_node_material"]
+    assert stats.warnings == []
 
 
 def _emission_world() -> bpy.types.World:
@@ -357,7 +379,8 @@ def test_a_world_fallback_is_warned_once_without_stats() -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    lightpath = _node(tree, "ShaderNodeLightPath", "lightpath")
+    tree.links.new(lightpath.outputs["Is Camera Ray"], background.inputs["Strength"])
     expected = (
         "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; the world "
         "'evening warned' uses constant values instead of its node graph: replace the node with a "
@@ -382,16 +405,21 @@ def test_a_world_fallback_reaches_a_recording_warn_once(monkeypatch) -> None:
     output = _node(tree, "ShaderNodeOutputWorld", "output")
     background = _node(tree, "ShaderNodeBackground", "background")
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    lightpath = _node(tree, "ShaderNodeLightPath", "lightpath")
+    tree.links.new(lightpath.outputs["Is Camera Ray"], background.inputs["Strength"])
     messages: list[str] = []
     monkeypatch.setattr(world_sync, "WarnOnce", lambda: messages.append)
     scene = RecordingScene()
     sync_world(scene, SimpleNamespace(world=world), stats=SyncStats())
-    assert messages == [
-        "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; the world "
-        "'evening recorded' uses constant values instead of its node graph: replace the node with "
-        "a supported one (see docs/install.md)"
-    ]
+    # The constant radiance also warns that Strength is linked (world_radiance), after the fallback.
+    assert (
+        messages.count(
+            "Painterly: the node 'lightpath' (ShaderNodeLightPath) is not supported yet; the world "
+            "'evening recorded' uses constant values instead of its node graph: replace the node "
+            "with a supported one (see docs/install.md)"
+        )
+        == 1
+    )
 
 
 def _png(path, width: int, height: int, rgba) -> str:
@@ -429,11 +457,16 @@ def _udim(tmp_path) -> bpy.types.Image:
     return image
 
 
-def _image_material(name: str, image, *interpolations: str) -> bpy.types.Material:
-    """A material whose output takes a Principled BSDF, with one unlinked Image Texture per entry.
+# The Principled BSDF inputs that the image textures of a test material are linked into, in order.
+_TEXTURE_INPUTS = ("Base Color", "Emission Color", "Sheen Tint")
 
-    Each entry of ``interpolations`` is one Image Texture node of ``image`` with that interpolation.
-    The flattener visits every node, so an unlinked texture is still exported.
+
+def _image_material(name: str, image, *interpolations: str) -> bpy.types.Material:
+    """A material whose output takes a Principled BSDF, with one Image Texture per entry.
+
+    Each entry of ``interpolations`` is one Image Texture node of ``image`` with that interpolation,
+    linked into its own input of the Principled BSDF (the output reaches it, so the export keeps
+    it).
     """
     material = _material(name)
     tree = material.node_tree
@@ -444,6 +477,7 @@ def _image_material(name: str, image, *interpolations: str) -> bpy.types.Materia
         texture = _node(tree, "ShaderNodeTexImage", f"texture {index}")
         texture.image = image
         texture.interpolation = interpolation
+        tree.links.new(texture.outputs["Color"], principled.inputs[_TEXTURE_INPUTS[index]])
     return material
 
 
@@ -515,9 +549,11 @@ def test_each_colourspace_name_is_classified_once_in_a_sync(monkeypatch, tmp_pat
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
     principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
     tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
-    for name, image in (("a", srgb), ("b", srgb), ("c", data)):
+    images = (("a", srgb), ("b", srgb), ("c", data))
+    for (name, image), socket in zip(images, _TEXTURE_INPUTS, strict=True):
         node = _node(tree, "ShaderNodeTexImage", f"texture {name}")
         node.image = image
+        tree.links.new(node.outputs["Color"], principled.inputs[socket])
     try:
         MaterialTable(RecordingScene()).material_index_of(material)
     finally:
@@ -529,8 +565,9 @@ def test_each_colourspace_name_is_classified_once_in_a_sync(monkeypatch, tmp_pat
 def test_a_world_fallback_keeps_the_background_radiance_on_the_constant_path() -> None:
     """TESTS-10: the fallback's constant radiance is the Background's Color times Strength.
 
-    The world has a Background linked to the output (Color (0.5, 0.25, 1.0), Strength 2.0) and an
-    unlinked Light Path, which has no row, so the node path falls back. The constant radiance is
+    The world has a Background linked to the output (Color (0.5, 0.25, 1.0), Strength 2.0) and a
+    Light Path, which has no row, feeding the Strength, so the node path falls back. The constant
+    radiance is
     (1.0, 0.5, 2.0); a fallback forced to black would send (0.0, 0.0, 0.0).
     """
     world = _world("fallback radiance")
@@ -540,7 +577,8 @@ def test_a_world_fallback_keeps_the_background_radiance_on_the_constant_path() -
     background.inputs["Color"].default_value = (0.5, 0.25, 1.0, 1.0)
     background.inputs["Strength"].default_value = 2.0
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
-    _node(tree, "ShaderNodeLightPath", "lightpath")
+    lightpath = _node(tree, "ShaderNodeLightPath", "lightpath")
+    tree.links.new(lightpath.outputs["Is Camera Ray"], background.inputs["Strength"])
     scene = RecordingScene()
     stats = SyncStats()
     sync_world(scene, SimpleNamespace(world=world), stats=stats)
@@ -552,7 +590,7 @@ def test_a_tiled_image_in_a_world_warns_into_the_stats_once(monkeypatch, tmp_pat
     """ADDON-4 for the world: a UDIM image in the world's graph warns through the stats, once.
 
     The world's node graph exports, so the warning comes from ``sync_world``'s record loop, which
-    runs only after the export succeeds. The image is unlinked, which the export still walks.
+    runs only after the export succeeds. The texture feeds the Background, so the output reaches it.
     """
     monkeypatch.setattr(sync_image, "_classify", lambda name: "scene_linear_srgb")
     image = _udim(tmp_path)
@@ -563,6 +601,7 @@ def test_a_tiled_image_in_a_world_warns_into_the_stats_once(monkeypatch, tmp_pat
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     texture = _node(tree, "ShaderNodeTexImage", "texture")
     texture.image = image
+    tree.links.new(texture.outputs["Color"], background.inputs["Color"])
     scene = RecordingScene()
     stats = SyncStats()
     sync_world(scene, SimpleNamespace(world=world), stats=stats)
