@@ -147,6 +147,28 @@ def test_a_tree_without_git_gets_a_digest_version(tmp_path: Path) -> None:
     assert first.startswith(f"{BASE}.dev0+nogit.d") and first != second
 
 
+def test_a_tree_nested_in_another_repository_gets_no_git_version(tmp_path: Path) -> None:
+    """A copy inside a git repository (a TMPDIR under a checkout) is not a checkout of its own.
+
+    git answers for the enclosing repository, so the copy must count as having no git: the
+    digest version, not the enclosing repository's commit count and sha. The enclosing repository
+    ignores the copy, which a naive ``git ls-files`` would turn into an empty input list.
+    """
+    outer = _make_repo(tmp_path / "outer")
+    (outer / ".gitignore").write_text("nested/\n", encoding="utf-8")
+    _git(outer, "add", "-A")
+    _git(outer, "commit", "-q", "-m", "ignore the nested copy")
+    root = outer / "nested"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "module.cpp").write_text("int a = 1;\n", encoding="utf-8")
+    first = wheel_version.wheel_version(BASE, "dev", root)
+    (root / "src" / "module.cpp").write_text("int a = 2;\n", encoding="utf-8")
+    second = wheel_version.wheel_version(BASE, "dev", root)
+    assert first.startswith(f"{BASE}.dev0+nogit.d") and second.startswith(f"{BASE}.dev0+nogit.d")
+    assert first != second
+    assert wheel_version._is_checkout(outer) and not wheel_version._is_checkout(root)
+
+
 def test_the_build_suffix_changes_the_dev_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

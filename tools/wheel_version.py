@@ -90,14 +90,29 @@ def _git(root: Path, *args: str) -> str | None:
     return proc.stdout
 
 
+def _is_checkout(root: Path) -> bool:
+    """True when ``root`` is the top level of a git working tree (a checkout or a worktree).
+
+    A copy of the tree nested inside another repository is not a checkout: git would answer for
+    the enclosing repository, so its top level is not ``root``, and the copy counts as having no
+    git.
+    """
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if top is None or not top.strip():
+        return False
+    return Path(top.strip()).resolve() == root.resolve()
+
+
 def _input_files(root: Path) -> list[str]:
     """Every input file, as paths relative to ``root``, sorted; tracked and untracked, not ignored.
 
-    A deleted tracked file stays listed, so that its deletion changes the digest.
+    A deleted tracked file stays listed, so that its deletion changes the digest. Without a
+    checkout of its own (see ``_is_checkout``), the files are found on disk.
     """
-    listed = _git(root, "ls-files", "-co", "--exclude-standard", "-z", "--", *INPUTS)
-    if listed is not None:
-        return sorted({name for name in listed.split("\0") if name})
+    if _is_checkout(root):
+        listed = _git(root, "ls-files", "-co", "--exclude-standard", "-z", "--", *INPUTS)
+        if listed is not None:
+            return sorted({name for name in listed.split("\0") if name})
     found: list[str] = []
     for entry in INPUTS:
         path = root / entry
@@ -143,8 +158,9 @@ def dev_version(base: str, root: Path = REPO_ROOT, suffix: str = "") -> str:
     ``suffix`` is appended to the local label as ``.{suffix}`` when it is not empty.
     """
     extra = f".{suffix}" if suffix else ""
-    head_count = _git(root, "rev-list", "--count", "HEAD")
-    head_sha = _git(root, "rev-parse", f"--short={SHA_LENGTH}", "HEAD")
+    checkout = _is_checkout(root)
+    head_count = _git(root, "rev-list", "--count", "HEAD") if checkout else None
+    head_sha = _git(root, "rev-parse", f"--short={SHA_LENGTH}", "HEAD") if checkout else None
     files = _input_files(root)
     if head_count is None or head_sha is None:
         return f"{base}.dev0+nogit.d{_digest(root, files)}{extra}"
