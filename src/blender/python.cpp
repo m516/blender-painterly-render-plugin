@@ -765,6 +765,22 @@ int int_from_python(nb::handle value, const std::string &what)
   return int(converted);
 }
 
+// The camera clip (clip_start, clip_end) of SPEC §7 (R8): a pair of reals with 0 <= clip_start <
+// clip_end, else ValueError. NaN fails both comparisons and is refused too.
+std::pair<double, double> camera_clip_from_python(nb::handle value, const std::string &what)
+{
+  nb::sequence sequence;
+  if (!nb::try_cast<nb::sequence>(value, sequence) || nb::len(sequence) != 2) {
+    throw nb::type_error((what + ": clip must be a (clip_start, clip_end) pair").c_str());
+  }
+  const double clip_start = as_real(sequence[0], what);
+  const double clip_end = as_real(sequence[1], what);
+  if (!(0.0 <= clip_start && clip_start < clip_end)) {
+    throw nb::value_error((what + ": clip must satisfy 0 <= clip_start < clip_end").c_str());
+  }
+  return {clip_start, clip_end};
+}
+
 // A (x, y, z) sequence of real numbers as a double3, converted as PyFloat_AsDouble does.
 double3 double3_from_python(nb::handle value, const std::string &what)
 {
@@ -1621,10 +1637,15 @@ void bind_module(nb::module_ &m)
                 raster_to_camera, "Scene.set_camera_perspective: raster_to_camera", 4, 4);
             const std::array<double, 12> world = affine_3x4_from_python(
                 camera_to_world, "Scene.set_camera_perspective: camera_to_world");
-            // clip is accepted and ignored until the CAMERA-CLIP card.
-            static_cast<void>(clip);
-            self.set_camera_perspective(
-                width, height, raster.data(), world.data(), camera_fit_from_python(fit));
+            const std::pair<double, double> range = camera_clip_from_python(
+                clip, "Scene.set_camera_perspective");
+            self.set_camera_perspective(width,
+                                        height,
+                                        raster.data(),
+                                        world.data(),
+                                        camera_fit_from_python(fit),
+                                        range.first,
+                                        range.second);
           },
           nb::arg("width"),
           nb::arg("height"),
@@ -1645,10 +1666,15 @@ void bind_module(nb::module_ &m)
                 raster_to_camera, "Scene.set_camera_orthographic: raster_to_camera", 4, 4);
             const std::array<double, 12> world = affine_3x4_from_python(
                 camera_to_world, "Scene.set_camera_orthographic: camera_to_world");
-            // clip is accepted and ignored until the CAMERA-CLIP card.
-            static_cast<void>(clip);
-            self.set_camera_orthographic(
-                width, height, raster.data(), world.data(), camera_fit_from_python(fit));
+            const std::pair<double, double> range = camera_clip_from_python(
+                clip, "Scene.set_camera_orthographic");
+            self.set_camera_orthographic(width,
+                                         height,
+                                         raster.data(),
+                                         world.data(),
+                                         camera_fit_from_python(fit),
+                                         range.first,
+                                         range.second);
           },
           nb::arg("width"),
           nb::arg("height"),

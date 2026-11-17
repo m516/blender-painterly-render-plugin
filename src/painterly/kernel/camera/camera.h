@@ -12,6 +12,7 @@
  * arithmetic: a reordered product changes the last bit. */
 
 #include <cmath>
+#include <limits>
 
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/sample/sampler.h"
@@ -88,12 +89,22 @@ ccl_device_inline PainterlyRay painterly_camera_smallpaint_ray(const KernelPaint
 }
 
 /* Primary ray for pixel (row, col) of `pass` (SPEC §7). jittered = false gives the unjittered ray
- * that the object_id buffer uses (painterly_primary_object_id). Directions are unit length. */
-ccl_device_inline PainterlyRay
-painterly_camera_generate_ray(PainterlyGlobals kg, int row, int col, int pass, bool jittered)
+ * that the object_id buffer uses (painterly_primary_object_id). Directions are unit length.
+ *
+ * SPEC §7 clip (R8): a perspective or orthographic ray starts on the near plane clip_start and
+ * ends at clip_end. If t_max is not null it receives the ray's parametric limit along the unit
+ * direction, measured from the (moved) origin: (clip_end - clip_start) * z_inv for perspective and
+ * clip_end - clip_start for orthographic (z_inv = 1). The smallpaint camera has no clip, so its
+ * limit is +infinity. Only the first intersection of a path uses the limit; later bounces do not.
+ */
+ccl_device_inline PainterlyRay painterly_camera_generate_ray(
+    PainterlyGlobals kg, int row, int col, int pass, bool jittered, double *t_max = nullptr)
 {
   const KernelPainterlyData &data = *kg->data;
   const KernelPainterlyCamera &cam = data.cam;
+  if (t_max != nullptr) {
+    *t_max = std::numeric_limits<double>::infinity();
+  }
   if (cam.type == PAINTERLY_CAMERA_SMALLPAINT) {
     return painterly_camera_smallpaint_ray(data, row, col, pass, jittered);
   }
@@ -117,15 +128,34 @@ painterly_camera_generate_ray(PainterlyGlobals kg, int row, int col, int pass, b
   if (cam.type == PAINTERLY_CAMERA_PERSPECTIVE) {
     /* Pinhole at the camera origin: the ray leaves the origin along normalize(R * normalize(Pc)).
      * The outer normalize keeps the direction unit length when camera_to_world carries a scale. */
-    return PainterlyRay{
-        painterly_transform_translation_3x4(camera_to_world),
-        normalize(painterly_transform_direction_3x4(camera_to_world, normalize(point_cam)))};
+    const double3 dir_cam = normalize(point_cam);
+    const double3 origin_world = painterly_transform_translation_3x4(camera_to_world);
+    const double3 dir_world = normalize(
+        painterly_transform_direction_3x4(camera_to_world, dir_cam));
+    /* Cycles' camera.h:166-170: the near plane is at distance clip_start * z_inv along the ray,
+     * z_inv = 1 / |normalize(Pc).z| (the camera looks down -Z here, +Z in Cycles; the magnitude
+     * is what matters). The branch keeps o bit for bit when clip_start is 0 (no -0.0 from o + 0).
+     */
+    const double z_inv = 1.0 / std::fabs(dir_cam.z);
+    double3 origin = origin_world;
+    if (cam.clip_start > 0.0) {
+      origin = origin_world + dir_world * (cam.clip_start * z_inv);
+    }
+    if (t_max != nullptr) {
+      *t_max = (cam.clip_end - cam.clip_start) * z_inv;
+    }
+    return PainterlyRay{origin, dir_world};
   }
 
-  /* Orthographic (PAINTERLY_CAMERA_ORTHOGRAPHIC): the ray starts at (Pc.x, Pc.y, 0) and points
-   * along the camera's forward axis -Z (SPEC §1). */
-  const double3 origin_cam = make_double3(point_cam.x, point_cam.y, 0.0);
+  /* Orthographic (PAINTERLY_CAMERA_ORTHOGRAPHIC): the ray starts at (Pc.x, Pc.y, -clip_start) on
+   * the near plane and points along the camera's forward axis -Z (SPEC §1, Cycles'
+   * camera.h:204-207). `0.0 - clip_start` is +0.0 for clip_start = 0, so the origin is
+   * bit-identical to the unclipped one. */
+  const double3 origin_cam = make_double3(point_cam.x, point_cam.y, 0.0 - cam.clip_start);
   const double3 forward_cam = make_double3(0.0, 0.0, -1.0);
+  if (t_max != nullptr) {
+    *t_max = cam.clip_end - cam.clip_start;
+  }
   return PainterlyRay{painterly_transform_direction_3x4(camera_to_world, origin_cam) +
                           painterly_transform_translation_3x4(camera_to_world),
                       normalize(painterly_transform_direction_3x4(camera_to_world, forward_cam))};

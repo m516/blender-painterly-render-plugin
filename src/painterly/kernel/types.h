@@ -129,6 +129,10 @@ struct KernelPainterlyCamera {
    * spiral_frame `camera` gives F = R(spiral_rotation). */
   double raster_to_camera[16];
   double camera_to_world[12];
+  /* SPEC §7 (R8): the camera clip in scene units, measured along the view axis. Camera rays start
+   * on the near plane clip_start and end at clip_end. The defaults (0, 1e30) clip nothing.
+   * PAINTERLY_CAMERA_SMALLPAINT ignores them. */
+  double clip_start = 0.0, clip_end = 1.0e30;
 };
 
 /* Every knob in SPEC §8 that affects the kernel. Defaults live in painterly/scene/integrator.cpp

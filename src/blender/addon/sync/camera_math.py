@@ -164,31 +164,47 @@ def projection_kind(projection: np.ndarray) -> str:
 
 
 def view_camera(
-    window_matrix: np.ndarray, view_matrix: np.ndarray, width: int, height: int
-) -> tuple[str, np.ndarray, np.ndarray, str]:
-    """The core camera of a 3D viewport region (V1X-VIEWPORT).
+    window_matrix: np.ndarray,
+    view_matrix: np.ndarray,
+    width: int,
+    height: int,
+    clip_start: float,
+    clip_end: float,
+    *,
+    camera_view: bool = False,
+) -> tuple[str, np.ndarray, np.ndarray, str, tuple[float, float]]:
+    """The core camera of a 3D viewport region (V1X-VIEWPORT, SPEC §7 R8).
 
     The viewport is drawn with ``window_matrix`` (camera → clip) and ``view_matrix`` (world →
     camera), so the core gets the same two: ``raster_to_camera`` of the window matrix over the
     region's pixels, and the inverse view matrix as the camera → world transform. In camera view
     the window matrix already holds the camera frame, its zoom and its offset.
 
-    An orthographic view clips at a near plane that may lie behind the view point (Blender's
-    orthographic viewport clips at ``±clip_end/2``; Cycles copies it, ``camera.cpp:977-980``),
-    while the core's orthographic ray starts at camera z = 0 (``kernel/camera/camera.h:125-129``).
-    So the camera → world origin is moved along the view axis onto the near plane. A move along the
-    viewing direction does not change an orthographic image, only where its rays start.
+    The clip is the region's ``(clip_start, clip_end)``: the camera's clip in camera view, the
+    View3D's clip otherwise (:func:`sync.camera.view_clip`). The core's rays start on the near
+    plane ``clip_start`` and end at ``clip_end``, for perspective and orthographic alike.
+
+    One exception: an orthographic view that is not a camera view clips at Blender's symmetric
+    ``[-clip_end/2, clip_end/2]`` around the view point (Cycles copies it, ``camera.cpp:977-980``).
+    Its near plane lies behind the view point, which the core's clip refuses, so the camera →
+    world origin is moved along the view axis onto that near plane, and the clip becomes
+    ``(0, clip_end)``. A move along the viewing direction does not change an orthographic image,
+    only where its rays start.
 
     Args:
         window_matrix: ``RegionView3D.window_matrix``, (4, 4).
         view_matrix: ``RegionView3D.view_matrix``, (4, 4), world → camera.
         width: the region width in pixels, at least 1.
         height: the region height in pixels, at least 1.
+        clip_start: the region's near clip, in scene units.
+        clip_end: the region's far clip, in scene units.
+        camera_view: whether the region is a camera view (keyword only).
 
     Returns:
-        ``(kind, raster_to_camera, camera_to_world, fit)``: the kind (:func:`projection_kind`), the
-        C-contiguous (4, 4) float64 matrices ``set_camera_*`` takes, and the fit. The region is the
-        image and has square pixels, so the fit is :func:`camera_fit`'s ``AUTO`` rule on it.
+        ``(kind, raster_to_camera, camera_to_world, fit, clip)``: the kind
+        (:func:`projection_kind`), the C-contiguous (4, 4) float64 matrices ``set_camera_*``
+        takes, the fit, and the clip ``set_camera_*`` takes. The region is the image and has
+        square pixels, so the fit is :func:`camera_fit`'s ``AUTO`` rule on it.
 
     Raises:
         ValueError: for a projection that is neither kind, or an empty region.
@@ -197,10 +213,12 @@ def view_camera(
     kind = projection_kind(projection)
     raster = raster_to_camera(projection, width, height)
     camera_to_world = np.linalg.inv(np.asarray(view_matrix, dtype=np.float64))
-    if kind == KIND_ORTHOGRAPHIC:
+    clip = (float(clip_start), float(clip_end))
+    if kind == KIND_ORTHOGRAPHIC and not camera_view:
         near = np.linalg.inv(projection) @ NDC_NEAR_CENTRE
         to_near_plane = np.identity(4)
         to_near_plane[2, 3] = near[2] / near[3]
         camera_to_world = camera_to_world @ to_near_plane
+        clip = (0.0, float(clip_end))
     fit = camera_fit(SENSOR_FIT_AUTO, width, height, 1.0, 1.0)
-    return kind, raster, np.ascontiguousarray(camera_to_world), fit
+    return kind, raster, np.ascontiguousarray(camera_to_world), fit, clip

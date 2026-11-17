@@ -72,6 +72,8 @@ void PainterlyCamera::set_smallpaint(const int new_width, const int new_height)
   for (int i = 0; i < 12; i++) {
     camera_to_world[i] = PAINTERLY_M_S_TO_CAM_TRANSPOSE_3X4[size_t(i)];
   }
+  clip_start = 0.0;
+  clip_end = 1.0e30;
 }
 
 void PainterlyCamera::set_projective(const PainterlyCameraType new_type,
@@ -79,12 +81,16 @@ void PainterlyCamera::set_projective(const PainterlyCameraType new_type,
                                      const int new_height,
                                      const double new_raster_to_camera[16],
                                      const double new_camera_to_world[12],
-                                     const PainterlyCameraFit new_fit)
+                                     const PainterlyCameraFit new_fit,
+                                     const double new_clip_start,
+                                     const double new_clip_end)
 {
   type = new_type;
   width = new_width;
   height = new_height;
   fit = new_fit;
+  clip_start = new_clip_start;
+  clip_end = new_clip_end;
   for (int i = 0; i < 16; i++) {
     raster_to_camera[i] = new_raster_to_camera[i];
   }
@@ -114,6 +120,8 @@ void PainterlyCamera::device_update(KernelPainterlyCamera &cam, const double jit
   for (int i = 0; i < 12; i++) {
     cam.camera_to_world[i] = camera_to_world[i];
   }
+  cam.clip_start = clip_start;
+  cam.clip_end = clip_end;
 }
 
 void PainterlyCamera::device_update_cycles(KernelCamera &cam) const

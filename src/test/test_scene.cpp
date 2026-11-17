@@ -1195,4 +1195,41 @@ TEST_CASE("painterly object info: device_update stores each object's values as C
   CHECK(last.random_number == 1.0f);
 }
 
+TEST_CASE(
+    "painterly camera: the clip reaches the kernel camera, and 0 <= clip_start < clip_end "
+    "is required (R8)")
+{
+  const double raster_to_camera[16] = {
+      0.5, 0.0, 0.0, -1.0, 0.0, -0.5, 0.0, 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0};
+  const double camera_to_world[12] = {1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+
+  PainterlyScene scene;
+  scene.set_camera_perspective(
+      4, 4, raster_to_camera, camera_to_world, PainterlyCameraFit::FIT_HORIZONTAL, 0.25, 9.0);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  CHECK(ds.data.cam.clip_start == 0.25);
+  CHECK(ds.data.cam.clip_end == 9.0);
+
+  /* The default clip is (0, 1e30): it clips nothing (SPEC §7). */
+  scene.set_camera_orthographic(
+      4, 4, raster_to_camera, camera_to_world, PainterlyCameraFit::FIT_HORIZONTAL);
+  scene.device_update(ds);
+  CHECK(ds.data.cam.clip_start == 0.0);
+  CHECK(ds.data.cam.clip_end == 1.0e30);
+
+  /* Refused: a negative start, an empty range, a reversed range and a NaN. */
+  const double bad[][2] = {{-0.1, 1.0}, {1.0, 1.0}, {2.0, 1.0}, {std::nan(""), 1.0}};
+  for (const auto &range : bad) {
+    CHECK_THROWS_AS(scene.set_camera_perspective(4,
+                                                 4,
+                                                 raster_to_camera,
+                                                 camera_to_world,
+                                                 PainterlyCameraFit::FIT_HORIZONTAL,
+                                                 range[0],
+                                                 range[1]),
+                    std::invalid_argument);
+  }
+}
+
 CCL_NAMESPACE_END

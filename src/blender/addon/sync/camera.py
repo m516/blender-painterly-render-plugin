@@ -35,6 +35,8 @@ SPIRAL_FRAME_OBJECT = "object"
 # Blender's ``Camera.type`` identifiers this sync supports (Blender v5.2.2, ``DNA_camera_types.h``).
 CAMERA_TYPE_PERSPECTIVE = "PERSP"
 CAMERA_TYPE_ORTHOGRAPHIC = "ORTHO"
+# Blender's ``RegionView3D.view_perspective`` identifier of a camera view.
+VIEW_PERSPECTIVE_CAMERA = "CAMERA"
 
 
 def _evaluated_camera(depsgraph):
@@ -142,12 +144,16 @@ def sync_camera(scene_core, depsgraph, settings, width: int, height: int) -> Non
         render.pixel_aspect_y,
     )
 
+    # SPEC §7 (R8): the camera's clip, as Blender's Camera.clip_start and clip_end.
+    clip = (camera_object.data.clip_start, camera_object.data.clip_end)
     camera_type = camera_object.data.type
     if camera_type == CAMERA_TYPE_PERSPECTIVE:
-        scene_core.set_camera_perspective(width, height, raster_to_camera, camera_to_world, fit=fit)
+        scene_core.set_camera_perspective(
+            width, height, raster_to_camera, camera_to_world, fit=fit, clip=clip
+        )
     elif camera_type == CAMERA_TYPE_ORTHOGRAPHIC:
         scene_core.set_camera_orthographic(
-            width, height, raster_to_camera, camera_to_world, fit=fit
+            width, height, raster_to_camera, camera_to_world, fit=fit, clip=clip
         )
     elif camera_type == "PANO":
         raise NotImplementedError(
@@ -176,11 +182,39 @@ def _sync_spiral_object(scene_core, settings) -> None:
         scene_core.set_spiral_object(spiral_object_rotation(settings))
 
 
+def view_clip(space_data, scene, region_data) -> tuple[tuple[float, float], bool]:
+    """The clip (clip_start, clip_end) of a 3D viewport region, and whether it is camera view.
+
+    Blender draws a camera view with the camera's clip and any other view with the View3D's clip
+    (Cycles reads them in ``blender/camera.cpp:920-1000``). In camera view the camera is the
+    View3D's own camera, or the scene camera when the view has none.
+
+    Args:
+        space_data: the ``SpaceView3D`` of the region (``clip_start``, ``clip_end``, ``camera``).
+        scene: the ``Scene`` the region shows (``camera``).
+        region_data: the region's ``RegionView3D`` (``view_perspective``).
+
+    Returns:
+        ``((clip_start, clip_end), camera_view)``.
+
+    Raises:
+        ValueError: in camera view with no camera to take the clip from.
+    """
+    if region_data.view_perspective == VIEW_PERSPECTIVE_CAMERA:
+        camera_object = getattr(space_data, "camera", None) or scene.camera
+        if camera_object is None:
+            raise ValueError("Painterly: the view is a camera view but the scene has no camera")
+        return (camera_object.data.clip_start, camera_object.data.clip_end), True
+    return (space_data.clip_start, space_data.clip_end), False
+
+
 def sync_view_camera(scene_core, settings, width: int, height: int, region_data) -> None:
     """Set the core scene's camera from a 3D viewport region (V1X-VIEWPORT).
 
     The camera is the one Blender draws the region with (:func:`camera_math.view_camera`), so it
     needs no scene camera; in camera view the region's window matrix holds the camera's frame.
+    The clip comes from ``region_data.clip`` (SPEC §7, R8; :func:`view_clip`), and
+    ``region_data.camera_view`` says whether the region is a camera view.
 
     Args:
         scene_core: the ``_painterly.Scene`` being built.
@@ -188,20 +222,29 @@ def sync_view_camera(scene_core, settings, width: int, height: int, region_data)
         width: the region width in pixels.
         height: the region height in pixels.
         region_data: the region's ``RegionView3D`` (``window_matrix``, ``view_matrix``), or any
-            object with those two (4, 4) matrices.
+            object with those two (4, 4) matrices, ``clip`` (clip_start, clip_end) and
+            ``camera_view``.
 
     Raises:
-        ValueError: for a projection that is neither perspective nor orthographic, or
-            ``spiral_frame`` ``"object"`` with no spiral object set.
+        ValueError: for a projection that is neither perspective nor orthographic, a clip that
+            the core refuses, or ``spiral_frame`` ``"object"`` with no spiral object set.
     """
-    kind, raster, camera_to_world, fit = camera_math.view_camera(
+    clip_start, clip_end = region_data.clip
+    kind, raster, camera_to_world, fit, clip = camera_math.view_camera(
         np.array(region_data.window_matrix, dtype=np.float64),
         np.array(region_data.view_matrix, dtype=np.float64),
         width,
         height,
+        clip_start,
+        clip_end,
+        camera_view=region_data.camera_view,
     )
     if kind == camera_math.KIND_PERSPECTIVE:
-        scene_core.set_camera_perspective(width, height, raster, camera_to_world, fit=fit)
+        scene_core.set_camera_perspective(
+            width, height, raster, camera_to_world, fit=fit, clip=clip
+        )
     else:
-        scene_core.set_camera_orthographic(width, height, raster, camera_to_world, fit=fit)
+        scene_core.set_camera_orthographic(
+            width, height, raster, camera_to_world, fit=fit, clip=clip
+        )
     _sync_spiral_object(scene_core, settings)

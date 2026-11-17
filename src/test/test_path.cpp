@@ -436,6 +436,115 @@ TEST_CASE("painterly path: two_sided does not change the exit of a glass slab (S
   CHECK(exits_elsewhere > 0);
 }
 
+// A mirror plane at z = -0.5 and an emitter plane at z = 5.5, behind the camera and facing it. The
+// camera is a pinhole at the origin looking down -z, so every camera ray hits the mirror (unit
+// direction, distance 0.5 * z_inv), and the mirror reflects it back along +z towards the emitter,
+// which is 6.0 further on. No camera ray can see the emitter, so only a bounce reaches it. The
+// camera clip is (clip_start, clip_end), and the scene is the fixture's chain, with no jitter.
+struct MirrorBounceScene : SmallpaintSceneFixture {
+  static constexpr double MIRROR_Z = -0.5;
+  static constexpr double EMITTER_Z = 5.5;
+
+  MirrorBounceScene(const double clip_start, const double clip_end)
+      : SmallpaintSceneFixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH)
+  {
+    analytic.clear();
+    materials.clear();
+    lobes.clear();
+    const double3 white = make_double3(1.0);
+    const double3 black = make_double3(0.0);
+    const int mirror = add_material(LOBE_MIRROR, white, 0.0, black);
+    const int emitter = add_material(
+        LOBE_DIFFUSE, black, 0.0, make_double3(Fixture::LIGHT_EMISSION));
+    // n.p + d = 0: the mirror is z = MIRROR_Z with normal +z, the emitter z = EMITTER_Z with
+    // normal -z.
+    add_plane(mirror, make_double3(0.0, 0.0, 1.0), -MIRROR_Z);
+    add_plane(emitter, make_double3(0.0, 0.0, -1.0), EMITTER_Z);
+
+    // A pinhole with the test_camera.cpp matrix for 32 px: camera point (X / 16 - 1, 1 - Y / 16,
+    // -1) for raster point (X, Y).
+    data.cam.type = PAINTERLY_CAMERA_PERSPECTIVE;
+    data.cam.jitter = 0.0;
+    const double raster_to_camera[16] = {1.0 / 16.0,
+                                         0.0,
+                                         0.0,
+                                         -1.0,
+                                         0.0,
+                                         -1.0 / 16.0,
+                                         0.0,
+                                         1.0,
+                                         0.0,
+                                         0.0,
+                                         0.0,
+                                         -1.0,
+                                         0.0,
+                                         0.0,
+                                         0.0,
+                                         1.0};
+    for (int i = 0; i < 16; i++) {
+      data.cam.raster_to_camera[i] = raster_to_camera[i];
+    }
+    const double camera_to_world[12] = {
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0};
+    for (int i = 0; i < 12; i++) {
+      data.cam.camera_to_world[i] = camera_to_world[i];
+    }
+    data.cam.clip_start = clip_start;
+    data.cam.clip_end = clip_end;
+
+    data.background.radiance = make_double3(1.0, 2.0, 3.0);
+    bind_globals(nullptr);
+  }
+};
+
+TEST_CASE(
+    "the camera clip limits only the first intersection: a bounce past clip_end still hits (R8)")
+{
+  const MirrorBounceScene unclipped(0.0, 1.0e30);
+  const MirrorBounceScene clip_end_one(0.0, 1.0);
+  const MirrorBounceScene clip_end_quarter(0.0, 0.25);
+  // The same scene with no analytic primitives: every ray misses, which gives the background only.
+  MirrorBounceScene miss(0.0, 1.0e30);
+  miss.globals.num_analytic = 0;
+
+  std::vector<PainterlyPathVertex> scratch(Fixture::MAX_DEPTH);
+  uint64_t K = 0;
+  const PainterlyPathResult background = painterly_trace_pixel(
+      miss.kg(), 0, 0, 0, &K, scratch.data());
+  // The emitter's emission times the gain: a path that bounces to the emitter gives this value.
+  const double emitted = Fixture::LIGHT_EMISSION * Fixture::EMISSION_GAIN;
+
+  int reached = 0;
+  for (int row = 0; row < Fixture::HEIGHT; row++) {
+    for (int col = 0; col < Fixture::WIDTH; col++) {
+      uint64_t K_full = 0;
+      uint64_t K_one = 0;
+      uint64_t K_quarter = 0;
+      const PainterlyPathResult full = painterly_trace_pixel(
+          unclipped.kg(), row, col, 0, &K_full, scratch.data());
+      const PainterlyPathResult one = painterly_trace_pixel(
+          clip_end_one.kg(), row, col, 0, &K_one, scratch.data());
+      const PainterlyPathResult quarter = painterly_trace_pixel(
+          clip_end_quarter.kg(), row, col, 0, &K_quarter, scratch.data());
+      // clip_end = 1 limits the camera ray, which hits the mirror at distance 0.5 * z_inv < 1, so
+      // the bounce is not limited: the pixel is bit for bit the unclipped one.
+      CHECK(one.radiance.x == full.radiance.x);
+      CHECK(one.radiance.y == full.radiance.y);
+      CHECK(one.radiance.z == full.radiance.z);
+      // clip_end = 0.25 is shorter than the mirror distance, so the camera ray misses: background.
+      CHECK(quarter.radiance.x == background.radiance.x);
+      CHECK(quarter.radiance.y == background.radiance.y);
+      CHECK(quarter.radiance.z == background.radiance.z);
+      if (full.radiance.x == emitted) {
+        reached++;
+      }
+    }
+  }
+  // The far emitter was reached by the bounce, so the equality above is not trivial.
+  CHECK(reached > 0);
+  CHECK(background.radiance.x == 2.0);
+}
+
 TEST_CASE(
     "painterly background: a miss gives background * gain, plus each sun whose disk holds the "
     "direction")
