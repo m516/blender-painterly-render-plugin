@@ -86,6 +86,17 @@ WHEEL_BACKEND_FUNCTION = "build_wheel"
 # PEP 427: `{distribution}-{version}(-{build tag})?-{python tag}-{abi tag}-{platform tag}.whl`, so
 # a name without a build tag has five dash-separated fields and one with it has six.
 WHEEL_SUFFIX = ".whl"
+# The add-on's build id (src/blender/addon/build_id.py): the staged copy gets the bundled wheel's
+# version, which the native module reports too (tools/wheel_version.py). The source line is named
+# here
+# so that a changed source line fails the staging instead of shipping an unstamped add-on.
+BUILD_ID_MODULE = "build_id.py"
+BUILD_ID_LINE = "BUILD_ID: str | None = None"
+# The wheel's version rule (tools/wheel_version.py): an extension's wheel is a development build, so
+# it
+# has its own version and Blender installs it instead of keeping an older wheel of the same name.
+WHEEL_MODE_ENV = "PAINTERLY_WHEEL_VERSION"
+WHEEL_MODE_DEV = "dev"
 WHEEL_FIELDS_WITHOUT_BUILD = 5
 WHEEL_FIELDS_WITH_BUILD = 6
 
@@ -333,7 +344,31 @@ def stage_extension(
     _write_manifest_platforms(
         staging_dir / MANIFEST_NAME, platforms, [by_platform[p].name for p in platforms]
     )
+    _stamp_build_id(staging_dir / BUILD_ID_MODULE, [by_platform[p] for p in platforms])
     return platforms
+
+
+def _stamp_build_id(module: Path, wheels: Sequence[Path]) -> str:
+    """Write the wheels' common version into the staged ``build_id.py`` as ``BUILD_ID``.
+
+    Raises:
+        BuildError: if the wheels differ in version (one build, one id), or the staged module does
+            not hold the line ``BUILD_ID_LINE`` to stamp.
+    """
+    versions = {parse_wheel_filename(wheel.name).version for wheel in wheels}
+    if len(versions) != 1:
+        raise BuildError(
+            f"the wheels to bundle are not one build: their versions are {sorted(versions)}"
+        )
+    (version,) = versions
+    text = module.read_text(encoding="utf-8")
+    if text.count(BUILD_ID_LINE) != 1:
+        raise BuildError(f"{module}: expected the line {BUILD_ID_LINE!r} exactly once")
+    module.write_text(
+        text.replace(BUILD_ID_LINE, f"BUILD_ID: str | None = {json.dumps(version)}"),
+        encoding="utf-8",
+    )
+    return version
 
 
 def build_extension(
@@ -445,6 +480,9 @@ def build_wheel(explicit: Path | None) -> Path | None:
         if not explicit.is_file():
             raise BuildError(f"--wheel {explicit} does not exist")
         return explicit
+    # Both builders below read the environment: this wheel is a development build (see
+    # WHEEL_MODE_ENV).
+    os.environ[WHEEL_MODE_ENV] = WHEEL_MODE_DEV
     if shutil.which(WHEEL_TOOL) is not None:
         _log("build_extension: running `make wheel`")
         proc = subprocess.run(["make", "wheel"], cwd=REPO_ROOT, capture_output=True, text=True)

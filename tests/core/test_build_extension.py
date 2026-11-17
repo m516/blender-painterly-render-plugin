@@ -198,6 +198,9 @@ def test_stage_extension_empties_the_directory_and_stages_every_file(tmp_path: P
             assert staged.read_bytes() == licence.read_bytes()
     for path in _addon_files(build_extension.ADDON_DIR):
         relative = path.relative_to(build_extension.ADDON_DIR)
+        if relative.name == build_extension.BUILD_ID_MODULE:
+            # The staged copy carries the wheel's version (test_wheel_version.py checks the stamp).
+            continue
         assert (staging / relative).read_bytes() == path.read_bytes()
 
 

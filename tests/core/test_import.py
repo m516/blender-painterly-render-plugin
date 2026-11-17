@@ -43,9 +43,16 @@ COMPILER_PATTERN = re.compile(r"^(GCC|Clang|AppleClang|MSVC) \d+(\.\d+)*$")
 
 
 def test_version_info() -> None:
-    expected_version = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["version"]
+    """The module reports the release version, or a development build's version (wheel_version).
+
+    The base is pyproject's ``[tool.scikit-build.metadata.version] base``; a wheel built for the
+    extension reports ``<base>.dev<N>+g<sha>`` (tools/wheel_version.py), and a plain CMake build
+    reports the release version.
+    """
+    entries = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["tool"]["dynamic-metadata"]
+    (base,) = [entry["base"] for entry in entries if entry["provider"]["module"] == "wheel_version"]
     info = _painterly.version_info()
-    assert info["version"] == expected_version
+    assert info["version"] == base or info["version"].startswith(f"{base}.dev"), info["version"]
     assert info["stable_abi"] is True
 
 

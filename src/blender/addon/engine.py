@@ -13,59 +13,78 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-# The extension manifest is the one source of the add-on's version. The check below refuses a
-# native module whose PAINTERLY_VERSION differs from it, so a stale `_painterly` cannot be paired
-# with this add-on silently.
+from . import build_id
+
+# The extension manifest is the one source of the add-on's version. In a packaged add-on the build
+# id (addon/build_id.py, the bundled wheel's version) is what the native module must report instead;
+# the manifest's version is the fallback of a source tree.
 MANIFEST_PATH = Path(__file__).with_name("blender_manifest.toml")
 
 
 def manifest_version() -> str:
-    """The ``version`` field of ``blender_manifest.toml``, for example ``"0.1.0"``."""
+    """The ``version`` field of ``blender_manifest.toml``, for example ``"1.0.0"``."""
     with MANIFEST_PATH.open("rb") as handle:
         return tomllib.load(handle)["version"]
 
 
+def native_mismatch() -> tuple[str | None, str] | None:
+    """Compare the native module with this add-on: ``None`` when they match.
+
+    Returns:
+        ``None`` when ``_painterly`` reports the version this add-on expects, else
+        ``(found, expected)``: the version the module reports (``None`` when it cannot be
+        imported or reports nothing) and the version the add-on expects. Never raises, so
+        :func:`__init__.register` can show a notice instead of failing.
+    """
+    expected = build_id.BUILD_ID if build_id.BUILD_ID is not None else manifest_version()
+    try:
+        import _painterly
+    except ImportError:
+        return None, expected
+    try:
+        found = _painterly.version_info()["version"]
+    except (AttributeError, KeyError, TypeError):
+        found = None
+    if found != expected:
+        return found, expected
+    return None
+
+
 def check_native_version() -> None:
-    """Import the native module and check that its version matches the manifest's.
+    """Raise ImportError when :func:`native_mismatch` finds the native module stale.
 
     Raises:
-        ImportError: if ``_painterly`` cannot be imported, or reports a different version.
+        ImportError: if ``_painterly`` cannot be imported, or reports another version.
     """
-    import _painterly
-
-    expected = manifest_version()
-    found = _painterly.version_info()["version"]
-    if found != expected:
+    mismatch = native_mismatch()
+    if mismatch is None:
+        return
+    found, expected = mismatch
+    if found is None:
         raise ImportError(
-            f"Painterly: the native module _painterly is version {found}, but the add-on's "
-            f"blender_manifest.toml declares {expected}. "
-            "Build the module from this tree (`make build`)."
+            f"Painterly: the native module _painterly does not report a version (this add-on is "
+            f"build {expected}). Reinstall the Painterly zip after deleting the old _painterly."
         )
+    raise ImportError(
+        f"Painterly: the native module _painterly is build {found}, but this add-on is build "
+        f"{expected}. Reinstall the Painterly zip after deleting the old _painterly."
+    )
 
 
-# The check runs when this module is imported, which is before `from . import session` below and
-# before `__init__.py` imports `properties`. Both use the native module at import time --
-# `session` imports it and `properties` calls `_painterly.integrator_sockets()` -- so a stale
-# module without those would otherwise fail with AttributeError instead of the ImportError that
-# T4.1 promises. `init()` calls the same function again, for a caller that registers the add-on
-# from a module that was already imported.
-check_native_version()
-
-from . import (  # noqa: E402 - the version check above must run before this import
+# These modules import the native module at load time; the check above does not need them.
+from . import (  # noqa: E402
     passes,
     session,
     viewport,
 )
-from .sync.camera import view_clip  # noqa: E402 - after the version check, as above
+from .sync.camera import view_clip  # noqa: E402
 
 
 def init() -> None:
-    """Check again that the native module's version matches the manifest's.
-
-    The check itself runs at import time (see above); this is the call that ``register()`` makes.
+    """Check again that the native module matches the add-on; ``register()`` makes this call.
 
     Raises:
-        ImportError: if ``_painterly`` cannot be imported, or reports a different version.
+        ImportError: if ``_painterly`` cannot be imported, or reports another version.
     """
     check_native_version()
 

@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "painterly-core"
-version = "1.0.0"
+dynamic = ["version"]   # tools/wheel_version.py: the release version, or a per-build development version
 description = "Native core (_painterly) of the Painterly render engine for Blender"
 requires-python = ">=3.12"
 license = "GPL-3.0-or-later"
@@ -17,6 +17,12 @@ build-dir = "build/{wheel_tag}"
 [tool.scikit-build.cmake.define]
 PAINTERLY_BUILD_TESTS = "OFF"
 PAINTERLY_BUILD_ORACLE = "OFF"
+
+# The wheel version (tools/wheel_version.py): `base` is the release version. PAINTERLY_WHEEL_VERSION=dev gives each
+# development build its own version, so Blender installs it instead of keeping an older wheel of the same name.
+[[tool.dynamic-metadata]]
+provider = { path = "tools", module = "wheel_version" }
+base = "1.0.0"
 
 [tool.uv]
 package = false                   # `uv sync` installs deps only; the C++ module is built by `make build`

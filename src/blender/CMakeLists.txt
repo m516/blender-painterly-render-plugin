@@ -10,7 +10,16 @@ find_package(nanobind CONFIG REQUIRED)
 # NB_SUPPRESS_WARNINGS: nanobind's and Python's include directories are SYSTEM, so the warning flags of _painterly report
 # only python.cpp and selftest.cpp (nanobind's headers are not -Wshadow clean).
 nanobind_add_module(_painterly STABLE_ABI NB_STATIC NB_DOMAIN painterly NOMINSIZE NB_SUPPRESS_WARNINGS python.cpp selftest.cpp)
-target_compile_definitions(_painterly PRIVATE PAINTERLY_VERSION="${PROJECT_VERSION}")
+# The wheel build reports its own version (tools/wheel_version.py: a development build has a distinct one, the build
+# id that register() compares with the add-on's build_id.BUILD_ID). scikit-build-core sets SKBUILD_PROJECT_VERSION_FULL
+# to the version as written; SKBUILD_PROJECT_VERSION keeps only the release segment (1.0.0 for 1.0.0.dev710+g...). A
+# plain CMake build has neither and reports the project()'s version.
+if(DEFINED SKBUILD_PROJECT_VERSION_FULL AND NOT SKBUILD_PROJECT_VERSION_FULL STREQUAL "")
+  set(PAINTERLY_BUILD_VERSION "${SKBUILD_PROJECT_VERSION_FULL}")
+else()
+  set(PAINTERLY_BUILD_VERSION "${PROJECT_VERSION}")
+endif()
+target_compile_definitions(_painterly PRIVATE PAINTERLY_VERSION="${PAINTERLY_BUILD_VERSION}")
 # The selftest's ray goes through painterly_bvh, which painterly_kernel (the header-only kernel INTERFACE target,
 # TQ.1 F13) links together with cycles_util (T3.22). The RTC_DEVICE_PROPERTY_TASKING_SYSTEM probe keeps its one
 # rtcNewDevice(nullptr) and reads RTC_VERSION_STRING, so painterly_embree stays linked for it. painterly_session
