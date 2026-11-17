@@ -370,27 +370,21 @@ def tiled_image_messages(
     return messages
 
 
-# The attribute names whose data the geometry sync passes to ``Scene.add_mesh``: Cycles'
-# ``Attribute::standard_name`` of ATTR_STD_GENERATED and ATTR_STD_UV (scene/attribute.cpp), which
-# ``SVMCompiler::attribute_standard`` resolves to the standard ids (scene/svm.cpp:546-550), and
-# which ``sync/geometry.py`` passes as ``generated`` and ``corner_uvs``. Every other name is looked
-# up by ``ShaderManager::get_attribute_id(name)``, which no mesh entry carries (V1X-N20, A20-1).
-SYNCED_ATTRIBUTE_NAMES: Final = frozenset({"generated", "uv"})
-
 # The Blender idnames of the nodes whose lookups :func:`unsynced_attribute_messages` checks.
 ATTRIBUTE_IDNAME: Final = "ShaderNodeAttribute"
 UV_MAP_IDNAME: Final = "ShaderNodeUVMap"
 
+# The name prefixes of the object, instancer and view-layer lookups (blender/shader.cpp:127-143).
+# The geometry sync passes GEOMETRY attributes and every UV map by name (MESHATTR, A20-1), so only
+# these lookups are unprovided: Cycles' object, instancer and view-layer attributes are not synced.
+UNPROVIDED_ATTRIBUTE_PREFIXES: Final = ("\x01object:", "\x01instancer:", "\x01layer:")
+
 # The warnings of a lookup the core does not provide; the node then reads Cycles' "not found",
 # zero (kernel/svm/attribute.h:30-35). One per node (V1X-N20 card, "Which lookups Painterly
-# provides").
+# provides"; V1X-ATTRS narrows them to the lookups MESHATTR leaves unprovided).
 UNSYNCED_ATTRIBUTE_MESSAGE = (
     "Painterly: the node {node!r} reads the attribute {name!r}, which the geometry sync does not "
-    "pass (only Generated and the active render UV map are synced); it reads zero"
-)
-UNSYNCED_UV_MAP_MESSAGE = (
-    "Painterly: the node {node!r} reads the UV map {name!r} by name, which the geometry sync does "
-    "not pass (only the active render UV map is synced, for an empty name); it reads zero"
+    "pass (only GEOMETRY attributes and UV maps are synced); it reads zero"
 )
 UNSYNCED_INSTANCER_UV_MESSAGE = (
     "Painterly: the node {node!r} reads the instancer's UV, which the sync does not pass "
@@ -404,7 +398,8 @@ def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
     A node is checked only when the output reaches it, because Cycles compiles an Attribute or UV
     Map node's lookup only then (AttributeNode::compile, UVMapNode::compile; the others are removed
     by ``ShaderGraph::clean``). The node is still exported as Cycles compiles it; this only says
-    that it reads zero where Cycles may not.
+    that it reads zero where Cycles may not. A GEOMETRY Attribute or a named UV map is provided
+    (V1X-MESHATTR), so it does not warn; a name the mesh lacks reads zero in Cycles too.
 
     Args:
         tree: the flattened tree of a material.
@@ -420,12 +415,10 @@ def unsynced_attribute_messages(tree: FlattenedTree) -> list[str]:
         row = NODE_TABLE[flat_node.idname]
         name = str(row.parameters(flat_node.node)["attribute"])  # type: ignore[misc]
         if flat_node.idname == ATTRIBUTE_IDNAME:
-            if name not in SYNCED_ATTRIBUTE_NAMES:
+            if name.startswith(UNPROVIDED_ATTRIBUTE_PREFIXES):
                 messages.append(UNSYNCED_ATTRIBUTE_MESSAGE.format(node=flat_node.name, name=name))
         elif row.hidden_inputs(flat_node.node)["from dupli"]:  # type: ignore[misc]
             messages.append(UNSYNCED_INSTANCER_UV_MESSAGE.format(node=flat_node.name))
-        elif name:
-            messages.append(UNSYNCED_UV_MAP_MESSAGE.format(node=flat_node.name, name=name))
     return messages
 
 

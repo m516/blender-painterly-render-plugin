@@ -392,6 +392,17 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     # V1X-BACKFACE: golden_backfacing_scenes.py, loaded by path when its scene is called.
     "backfacing_front": _batch_builder("golden_backfacing_scenes.py", "backfacing_front_scene"),
     "backfacing_back": _batch_builder("golden_backfacing_scenes.py", "backfacing_back_scene"),
+    "uv_map_named": _batch_builder("golden_batch_20_scenes.py", "uv_map_named_scene"),
+    "attribute_named_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_named_uv_scene"),
+    "uv_map_render_named": _batch_builder("golden_batch_20_scenes.py", "uv_map_render_named_scene"),
+    "attribute_render_named": _batch_builder(
+        "golden_batch_20_scenes.py", "attribute_render_named_scene"
+    ),
+    "vertex_color": _batch_builder("golden_batch_20_scenes.py", "vertex_color_scene"),
+    "vertex_color_named": _batch_builder("golden_batch_20_scenes.py", "vertex_color_named_scene"),
+    "attribute_point_float": _batch_builder(
+        "golden_batch_20_scenes.py", "attribute_point_float_scene"
+    ),
     # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
     "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
     "smooth_sphere_fresnel": _batch_builder(

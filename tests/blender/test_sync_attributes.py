@@ -2,9 +2,10 @@
 
 The add-on exports, for each evaluated mesh, only the attributes that the materials' nodes read
 (Cycles' ``Mesh::need_attribute``, ``blender/mesh.cpp:90-318``): the UV maps of UV Map, Normal Map
-and Tangent nodes (the render map stays ``corner_uvs``), the tangents of tangent-space Normal Maps
-and UV-map Tangent nodes (``Mesh.calc_tangents``, MikkTSpace, ``blender/mesh.cpp:666-690``), and the
-Attribute and Vertex Color nodes' generic and colour attributes.
+and Tangent nodes (the render map is also ``corner_uvs``, and a request naming it is exported by
+name too), the tangents of tangent-space Normal Maps and UV-map Tangent nodes
+(``Mesh.calc_tangents``, MikkTSpace, ``blender/mesh.cpp:666-690``), and the Attribute and Vertex
+Color nodes' generic and colour attributes.
 
 The tests need ``bpy`` and read every expectation from Blender's own data. The core scene is a
 recording stand-in, so each test checks the entries ``add_mesh`` receives: names, domains, std
@@ -145,6 +146,80 @@ def test_a_second_uv_map_is_exported_by_name_and_the_render_map_stays_corner_uvs
     assert exported["corner_uvs"].shape == (2, 3, 2)
 
 
+def test_a_geometry_attribute_naming_a_uv_map_exports_that_map_as_a_uv_map_node_does(plane_scene):
+    """A GEOMETRY Attribute node naming "Painted" exports that UV map exactly as a UV Map node does.
+
+    Cycles exports a UV map whenever a shader asks for an attribute of its name (mesh.cpp,
+    attr_create_uv_map). The entry is the same corner float2 named "Painted" with no std name, so
+    the core's lookup by name finds it, and the render map "Render" stays ``corner_uvs``.
+    """
+    material = _material_with(
+        "ShaderNodeAttribute", attribute_name="Painted", attribute_type="GEOMETRY"
+    )
+    plane = plane_scene("MESHATTR named uv attribute", materials=[material])
+
+    exported = _export(plane)
+
+    name, domain, std, data = exported["attributes"]["Painted"]
+    assert (name, domain, std) == ("Painted", "corner", "")
+    assert data.dtype == np.float32
+    assert data.shape == (2, 3, 2)
+    expected = [[PLANE_PAINTED_UVS[loop] for loop in tri] for tri in _triangle_loops(plane)]
+    assert np.array_equal(data, np.array(expected, dtype=np.float32))
+    assert "Render" not in exported["attributes"]
+    assert exported["corner_uvs"].shape == (2, 3, 2)
+
+
+def test_a_uv_map_node_naming_the_render_map_exports_it_by_name_and_keeps_corner_uvs(plane_scene):
+    """A UV Map node naming "Render" (the render map) exports a named corner float2 "Render".
+
+    Cycles stores the render map under its own name as well as ATTR_STD_UV (mesh.cpp,
+    attr_create_uv_map), so the lookup by name finds it. ``corner_uvs`` still holds the same values.
+    """
+    material = _material_with("ShaderNodeUVMap", uv_map="Render")
+    plane = plane_scene("MESHATTR render named uv map", materials=[material])
+
+    exported = _export(plane)
+
+    name, domain, std, data = exported["attributes"]["Render"]
+    assert (name, domain, std) == ("Render", "corner", "")
+    assert data.dtype == np.float32
+    assert data.shape == (2, 3, 2)
+    expected = [[PLANE_RENDER_UVS[loop] for loop in tri] for tri in _triangle_loops(plane)]
+    assert np.array_equal(data, np.array(expected, dtype=np.float32))
+    assert np.array_equal(exported["corner_uvs"], data)
+    assert "Painted" not in exported["attributes"]
+
+
+def test_a_geometry_attribute_naming_the_render_map_exports_it_by_name(plane_scene):
+    """A GEOMETRY Attribute node naming "Render" exports the render map as a named corner float2."""
+    material = _material_with(
+        "ShaderNodeAttribute", attribute_name="Render", attribute_type="GEOMETRY"
+    )
+    plane = plane_scene("MESHATTR render named attribute", materials=[material])
+
+    exported = _export(plane)
+
+    name, domain, std, data = exported["attributes"]["Render"]
+    assert (name, domain, std) == ("Render", "corner", "")
+    assert data.shape == (2, 3, 2)
+    expected = [[PLANE_RENDER_UVS[loop] for loop in tri] for tri in _triangle_loops(plane)]
+    assert np.array_equal(data, np.array(expected, dtype=np.float32))
+    assert exported["corner_uvs"].shape == (2, 3, 2)
+
+
+def test_the_default_uv_map_node_stays_unnamed_on_the_render_map(plane_scene):
+    """A UV Map node with no map named (the default, "") reads corner_uvs and adds no entry."""
+    material = _material_with("ShaderNodeUVMap")
+    plane = plane_scene("MESHATTR default uv map", materials=[material])
+
+    exported = _export(plane)
+
+    assert "Render" not in exported["attributes"]
+    assert "Painted" not in exported["attributes"]
+    assert exported["corner_uvs"].shape == (2, 3, 2)
+
+
 def test_a_tangent_space_normal_map_exports_the_tangent_and_sign_with_cycles_names(plane_scene):
     """A tangent-space Normal Map on "Painted" makes "Painted.tangent" (3) and its sign (1).
 
@@ -169,16 +244,21 @@ def test_a_tangent_space_normal_map_exports_the_tangent_and_sign_with_cycles_nam
 
 
 def test_the_render_map_tangent_is_the_std_uv_tangent(plane_scene):
-    """A tangent-space Normal Map on the render map "Render" exports the std uv_tangent pair."""
+    """A tangent-space Normal Map on the render map "Render" exports the std uv_tangent pair.
+
+    The Normal Map names "Render", so its UVs are also exported by name (a request that names the
+    render map, as Cycles does); ``corner_uvs`` keeps the same values.
+    """
     material = _material_with("ShaderNodeNormalMap", space="TANGENT", uv_map="Render")
     plane = plane_scene("MESHATTR render normal", materials=[material])
 
-    entries = _export(plane)["attributes"]
+    exported = _export(plane)
+    entries = exported["attributes"]
 
     assert entries["Render.tangent"][2] == "uv_tangent"
     assert entries["Render.tangent_sign"][2] == "uv_tangent_sign"
-    # The render map's UVs are corner_uvs, never a named entry (the card's mutation: M4).
-    assert "Render" not in entries
+    assert entries["Render"][2] == ""
+    assert np.array_equal(entries["Render"][3], exported["corner_uvs"])
 
 
 def test_an_unrequested_attribute_is_not_exported(plane_scene):
