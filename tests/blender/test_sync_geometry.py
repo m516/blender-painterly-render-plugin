@@ -102,6 +102,7 @@ class RecordingScene:
         corner_normals=None,
         corner_uvs=None,
         generated=None,
+        attributes=None,
     ) -> int:
         self.meshes.append(
             {
@@ -111,6 +112,7 @@ class RecordingScene:
                 "corner_normals": corner_normals,
                 "corner_uvs": corner_uvs,
                 "generated": generated,
+                "attributes": attributes,
             }
         )
         return len(self.meshes) - 1

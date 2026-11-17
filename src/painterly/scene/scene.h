@@ -129,7 +129,8 @@ class PainterlyScene {
                const std::vector<int> &tri_material,
                const std::vector<float> &corner_normals,
                const std::vector<float> &corner_uvs,
-               const std::vector<float> &generated);
+               const std::vector<float> &generated,
+               const std::vector<PainterlyMeshAttribute> &attributes = {});
   /* An instance of `mesh`: a row-major 3x4 affine object_to_world of 12 floats, exactly as
    * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index. */
   int add_object(int mesh, const float object_to_world[12], int object_id);

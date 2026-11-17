@@ -32,6 +32,7 @@
 #include "cycles/shader_node_registry.h"
 #include "graph/node.h"
 #include "graph/node_type.h"
+#include "kernel/types.h"
 #include "painterly/integrator/buffers.h"
 #include "painterly/kernel/sample/sampler.h"
 #include "painterly/kernel/types.h"
@@ -520,6 +521,104 @@ nb::ndarray<nb::numpy, const T, nb::c_contig> cast_array(nb::handle value, const
                              .c_str());
   }
   return array;
+}
+
+// The domain and std spellings of add_mesh's attributes (_painterly.pyi, AttributeDomain and
+// AttributeStd), with the element and standard they name (kernel/types.h).
+PainterlyAttributeDomain attribute_domain_from_python(const std::string &name)
+{
+  if (name == "vertex") {
+    return PainterlyAttributeDomain::Vertex;
+  }
+  if (name == "face") {
+    return PainterlyAttributeDomain::Face;
+  }
+  if (name == "corner") {
+    return PainterlyAttributeDomain::Corner;
+  }
+  throw nb::value_error(
+      "Scene.add_mesh: an attribute domain is \"vertex\", \"face\" or \"corner\"");
+}
+
+int attribute_standard_from_python(const std::string &name)
+{
+  if (name.empty()) {
+    return ATTR_STD_NONE;
+  }
+  if (name == "uv") {
+    return ATTR_STD_UV;
+  }
+  if (name == "vertex_color") {
+    return ATTR_STD_VERTEX_COLOR;
+  }
+  if (name == "uv_tangent") {
+    return ATTR_STD_UV_TANGENT;
+  }
+  if (name == "uv_tangent_sign") {
+    return ATTR_STD_UV_TANGENT_SIGN;
+  }
+  throw nb::value_error(
+      "Scene.add_mesh: an attribute std is \"\", \"uv\", \"vertex_color\", \"uv_tangent\" or "
+      "\"uv_tangent_sign\"");
+}
+
+// One attribute entry (name, domain, std, data) of add_mesh (MESHATTR, _painterly.pyi). The data
+// is float32 (V, k), (T, k) or (T, 3, k), or uint8 (T, 3, 4) for a byte colour on the corner
+// domain. A wrong dtype raises TypeError and a wrong shape or name ValueError (the pyi's rules).
+PainterlyMeshAttribute mesh_attribute_from_python(nb::handle entry,
+                                                  const size_t num_verts,
+                                                  const size_t num_tris)
+{
+  nb::sequence fields;
+  if (PyUnicode_Check(entry.ptr()) || !nb::try_cast<nb::sequence>(entry, fields) ||
+      nb::len(fields) != 4)
+  {
+    throw nb::type_error("Scene.add_mesh: an attribute is (name, domain, std, data)");
+  }
+  nb::object name_value = fields[0];
+  nb::object domain_value = fields[1];
+  nb::object std_value = fields[2];
+  nb::object data = fields[3];
+  if (!PyUnicode_Check(name_value.ptr()) || !PyUnicode_Check(domain_value.ptr()) ||
+      !PyUnicode_Check(std_value.ptr()))
+  {
+    throw nb::type_error("Scene.add_mesh: an attribute's name, domain and std are strings");
+  }
+  PainterlyMeshAttribute attribute;
+  attribute.name = nb::cast<std::string>(name_value);
+  attribute.domain = attribute_domain_from_python(nb::cast<std::string>(domain_value));
+  attribute.standard = attribute_standard_from_python(nb::cast<std::string>(std_value));
+  const std::string what = "Scene.add_mesh: attribute \"" + attribute.name + "\"";
+
+  nb::ndarray<nb::numpy, const uint8_t, nb::c_contig> bytes;
+  if (nb::try_cast<nb::ndarray<nb::numpy, const uint8_t, nb::c_contig>>(data, bytes, false)) {
+    if (attribute.domain != PainterlyAttributeDomain::Corner) {
+      throw nb::type_error((what + ": a uint8 (byte) array is a corner colour").c_str());
+    }
+    if (bytes.ndim() != 3 || bytes.shape(0) != num_tris ||
+        bytes.shape(1) != PAINTERLY_TRIANGLE_CORNERS || bytes.shape(2) != 4)
+    {
+      throw nb::value_error((what + ": a byte colour has shape (T, 3, 4)").c_str());
+    }
+    attribute.is_byte = true;
+    attribute.components = 4;
+    attribute.bytes.assign(bytes.data(), bytes.data() + bytes.size());
+    return attribute;
+  }
+  const auto values = cast_array<float>(data, what);
+  const size_t rows = attribute.domain == PainterlyAttributeDomain::Vertex ? num_verts : num_tris;
+  const bool corner = attribute.domain == PainterlyAttributeDomain::Corner;
+  if (values.ndim() != (corner ? 3u : 2u) || values.shape(0) != rows ||
+      (corner && values.shape(1) != PAINTERLY_TRIANGLE_CORNERS))
+  {
+    throw nb::value_error((what + ": the data has the wrong shape for its domain").c_str());
+  }
+  attribute.components = int(values.shape(values.ndim() - 1));
+  if (attribute.components < 1 || attribute.components > 4) {
+    throw nb::value_error((what + ": 1 to 4 components").c_str());
+  }
+  attribute.values.assign(values.data(), values.data() + values.size());
+  return attribute;
 }
 
 // A (rows, cols) array of `T`, row-major and C-contiguous, as `std::vector<T>`.
@@ -1354,23 +1453,7 @@ void bind_module(nb::module_ &m)
              nb::object corner_uvs,
              nb::object generated,
              nb::object attributes) {
-            // The outer shape only: a sequence of (name, domain, std, data) entries. The storage
-            // of the entries comes with the MESHATTR card.
-            if (!attributes.is_none()) {
-              nb::sequence entries;
-              if (PyUnicode_Check(attributes.ptr()) ||
-                  !nb::try_cast<nb::sequence>(attributes, entries)) {
-                throw nb::type_error(
-                    "Scene.add_mesh: attributes must be a sequence of (name, domain, std, data)");
-              }
-              for (size_t i = 0; i < nb::len(entries); i++) {
-                nb::sequence entry;
-                if (!nb::try_cast<nb::sequence>(entries[i], entry) || nb::len(entry) != 4) {
-                  throw nb::type_error(
-                      "Scene.add_mesh: an attribute is (name, domain, std, data)");
-                }
-              }
-            }
+            // The entries are parsed once the counts are known, below.
             const auto vertex_array = cast_array<float>(vertices, "Scene.add_mesh: vertices");
             if (vertex_array.ndim() != 2 || vertex_array.shape(1) != PAINTERLY_POINT_FLOATS) {
               throw nb::type_error("Scene.add_mesh: vertices must have shape (V, 3)");
@@ -1428,12 +1511,27 @@ void bind_module(nb::module_ &m)
                                                   triangle_array.data() + triangle_array.size());
             std::vector<int> material_values(material_array.data(),
                                              material_array.data() + material_array.size());
+            std::vector<PainterlyMeshAttribute> attribute_values;
+            if (!attributes.is_none()) {
+              nb::sequence entries;
+              if (PyUnicode_Check(attributes.ptr()) ||
+                  !nb::try_cast<nb::sequence>(attributes, entries)) {
+                throw nb::type_error(
+                    "Scene.add_mesh: attributes must be a sequence of (name, domain, std, data)");
+              }
+              for (size_t i = 0; i < nb::len(entries); i++) {
+                nb::object entry = entries[i];
+                attribute_values.push_back(mesh_attribute_from_python(
+                    entry, vertex_array.shape(0), triangle_array.shape(0)));
+              }
+            }
             return self.add_mesh(vertex_values,
                                  triangle_values,
                                  material_values,
                                  corner_normal_values,
                                  corner_uv_values,
-                                 generated_values);
+                                 generated_values,
+                                 attribute_values);
           },
           nb::arg("vertices"),
           nb::arg("triangles"),
