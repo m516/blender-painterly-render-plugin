@@ -64,6 +64,8 @@ Conventions:
 | transpdepth | D5: `transparent_max_depth` and the closure hash's vertex index | steward: SPEC §6, steward: SPEC §8 | blocked | `CLOSURES-transparent-depth.md` |
 | transpdepthc | D5: the transparent budget terminates on the next surface, as Cycles (replaces the -b rule) | steward: SPEC §6 transparent termination, transpdepthb | blocked | `CLOSURES-transparent-termination.md` |
 | maxbounce | `max_depth` ends a path as Cycles' `max_bounce` in `bounce = cycles` (last hit adds emission, passes transparent) | steward: SPEC §6 max bounce, transpdepthc | blocked | `CLOSURES-max-bounce.md` |
+| lightpaths | Filter Glossy (`blur_glossy`) and the Caustics toggles read from the scene and acting as Cycles' in `bounce = cycles` | glossy, transmission, steward: SPEC §6 filter glossy, steward: contract-lightpaths | blocked | `LIGHTPATHS-filter-glossy-caustics.md` |
+| steward-contract-lightpaths | Opus applies the three sockets to SPEC §8, `tests/core/test_api_contract.py` (and `types.h` only if the card's fallback is needed) and the SPEC §6 text | cards | blocked | same card |
 | volumepass | D6: a volume-only material is a transparent boundary | steward: SPEC §6 | blocked | `CLOSURES-volume-passthrough.md` |
 | holdout | D7: Holdout renders black; EEVEE-only nodes dropped as Cycles drops them | steward: SPEC §6 | blocked | `CLOSURES-holdout.md` |
 | v2warn | D10, M2: hair, subsurface and volume closures warn once per material | steward: SPEC §6 | blocked | `CLOSURES-deferred-warnings.md` |
