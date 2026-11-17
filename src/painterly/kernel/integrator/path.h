@@ -69,6 +69,22 @@ ccl_device_inline size_t painterly_scratch_vertices(const KernelPainterlyIntegra
   return size_t(p.max_depth) + 1 + size_t(transparent_budget);
 }
 
+/* SPEC §6, "Lobe normal": the glass lobe of a node material on a triangle takes the closure's
+ * authored normal. The SVM negates N on a back face (SD_BACKFACING, shader_data.h), so that sign
+ * is negated back here. The flag is never set yet (V1X-BACKFACE), so this is inert until then. */
+ccl_device_inline double3 painterly_node_glass_normal(const double3 lobe_normal,
+                                                      const bool backfacing)
+{
+  return backfacing ? lobe_normal * -1.0 : lobe_normal;
+}
+
+/* SPEC §6, "Lobe normal": a lobe that carries a closure normal. Zero is the hit's normal
+ * (collect.h). */
+ccl_device_inline bool painterly_lobe_has_normal(const double3 lobe_normal)
+{
+  return lobe_normal.x != 0.0 || lobe_normal.y != 0.0 || lobe_normal.z != 0.0;
+}
+
 /* One painterly path for pixel (row, col) of `pass`, continuing the sequence counter *K (SPEC §2,
  * §6). scratch holds at least painterly_scratch_vertices(p) vertices. In bounce = cycles the
  * non-transparent vertices, the one VERTEX_END included, number at most max_depth + 1: at most
@@ -210,6 +226,20 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
      * smallpaint mode transparent_depth is 0, so it is depth. */
     const KernelPainterlyLobe lobe = painterly_select_lobe(
         kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth);
+    /* The lobe normal (SPEC §6, "Lobe normal"; both bounce modes). A constant material, an
+     * analytic hit and a node closure at the SVM's default bounce about the hit normal N, as the
+     * constant path does. A node closure that carries its own N (a Normal input, Bump or a Normal
+     * Map) bounces about that N, flipped to face the incoming ray when two_sided (the test of
+     * painterly_triangle_shading_normal). Glass takes the authored normal, below. */
+    const bool node_triangle = triangle && mat.cycles_shader >= 0;
+    const bool node_normal = node_triangle && painterly_lobe_has_normal(lobe.normal);
+    double3 N_lobe = N;
+    if (node_normal) {
+      N_lobe = lobe.normal;
+      if (p.two_sided != 0 && dot(N_lobe, ray.d) > 0) {
+        N_lobe = N_lobe * -1.0;
+      }
+    }
     bool path_ends = false;
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {
@@ -220,23 +250,26 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         if (p.bounce == BOUNCE_CYCLES) {
           const uint64_t base = painterly_bounce_base(
               p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
-          cost = painterly_cycles_bounce(p, N, K, base, pass, depth, &ray);
+          cost = painterly_cycles_bounce(p, N_lobe, K, base, pass, depth, &ray);
         }
         else {
-          cost = painterly_diffuse_bounce(p, N, K, row, col, pass, depth, &ray);
+          cost = painterly_diffuse_bounce(p, N_lobe, K, row, col, pass, depth, &ray);
         }
         scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, cost, lobe.weight};
         break;
       }
       case LOBE_MIRROR:
-        painterly_mirror_bounce(N, &ray);
+        painterly_mirror_bounce(N_lobe, &ray);
         scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         break;
       case LOBE_GLASS: {
-        /* The glass lobe always gets the unflipped normal (SPEC §6). */
-        const double3 N_glass = triangle ?
-                                    painterly_triangle_shading_normal(kg, isect, ray, false) :
-                                    N;
+        /* The glass lobe always gets the unflipped normal (SPEC §6). A node material's SVM normal
+         * is negated on a back face (SD_BACKFACING), so it is negated back here: the authored N.
+         */
+        double3 N_glass = triangle ? painterly_triangle_shading_normal(kg, isect, ray, false) : N;
+        if (node_normal) {
+          N_glass = painterly_node_glass_normal(lobe.normal, (sd.flag & SD_BACKFACING) != 0);
+        }
         if (painterly_glass_bounce(N_glass, lobe.ior, &ray)) {
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         }

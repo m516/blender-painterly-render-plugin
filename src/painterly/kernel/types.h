@@ -98,6 +98,10 @@ struct KernelPainterlyLobe {
   int kind;       /* PainterlyLobeKind */
   double3 weight; /* Diffuse: smallpaint `cl` / albedo. Others: tint (reference scenes use 1). */
   double ior;     /* LOBE_GLASS only. */
+  /* The lobe's shading normal N_c (SPEC §6, "Lobe normal"): the N the SVM wrote for the closure,
+   * unflipped. Zero means the hit's shading normal: a constant lobe, an analytic hit, and a node
+   * closure whose N the SVM left at its default (painterly_svm_collect). */
+  double3 normal;
 };
 
 /* A material is a lobe mixture plus emission. One lobe is chosen per hit with probability
