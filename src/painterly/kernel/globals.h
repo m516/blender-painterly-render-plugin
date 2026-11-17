@@ -67,6 +67,10 @@ struct PainterlyGlobalsCPU {
   /* PAINTERLY_TRIANGLE_CORNERS * PAINTERLY_POINT_FLOATS floats per triangle: n0, n1, n2 in object
    * space. Read only for meshes with has_corner_normals. Null when no mesh has corner normals. */
   const float *tri_corner_normals = nullptr;
+  /* One byte per triangle of every mesh, indexed like tri_material: 1 for a flat triangle of a
+   * mesh with corner normals whose smooth flag was given (SMOOTHFLAG), which shades with its
+   * geometric normal Ng; 0 otherwise. Null when no mesh has corner normals. */
+  const uint8_t *tri_flat = nullptr;
 
   /* Opaque triangle BVH (painterly/bvh/embree.h PainterlyEmbreeScene). Null when the scene has no
    * triangles. */

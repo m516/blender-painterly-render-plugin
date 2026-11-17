@@ -47,6 +47,9 @@ class PainterlyDeviceScene {
   std::vector<KernelPainterlyMesh> meshes;
   std::vector<int> tri_material;
   std::vector<float> tri_corner_normals;
+  /* One byte per triangle, 1 for a flat triangle whose mesh gave the smooth flag (SMOOTHFLAG);
+   * empty when no mesh has corner normals. Read by painterly_triangle_shading_normal. */
+  std::vector<uint8_t> tri_flat;
 
   /* Cycles' triangle and attribute arrays (BRIEF.md section 1, decision 6; T6.6:259-281): the
    * layout the vendored triangle, attribute and texture-coordinate code reads through kg->cycles.

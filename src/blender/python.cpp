@@ -522,6 +522,43 @@ nb::ndarray<nb::numpy, const T, nb::c_contig> cast_array(nb::handle value, const
   return array;
 }
 
+// A (T,) per-triangle flag array of bool or uint8 (nonzero is set), as 0 or 1 bytes. A wrong
+// dtype or rank is a TypeError, a length other than `count` a ValueError (_painterly.pyi).
+std::vector<uint8_t> smooth_flags_from_python(nb::handle value,
+                                              const size_t count,
+                                              const std::string &what)
+{
+  std::vector<uint8_t> flags;
+  nb::ndarray<nb::numpy, const bool, nb::c_contig> bools;
+  nb::ndarray<nb::numpy, const uint8_t, nb::c_contig> bytes;
+  if (nb::try_cast<nb::ndarray<nb::numpy, const bool, nb::c_contig>>(value, bools, false)) {
+    if (bools.ndim() != 1) {
+      throw nb::type_error((what + ": must have shape (T,)").c_str());
+    }
+    if (bools.shape(0) != count) {
+      throw nb::value_error((what + ": needs one entry per triangle").c_str());
+    }
+    for (size_t t = 0; t < count; t++) {
+      flags.push_back(bools.data()[t] ? 1 : 0);
+    }
+    return flags;
+  }
+  if (nb::try_cast<nb::ndarray<nb::numpy, const uint8_t, nb::c_contig>>(value, bytes, false)) {
+    if (bytes.ndim() != 1) {
+      throw nb::type_error((what + ": must have shape (T,)").c_str());
+    }
+    if (bytes.shape(0) != count) {
+      throw nb::value_error((what + ": needs one entry per triangle").c_str());
+    }
+    for (size_t t = 0; t < count; t++) {
+      flags.push_back(bytes.data()[t] != 0 ? 1 : 0);
+    }
+    return flags;
+  }
+  throw nb::type_error(
+      (what + ": expected a C-contiguous numpy array of dtype bool or uint8").c_str());
+}
+
 // A (rows, cols) array of `T`, row-major and C-contiguous, as `std::vector<T>`.
 template<typename T>
 std::vector<T> matrix_from_python(nb::handle value,
@@ -1400,10 +1437,15 @@ void bind_module(nb::module_ &m)
               corner_normal_values.assign(normal_array.data(),
                                           normal_array.data() + normal_array.size());
             }
-            // tri_smooth is accepted and ignored until the SMOOTHFLAG card lands; it is only
-            // checked here, so a call without it is unchanged.
-            if (!tri_smooth.is_none() && corner_normals.is_none()) {
-              throw nb::value_error("Scene.add_mesh: tri_smooth needs corner_normals");
+            // tri_smooth: the per-triangle smooth flag (SMOOTHFLAG). Nonzero is smooth; a flag
+            // needs corner normals, as nothing else is shaded per triangle.
+            std::vector<uint8_t> smooth_values;
+            if (!tri_smooth.is_none()) {
+              if (corner_normals.is_none()) {
+                throw nb::value_error("Scene.add_mesh: tri_smooth needs corner_normals");
+              }
+              smooth_values = smooth_flags_from_python(
+                  tri_smooth, size_t(triangle_array.shape(0)), "Scene.add_mesh: tri_smooth");
             }
             std::vector<float> corner_uv_values;
             if (!corner_uvs.is_none()) {
@@ -1439,7 +1481,8 @@ void bind_module(nb::module_ &m)
                                  material_values,
                                  corner_normal_values,
                                  corner_uv_values,
-                                 generated_values);
+                                 generated_values,
+                                 smooth_values);
           },
           nb::arg("vertices"),
           nb::arg("triangles"),

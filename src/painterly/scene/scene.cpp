@@ -280,7 +280,8 @@ int PainterlyScene::add_mesh(const std::vector<float> &vertices,
                              const std::vector<int> &tri_material,
                              const std::vector<float> &corner_normals,
                              const std::vector<float> &corner_uvs,
-                             const std::vector<float> &generated)
+                             const std::vector<float> &generated,
+                             const std::vector<uint8_t> &tri_smooth)
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
   PainterlyMesh mesh;
@@ -290,6 +291,7 @@ int PainterlyScene::add_mesh(const std::vector<float> &vertices,
   mesh.corner_normals = corner_normals;
   mesh.corner_uvs = corner_uvs;
   mesh.generated = generated;
+  mesh.tri_smooth = tri_smooth;
   mesh.validate();
   meshes.push_back(std::move(mesh));
   return int(meshes.size()) - 1;
