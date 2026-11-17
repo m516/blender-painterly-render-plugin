@@ -196,7 +196,7 @@ def test_omp_restart_one_equals_image_for_one_pass(oracle, tmp_path) -> None:
 @pytest.mark.parametrize("dyn_cost", ["vertices", "k"])
 def test_omp_dynamic_one_equals_restart_one(oracle, tmp_path, dyn_cost: str) -> None:
     # With one virtual thread the dynamic schedule hands every row to thread 0 in order, and K
-    # continues across the rows of a pass, which is the omp-restart:1 chain for any number of passes.
+    # continues across the rows of a pass. That is the omp-restart:1 chain, for any pass count.
     restart = oracle.run_oracle(tmp_path / "restart", size=SIZE, passes=2, chain="omp-restart:1")
     dynamic = oracle.run_oracle(
         tmp_path / "dynamic", size=SIZE, passes=2, chain="omp-dynamic:1", dyn_cost=dyn_cost
