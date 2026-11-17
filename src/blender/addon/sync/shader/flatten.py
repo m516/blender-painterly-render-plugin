@@ -14,13 +14,18 @@
 3. A muted node, or a muted group instance, is replaced by its own ``internal_links``, as Cycles
    does with one proxy per internal link (``shader.cpp:1353-1369``).
 4. Frames are ignored: a ``NodeFrame`` is not a node, and its children are ordinary nodes.
-5. Closure, bundle and repeat zones raise :class:`PainterlyUnsupportedNode` with the zone's name.
-   Blender inlines those only in C++ (``shader.cpp:1525-1545``, report R8), so a Python flattener
-   must reject them.
+5. Closure, bundle and repeat zones raise :class:`PainterlyUnsupportedNode` with the zone's name,
+   but only when the output reaches them. Blender inlines those only in C++
+   (``shader.cpp:1525-1545``, report R8), so a Python flattener must reject them. An unreached zone
+   is dropped with the other unreached nodes, as Cycles' ``ShaderGraph::clean`` drops it.
 
 The graph is in walk order: the top tree's nodes first, and a group's nodes where the walk reaches
 its instance. The output node of the tree is not a graph node; a link into it has ``to_node``
 :data:`OUTPUT_NODE`. Sockets are named by Blender's ``identifier``, not its UI name (B8 maps names).
+A zone or a refused group is a graph node too, so that the reachability check sees it; a refusal
+is raised only when :func:`reached_nodes` finds it reached. An unreached one stays in ``nodes``
+with its links, and consumers take their nodes from :func:`reached_nodes` as they do for any other
+unreached node.
 Nothing is exported here. This module is pure ``bpy`` and imports nothing from ``_painterly``.
 """
 
@@ -178,7 +183,8 @@ def flatten_tree(tree: bpy.types.NodeTree) -> FlattenedTree:
 
     Raises:
         ValueError: The tree has no Cycles output node (``get_output_node("CYCLES")`` is ``None``).
-        PainterlyUnsupportedNode: A zone, or a group that contains itself (rule 5).
+        PainterlyUnsupportedNode: A zone, or a group that contains itself (rule 5), that the output
+            reaches. An unreached one is not raised (Cycles drops it unchecked).
     """
     output = tree.get_output_node(CYCLES_TARGET)
     if output is None:
@@ -187,7 +193,8 @@ def flatten_tree(tree: bpy.types.NodeTree) -> FlattenedTree:
     top.output_node = output
     frames = [top]
     nodes: list[FlatNode] = []
-    _walk(top, frames, nodes)
+    refusals: list[tuple[int, str, str]] = []  # (graph index, node name, zone) in walk order
+    _walk(top, frames, nodes, refusals)
 
     links: list[FlatLink] = []
     for frame in frames:
@@ -204,23 +211,46 @@ def flatten_tree(tree: bpy.types.NodeTree) -> FlattenedTree:
                             dst.identifier,
                         )
                     )
-    return FlattenedTree(tuple(nodes), tuple(dict.fromkeys(links)), output.bl_idname)
+    flat = FlattenedTree(tuple(nodes), tuple(dict.fromkeys(links)), output.bl_idname)
+    reached = reached_nodes(flat)
+    for index, name, zone in refusals:
+        if index in reached:
+            raise PainterlyUnsupportedNode(name, zone)
+    return flat
 
 
-def _walk(frame: _Frame, frames: list[_Frame], nodes: list[FlatNode]) -> None:
+def _refuse(
+    frame: _Frame,
+    node: bpy.types.Node,
+    zone: str,
+    nodes: list[FlatNode],
+    refusals: list[tuple[int, str, str]],
+) -> None:
+    """Add a refused zone or group as a placeholder graph node, to be raised only if reached."""
+    frame.index[node] = len(nodes)
+    refusals.append((len(nodes), node.name, zone))
+    nodes.append(FlatNode(node.bl_idname, _qualified_name(frame, node), node))
+
+
+def _walk(
+    frame: _Frame,
+    frames: list[_Frame],
+    nodes: list[FlatNode],
+    refusals: list[tuple[int, str, str]],
+) -> None:
     """Add the graph nodes of one frame, entering each group instance as the walk reaches it."""
     for node in frame.tree.nodes:
         if node == frame.output_node:
             continue
         zone = zone_of(node)
         if zone is not None:
-            raise PainterlyUnsupportedNode(node.name, zone)
-        if node.bl_idname in SKIPPED_NODE_TYPES:
+            _refuse(frame, node, zone, nodes, refusals)
+        elif node.bl_idname in SKIPPED_NODE_TYPES:
             _take_boundary(frame, node)
         elif node.mute or node.type == "REROUTE":
             continue  # resolved through internal_links when a link reaches it (rules 2 and 3)
         elif node.type == "GROUP":
-            _enter_group(frame, node, frames, nodes)
+            _enter_group(frame, node, frames, nodes, refusals)
         else:
             frame.index[node] = len(nodes)
             nodes.append(FlatNode(node.bl_idname, _qualified_name(frame, node), node))
@@ -235,7 +265,11 @@ def _take_boundary(frame: _Frame, node: bpy.types.Node) -> None:
 
 
 def _enter_group(
-    frame: _Frame, node: bpy.types.Node, frames: list[_Frame], nodes: list[FlatNode]
+    frame: _Frame,
+    node: bpy.types.Node,
+    frames: list[_Frame],
+    nodes: list[FlatNode],
+    refusals: list[tuple[int, str, str]],
 ) -> None:
     """Create the frame of a group instance and walk its tree now (rule 1, nested groups too)."""
     tree = node.node_tree
@@ -246,13 +280,15 @@ def _enter_group(
     while ancestor is not None:
         if ancestor.tree == tree:
             # A group that contains itself would never end the walk. bpy 5.2.2 cannot build one
-            # (node_tree reads back None), so this guards a later Blender only.
-            raise PainterlyUnsupportedNode(node.name, "group")
+            # (node_tree reads back None), so this guards a later Blender only. The instance is a
+            # placeholder node, refused only if reached.
+            _refuse(frame, node, "group", nodes, refusals)
+            return
         ancestor = ancestor.parent
     child = _Frame(tree, frame, node)
     frame.children[node] = child
     frames.append(child)
-    _walk(child, frames, nodes)
+    _walk(child, frames, nodes, refusals)
 
 
 def _qualified_name(frame: _Frame, node: bpy.types.Node) -> str:
@@ -329,6 +365,9 @@ def _real_sources(
     node = socket.node
     if node.bl_idname == "NodeGroupInput":
         return
+    if node in frame.index:  # a graph node; a refused zone or group is one too
+        yield frame, socket
+        return
     if node.mute or node.type == "REROUTE":
         for link in node.internal_links:
             if link.to_socket.identifier == socket.identifier:
@@ -375,6 +414,9 @@ def _real_targets(
         out = _socket(_instance_outputs(frame), socket.identifier)
         for link in _consumers(frame.parent, out):
             yield from _real_targets(frame.parent, link.to_socket)
+        return
+    if node in frame.index:  # a graph node; a refused zone or group is one too
+        yield frame, socket
         return
     if node.bl_idname == "NodeGroupOutput":
         return  # a NodeGroupOutput that is not the active output feeds nothing

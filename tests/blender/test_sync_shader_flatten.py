@@ -16,6 +16,7 @@ from painterly.sync.shader.flatten import (
     FlattenedTree,
     PainterlyUnsupportedNode,
     flatten_tree,
+    reached_nodes,
     zone_of,
 )
 
@@ -323,12 +324,44 @@ def test_a_muted_link_is_skipped() -> None:
     )
 
 
+def _reach(tree: bpy.types.NodeTree, zone: bpy.types.Node, output: bpy.types.Node) -> None:
+    """Link a zone's output so that the output reaches it through valid links.
+
+    A closure or repeat zone's ``__extend__`` output takes a shader socket. A bundle takes a
+    Separate Bundle (the only shader-typed path out of a bundle), and the Separate Bundle's output
+    takes a Diffuse BSDF's colour, which feeds the surface.
+    """
+    if zone_of(zone) == "bundle":
+        separate = _node(tree, "NodeSeparateBundle", "separate")
+        tree.links.new(zone.outputs["Bundle"], _socket(separate, "Bundle"))
+        bsdf = _node(tree, "ShaderNodeBsdfDiffuse", "bsdf")
+        tree.links.new(_socket(separate, "__extend__", output=True), _socket(bsdf, "Color"))
+        tree.links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
+    else:
+        tree.links.new(_socket(zone, "__extend__", output=True), output.inputs["Surface"])
+
+
+def _zone_tree(name: str, idname: str, zone: str, *, reached: bool) -> bpy.types.NodeTree:
+    """A tree with one zone node named ``zone``, reached by the output or not.
+
+    An unreached tree has a Diffuse BSDF that the output does reach, so the reached set is not
+    empty.
+    """
+    tree = _tree(name)
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    node = _node(tree, idname, "zone")
+    assert zone_of(node) == zone
+    if reached:
+        _reach(tree, node, output)
+    else:
+        bsdf = _node(tree, "ShaderNodeBsdfDiffuse", "bsdf")
+        tree.links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
+    return tree
+
+
 def _raise_for_zone(idname: str, zone: str) -> tuple[str, str, str]:
-    """Flatten a tree with one zone node named ``zone``; return the error's fields."""
-    tree = _tree(f"b7-zone-{zone}")
-    _node(tree, "ShaderNodeOutputMaterial", "output")
-    _node(tree, idname, "zone")
-    assert zone_of(tree.nodes["zone"]) == zone
+    """Flatten a tree whose output reaches a zone named ``zone``; return the error's fields."""
+    tree = _zone_tree(f"b7-zone-{zone}", idname, zone, reached=True)
     with pytest.raises(PainterlyUnsupportedNode) as caught:
         flatten_tree(tree)
     return str(caught.value), caught.value.node_name, caught.value.zone
@@ -356,6 +389,27 @@ def test_a_repeat_zone_raises() -> None:
         "zone",
         "repeat",
     )
+
+
+ZONES = [
+    ("NodeClosureInput", "closure"),
+    ("NodeCombineBundle", "bundle"),
+    ("GeometryNodeRepeatInput", "repeat"),
+]
+
+
+@pytest.mark.parametrize(("idname", "zone"), ZONES)
+def test_an_unreached_zone_is_dropped_without_a_raise(idname: str, zone: str) -> None:
+    """B7-R: an unlinked zone is not refused, as Cycles' ShaderGraph::clean drops it unchecked.
+
+    The zone stays a graph node, so the reachability check sees it, but the output does not reach
+    it: only the Diffuse BSDF is reached.
+    """
+    flat = flatten_tree(_zone_tree(f"b7-unreached-{zone}", idname, zone, reached=False))
+    reached = reached_nodes(flat)
+    assert {flat.nodes[index].name for index in reached} == {"bsdf"}
+    (zone_index,) = [index for index, node in enumerate(flat.nodes) if node.name == "zone"]
+    assert zone_index not in reached
 
 
 def test_a_tree_without_a_cycles_output_raises() -> None:

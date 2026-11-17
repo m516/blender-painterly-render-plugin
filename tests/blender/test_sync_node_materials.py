@@ -252,11 +252,12 @@ def test_the_warning_is_emitted_once_per_material() -> None:
 
 
 def test_a_zone_in_a_material_tree_falls_back_with_the_zones_message(monkeypatch) -> None:
-    """E14: a closure zone in a material tree takes the constant mapping with B7's message."""
+    """E14: a closure zone the output reaches takes the constant mapping with B7's message."""
     material = _material("zone material")
     tree = material.node_tree
-    _node(tree, "ShaderNodeOutputMaterial", "output")
-    _node(tree, "NodeClosureInput", "zone")
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    zone = _node(tree, "NodeClosureInput", "zone")
+    tree.links.new(zone.outputs["__extend__"], output.inputs["Surface"])
     scene = RecordingScene()
     stats = SyncStats()
     MaterialTable(scene, stats=stats).material_index_of(material)
@@ -270,6 +271,29 @@ def test_a_zone_in_a_material_tree_falls_back_with_the_zones_message(monkeypatch
         "uses constant values instead of its node graph: replace the node with a supported one "
         "(see docs/install.md)"
     ]
+
+
+def test_an_unconnected_repeat_zone_beside_a_principled_exports_normally() -> None:
+    """E21: a repeat zone the output does not reach is dropped (shader_graph.cpp:801-860).
+
+    The material exports as the same material without the zone, with no fallback and no warning.
+    """
+    stats = SyncStats()
+    calls = []
+    for name, with_zone in (("e21 plane", True), ("e21 control", False)):
+        material = _material(name)
+        tree = material.node_tree
+        output = _node(tree, "ShaderNodeOutputMaterial", "output")
+        principled = _node(tree, "ShaderNodeBsdfPrincipled", "principled")
+        tree.links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+        if with_zone:
+            _node(tree, "GeometryNodeRepeatInput", "repeat")
+        scene = RecordingScene()
+        assert MaterialTable(scene, stats=stats).material_index_of(material) == 0
+        calls.append(scene.calls)
+    assert calls[0] == calls[1]
+    assert [call[0] for call in calls[0]] == ["add_shader", "add_node_material"]
+    assert stats.warnings == []
 
 
 def _emission_world() -> bpy.types.World:
