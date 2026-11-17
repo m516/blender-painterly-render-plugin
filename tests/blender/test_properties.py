@@ -15,6 +15,7 @@ import _painterly
 import bpy
 import numpy as np
 import pytest
+from painterly.sync import reference
 
 from painterly import operators, presets, properties, ui, version_update
 
@@ -481,21 +482,28 @@ def test_the_preset_stores_every_setting_that_can_be_stored() -> None:
     assert "painterly.data_version" not in stored
 
 
-def preset_file() -> Path:
-    """The shipped ``smallpaint_reference`` preset."""
-    return (
-        Path(presets.PRESET_PATH) / "presets" / presets.PRESET_SUBDIR / ("smallpaint_reference.py")
-    )
+# SPEC §8: the two Smallpaint Reference presets. The menu shows each file name's stem with `_`
+# read as a space and without title case, so the names below give the labels "Smallpaint
+# Reference" and "Smallpaint Reference Scene (built-in)".
+OBJECT_PRESET_NAME = "Smallpaint_Reference.py"
+BUILT_IN_PRESET_NAME = "Smallpaint_Reference_Scene_(built-in).py"
+PRESET_NAMES = (OBJECT_PRESET_NAME, BUILT_IN_PRESET_NAME)
 
 
-def test_the_shipped_preset_exists() -> None:
-    assert preset_file().is_file()
+def preset_file(name: str = BUILT_IN_PRESET_NAME) -> Path:
+    """A shipped Smallpaint Reference preset; the built-in scene preset by default."""
+    return Path(presets.PRESET_PATH) / "presets" / presets.PRESET_SUBDIR / name
 
 
-def test_the_shipped_preset_sets_the_reference_configuration(settings) -> None:
-    """The preset selects smallpaint's image chain and reference scene, the scene-linear output mode
-    with the Raw view (R7), the display settings that keep the Raw view's bytes (R7), and resets
-    the pass count to its default."""
+def test_the_shipped_presets_exist() -> None:
+    for name in PRESET_NAMES:
+        assert preset_file(name).is_file(), name
+
+
+def test_the_built_in_preset_sets_the_reference_configuration(settings) -> None:
+    """The built-in preset selects smallpaint's image chain and reference scene, the scene-linear
+    output mode with the Raw view (R7), the display settings that keep the Raw view's bytes (R7),
+    and resets the pass count to its default."""
     settings.chain = "lane"
     settings.reference_scene = False
     settings.output_mode = "display_referred"
@@ -536,8 +544,9 @@ def test_the_shipped_preset_sets_the_reference_configuration(settings) -> None:
     assert settings.passes == reflected["passes"]
 
 
+@pytest.mark.parametrize("name", PRESET_NAMES)
 def test_the_shipped_preset_display_transform_is_the_identity_on_the_unit_range(
-    settings, tmp_path: Path
+    settings, tmp_path: Path, name: str
 ) -> None:
     """With the preset applied, an 8-bit write of scene-linear values in [0, 1] is the identity:
     the value k/255 is written as byte k for every k in 0..255 (R7: the screen shows smallpaint's
@@ -583,7 +592,7 @@ def test_the_shipped_preset_display_transform_is_the_identity_on_the_unit_range(
     ramp = bpy.data.images.new("painterly_identity_ramp", width=256, height=1, float_buffer=True)
     loaded = None
     try:
-        path = preset_file()
+        path = preset_file(name)
         exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
         assert view.view_transform == "Raw"
         assert view.look == "None"
@@ -629,15 +638,92 @@ def test_the_shipped_preset_display_transform_is_the_identity_on_the_unit_range(
         ) = saved
 
 
-def test_the_shipped_preset_touches_no_lights(settings) -> None:
-    """The built-in reference scene carries smallpaint's own emission (SPEC §6): no light knob."""
+@pytest.mark.parametrize("name", PRESET_NAMES)
+def test_the_shipped_preset_touches_no_lights(name: str) -> None:
+    """Both presets leave the light knobs alone: the built-in scene carries smallpaint's own
+    emission (SPEC §6), and a Blender-object scene keeps its own lamps (SPEC §8, §9)."""
     lights = {
         socket["name"] for socket in _painterly.integrator_sockets() if socket["group"] == "Lights"
     }
     assert lights
-    text = preset_file().read_text(encoding="utf-8")
-    for name in lights:
-        assert f"painterly.{name}" not in text, name
+    text = preset_file(name).read_text(encoding="utf-8")
+    for light in lights:
+        assert f"painterly.{light}" not in text, light
+
+
+def test_the_object_preset_sets_the_reference_configuration(settings) -> None:
+    """Choosing "Smallpaint Reference" gives the GUI configuration of SPEC §8 for a scene built from
+    Blender objects: the image chain, 50 passes, seed 0, smallpaint units, scene-linear output,
+    smallpaint's diffuse gain and spiral frame, a 400x400 image at 100 %, the Raw view and its
+    display pins, and the built-in checkbox off. The preset does not unset ``passes``."""
+    # A state that differs from the preset in every setting it names, so a setting the file leaves
+    # alone is caught. The pass count is not the generated default (1024), so an unset passes would
+    # show as 1024 here.
+    settings.chain = "lane"
+    settings.reference_scene = True
+    settings.units = "blender"
+    settings.passes = 3
+    settings.seed = 7
+    settings.output_mode = "display_referred"
+    settings.spiral_frame = "camera"
+    settings.diffuse_gain = 1.0
+    render = bpy.context.scene.render
+    render.resolution_x = 1920
+    render.resolution_y = 1080
+    render.resolution_percentage = 50
+    view = bpy.context.scene.view_settings
+    view.view_transform = "AgX"
+    view.look = "AgX - Punchy"
+    view.exposure = 0.5
+    view.gamma = 2.0
+    view.use_curve_mapping = True
+    view.use_white_balance = True
+    bpy.context.scene.display_settings.display_device = "Display P3"
+    bpy.context.scene.render.dither_intensity = 1.0
+
+    path = preset_file(OBJECT_PRESET_NAME)
+    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
+
+    assert settings.chain == "image"
+    assert settings.passes == 50
+    assert settings.seed == 0
+    assert settings.units == "smallpaint"
+    assert settings.output_mode == "scene_linear"
+    # The stored value is float32 (T3.15), and the reference's knobs pin the same float32 value.
+    assert settings.diffuse_gain == reference.apply_reference_knobs()["diffuse_gain"]
+    assert settings.spiral_frame == "smallpaint"
+    assert settings.reference_scene is False
+    assert (render.resolution_x, render.resolution_y) == (400, 400)
+    assert render.resolution_percentage == 100
+    assert view.view_transform == "Raw"
+    assert view.look == "None"
+    assert view.exposure == 0.0
+    assert view.gamma == 1.0
+    assert view.use_curve_mapping is False
+    assert view.use_white_balance is False
+    assert bpy.context.scene.display_settings.display_device == "sRGB"
+    assert bpy.context.scene.render.dither_intensity == 0.0
+
+
+def test_reset_cb_unsets_every_preset_value_before_either_preset_runs(settings) -> None:
+    """The preset panel's ``reset_cb`` clears every ``PRESET_VALUES`` setting, so each preset starts
+    from the generated defaults, and both presets then give their own values."""
+    settings.passes = 3
+    settings.reference_scene = True
+    settings.chain = "lane"
+    settings.seed = 9
+    settings.units = "blender"
+    presets.PAINTERLY_PT_render_presets.reset_cb(bpy.context, str(preset_file(OBJECT_PRESET_NAME)))
+    for path in presets.PRESET_VALUES:
+        assert not settings.is_property_set(path.removeprefix("painterly.")), path
+
+    # The built-in preset runs first, so the object preset's own values are what remains.
+    for name in (BUILT_IN_PRESET_NAME, OBJECT_PRESET_NAME):
+        path = preset_file(name)
+        presets.PAINTERLY_PT_render_presets.reset_cb(bpy.context, str(path))
+        exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
+    assert settings.passes == 50
+    assert settings.reference_scene is False
 
 
 class RecordingOperatorContext:
