@@ -63,18 +63,41 @@ analytic primitives. `scene_intersect` ignores visibility. `scene_intersect_loca
 (`raycast.h:72`). Sample attribute outputs are not synced: Blender-side they warn once per reached Raycast
 (`src/blender/addon/sync/shader/export.py:431`) and their links are dropped.
 
-Goldens (Blender 5.2.2, band 2^-30 = 9.313225746154785e-10). Both scenes miss the band, so `PASSING_SCENES` is empty
-(`tests/blender_it/test_golden_batch_31.py:177`) and the golden test skips. The band is unchanged.
-- `raycast_hit_distance`: max abs(P - C) = 0.0027090993826277554, 2.908873e+06 band units. DEFECT: Painterly equals Cycles/255 at row 32
-  (for example Cycles 0.25 vs Painterly 0.00098039 at columns 40-63), and every column differs.
-- `raycast_is_hit`: max abs(P - C) = 0.0019607843132689595, 2.105376e+06 band units. DEFECT: the hit/miss split of Cycles (columns 0-39 hit,
-  40-63 miss) is absent; Painterly equals Cycles/255 at row 32.
+Opus's ruling on the golden miss (2026-11-17): Painterly keeps reporting the geometry on an exact shared-edge origin (no self hit),
+a known divergence from Cycles' t = 0 self-hit on a measure-zero set (the pixel centres on a shared triangle edge). The goldens avoid that
+set by the re-triangulation below; the divergence is not fixed in the engine.
 
-Mutations (each applied in a scratch copy and reverted with a fresh mtime):
-- M1 `only_local` getter inverted (`node_table.py`): killed by 4 tests (the only_local test, the attribute-item test, and both golden export
-  list tests).
-- M2 Is Hit and Self Hit socket order swapped (`node_table.py`): killed by test_the_row_is_the_vendored_node_definition.
-- M3 Length limit removed (`raytrace_shim.h`, tmax set to infinity): killed by the batch-31 doctest "stops at its Length".
-- M4 `ray_length = t` removed (`raytrace_shim.h:263`): killed by the Hit Distance doctest along an unnormalized Direction and the
-  Raycast shim test (2 of 10 failed).
-- None survived.
+Goldens (Blender 5.2.2, band 2^-30 = 9.313225746154785e-10, golden_rule.max_abs_difference, measured 2026-11-17). The first
+run missed the band on both scenes, with the numbers below before the fix. The cause was not a 255 scaling. The harness maps
+Cycles' radiance with golden_rule.scene_linear (C / 255, the film's byte scale), and Painterly already equals that mapping on
+every pixel. The miss came from 64 pixel centres on the diagonal x - y = 1, where GoldenPlane's own two-triangle diagonal runs
+(golden_batch_31_scenes.py, GoldenPlane edge). A ray cast from such a centre starts on that shared edge. Cycles' Raycast reported
+a hit at t = 0 there (Hit Distance 0, the ramp's low colour in raycast_hit_distance; Is Hit 1 in raycast_is_hit). Painterly
+reports the geometry (no self hit). Every off-diagonal pixel of both scenes met the band before the fix (max 1.16e-10 for
+raycast_hit_distance, 0.0 for raycast_is_hit).
+
+The fix is in the scene (test harness, not the engine or a golden): the scene re-triangulates GoldenPlane as a fan of its four
+corners and one centre vertex off the pixel grid (PLANE_FAN_CENTRE, PLANE_FAN_TRIANGLES). Nearest pixel centre to any spoke:
+4.1e-4 world units. The band and the alpha checks are unchanged.
+
+| scene | before fix | after fix | status |
+|---|---|---|---|
+| raycast_hit_distance | 0.0027090993826277554 (64 diagonal pixels, 2.908873e+06 band units) | 2.3283064365386963e-10 | PASS |
+| raycast_is_hit | 0.0019607843132689595 (24 diagonal pixels, 2.105376e+06 band units) | 0.0 | PASS |
+
+PASSING_SCENES = both scenes in tests/blender_it/test_golden_batch_31.py.
+
+Verified (Blender 5.2.2, commit cd73d67):
+- make.sh build lint: exit 0, "All checks passed!" (ruff); clang-format --dry-run silent.
+- make.sh extension reference-blend: exit 0.
+- BLENDER=... pytest tests/blender_it/test_golden_batch_31.py: "2 passed in 2.42s".
+- pytest tests/blender/test_sync_shader_batch_31.py test_sync_shader_node_table.py (unmutated, restored tree): 14 passed.
+- Mutants (apply and revert in one command, git checkout plus touch): M1 only_local inverted, 4 tests failed; M2 Is Hit/Self Hit
+  swapped, 1 failed; M3 tmax 1e300, painterly_tests 1 test case failed; M4 ray_length = t removed, 2 test cases failed. Restored
+  tree: painterly_tests all 444 passed (334067 assertions).
+
+Not run at cd73d67: make.sh check, test-blender, vendor-check, audit, blender-it, gate.sh (reserved for the coordinator).
+
+Mutations (scratch copies, fresh mtime on restore): M1 only_local inverted, killed by 4 tests; M2 Is Hit and Self Hit order
+swapped, killed by 1 test; M3 Length limit removed, killed by the batch-31 doctest; M4 ray_length = t removed, killed by 2 of 10
+Raycast shim tests. None survived.
