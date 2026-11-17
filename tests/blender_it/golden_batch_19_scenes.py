@@ -51,6 +51,9 @@ the Generated-driven scenes above are not. The two mutation scenes (normal_map_m
 half has a tangent sign of -1, and normal_map_second_uv, whose Normal Map names the non-render map
 UVMap2) meet it too: the same measurement, max |P - C| = 4.656612873077393e-10 = 2^-31, 0.5 band
 units each. Each fails under its mutant (V1X-NORMALMAP, the commit message).
+normal_map_render_second_uv (the render map is the mesh's second UV map and the Normal Map names it)
+measured max |P - C| = 3.4924596548080444e-10, 0.375 band units, and meets the band; under the
+mutant that stops exporting the render map's named tangent it misses (max |P - C| = 3.66e-4).
 
 This module needs ``bpy`` and runs inside Blender only. ``golden_scenes.py`` registers each builder
 lazily by path (``_batch_builder``).
@@ -398,6 +401,29 @@ def normal_map_second_uv_scene() -> bpy.types.Scene:
     _set_uv(mesh, UV_MAP, [UV_CORNERS, UV_CORNERS])
     _set_uv(mesh, UV_MAP_SECOND, [SECOND_UV_CORNERS, SECOND_UV_CORNERS])
     mesh.uv_layers[UV_MAP].active_render = True
+    nmap = _node(tree, "ShaderNodeNormalMap", "nmap")
+    nmap.space = "TANGENT"
+    nmap.uv_map = UV_MAP_SECOND
+    nmap.inputs["Color"].default_value = NORMAL_MAP_COLOUR
+    _emit_vector(tree, nmap.outputs["Normal"])
+    return scene
+
+
+def normal_map_render_second_uv_scene() -> bpy.types.Scene:
+    """Normal Map, tangent space, naming the render UV map, which is the mesh's second map.
+
+    The first map (UV_MAP, tangent +X) is not the render map; the second (UV_MAP_SECOND, tangent
+    -Y) is the active render layer, and the Normal Map names it in its uv_map. The core must read
+    the render map's named tangent (``UVMap2.tangent``), which the sync exports under its name as
+    well as the std ``uv_tangent``. A Normal Map that read the first map, or the std tangent of
+    another layer, would differ from Cycles.
+    """
+    scene, _, tree = _plane_tree()
+    mesh = scene.objects["GoldenPlane"].data
+    _set_uv(mesh, UV_MAP, [UV_CORNERS, UV_CORNERS])
+    _set_uv(mesh, UV_MAP_SECOND, [SECOND_UV_CORNERS, SECOND_UV_CORNERS])
+    mesh.uv_layers[UV_MAP].active_render = False
+    mesh.uv_layers[UV_MAP_SECOND].active_render = True
     nmap = _node(tree, "ShaderNodeNormalMap", "nmap")
     nmap.space = "TANGENT"
     nmap.uv_map = UV_MAP_SECOND
