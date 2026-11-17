@@ -49,7 +49,7 @@ from typing import Final, Literal, NamedTuple
 
 import bpy
 
-from ..image import alpha_type_of, classify_colorspace
+from ..image import alpha_type_of, classify_colorspace, frame_file_of, is_image_animated
 
 # The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
 # map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
@@ -359,6 +359,36 @@ def _image_colour_parameters(image: bpy.types.Image | None) -> dict[str, object]
     }
 
 
+def _image_animation_parameters(
+    image: bpy.types.Image | None, image_user: bpy.types.ImageUser
+) -> dict[str, object]:
+    """``animated`` and the frame file of a sampling node's image, as Cycles reads them (N10b).
+
+    ``animated`` is :func:`~sync.image.is_image_animated` (``shader.cpp:296-302``: a movie or a
+    sequence with ``use_auto_refresh``). An animated sequence also gives ``image_frame_file``, the
+    file of the frame the node's image user holds (:func:`~sync.image.frame_file_of`,
+    ``shader.cpp:966``). Blender computes that frame on the evaluated node tree only for an image
+    user with ``use_auto_refresh`` (measured on 5.2.2: ``frame_current`` stays 0 otherwise), so a
+    sequence that does not refresh keeps its current pixels, as before N10b. A movie has no file
+    and no key: its pixels are the image's own (``shader.cpp:928-930``).
+
+    Args:
+        image: the node's image, or ``None``.
+        image_user: the node's ``image_user``.
+
+    Returns:
+        ``{"animated": bool}``, plus ``"image_frame_file": str`` when the image is a sequence.
+    """
+    if image is None:
+        return {"animated": False}
+    animated = is_image_animated(image, image_user)
+    parameters: dict[str, object] = {"animated": animated}
+    frame = frame_file_of(image, image_user) if animated else None
+    if frame is not None:
+        parameters["image_frame_file"] = frame
+    return parameters
+
+
 def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `ImageTextureNode` members of ``NODE_SOCKET_API`` (scene/shader_nodes.h:128-137).
 
@@ -366,7 +396,8 @@ def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     needs (a generated image has none, and a loaded one goes through ``add_image``'s pixels).
     ``colorspace`` is :func:`~sync.image.classify_colorspace` of the image's colour space and
     ``alpha_type`` is :func:`~sync.image.alpha_type_of` of its ``alpha_mode``, so both are the
-    classes that ``add_image`` takes. ``animated`` is ``False``: a still image (``shader.cpp:915``).
+    classes that ``add_image`` takes. ``animated`` and the frame file are Cycles' (``shader.cpp:
+    914``, ``:938``, ``:966``): see :func:`_image_animation_parameters`.
     ``vector`` and ``tiles`` are not parameters (the ``Vector`` input is a linkable input, and
     UDIM is out of T6.8's scope).
 
@@ -379,7 +410,9 @@ def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
 
     Returns:
         ``{"filename", "colorspace", "alpha_type", "projection", "interpolation", "extension",
-        "projection_blend", "animated"}``, plus ``"image"`` when the node has an image.
+        "projection_blend", "animated"}``, plus ``"image"`` when the node has an image, and
+        ``"image_frame_file"`` when its animated image is a sequence (see
+        :func:`_image_animation_parameters`).
     """
     image = node.image
     parameters: dict[str, object] = {
@@ -389,7 +422,7 @@ def _image_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
         "interpolation": enum_name(node.interpolation),
         "extension": _IMAGE_EXTENSION_NAMES[node.extension],
         "projection_blend": float(node.projection_blend),
-        "animated": False,
+        **_image_animation_parameters(image, node.image_user),
     }
     if image is not None:
         parameters["image"] = image
@@ -401,8 +434,9 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
 
     The image members are those of Image Texture (:func:`_image_colour_parameters`), read the same
     way. ``projection`` is the node's ``equirectangular`` or ``mirror_ball`` (:func:`enum_name` of
-    Blender's ``EQUIRECTANGULAR`` and ``MIRROR_BALL``). ``animated`` is ``False``: a still image
-    (``shader.cpp:972-1009``). Blender has no ``extension`` or ``projection_blend`` for this node,
+    Blender's ``EQUIRECTANGULAR`` and ``MIRROR_BALL``). ``animated`` and the frame file are
+    Cycles' (``shader.cpp:972-1009``), as for Image Texture. Blender has no ``extension`` or
+    ``projection_blend`` for this node,
     and the core's sampling extension is fixed by Cycles' ``image_params`` (see
     :data:`~sync.shader.export.NO_EXTENSION_MEMBER`). ``texture_mapping`` is not read, as for Image
     Texture (N10): Cycles reads it (``shader.cpp:972``), so a mapped environment is not exported
@@ -413,7 +447,7 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
 
     Returns:
         ``{"filename", "colorspace", "alpha_type", "projection", "interpolation", "animated"}``,
-        plus ``"image"`` when the node has an image.
+        plus ``"image"`` when the node has an image, and ``"image_frame_file"`` for a sequence.
     """
     image = node.image
     parameters: dict[str, object] = {
@@ -421,7 +455,7 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
         **_image_colour_parameters(image),
         "projection": enum_name(node.projection),
         "interpolation": enum_name(node.interpolation),
-        "animated": False,
+        **_image_animation_parameters(image, node.image_user),
     }
     if image is not None:
         parameters["image"] = image

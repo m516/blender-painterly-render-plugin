@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 from .image import begin_sync
 from .shader.export import (
+    animated_image_messages,
     batch_19_messages,
     export_material,
     tiled_image_messages,
@@ -344,6 +345,7 @@ class MaterialTable:
         try:
             flat = flatten_tree(tree)
             pending = tiled_image_messages(flat, self.images)
+            pending += animated_image_messages(flat)
             pending += [
                 f"{message}; material {material.name!r}"
                 for message in [

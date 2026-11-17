@@ -22,6 +22,7 @@ code the export uses.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
@@ -283,6 +284,44 @@ def alpha_type_of(image: bpy.types.Image) -> ImageAlphaType:
     return _ALPHA_TYPE[image.alpha_mode]
 
 
+# Blender's Image.source of a sequence of files, and of a movie (blender/shader.cpp:296-302).
+ANIMATED_SOURCES = ("MOVIE", "SEQUENCE")
+SEQUENCE_SOURCE = "SEQUENCE"
+
+
+def is_image_animated(image: bpy.types.Image, image_user: bpy.types.ImageUser) -> bool:
+    """Port of ``is_image_animated()`` (``intern/cycles/blender/shader.cpp:296-302``).
+
+    An image is animated when its source is a movie or a sequence and its image user has
+    ``use_auto_refresh`` (``IMA_ANIM_ALWAYS``, "Always refresh image on frame changes").
+    """
+    return image.source in ANIMATED_SOURCES and bool(image_user.use_auto_refresh)
+
+
+def frame_file_of(image: bpy.types.Image, image_user: bpy.types.ImageUser) -> str | None:
+    """The file Cycles reads for ``image`` at the frame of ``image_user``, or ``None``.
+
+    Cycles gives a file-backed image the path ``image_user_file_path()`` computes for the scene
+    frame (``intern/cycles/blender/shader.cpp:966``, ``util.h:306-316``). Blender computes the
+    frame of an image user at evaluation (``ImageUser.frame_current``, for an image user with
+    ``use_auto_refresh``), so the path is ``Image.filepath_from_user()`` of the evaluated image
+    user. A sequence that is packed is read from memory, as is a movie, and their pixels are the
+    image's own (``None``).
+
+    Args:
+        image: the Blender image of a shader node.
+        image_user: the node's ``image_user`` of the evaluated node tree, whose ``frame_current``
+            is the frame of the scene's current frame. On an original (unevaluated) node, or with
+            no ``use_auto_refresh``, it is 0 (measured on Blender 5.2.2).
+
+    Returns:
+        The frame's file path, or ``None`` when the image is not a sequence or is packed.
+    """
+    if image.source != SEQUENCE_SOURCE or image.packed_file is not None:
+        return None
+    return image.filepath_from_user(image_user=image_user)
+
+
 def scene_linear_processor(colorspace: str) -> Callable[[np.ndarray], np.ndarray]:
     """Return a function applying Blender's default CPU processor, ``colorspace`` to scene linear.
 
@@ -348,11 +387,23 @@ def byte_pixels_as_half(pixels: np.ndarray) -> np.ndarray:
     return clamped.astype(np.float16).astype(np.float32)
 
 
+def _pixel_source(image: bpy.types.Image, frame_file_path: str | None) -> bpy.types.Image:
+    """The image whose pixels a sequence's frame is read from: the frame's file, or ``image``.
+
+    A frame whose file exists is loaded as a new image (the caller removes it). Otherwise the
+    image's own pixels are read, which is the frame Blender holds for it now.
+    """
+    if frame_file_path is not None and os.path.isfile(frame_file_path):
+        return bpy.data.images.load(frame_file_path, check_existing=False)
+    return image
+
+
 def export_image(
     scene_core: Scene,
     image: bpy.types.Image,
     interpolation: str = _DEFAULT_INTERPOLATION,
     extension: str = _DEFAULT_EXTENSION,
+    frame_file: str | None = None,
 ) -> int:
     """Add ``image`` to ``scene_core`` and return its index (``Scene.add_image``'s).
 
@@ -379,17 +430,28 @@ def export_image(
             ``clamp``, ``black`` or ``mirror``, see :data:`_CORE_EXTENSION`). The core stores it
             with the image: a node whose extension differs needs its own image entry (N10 rulings;
             the bug this fixes read ``clip`` for ``periodic``).
+        frame_file: the file of the frame Cycles reads for the node (:func:`frame_file_of`), when
+            the image is a sequence. Its pixels, size and float-ness are read from that file
+            (loaded and removed again here), so the core gets the frame of the scene. The colour
+            space and the alpha mode are the image's own. A missing file, or ``None``, exports the
+            image's current pixels (see :func:`~sync.shader.export.animated_image_messages`).
 
     Returns:
         The index of the image in the core's image_textures (dense from 0).
     """
-    width, height = image.size
-    buffer = np.empty(len(image.pixels), dtype=np.float32)
-    image.pixels.foreach_get(buffer)
+    source = _pixel_source(image, frame_file)
+    try:
+        width, height = source.size
+        buffer = np.empty(len(source.pixels), dtype=np.float32)
+        source.pixels.foreach_get(buffer)
+        is_float = source.is_float
+    finally:
+        if source is not image:
+            bpy.data.images.remove(source)
     pixels = buffer.reshape(height, width, 4)
     setting_class = classify_colorspace(image.colorspace_settings.name)
     alpha_type = alpha_type_of(image)
-    if image.is_float:
+    if is_float:
         # intern/cycles/blender/image.cpp:72-84: a float buffer is data for a data colour space and
         # scene_linear otherwise, because "float images are already converted on the Blender side".
         # Only a byte buffer takes its class from the setting (:85-91).
