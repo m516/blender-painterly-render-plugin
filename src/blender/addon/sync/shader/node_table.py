@@ -953,12 +953,6 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
     ("ShaderNodeObjectInfo", "Random"): (
         "the core's objects carry no colour, pass index or random id (Scene.add_object)"
     ),
-    ("ShaderNodeCameraData", "View Vector"): (
-        "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
-    ),
-    ("ShaderNodeCameraData", "View Z Depth"): (
-        "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
-    ),
 }
 
 # The prefix Cycles gives an Attribute node's name for each ``attribute_type``
@@ -1383,8 +1377,11 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # ObjectInfoNode.inc:3-13 has six outputs; the row names only Location, the one Painterly
     # provides (UNPROVIDED_OUTPUTS below has the other five and why).
     "ShaderNodeObjectInfo": NodeRow("object_info", (), ("Location",)),
-    # CameraNode.inc:3-9 has three outputs; the row names only View Distance (UNPROVIDED_OUTPUTS).
-    "ShaderNodeCameraData": NodeRow("camera_info", (), ("View Distance",)),
+    # CameraNode.inc:3-9: all three outputs, in Cycles' order. View Vector and View Z Depth are
+    # provided since M8-FIX-CAMZ flipped the core's camera z as Cycles does (camera.cpp:393).
+    "ShaderNodeCameraData": NodeRow(
+        "camera_info", (), ("View Vector", "View Z Depth", "View Distance")
+    ),
     # BumpNode.inc:3-23 (V1X-N19). The row names the five inputs Blender's node has, in Cycles'
     # order; SampleCenter, SampleX and SampleY (:12-14) are filled by
     # ShaderGraph::refine_bump_nodes from Height's copies and no Blender socket reaches them.

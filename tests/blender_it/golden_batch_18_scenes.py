@@ -63,6 +63,34 @@ MAPPING_SCALE = (0.5, 0.5, 0.5)
 LOCATION_OFFSET = (0.25, 1.25, 0.0)
 LOCATION_STRENGTH = 0.5
 
+# The Camera Data scenes. Cycles' camera point of a hit is C = worldtocamera(P) with z positive in
+# front (intern/cycles/kernel/svm/camera.h:19-25, camera.cpp:393; golden_camz_scenes.py has the
+# derivation of C from the plane's geometry).
+#
+# View Vector (the flat plane, B9's): C = (dx, dy, 5.5) with |dx|, |dy| <= 1, and its direction
+# v = C / |C| has |v.x|, |v.y| <= 1 / sqrt(5.5^2 + 1) = 0.17889 and v.z = 5.5 / |C| in
+# [5.5 / sqrt(32.25), 1] = [0.96847, 1]. The Mapping POINT gives out = S * v + L with
+#   S = (0.5, 0.5, 0.25), L = (0.5, 0.5, 0.5):
+#   x in [0.41056, 0.58944], y in [0.41056, 0.58944], z in [0.74212, 0.75].
+# Every channel is positive and varies, and the radiance is at most 0.75. The scales are far from
+# the band's limit: a one-ulp change of C.x (1.19e-7 at most) moves v.x by at most 0.18 of it, so
+# S = 0.5 moves the output by at most 1.1e-8, under the band's 2.4e-7 radiance (BAND * 255).
+VIEW_VECTOR_SCALE = (0.5, 0.5, 0.25)
+VIEW_VECTOR_LOCATION = (0.5, 0.5, 0.5)
+
+# View Z Depth needs a plane that is not parallel to the camera's image plane, or it is constant
+# (5.5 on the flat plane). The tilted plane of golden_camz_scenes.py: rotation (0, THETA, 0) with
+# THETA = 0.5 and scale 2, so C.z = 5.5 + 2 a sin THETA over the plane (a in [-1, 1]), which lies in
+# [5.5 - 2 sin 0.5, 5.5 + 2 sin 0.5] = [4.5410, 6.4590] (sin 0.5 = 0.479426).
+ZDEPTH_THETA = 0.5
+ZDEPTH_PLANE_SCALE = 2.0
+# Math MULTIPLY by ZDEPTH_SCALE, then Math ADD ZDEPTH_OFFSET: out = z / 16 + 1 / 4, which lies in
+# [4.5410 / 16 + 0.25, 6.4590 / 16 + 0.25] = [0.5338, 0.6537]. 1/16 is a power of two, so the
+# scaling is exact in float32, and the radiance is at most 0.6537. A one-ulp change of z (4.77e-7
+# at 4..8) moves the output by 3.0e-8, under the band's 2.4e-7 radiance.
+ZDEPTH_SCALE = 0.0625
+ZDEPTH_OFFSET = 0.25
+
 # The Camera Data scene: View Distance times DISTANCE_SCALE. The ortho camera is CAMERA_OFFSET_Z =
 # 5.5 above the plane, and View Distance is the length of the hit point in camera space,
 # sqrt(dx^2 + dy^2 + 5.5^2) with |dx|, |dy| <= 1, so it lies in [5.5, sqrt(32.25)] = [5.5, 5.679].
@@ -169,6 +197,43 @@ def object_info_location_scene() -> bpy.types.Scene:
     tree.links.new(info.outputs["Location"], mapping.inputs["Location"])
     tree.links.new(mapping.outputs["Vector"], offset.inputs[0])
     _emit(tree, offset.outputs["Vector"], LOCATION_STRENGTH)
+    return scene
+
+
+def _tilted_plane_tree() -> tuple[bpy.types.Scene, bpy.types.NodeTree]:
+    """B9's scene with the plane tilted by ZDEPTH_THETA and scaled, and its node tree emptied."""
+    scene, tree = _plane_tree()
+    obj = scene.objects["GoldenPlane"]
+    obj.rotation_euler = (0.0, ZDEPTH_THETA, 0.0)
+    obj.scale = (ZDEPTH_PLANE_SCALE, ZDEPTH_PLANE_SCALE, ZDEPTH_PLANE_SCALE)
+    return scene, tree
+
+
+def view_vector_scene() -> bpy.types.Scene:
+    """Camera Data's View Vector through a POINT Mapping: S * v + L (see above)."""
+    scene, tree = _plane_tree()
+    camera = _node(tree, "ShaderNodeCameraData", "camera")
+    mapping = _node(tree, "ShaderNodeMapping", "mapping")
+    mapping.inputs["Scale"].default_value = VIEW_VECTOR_SCALE
+    mapping.inputs["Location"].default_value = VIEW_VECTOR_LOCATION
+    tree.links.new(camera.outputs["View Vector"], mapping.inputs["Vector"])
+    _emit(tree, mapping.outputs["Vector"])
+    return scene
+
+
+def view_z_depth_scene() -> bpy.types.Scene:
+    """Camera Data's View Z Depth on the tilted plane, times ZDEPTH_SCALE, plus ZDEPTH_OFFSET."""
+    scene, tree = _tilted_plane_tree()
+    camera = _node(tree, "ShaderNodeCameraData", "camera")
+    scale = _node(tree, "ShaderNodeMath", "scale")
+    scale.operation = "MULTIPLY"
+    scale.inputs[1].default_value = ZDEPTH_SCALE
+    offset = _node(tree, "ShaderNodeMath", "offset")
+    offset.operation = "ADD"
+    offset.inputs[1].default_value = ZDEPTH_OFFSET
+    tree.links.new(camera.outputs["View Z Depth"], scale.inputs[0])
+    tree.links.new(scale.outputs["Value"], offset.inputs[0])
+    _emit(tree, offset.outputs["Value"])
     return scene
 
 
