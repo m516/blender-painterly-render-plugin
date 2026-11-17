@@ -212,6 +212,26 @@ def attribute_named_uv_scene() -> bpy.types.Scene:
     return scene
 
 
+# A request that names the render map (RENDER_UV, the second map) is exported as a named entry too:
+# Cycles stores the render map under its own name (mesh.cpp, attr_create_uv_map:
+# attributes.add(uv_std, uv_name) when active_render). The corner_uvs entry stays as it is, so the
+# render map reads the same values through either path.
+def uv_map_render_named_scene() -> bpy.types.Scene:
+    """A UV Map node naming the render map (the second map, active_render) drives the Mapping."""
+    scene, tree = _plane_tree()
+    uv_map = _node(tree, "ShaderNodeUVMap", "uv_map")
+    uv_map.uv_map = RENDER_UV
+    _through_mapping(tree, uv_map.outputs["UV"])
+    return scene
+
+
+def attribute_render_named_scene() -> bpy.types.Scene:
+    """A GEOMETRY Attribute node naming the render map: its Vector drives the Mapping."""
+    scene, tree = _plane_tree()
+    _through_mapping(tree, _attribute(tree, RENDER_UV).outputs["Vector"])
+    return scene
+
+
 def vertex_color_scene() -> bpy.types.Scene:
     """A Color Attribute node of the default layer ("", the std vertex_color) into Emission."""
     scene, tree = _plane_tree()

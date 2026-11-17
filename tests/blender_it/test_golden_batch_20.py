@@ -199,6 +199,18 @@ def test_the_attribute_node_named_uv_matches_cycles(tmp_path: Path) -> None:
 
 
 @pytest.mark.slow
+def test_the_uv_map_node_render_named_matches_cycles(tmp_path: Path) -> None:
+    """uv_map_render_named_scene: the UV Map node naming the render map (second) meets the rule."""
+    _render_and_decide(tmp_path, "uv_map_render_named")
+
+
+@pytest.mark.slow
+def test_the_attribute_node_render_named_matches_cycles(tmp_path: Path) -> None:
+    """attribute_render_named_scene: a GEOMETRY Attribute naming the render map meets the rule."""
+    _render_and_decide(tmp_path, "attribute_render_named")
+
+
+@pytest.mark.slow
 def test_the_vertex_color_node_matches_cycles(tmp_path: Path) -> None:
     """vertex_color_scene: the Color Attribute node of the default layer meets the rule."""
     _render_and_decide(tmp_path, "vertex_color")

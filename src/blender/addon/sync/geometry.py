@@ -465,9 +465,12 @@ def _tangent_entries(mesh, layer, loop_indices, render: bool) -> list[tuple]:
 def _attribute_entries(mesh, requests: AttributeRequests, loop_indices, triangles) -> list[tuple]:
     """The named and std attributes of ``mesh`` that ``requests`` read (MESHATTR).
 
-    The render UV map stays ``corner_uvs``, so it is not repeated here; every other UV map is a
-    named corner ``float2`` entry. Each name is exported once, and a name already taken (by an
-    earlier request of the same mesh) is skipped, because the core refuses duplicate names.
+    The render UV map is ``corner_uvs`` (the request ``""``, the default). A request that names the
+    render map is exported as a named entry, as any other UV map is, because Cycles stores the
+    render map under its own name too (mesh.cpp, attr_create_uv_map: ``attributes.add(uv_std,
+    uv_name)`` when active_render); ``corner_uvs`` stays as it is. Each name is exported once, and a
+    name already taken (by an earlier request of the same mesh) is skipped, because the core refuses
+    duplicate names.
 
     Args:
         mesh: the evaluated ``Mesh`` with its loop triangles calculated.
@@ -494,8 +497,12 @@ def _attribute_entries(mesh, requests: AttributeRequests, loop_indices, triangle
     uv_names = set(requests.uv_maps)
     uv_names.update(name for name in requests.generic if mesh.uv_layers.get(name) is not None)
     for name in sorted(uv_names):
-        layer = render if name == "" else mesh.uv_layers.get(name)
-        if layer is None or layer.name == render_name:
+        # "" is the default: the render map, which is corner_uvs and needs no named entry. A name
+        # that names the render map is exported as a named entry too, as Cycles does.
+        if name == "":
+            continue
+        layer = mesh.uv_layers.get(name)
+        if layer is None:
             continue
         uv = np.empty(len(layer.data) * UV_FLOATS, dtype=np.float32)
         _foreach_get(layer.data, "uv", uv)
