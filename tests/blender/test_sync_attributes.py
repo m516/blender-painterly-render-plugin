@@ -145,6 +145,30 @@ def test_a_second_uv_map_is_exported_by_name_and_the_render_map_stays_corner_uvs
     assert exported["corner_uvs"].shape == (2, 3, 2)
 
 
+def test_a_geometry_attribute_naming_a_uv_map_exports_that_map_as_a_uv_map_node_does(plane_scene):
+    """A GEOMETRY Attribute node naming "Painted" exports that UV map exactly as a UV Map node does.
+
+    Cycles exports a UV map whenever a shader asks for an attribute of its name (mesh.cpp,
+    attr_create_uv_map). The entry is the same corner float2 named "Painted" with no std name, so
+    the core's lookup by name finds it, and the render map "Render" stays ``corner_uvs``.
+    """
+    material = _material_with(
+        "ShaderNodeAttribute", attribute_name="Painted", attribute_type="GEOMETRY"
+    )
+    plane = plane_scene("MESHATTR named uv attribute", materials=[material])
+
+    exported = _export(plane)
+
+    name, domain, std, data = exported["attributes"]["Painted"]
+    assert (name, domain, std) == ("Painted", "corner", "")
+    assert data.dtype == np.float32
+    assert data.shape == (2, 3, 2)
+    expected = [[PLANE_PAINTED_UVS[loop] for loop in tri] for tri in _triangle_loops(plane)]
+    assert np.array_equal(data, np.array(expected, dtype=np.float32))
+    assert "Render" not in exported["attributes"]
+    assert exported["corner_uvs"].shape == (2, 3, 2)
+
+
 def test_a_tangent_space_normal_map_exports_the_tangent_and_sign_with_cycles_names(plane_scene):
     """A tangent-space Normal Map on "Painted" makes "Painted.tangent" (3) and its sign (1).
 

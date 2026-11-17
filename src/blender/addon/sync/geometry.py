@@ -488,7 +488,12 @@ def _attribute_entries(mesh, requests: AttributeRequests, loop_indices, triangle
             taken.add(entry[0])
             entries.append(entry)
 
-    for name in sorted(requests.uv_maps):
+    # A geometry Attribute node naming a UV layer reads that map, as a UV Map node does: Cycles
+    # exports a UV map whenever any shader asks for an attribute of its name (mesh.cpp,
+    # attr_create_uv_map: need_attribute). The FLOAT2 layer is not a generic attribute type.
+    uv_names = set(requests.uv_maps)
+    uv_names.update(name for name in requests.generic if mesh.uv_layers.get(name) is not None)
+    for name in sorted(uv_names):
         layer = render if name == "" else mesh.uv_layers.get(name)
         if layer is None or layer.name == render_name:
             continue

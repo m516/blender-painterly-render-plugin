@@ -203,9 +203,8 @@ def uv_map_named_scene() -> bpy.types.Scene:
     return scene
 
 
-# Golden gap (V1X-ATTRS): NOT registered in golden_scenes.py and not tested. A GEOMETRY Attribute
-# naming a UV map reads ~0 in Painterly (max |P - C| = 9.727e-4 > 2^-30): geometry.py's
-# _generic_entry takes no FLOAT2, and the UV map is exported only for a UV Map node's request.
+# A GEOMETRY Attribute naming a UV map reads that map (V1X-ATTRS: Cycles exports a UV map for any
+# attribute request of its name, mesh.cpp attr_create_uv_map), as a UV Map node does.
 def attribute_named_uv_scene() -> bpy.types.Scene:
     """An Attribute node of the first map's name (GEOMETRY): its Vector drives the Mapping."""
     scene, tree = _plane_tree()
