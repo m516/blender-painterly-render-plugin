@@ -156,9 +156,9 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-six idnames and seventy-five Cycles rows (V1X-N25: Wireframe and Particle Info).
+    """Seventy-seven idnames and seventy-six Cycles rows (V1X-N23 adds the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
 
-    Before them: seventy-four idnames and seventy-three Cycles rows (V1X-VECTRANSFORM adds Vector
+    Before the N23 and N25 rows: seventy-four idnames and seventy-three Cycles rows (V1X-VECTRANSFORM adds Vector
     Transform); seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen,
     Toon and Translucent BSDFs); sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH adds
     Light Path); B8's four, batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping),
@@ -203,6 +203,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeBsdfSheen",
         "ShaderNodeBsdfToon",
         "ShaderNodeBsdfTranslucent",
+        "ShaderNodeBsdfMetallic",
         "ShaderNodeMixShader",
         "ShaderNodeAddShader",
         "ShaderNodeBackground",
@@ -280,6 +281,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "sheen_bsdf",
         "toon_bsdf",
         "translucent_bsdf",
+        "metallic_bsdf",
         "mix_closure",
         "add_closure",
         "background_shader",

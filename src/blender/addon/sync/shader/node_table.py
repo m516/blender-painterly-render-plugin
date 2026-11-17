@@ -20,7 +20,7 @@ Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19
 Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and
 batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light
 Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
-(V1X-VECCURVES, N21's deviation 1), and batch 25's two (V1X-N25: Wireframe and Particle Info). The
+(V1X-VECCURVES, N21's deviation 1), batch 23's Metallic BSDF (V1X-N23), and batch 25's two (V1X-N25: Wireframe and Particle Info). The
 three shaped-closure BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types
 are in the cycles-sampled set (SPEC §4). A node outside them has no row and :func:`export_graph`
 reports it. A Geometry output that Painterly's ShaderData does not provide has
@@ -1081,6 +1081,26 @@ def _component_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"component": enum_name(node.component)}
 
 
+def _metallic_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `distribution` and `fresnel_type` (MetallicBsdfNode, shader_nodes.cpp:2223-2330).
+
+    Both are NodeEnum names by lowercase: ``BECKMANN``, ``GGX`` and ``MULTI_GGX`` onto the three
+    distributions, ``PHYSICAL_CONDUCTOR`` and ``F82`` onto the two Fresnel types (bpy 5.2.2
+    probe, batch 23 step 1). Blender's ``custom1`` and ``custom2`` are these properties
+    (shader.cpp:620-646).
+
+    Args:
+        node: a ``ShaderNodeBsdfMetallic``.
+
+    Returns:
+        ``{"distribution": str, "fresnel_type": str}``.
+    """
+    return {
+        "distribution": enum_name(node.distribution),
+        "fresnel_type": enum_name(node.fresnel_type),
+    }
+
+
 # The Blender outputs of a row that Painterly's ShaderData (painterly/kernel/svm/shader_data.h) does
 # not provide, keyed by (idname, output name), with the reason quoted from the source. The row still
 # names them, since it transcribes the vendored definition. A link from one is dropped by
@@ -1346,6 +1366,30 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # TransparentBsdfNode.inc:3-8.
     "ShaderNodeBsdfTransparent": NodeRow("transparent_bsdf", ("Color",), ("BSDF",)),
+    # MetallicBsdfNode (V1X-N23, shader_nodes.cpp:2223-2330). The eleven linkable inputs in the
+    # definition's order (SurfaceMixWeight is SVM_INTERNAL). `distribution` and `fresnel_type` are
+    # parameters (:2232-2240). Blender shows only the sockets of the active Fresnel type: IOR and
+    # Extinction under PHYSICAL_CONDUCTOR, Base Color and Edge Tint under F82; export.py skips the
+    # unavailable ones, so Cycles keeps its own defaults for them, as the Cycles class reads only
+    # the active pair (closure.h:560-580).
+    "ShaderNodeBsdfMetallic": NodeRow(
+        "metallic_bsdf",
+        (
+            "Base Color",
+            "Normal",
+            "Edge Tint",
+            "IOR",
+            "Extinction",
+            "Tangent",
+            "Roughness",
+            "Anisotropy",
+            "Rotation",
+            "Thin Film Thickness",
+            "Thin Film IOR",
+        ),
+        ("BSDF",),
+        _metallic_parameters,
+    ),
     # SheenBsdfNode.inc (V1X-SHEENTOON, shader_nodes.cpp:2552-2590). `Color`, `Normal`, `Roughness`;
     # SurfaceMixWeight is SVM_INTERNAL. `distribution` is a parameter: Blender's ASHIKHMIN (velvet)
     # and MICROFIBER (sheen) lowercase onto the NodeEnum names `ashikhmin` and `microfiber`.

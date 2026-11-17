@@ -6969,3 +6969,68 @@ anchor = "ParticleInfoNode::compile"
 params = "OSLCompiler"
 upstream_lines = [4883, 4886]
 sha256 = "1d19949b2bfcf46335e7a706ca1cdce1729f045a5d6635102d79cd3769813026"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/MetallicBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "MetallicBsdfNode"
+upstream_lines = [2223, 2260]
+sha256 = "388289d4945c5286ed59a2eca9d29f98cc9788113e93aa871e15596e7a5fd9e5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.MetallicBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::MetallicBsdfNode"
+upstream_lines = [2262, 2265]
+sha256 = "565fdcd879608028eaa99cbd41f16f6d4904af4c4ebc9fee4c80553dd1762ec0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.is_isotropic"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::is_isotropic"
+upstream_lines = [2267, 2272]
+sha256 = "cbf8615c5791e7e5c5e47ffbbc9b6197ad757c835b24172b1324adb88e83c035"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::attributes"
+upstream_lines = [2274, 2283]
+sha256 = "aafd7d64c6b0b683b1d034fc2da1ac2002a15b6818cf147db3f0ef494e0b7076"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.simplify_settings"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::simplify_settings"
+upstream_lines = [2285, 2291]
+sha256 = "2692eeb27012166c1e2af46ef35a538f30f8eb256938a884b3e3557819ac4956"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::compile"
+params = "SVMCompiler"
+upstream_lines = [2293, 2316]
+sha256 = "0ff82770b141fdc59b97f805e59962c13ffbb72451a723ce498d852ad99d1c10"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/MetallicBsdfNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "MetallicBsdfNode::compile"
+params = "OSLCompiler"
+upstream_lines = [2318, 2323]
+sha256 = "04c4c525aae46ce29d9256acd86c19a683c3aa152d400c4f41644ad46127a08d"

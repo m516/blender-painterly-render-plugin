@@ -576,6 +576,11 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "wireframe_size": _batch_builder("golden_batch_25_scenes.py", "wireframe_size_scene"),
     # Batch 26 (V1X-NODES 26): golden_batch_26_scenes.py, loaded by path when its scene is called.
     "true_normal_sphere": _batch_builder("golden_batch_26_scenes.py", "true_normal_sphere_scene"),
+    # Batch 23 (V1X-N23): golden_batch_23_scenes.py, the Metallic BSDF under a constant world.
+    "metallic_f82_ggx": _batch_builder("golden_batch_23_scenes.py", "f82_ggx_scene"),
+    "metallic_f82_beckmann": _batch_builder("golden_batch_23_scenes.py", "f82_beckmann_scene"),
+    "metallic_f82_multi_ggx": _batch_builder("golden_batch_23_scenes.py", "f82_multi_ggx_scene"),
+    "metallic_physical_gold": _batch_builder("golden_batch_23_scenes.py", "physical_gold_scene"),
     # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),
