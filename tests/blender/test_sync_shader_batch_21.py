@@ -29,6 +29,7 @@ from painterly.sync.shader.node_table import (
     _mix_legacy_parameters,
     _normal_parameters,
     _radial_tiling_parameters,
+    _vector_curves_parameters,
 )
 
 # tests/blender/<this file> -> the repository root.
@@ -74,6 +75,13 @@ ROWS = [
         ["Is Strand", "Intercept", "Length", "Thickness", "Tangent Normal", "Random"],
     ),
     ("ShaderNodePointInfo", "PointInfoNode", "point_info", [], ["Position", "Radius", "Random"]),
+    (
+        "ShaderNodeVectorCurve",
+        "VectorCurvesNode",
+        "vector_curves",
+        ["Fac", "Vector"],
+        ["Vector"],
+    ),
     (
         "ShaderNodeVolumeInfo",
         "VolumeInfoNode",
@@ -520,3 +528,121 @@ def test_an_info_node_exports_with_its_output_linked(
     nodes, links = export_graph(flatten_tree(tree))
     assert nodes[0] == (cycles_type, {}, {})
     assert (0, output, 1, "Strength") in links
+
+
+def test_the_vector_curves_parameters_at_blenders_default() -> None:
+    """Three curves, 257 samples, and the identity at Blender's default (VectorCurvesNode.inc:1-13).
+
+    Vector Curves' signed default range is [-1, 1] (measured: each curve's first and last point are
+    (-1, -1) and (1, 1), AUTO handles; the RGB Curves node's are [0, 1]), so min_x = -1 and
+    max_x = 1 and the sample at i is t = -1 + 2 i / 256. Extrapolation is on, as the RGB default is.
+    """
+    node = _new("ShaderNodeVectorCurve")
+    parameters = _vector_curves_parameters(node)
+    assert (parameters["min_x"], parameters["max_x"], parameters["extrapolate"]) == (
+        -1.0,
+        1.0,
+        True,
+    )
+    curves = parameters["curves"]
+    assert len(curves) == RAMP_SAMPLES
+    assert [curves[i][0] for i in (0, 64, 128, 192, 256)] == [
+        -1.0,
+        -0.5,
+        -1.862645149230957e-09,
+        0.5,
+        1.0,
+    ]
+    assert curves[1] == (-0.9921875, -0.9921875, -0.9921875)
+
+
+def test_the_vector_curves_sample_each_channel_from_its_own_curve() -> None:
+    """Channel c of a sample is curve c alone (blender/util.h:262-266, no combined curve).
+
+    Blender's Vector Curves node has three curves, so there is no combined curve to include: the
+    mutant that composes the RGB form R(I(t)) has no curve 3 to read. A point added on curve 1
+    changes channel 1 only (measured: sample 128 of channel 1 becomes -0.25142809748649597, the
+    other channels are unchanged), so a getter that reads another curve for a channel fails here.
+    """
+    node = _new("ShaderNodeVectorCurve")
+    before = _vector_curves_parameters(node)["curves"]
+    node.mapping.curves[1].points.new(0.5, 0.25)
+    node.mapping.update()
+    after = _vector_curves_parameters(node)["curves"]
+    assert [sample[0] for sample in after] == [sample[0] for sample in before]
+    assert [sample[2] for sample in after] == [sample[2] for sample in before]
+    assert after[128][1] == -0.25142809748649597
+    assert after[64][1] != before[64][1]
+
+
+def test_the_vector_curves_range_is_over_curves_zero_to_two() -> None:
+    """min_x is the smallest first point x and max_x the largest last point x of curves 0-2.
+
+    Mutation: taking min_x from curve 0 only, or max_x from curve 0 only, fails the two moved
+    points: curve 1 starts at x = -2 and curve 2 ends at x = 3, and only the all-three range
+    gives (-2, 3). The range is then the samples' t, and each sample is the curve at that t.
+    """
+    node = _new("ShaderNodeVectorCurve")
+    mapping = node.mapping
+    mapping.curves[1].points[0].location = (-2.0, -1.0)
+    mapping.curves[2].points[-1].location = (3.0, 1.0)
+    mapping.update()
+    parameters = _vector_curves_parameters(node)
+    assert (parameters["min_x"], parameters["max_x"]) == (-2.0, 3.0)
+    curves = parameters["curves"]
+    assert len(curves) == RAMP_SAMPLES
+    for i in range(RAMP_SAMPLES):
+        t = parameters["min_x"] + i / (RAMP_SAMPLES - 1) * (
+            parameters["max_x"] - parameters["min_x"]
+        )
+        expected = tuple(float(mapping.evaluate(mapping.curves[c], t)) for c in range(3))
+        assert curves[i] == expected
+
+
+def test_the_vector_curves_extrapolate_parameter() -> None:
+    """``extrapolate`` is off only for HORIZONTAL (shader.cpp:391, CUMA_EXTEND_EXTRAPOLATE)."""
+    node = _new("ShaderNodeVectorCurve")
+    node.mapping.extend = "HORIZONTAL"
+    assert _vector_curves_parameters(node)["extrapolate"] is False
+    node.mapping.extend = "EXTRAPOLATED"
+    assert _vector_curves_parameters(node)["extrapolate"] is True
+
+
+def test_the_vector_curves_scene_exports_these_lists(tmp_path: Path) -> None:
+    """vector_curves_scene: ABSOLUTE(CROSS(Generated, (0, 1, 1))) into the curves, Fac 1.0.
+
+    The curves are sampled at 257 positions over [0, 1] (the three curves' points at x = 0 and
+    x = 1). Sample 1 is the channel-wise curve at t = 1/256; sample 128 is the curves at t = 0.5,
+    and sample 256 the curves at t = 1, as Blender's CurveMapping.evaluate gives them in float32
+    (measured by the probe, not the exact polyline values): the three channels are X, Y and Z.
+    """
+    nodes, links = _export(tmp_path, "vector_curves_scene")
+    curves = nodes[3][1]["curves"]
+    assert (len(curves), curves[0], curves[1], curves[128], curves[256]) == (
+        257,
+        (0.125, 0.75, 0.875),
+        (0.130859375, 0.7421875, 0.87109375),
+        (0.875, 0.4583333730697632, 0.37500038743019104),
+        (0.2500002086162567, 0.8749997615814209, 0.4999997913837433),
+    )
+    nodes[3] = (
+        "vector_curves",
+        {k: v for k, v in nodes[3][1].items() if k != "curves"},
+        nodes[3][2],
+    )
+    assert (nodes, links) == (
+        [
+            _TEXCOORD,
+            ("vector_math", {"math_type": "cross_product"}, {"Vector2": (0.0, 1.0, 1.0)}),
+            ("vector_math", {"math_type": "absolute"}, {}),
+            ("vector_curves", {"min_x": 0.0, "max_x": 1.0, "extrapolate": True}, {"Fac": 1.0}),
+            ("emission", {}, {"Strength": 1.0}),
+        ],
+        [
+            (4, "Emission", -1, "Surface"),
+            (0, "Generated", 1, "Vector1"),
+            (1, "Vector", 2, "Vector1"),
+            (2, "Vector", 3, "Vector"),
+            (3, "Vector", 4, "Color"),
+        ],
+    )

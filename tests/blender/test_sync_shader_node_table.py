@@ -148,7 +148,7 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Sixty-five idnames and sixty-four Cycles rows: B8's four, batch 1's four (N1), batch 5's
+    """Sixty-six idnames and sixty-five Cycles rows: B8's four, batch 1's four (N1), batch 5's
     two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image Texture), batch 11's six
     (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix Shader, Add Shader and
     Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14:
@@ -160,7 +160,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     and Camera Data), batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement), and
     batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
     Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
-    Curves Info, Point Info, Volume Info).
+    Curves Info, Point Info, Volume Info), and the Vector Curves row (V1X-VECCURVES, batch 21's
+    deviation 1).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -232,6 +233,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeHairInfo",
         "ShaderNodePointInfo",
         "ShaderNodeVolumeInfo",
+        "ShaderNodeVectorCurve",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -298,6 +300,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "hair_info",
         "point_info",
         "volume_info",
+        "vector_curves",
     }
 
 
