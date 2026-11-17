@@ -70,14 +70,22 @@ PAINTERLY_CHAIN = "row"
 PAINTERLY_MAX_DEPTH = 20
 PAINTERLY_SPIRAL_FRAME = "camera"
 PAINTERLY_UNITS = "blender"
-# Cycles' settings (experiment 015's): Gaussian filter of width 1.5, Clamp 0, 128 bounces.
-CYCLES_FILTER_WIDTH = 1.5
-CYCLES_FILTER_TYPE = "GAUSSIAN"
+# The pixel footprint of every statistical comparison on a non-uniform image (SPEC §7, experiment
+# 021): Painterly's jitter is 0.5/F of the image side, the whole pixel, and Cycles' pixel filter is
+# a box of width 1 px, so both sides integrate the pixel area. The default jitter (1/1400) and the
+# default Gaussian 1.5 px point-sample the pixel centres, which left the furnace keys' footprint
+# unmatched. Every statistical test of tests/blender_it uses this footprint.
+PAINTERLY_JITTER = 0.5 / RESOLUTION
+# Cycles' settings: the matched box filter of width 1 px, Clamp 0, 128 bounces.
+CYCLES_FILTER_WIDTH = 1.0
+CYCLES_FILTER_TYPE = "BOX"
 CYCLES_MAX_BOUNCES = 128
 CYCLES_CLAMP = 0.0
-# The mask render: one sample, a near-point filter, no bounces (experiment 015's Masks).
+# The mask render: one sample, a near-point filter, no bounces (experiment 015's Masks). The mask
+# keeps its own filter (a Gaussian of width 0.01, unchanged): it is not part of the comparison.
 MASK_SAMPLES = 1
 MASK_FILTER_WIDTH = 0.01
+MASK_FILTER_TYPE = "GAUSSIAN"
 MASK_MAX_BOUNCES = 0
 MASK_SEED = 1
 # The 1.5 px filter's support, doubled: three iterations of a 4-neighbour erosion (experiment 015).
@@ -299,6 +307,7 @@ def parse_args():
     parser.add_argument("--spiral-frame", type=str, required=True)
     parser.add_argument("--units", type=str, required=True)
     parser.add_argument("--bounce", type=str, required=True)
+    parser.add_argument("--jitter", type=float, required=True)
     parser.add_argument("--resolution", type=int, required=True)
     return parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 
@@ -328,6 +337,7 @@ def main():
     s.seed_per_frame = False
     s.threads = args.threads
     s.bounce = args.bounce
+    s.jitter = args.jitter
     for seed in seeds:
         stem = args.out_dir / f"seed-{seed:02d}"
         if stem.with_suffix(".npy").exists():
@@ -496,7 +506,7 @@ def test_cycles_select_matches_cycles_on_a_furnace_sphere(tmp_path: Path) -> Non
             "--filter-width",
             str(MASK_FILTER_WIDTH),
             "--filter-type",
-            CYCLES_FILTER_TYPE,
+            MASK_FILTER_TYPE,
             "--max-bounces",
             str(MASK_MAX_BOUNCES),
             "--clamp",
@@ -572,6 +582,8 @@ def test_cycles_select_matches_cycles_on_a_furnace_sphere(tmp_path: Path) -> Non
             PAINTERLY_UNITS,
             "--bounce",
             "cycles",
+            "--jitter",
+            repr(PAINTERLY_JITTER),
             "--resolution",
             str(RESOLUTION),
         ],

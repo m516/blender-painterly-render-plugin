@@ -25,17 +25,16 @@ The decision compares, per material, the ensemble of per-seed means of the spher
 
 - Painterly with ``bounce = cycles`` (16 seeds, 256 passes),
 - Painterly with ``bounce = smallpaint`` (16 seeds, 256 passes), and
-- Cycles (16 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian, Max Bounces 1),
+- Cycles (16 seeds, 512 samples, Clamp 0, box filter width 1 px, Max Bounces 1). Both sides use the
+  matched pixel footprint (SPEC §7, experiment 021): Painterly's jitter is 0.5/F, the whole pixel,
+  and Cycles' filter is the box of width 1 px,
 
 by ``painterly_analysis.ensemble.decide`` at alpha 0.01 (a sign-flip test of each side's values
 about the Cycles ensemble mean, Holm-corrected; the validity condition is stated in
-``ensemble.decide`` and measured in test_cycles_select.py). For ``bounce = cycles`` the Holm family
-is the eight keys other than beckmann.r0.3, and the test asserts that none of them is rejected.
+``ensemble.decide`` and measured in test_cycles_select.py). For ``bounce = cycles`` the Holm
+family is all nine keys, and the test asserts that none of them is rejected.
 ``bounce = smallpaint`` is decided over all nine keys and must be rejected on at least one (so the
 scene detects the tinted mirror of the old specular lobe).
-
-beckmann.r0.3 in ``bounce = cycles`` is a recorded gap (E), not a tolerance: it has its own test,
-marked strict xfail with the numbers in its reason, so it fails loudly once the gap closes.
 
 The report (not asserted, D9): the lag profile S(l) of the GGX roughness 0.3 sphere in ``bounce =
 cycles`` against Cycles' own renders of the same scene (the control: Cycles is the null, D9), from
@@ -95,12 +94,16 @@ PAINTERLY_CHAIN = "row"
 PAINTERLY_MAX_DEPTH = 2
 PAINTERLY_SPIRAL_FRAME = "camera"
 PAINTERLY_UNITS = "blender"
-CYCLES_FILTER_WIDTH = 1.5
-CYCLES_FILTER_TYPE = "GAUSSIAN"
+# The matched pixel footprint (SPEC §7, experiment 021): Painterly's jitter 0.5/F and a box of
+# width 1 px for Cycles (set in test_cycles_select.py).
+PAINTERLY_JITTER = select.PAINTERLY_JITTER
+CYCLES_FILTER_WIDTH = select.CYCLES_FILTER_WIDTH
+CYCLES_FILTER_TYPE = select.CYCLES_FILTER_TYPE
 CYCLES_MAX_BOUNCES = 1
 CYCLES_CLAMP = 0.0
 MASK_SAMPLES = 1
 MASK_FILTER_WIDTH = 0.01
+MASK_FILTER_TYPE = select.MASK_FILTER_TYPE
 MASK_MAX_BOUNCES = 0
 MASK_SEED = 1
 MASK_ERODE_ITERATIONS = 3
@@ -320,6 +323,8 @@ def _render_painterly(base, env, script, blend, out_dir, seeds, passes, bounce, 
             PAINTERLY_UNITS,
             "--bounce",
             bounce,
+            "--jitter",
+            repr(PAINTERLY_JITTER),
             "--resolution",
             str(RESOLUTION),
         ],
@@ -425,7 +430,7 @@ def _mask_of(base, env, cycles_script: Path, labels_blend: Path, labels_dir: Pat
             "--filter-width",
             str(MASK_FILTER_WIDTH),
             "--filter-type",
-            CYCLES_FILTER_TYPE,
+            MASK_FILTER_TYPE,
             "--max-bounces",
             str(MASK_MAX_BOUNCES),
             "--clamp",
@@ -439,23 +444,12 @@ def _mask_of(base, env, cycles_script: Path, labels_blend: Path, labels_dir: Pat
     return _sphere_mask(labels_dir)
 
 
-GAP_KEY = "beckmann.r0.3"
 ALL_KEYS = [material[0] for material in MATERIALS]
-# The Holm family of the bounce = cycles decision: every key but the recorded gap E.
-HOLM_KEYS = [key for key in ALL_KEYS if key != GAP_KEY]
-GAP_REASON = (
-    "Recorded gap E, not a tolerance: beckmann.r0.3 in bounce = cycles is Painterly/Cycles "
-    "1.0000211, sign-flip p 3.05e-5 at n = 16, constant from 64 to 4096 passes. Cycles' own "
-    "Beckmann sampler/eval mismatch, measured offline (+2.35e-5 at 60 degrees, +5.76e-5 at 65, "
-    "about +6e-6 averaged over the eroded disc), explains about a third. World sampling None vs "
-    "Automatic is bit-identical in this scene. Cause open (task beckmanngap). Strict xfail: this "
-    "test fails loudly when the gap closes."
-)
 
 
 @pytest.fixture(scope="module")
 def furnace_run(tmp_path_factory) -> dict:
-    """Render every furnace sphere once; the Holm-family test and the Beckmann gap test share it.
+    """Render every furnace sphere once for the nine-key furnace test.
 
     Returns the per-seed ensembles of the three sides (Cycles, Painterly with bounce = cycles,
     Painterly with bounce = smallpaint), each a list of 16 dicts keyed by material key, and the
@@ -552,16 +546,17 @@ def furnace_run(tmp_path_factory) -> dict:
 
 @pytest.mark.slow
 def test_cycles_glossy_matches_cycles_on_furnace_spheres(furnace_run: dict) -> None:
-    """``bounce = cycles`` matches Cycles on the eight Holm-family keys (all but beckmann.r0.3).
+    """``bounce = cycles`` matches Cycles on the nine furnace keys (the Holm family of all nine).
 
-    The decision is ``ensemble.decide`` at alpha 0.01, Holm-corrected over these eight keys. It
-    asserts that none of them is rejected for ``bounce = cycles``, and that ``bounce = smallpaint``
-    is rejected on at least one of the nine keys (unchanged: it detects the tinted mirror of the old
-    specular lobe). beckmann.r0.3 is decided in test_cycles_glossy_beckmann_gap. Prints the runtimes
-    and every key's ratio of means and p-values.
+    The decision is ``ensemble.decide`` at alpha 0.01, Holm-corrected over the nine keys. It asserts
+    that none of them is rejected for ``bounce = cycles``, and that ``bounce = smallpaint`` is
+    rejected on at least one of the nine keys (it detects the tinted mirror of the old specular
+    lobe). beckmann.r0.3 is a regular key: it was a recorded gap (E) on the default footprint and
+    matches Cycles on the matched footprint (SPEC §7, experiment 021). Prints the runtimes and every
+    key's ratio of means and p-values.
     """
     comparison = ensemble.decide(
-        furnace_run["painterly"], furnace_run["cycles"], HOLM_KEYS, alpha=ALPHA
+        furnace_run["painterly"], furnace_run["cycles"], ALL_KEYS, alpha=ALPHA
     )
     smallpaint_comparison = ensemble.decide(
         furnace_run["smallpaint"], furnace_run["cycles"], ALL_KEYS, alpha=ALPHA
@@ -570,7 +565,7 @@ def test_cycles_glossy_matches_cycles_on_furnace_spheres(furnace_run: dict) -> N
         "resolution": RESOLUTION,
         "renders_per_side": ENSEMBLE_SIZE,
         "seconds": {name: round(value, 1) for name, value in furnace_run["seconds"].items()},
-        "holm_family": HOLM_KEYS,
+        "holm_family": ALL_KEYS,
         "min_attainable_p": comparison.min_attainable_p,
         "bounce_cycles": {
             "rejected": comparison.rejected,
@@ -592,35 +587,6 @@ def test_cycles_glossy_matches_cycles_on_furnace_spheres(furnace_run: dict) -> N
     assert any(smallpaint_comparison.rejected.values()), (
         "bounce = smallpaint is not rejected on any key, so the scene does not detect the tinted "
         f"mirror: {report}"
-    )
-
-
-@pytest.mark.slow
-@pytest.mark.xfail(strict=True, reason=GAP_REASON)
-def test_cycles_glossy_beckmann_gap(furnace_run: dict) -> None:
-    """beckmann.r0.3 in ``bounce = cycles`` against Cycles: the recorded gap E (strict xfail).
-
-    The same decision rule as the Holm family, on this one key (alpha 0.01, n = 16 seeds). It is
-    expected to reject: the gap is recorded, not tolerated. When the gap closes, this test passes,
-    the strict xfail turns that into a failure, and the marker must then be removed.
-    """
-    comparison = ensemble.decide(
-        furnace_run["painterly"], furnace_run["cycles"], [GAP_KEY], alpha=ALPHA
-    )
-    print(
-        "test_cycles_glossy beckmann gap:",
-        json.dumps(
-            {
-                "ratio_of_means": furnace_run["ratios"][GAP_KEY],
-                "pvalue": comparison.pvalues[GAP_KEY],
-                "rejected": comparison.rejected[GAP_KEY],
-            },
-            sort_keys=True,
-        ),
-    )
-    assert not comparison.rejected[GAP_KEY], (
-        f"{GAP_KEY} differs from Cycles: ratio {furnace_run['ratios'][GAP_KEY]!r}, "
-        f"p {comparison.pvalues[GAP_KEY]!r}"
     )
 
 

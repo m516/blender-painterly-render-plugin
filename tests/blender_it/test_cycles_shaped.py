@@ -26,16 +26,15 @@ The decision compares, per material, the ensemble of per-seed means of the spher
 
 - Painterly with ``bounce = cycles`` (16 seeds, 256 passes),
 - Painterly with ``bounce = smallpaint`` (16 seeds, 256 passes), and
-- Cycles (16 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian, Filter Glossy at
-  Blender's default 1.0 as both renderers, Max Bounces 1),
+- Cycles (16 seeds, 512 samples, Clamp 0, box filter width 1 px, Filter Glossy at Blender's
+  default 1.0 as both renderers, Max Bounces 1), both on the matched pixel footprint (SPEC §7,
+  experiment 021: Painterly's jitter 0.5/F, Cycles' box of width 1 px),
 
 by ``painterly_analysis.ensemble.decide`` at alpha 0.01 (a sign-flip test of each side's values
-about the Cycles ensemble mean, Holm-corrected). For ``bounce = cycles`` the Holm family is the five
-keys other than the sheen pair, and the test asserts that none of them is rejected.
-``bounce = smallpaint`` is decided over all seven keys and must be rejected on at least one.
-
-The sheen pair (sheen.r0.3, sheen.r0.7) is a recorded gap (E), not a tolerance: it has its own test,
-marked strict xfail with the numbers in its reason (as test_cycles_glossy_beckmann_gap does).
+about the Cycles ensemble mean, Holm-corrected). For ``bounce = cycles`` the Holm family is all
+seven keys, and the test asserts that none of them is rejected. ``bounce = smallpaint`` is decided
+over all seven keys and must be rejected on at least one. The sheen pair was a recorded gap on the
+default footprint; on the matched footprint (SPEC §7, experiment 021) it matches Cycles.
 
 The report (not asserted, D9): the lag profile S(l) of the sheen roughness 0.3 sphere in
 ``bounce = cycles``, from 16 renders at 64 passes, against Cycles' own renders of the same scene at
@@ -106,27 +105,6 @@ MATERIALS = (
     ("oren_nayar.r0.5", "diffuse", {"roughness": 0.5}),
 )
 ALL_KEYS = [material[0] for material in MATERIALS]
-# The recorded gap of the sheen closures (E, as beckmann.r0.3 in test_cycles_glossy.py): both sheen
-# keys reject against Cycles at n = 16 in the first run (see GAP_REASON). They are decided in their
-# own strict-xfail test, not in the Holm family.
-GAP_KEYS = ("sheen.r0.3", "sheen.r0.7")
-# The Holm family of the bounce = cycles decision: every key but the gap keys.
-HOLM_KEYS = [key for key in ALL_KEYS if key not in GAP_KEYS]
-GAP_REASON = (
-    "Recorded gap E, not a tolerance: the sheen keys in bounce = cycles against Cycles with Filter "
-    "Glossy at its default 1.0 (16 seeds, sign-flip, alpha 0.01). sheen.r0.3: ratio 0.9880466, "
-    "p 3.05e-5, variance ratio 4.17; sheen.r0.7: ratio 0.9993504, p 3.05e-5, variance ratio 8.13. "
-    "Filter Glossy does not move them: the run with blur_glossy 0 gave the same ratios to seven "
-    "digits. The other five keys are not rejected. Offline probe (2): a Python port of the "
-    "vendored bsdf_sheen.h (eval, sampler, LTC table of shader.tables) at cos 0.95 to 0.05 and "
-    "roughness 0.3 and 0.7 gives the sampler's mean eval/pdf against the hemisphere integral of "
-    "eval within 5e-7 (every accepted draw has eval/pdf 1), and the cosine-moment of the sampler "
-    "against the grid within 2e-5. So the closure's sampler and pdf agree with each other; the gap "
-    "is not in them. The table albedo only sets the closure selection weight, which cancels for a "
-    "single closure. The gap is not located. Strict xfail: this test fails loudly when the gap "
-    "closes."
-)
-
 # The embedded Blender script that builds one sphere's scene (furnace-<key>.blend, lit by a white
 # world, and labels-<key>.blend, the emission-only mask copy). It takes one material, as MATERIALS
 # lists it. Its scene and camera are those of test_cycles_glossy.py's SPHERE_SCRIPT.
@@ -369,15 +347,15 @@ def shaped_run(tmp_path_factory) -> dict:
 
 @pytest.mark.slow
 def test_shaped_closures_match_cycles_on_furnace_spheres(shaped_run: dict) -> None:
-    """``bounce = cycles`` matches Cycles on the five non-gap keys; smallpaint does not.
+    """``bounce = cycles`` matches Cycles on the seven shaped keys, sheen included.
 
-    The decision is ``ensemble.decide`` at alpha 0.01, Holm-corrected over the five keys that are
-    not in GAP_KEYS. It asserts that none is rejected for ``bounce = cycles``, and that
-    ``bounce = smallpaint`` is rejected on at least one of all seven keys. The gap keys are decided
-    in test_shaped_sheen_gap. Prints the runtimes and every key's ratio of means and p-values.
+    The decision is ``ensemble.decide`` at alpha 0.01, Holm-corrected over all seven keys. It
+    asserts that none is rejected for ``bounce = cycles``, and that ``bounce = smallpaint`` is
+    rejected on at least one of the seven keys. Prints the runtimes and every key's ratio of means
+    and p-values.
     """
     comparison = ensemble.decide(
-        shaped_run["painterly"], shaped_run["cycles"], HOLM_KEYS, alpha=ALPHA
+        shaped_run["painterly"], shaped_run["cycles"], ALL_KEYS, alpha=ALPHA
     )
     smallpaint_comparison = ensemble.decide(
         shaped_run["smallpaint"], shaped_run["cycles"], ALL_KEYS, alpha=ALPHA
@@ -386,7 +364,7 @@ def test_shaped_closures_match_cycles_on_furnace_spheres(shaped_run: dict) -> No
         "resolution": RESOLUTION,
         "renders_per_side": ENSEMBLE_SIZE,
         "seconds": {name: round(value, 1) for name, value in shaped_run["seconds"].items()},
-        "holm_family": HOLM_KEYS,
+        "holm_family": ALL_KEYS,
         "min_attainable_p": comparison.min_attainable_p,
         "bounce_cycles": {
             "rejected": comparison.rejected,
@@ -409,33 +387,6 @@ def test_shaped_closures_match_cycles_on_furnace_spheres(shaped_run: dict) -> No
         "bounce = smallpaint is not rejected on any key, so the scene does not detect the "
         f"Lambert-only draw: {report}"
     )
-
-
-@pytest.mark.slow
-@pytest.mark.xfail(strict=True, reason=GAP_REASON)
-def test_shaped_sheen_gap(shaped_run: dict) -> None:
-    """The sheen keys in ``bounce = cycles`` against Cycles: the recorded gap E (strict xfail).
-
-    The same decision rule over the two sheen keys (alpha 0.01, n = 16 seeds). Both are expected to
-    reject, so the assertion fails and the strict xfail holds. When the gap closes, this test
-    passes,
-    the strict xfail turns that into a failure, and the marker must then be removed.
-    """
-    comparison = ensemble.decide(
-        shaped_run["painterly"], shaped_run["cycles"], list(GAP_KEYS), alpha=ALPHA
-    )
-    report = {
-        key: {
-            "ratio_of_means": shaped_run["ratios"][key],
-            "pvalue": comparison.pvalues[key],
-            "variance_ratio": shaped_run["variance_ratios"][key],
-            "rejected": comparison.rejected[key],
-        }
-        for key in GAP_KEYS
-    }
-    print("test_cycles_shaped sheen gap:", json.dumps(report, indent=2, sort_keys=True))
-    rejected = [key for key in GAP_KEYS if comparison.rejected[key]]
-    assert not rejected, f"sheen keys differ from Cycles: {report}"
 
 
 def _pair_counts(mask: np.ndarray, lag: int) -> tuple[int, int]:

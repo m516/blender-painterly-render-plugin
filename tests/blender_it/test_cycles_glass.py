@@ -15,8 +15,10 @@ sphere is white, so an energy-conserving closure gives 1 on its own sphere. The 
 The decision compares, per material, the ensemble of per-seed means of the sphere's eroded mask
 (the mean of the RGB channels over the mask) between Painterly with ``bounce = cycles`` (16 seeds,
 256 passes), Painterly with ``bounce = smallpaint`` (16 seeds, 256 passes), and Cycles (16 seeds,
-512 samples, Clamp 0, default filter width 1.5 Gaussian). ``ensemble.decide`` at alpha 0.01 is a
-sign-flip test of each side's values about the Cycles ensemble mean, Holm-corrected over the family.
+512 samples, Clamp 0, box filter width 1 px). Both sides use the matched pixel footprint
+(SPEC §7, experiment 021): Painterly's jitter is 0.5/F, the whole pixel. ``ensemble.decide`` at
+alpha 0.01 is a sign-flip test of each side's values about the Cycles ensemble mean, Holm-corrected
+over the family.
 ``bounce = cycles`` must not be rejected on any key, and ``bounce = smallpaint`` must be rejected on
 at least one key (the scene detects the smallpaint glass, which has no Fresnel reflection).
 
@@ -77,11 +79,15 @@ PAINTERLY_MAX_DEPTH = 8
 CYCLES_MAX_BOUNCES = 7
 PAINTERLY_SPIRAL_FRAME = "camera"
 PAINTERLY_UNITS = "blender"
-CYCLES_FILTER_WIDTH = 1.5
-CYCLES_FILTER_TYPE = "GAUSSIAN"
+# The matched pixel footprint (SPEC §7, experiment 021): Painterly's jitter 0.5/F and a box of
+# width 1 px for Cycles (set in test_cycles_select.py).
+PAINTERLY_JITTER = select.PAINTERLY_JITTER
+CYCLES_FILTER_WIDTH = select.CYCLES_FILTER_WIDTH
+CYCLES_FILTER_TYPE = select.CYCLES_FILTER_TYPE
 CYCLES_CLAMP = 0.0
 MASK_SAMPLES = 1
 MASK_FILTER_WIDTH = 0.01
+MASK_FILTER_TYPE = select.MASK_FILTER_TYPE
 MASK_MAX_BOUNCES = 0
 MASK_SEED = 1
 MASK_ERODE_ITERATIONS = 3
@@ -278,6 +284,8 @@ def _render_painterly(base, env, script, blend, out_dir, seeds, passes, bounce, 
             PAINTERLY_UNITS,
             "--bounce",
             bounce,
+            "--jitter",
+            repr(PAINTERLY_JITTER),
             "--resolution",
             str(RESOLUTION),
         ],
@@ -354,7 +362,7 @@ def _mask_of(base, env, cycles_script: Path, labels_blend: Path, labels_dir: Pat
             "--filter-width",
             str(MASK_FILTER_WIDTH),
             "--filter-type",
-            CYCLES_FILTER_TYPE,
+            MASK_FILTER_TYPE,
             "--max-bounces",
             str(MASK_MAX_BOUNCES),
             "--clamp",

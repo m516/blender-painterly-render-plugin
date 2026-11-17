@@ -75,18 +75,12 @@ GRID_VIEW = glass.GRID_VIEW
 MASK_ERODE_ITERATIONS = glass.MASK_ERODE_ITERATIONS
 ALL_KEYS = glass.ALL_KEYS
 
-# Configuration C's pixel footprint (experiment 021, SPEC §7). Painterly's jitter is a fraction of
-# the image side, so 0.5/F is a uniform half-pixel footprint at F pixels; Cycles' BOX filter of
-# width 1 px integrates the pixel area. A and B are uniform furnaces and keep their own footprint.
-CAUSTICS_JITTER = 0.5 / RESOLUTION
-CAUSTICS_FILTER_TYPE = "BOX"
-CAUSTICS_FILTER_WIDTH = 1.0
-
-_PAINTERLY_BOUNCE_LINE = "    s.bounce = args.bounce\n"
-assert select.PAINTERLY_RENDER_SCRIPT.count(_PAINTERLY_BOUNCE_LINE) == 1
-CAUSTICS_PAINTERLY_SCRIPT = select.PAINTERLY_RENDER_SCRIPT.replace(
-    _PAINTERLY_BOUNCE_LINE, _PAINTERLY_BOUNCE_LINE + f"    s.jitter = {CAUSTICS_JITTER!r}\n", 1
-)
+# The matched pixel footprint of every configuration (SPEC §7, experiment 021): set in
+# test_cycles_select.py, Painterly's jitter 0.5/F and a box of width 1 px for Cycles.
+# Painterly's jitter is 0.5/F and Cycles' filter is the box of width 1 px. A and B are furnaces
+# (non-uniform images), so they use it too; the shared render helpers pass it.
+CAUSTICS_FILTER_TYPE = select.CYCLES_FILTER_TYPE
+CAUSTICS_FILTER_WIDTH = select.CYCLES_FILTER_WIDTH
 
 # The one line of the furnace scene that the three configurations differ by: the blend's Filter
 # Glossy. It is set on the scene before the world, so the furnace sphere's blend carries it.
@@ -292,7 +286,7 @@ def _render_mask_lit(base, env, cycles_script: Path, labels_blend: Path, labels_
             "--filter-width",
             str(glass.MASK_FILTER_WIDTH),
             "--filter-type",
-            glass.CYCLES_FILTER_TYPE,
+            glass.MASK_FILTER_TYPE,
             "--max-bounces",
             str(glass.MASK_MAX_BOUNCES),
             "--clamp",
@@ -520,7 +514,7 @@ def _caustics_run(tmp_path: Path) -> dict:
     cycles_script = tmp_path / "render_cycles_select.py"
     cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
     painterly_script = tmp_path / "render_painterly_select.py"
-    painterly_script.write_text(CAUSTICS_PAINTERLY_SCRIPT, encoding="utf-8")
+    painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
 
     def scene_blend(caustics: bool) -> Path:
         out = tmp_path / ("scene-on" if caustics else "scene-off")
@@ -630,7 +624,7 @@ def _caustics_run(tmp_path: Path) -> dict:
         seconds,
     )
     report["footprint"] = {
-        "painterly_jitter": CAUSTICS_JITTER,
+        "painterly_jitter": select.PAINTERLY_JITTER,
         "cycles_filter": [CAUSTICS_FILTER_TYPE, CAUSTICS_FILTER_WIDTH],
     }
     return {"comparison": comparison, "power": power, "report": report}
