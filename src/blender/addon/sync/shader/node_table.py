@@ -20,12 +20,12 @@ Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19
 Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and
 batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light
 Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
-(V1X-VECCURVES, N21's deviation 1), V1X-N27's one (Sky Texture, whose Preetham and Hosek-Wilkie
-types have a row; the two Nishita types are batch 28's and warn, see :data:`SKY_BATCH_28_TYPES`),
-batch 23's Metallic BSDF (V1X-N23), and batch 25's two (V1X-N25: Wireframe and Particle Info). The
-three shaped-closure BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types
-are in the cycles-sampled set (SPEC §4). A node outside them has no row and :func:`export_graph`
-reports it. A Geometry output that Painterly's ShaderData does not provide has
+(V1X-VECCURVES, N21's deviation 1), V1X-N27's and V1X-NODES batch 28's Sky Texture (all four of
+its types, with the single and multiple scattering tests of batch 28), batch 23's Metallic BSDF
+(V1X-N23), and batch 25's two (V1X-N25: Wireframe and Particle Info). The three shaped-closure
+BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types are in the cycles-
+sampled set (SPEC §4). A node outside them has no row and :func:`export_graph` reports it. A
+Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
 (shader.cpp:467-493, :518-532), so ``cycles_class`` picks it and :mod:`export` uses it in place of
@@ -54,6 +54,7 @@ from dataclasses import dataclass
 from typing import Final, Literal, NamedTuple
 
 import bpy
+import numpy as np
 
 from ..image import alpha_type_of, classify_colorspace, frame_file_of, is_image_animated
 
@@ -104,12 +105,6 @@ CYCLES_DROPPED_NODES: Final[Mapping[str, str]] = {
 
 # Every node a material's export drops without a row: the EEVEE-only and the Cycles-dropped nodes.
 DROPPED_NODES: Final[Mapping[str, str]] = {**EEVEE_ONLY_NODES, **CYCLES_DROPPED_NODES}
-
-# The Sky Texture types that need card V1X-N28: the Nishita branch of SkyTextureNode::compile
-# (intern/cycles/scene/shader_nodes.cpp:983-1019: sky_texture_precompute_nishita at :989 and the
-# SkyLoader at :1008). A node of one of them is absent from the export and its links are dropped,
-# so its consumer keeps its socket default (export.py, the node-less fallback).
-SKY_BATCH_28_TYPES: Final = frozenset({"SINGLE_SCATTERING", "MULTIPLE_SCATTERING"})
 
 # The Cycles type name of the graph's output node (``OutputNode.inc:3``). Both Blender output nodes
 # map to it, because Cycles has one graph output (BRIEF.md:224, shader.cpp:1451-1453). A row of
@@ -560,6 +555,57 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     return parameters
 
 
+def _normalized_float32(vector) -> tuple[float, float, float]:
+    """Cycles' normalize() of a float3, in float32 (util/math_float3.h, the SSE4.2 branch).
+
+    blender/shader.cpp:1098-1099 normalizes the Sky Texture's sun_direction before it sets it. The
+    SSE4.2 branch divides by sqrt(_mm_dp_ps(a, a, 0x7F)), which sums (x * x + y * y) + z * z in
+    float32 (DPPS); numpy's float32 scalars round each step the same way.
+
+    Args:
+        vector: the three components (unitless).
+
+    Returns:
+        The unit vector as three Python floats, each a float32 value.
+    """
+    x, y, z = (np.float32(component) for component in vector)
+    length = np.sqrt((x * x + y * y) + z * z, dtype=np.float32)
+    return (float(x / length), float(y / length), float(z / length))
+
+
+def _sky_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' SkyTextureNode members (SkyTextureNode.inc) as blender/shader.cpp:1094-1110 sets them
+    (V1X-NODES batch 28).
+
+    Every member is read for every sky_type, as Cycles' sync does: sky_type (the lowercase of the
+    RNA identifier is the NodeEnum name), the normalized sun_direction, turbidity and ground_albedo
+    (Preetham and Hosek-Wilkie read them), and the Nishita members sun_disc, sun_size (radians),
+    sun_intensity, sun_elevation and sun_rotation (radians), altitude (metres), air_density,
+    aerosol_density and ozone_density. texture_mapping is not read, as for the other textures (N10).
+
+    Args:
+        node: a ShaderNodeTexSky.
+
+    Returns:
+        The thirteen members by Cycles member name.
+    """
+    return {
+        "sky_type": enum_name(node.sky_type),
+        "sun_direction": _normalized_float32(node.sun_direction),
+        "turbidity": float(node.turbidity),
+        "ground_albedo": float(node.ground_albedo),
+        "sun_disc": bool(node.sun_disc),
+        "sun_size": float(node.sun_size),
+        "sun_intensity": float(node.sun_intensity),
+        "sun_elevation": float(node.sun_elevation),
+        "sun_rotation": float(node.sun_rotation),
+        "altitude": float(node.altitude),
+        "air_density": float(node.air_density),
+        "aerosol_density": float(node.aerosol_density),
+        "ozone_density": float(node.ozone_density),
+    }
+
+
 def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
     """Cycles' `mapping_type`: Blender's `vector_type` RNA as a `NodeEnum` name (MappingNode.inc).
 
@@ -735,8 +781,8 @@ def _sky_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     is not read, as in the batch 13 texture rows (the identity mapping).
 
     Args:
-        node: a ``ShaderNodeTexSky`` of type PREETHAM or HOSEK_WILKIE; the Nishita types are not
-            exported (:data:`SKY_BATCH_28_TYPES`).
+        node: a ``ShaderNodeTexSky`` of any of the four types (the Nishita types need V1X-NODES
+            batch 28's single and multiple scattering tables).
 
     Returns:
         ``{"sky_type": str, "sun_direction": (float, float, float), "turbidity": float,
@@ -1591,9 +1637,9 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     ),
     # SkyTextureNode.inc:22-23: one linkable input, `Vector` (LINK_TEXTURE_GENERATED), and one
     # output, `Color`. The parameters are `sky_type` (:10) and the legacy `sun_direction`,
-    # `turbidity` and `ground_albedo` (:26-28); the Nishita members (:12-21) are not read for these
-    # two types. The texture mapping is not read, as in the batch 13 rows (see
-    # _sky_texture_parameters).
+    # `turbidity` and `ground_albedo` (:26-28); the Nishita members (:12-21) are read for the
+    # Nishita types (V1X-NODES batch 28), and the texture mapping is not read, as in the batch 13
+    # rows (see _sky_texture_parameters).
     "ShaderNodeTexSky": NodeRow("sky_texture", ("Vector",), ("Color",), _sky_texture_parameters),
     # ClampNode.inc:3-14. `Value`, `Min` and `Max` are floats, the output `Result`; `clamp_type` is
     # a parameter (:6-8), read from Blender's `clamp_type` (shader.cpp:533-536).

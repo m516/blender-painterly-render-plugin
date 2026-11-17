@@ -9,13 +9,17 @@
 /* Modified by the Painterly project: ImageManager::add_image() of pixels given in memory, with
  * the pixel conforming of util/image_metadata.cpp and util/image.h and the kernel array fill of
  * scene/image.cpp, scene/image_cache.cpp and device/memory.cpp, without OIIO, OCIO, devices or
- * the texture cache. */
+ * the texture cache; V1X-NODES batch 28 adds add_image() of an ImageLoader and
+ * PainterlyImageMetaData::conform_pixels() (util/image_metadata.cpp:484-611, 657-660). */
 
 #include "scene/image.h"
+#include "scene/image_loader.h"
 
 #include <cmath>
+#include <stdexcept>
 
 #include "util/log.h"
+#include "util/progress.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -252,6 +256,87 @@ ImageHandle ImageManager::add_image(const PainterlyImagePixels &pixels, const Im
   image_textures.push_back(tex);
   images.push_back(std::move(storage));
   return handle;
+}
+
+void PainterlyImageMetaData::conform_pixels(void *pixels) const
+{
+  if (type != IMAGE_DATA_TYPE_FLOAT4 || (channels != 3 && channels != 4)) {
+    throw std::logic_error(
+        "PainterlyImageMetaData::conform_pixels: the shim conforms only IMAGE_DATA_TYPE_FLOAT4 "
+        "pixels of 3 or 4 channels");
+  }
+  float *data = static_cast<float *>(pixels);
+  const int64_t num_pixels = int64_t(width) * int64_t(height);
+  /* util/image_metadata.cpp:498-509: associate an unassociated alpha. */
+  if (channels == 4 && is_unassociated_alpha) {
+    for (int64_t i = 0; i < num_pixels; i++) {
+      float *pixel = data + i * 4;
+      const float alpha = pixel[3];
+      pixel[0] = pixel[0] * alpha;
+      pixel[1] = pixel[1] * alpha;
+      pixel[2] = pixel[2] * alpha;
+    }
+  }
+  /* util/image_metadata.cpp:527-539: RGB to RGBA in place, from the last pixel back. The rows are
+   * contiguous (in_y_stride = width * 3, out_y_stride = width * 4, :657-660), so one index runs
+   * over every row. */
+  if (channels == 3) {
+    for (int64_t i = num_pixels - 1; i >= 0; i--) {
+      data[i * 4 + 3] = 1.0f;
+      data[i * 4 + 2] = data[i * 3 + 2];
+      data[i * 4 + 1] = data[i * 3 + 1];
+      data[i * 4 + 0] = data[i * 3 + 0];
+    }
+  }
+  /* util/image_metadata.cpp:554-562: alpha disabled by the user. */
+  if (ignore_alpha) {
+    for (int64_t i = 0; i < num_pixels; i++) {
+      data[i * 4 + 3] = 1.0f;
+    }
+  }
+  /* util/image_metadata.cpp:580-599: a pixel with a non-finite channel becomes zero. */
+  for (int64_t i = 0; i < num_pixels; i++) {
+    float *pixel = data + i * 4;
+    if (!std::isfinite(pixel[0]) || !std::isfinite(pixel[1]) || !std::isfinite(pixel[2]) ||
+        !std::isfinite(pixel[3]))
+    {
+      pixel[0] = 0.0f;
+      pixel[1] = 0.0f;
+      pixel[2] = 0.0f;
+      pixel[3] = 0.0f;
+    }
+  }
+}
+
+ImageHandle ImageManager::add_image(unique_ptr<ImageLoader> &&loader, const ImageParams &params)
+{
+  /* scene/image.cpp:332-348 and the load of scene/image_cache.cpp:192-274: the loader's metadata,
+   * then its pixels into width * height texels, which the loader conforms
+   * (scene/image_loader.h). The shim's loaders read neither the parameters nor the progress. */
+  PainterlyImageMetaData metadata;
+  const ImageLoaderParams loader_params{};
+  Progress progress;
+  PainterlyImagePixels pixels;
+  if (loader->load_metadata(metadata, loader_params, progress) &&
+      metadata.type == IMAGE_DATA_TYPE_FLOAT4 && metadata.width > 0 && metadata.height > 0)
+  {
+    vector<float4> texels(size_t(metadata.width) * size_t(metadata.height));
+    if (loader->load_pixels(metadata, texels.data())) {
+      /* Conformed texels: an associated float source of the loader's colour class. */
+      pixels.width = metadata.width;
+      pixels.height = metadata.height;
+      pixels.source_type = IMAGE_DATA_TYPE_FLOAT4;
+      pixels.colorspace = metadata.is_compressible_as_srgb ?
+                              PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR_SRGB :
+                              PAINTERLY_IMAGE_COLORSPACE_SCENE_LINEAR;
+      pixels.is_unassociated_alpha = false;
+      pixels.floats = std::move(texels);
+    }
+  }
+  if (pixels.width == 0) {
+    LOG_ERROR << "Image loader " << loader->name() << " not loaded\n";
+  }
+  return add_image(pixels, params);
 }
 
 PainterlyImageMetaData ImageManager::metadata(const ImageHandle &handle) const

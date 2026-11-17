@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: 2026 The Painterly Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Node batch 27 (V1X-N27): the Sky Texture row, its Preetham and Hosek-Wilkie exports, the Nishita
-fallback and the world path, on bpy 5.2.2.
+"""Node batch 27 (V1X-N27): the Sky Texture row, its Preetham and Hosek-Wilkie exports and the world
+path, on bpy 5.2.2. The Nishita types, which this card first left out, are exported by V1X-NODES
+batch 28 (test_sync_shader_batch_28.py).
 
 The row is checked against its vendored node definition (read from ``third_party/`` and never
 written) and the Blender sockets against the row. Each parameter has its own test that changes it
-and asserts the exported value moves, so a getter or swap mutant dies by name. The Nishita types
-(card V1X-N28) warn, leave the node out of the export and keep the consumer's default. Every
-expected value is a literal compared with exact equality; no tolerance appears.
+and asserts the exported value moves, so a getter or swap mutant dies by name. Every expected value
+is a literal compared with exact equality; no tolerance appears.
 """
 
 from __future__ import annotations
@@ -15,14 +15,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import _painterly
 import bpy
 import pytest
-from painterly.sync.geometry import SyncStats
-from painterly.sync.material import MaterialTable
-from painterly.sync.shader.export import batch_28_sky_messages, export_graph, export_world
+from painterly.sync.shader.export import export_graph, export_world
 from painterly.sync.shader.flatten import flatten_tree
-from painterly.sync.shader.node_table import NODE_TABLE, SKY_BATCH_28_TYPES, _sky_texture_parameters
+from painterly.sync.shader.node_table import NODE_TABLE, _sky_texture_parameters
 
 # tests/blender/<this file> -> the repository root.
 REPO = Path(__file__).resolve().parents[2]
@@ -70,7 +67,7 @@ def _sky_material(name: str, sky_type: str, **settings: object) -> bpy.types.Mat
 
 
 def _sky_nodes(material: bpy.types.Material) -> list:
-    """The exported ``sky_texture`` node specs of a material (empty for a Nishita sky)."""
+    """The exported ``sky_texture`` node specs of a material (Preetham or Hosek-Wilkie)."""
     nodes, _ = export_graph(flatten_tree(material.node_tree))
     return [node for node in nodes if node[0] == "sky_texture"]
 
@@ -114,7 +111,6 @@ def test_the_sky_type_enum_names_are_the_node_enum_names() -> None:
     node = bpy.data.materials.new("batch 27 enum").node_tree.nodes.new("ShaderNodeTexSky")
     identifiers = tuple(item.identifier for item in node.bl_rna.properties["sky_type"].enum_items)
     assert identifiers == SKY_TYPES
-    assert {"SINGLE_SCATTERING", "MULTIPLE_SCATTERING"} == SKY_BATCH_28_TYPES
 
 
 @pytest.mark.parametrize(
@@ -212,48 +208,12 @@ def test_the_direction_is_normalized_not_dropped() -> None:
 
 
 def test_the_default_sky_is_a_nishita_sky() -> None:
-    """A fresh Sky Texture is MULTIPLE_SCATTERING (Blender's default), so it needs batch 28."""
+    """A fresh Sky Texture is MULTIPLE_SCATTERING (Blender's default), a Nishita sky (batch 28)."""
     node = bpy.data.materials.new("batch 27 default").node_tree.nodes.new("ShaderNodeTexSky")
     assert node.sky_type == "MULTIPLE_SCATTERING"
     assert tuple(node.sun_direction) == DEFAULT_DIRECTION
     assert node.turbidity == pytest.approx(DEFAULT_TURBIDITY)
     assert node.ground_albedo == pytest.approx(DEFAULT_ALBEDO)
-
-
-@pytest.mark.parametrize("sky_type", ["SINGLE_SCATTERING", "MULTIPLE_SCATTERING"])
-def test_a_nishita_sky_exports_no_node_and_warns(sky_type: str) -> None:
-    """A Nishita sky is left out (no sky_texture node); its link is dropped; it warns why."""
-    material = _sky_material(f"batch 27 nishita {sky_type}", sky_type)
-    flat = flatten_tree(material.node_tree)
-    nodes, links = export_graph(flat)
-    # The Emission's Color is released from the dropped link, so it keeps its default (white).
-    assert [node[0] for node in nodes] == ["emission"]
-    assert nodes[0][2] == {"Color": (1.0, 1.0, 1.0), "Strength": 1.0}
-    assert links == [(0, "Emission", -1, "Surface")]
-    (message,) = batch_28_sky_messages(flat)
-    assert "needs batch 28" in message
-    assert "'sky'" in message
-
-
-def test_a_preetham_sky_has_no_batch_28_message() -> None:
-    """Only the Nishita types warn: a Preetham or Hosek-Wilkie sky warns nothing."""
-    for sky_type in ("PREETHAM", "HOSEK_WILKIE"):
-        flat = flatten_tree(_sky_material(f"batch 27 quiet {sky_type}", sky_type).node_tree)
-        assert batch_28_sky_messages(flat) == []
-
-
-def test_the_material_sync_records_the_nishita_warning_and_compiles() -> None:
-    """The material table records the sky's warning once and adds the material with no sky node."""
-    material = _sky_material("batch 27 material sync", "MULTIPLE_SCATTERING")
-    stats = SyncStats()
-    table = MaterialTable(_painterly.Scene(), stats=stats)
-    table.material_index_of(material)
-    table.material_index_of(material)
-    assert stats.warnings == [
-        "Painterly: the Sky Texture 'sky' uses the Nishita sky, which needs batch 28 (V1X-N28); "
-        "the node is left out and its consumer keeps its default colour; "
-        "material 'batch 27 material sync'"
-    ]
 
 
 def _world_with_sky(name: str, sky_type: str) -> bpy.types.World:
@@ -293,22 +253,8 @@ def test_a_world_sky_exports_through_the_world_path() -> None:
     flat = flatten_tree(world.node_tree)
     core = _FakeCore()
     export_world(core, flat)
-    assert batch_28_sky_messages(flat) == []
     assert core.background == 0
     (nodes,) = core.shaders
     sky = [node for node in nodes if node[0] == "sky_texture"]
     assert [node[1]["sky_type"] for node in sky] == ["preetham"]
     assert [node[0] for node in nodes] == ["background_shader", "sky_texture"]
-
-
-def test_a_world_nishita_sky_warns_and_exports_the_background_alone() -> None:
-    """A Nishita sky on the world warns; the Background keeps its Color default and exports."""
-    world = _world_with_sky("batch 27 world nishita", "MULTIPLE_SCATTERING")
-    flat = flatten_tree(world.node_tree)
-    core = _FakeCore()
-    export_world(core, flat)
-    (message,) = batch_28_sky_messages(flat)
-    assert "needs batch 28" in message
-    (nodes,) = core.shaders
-    assert [node[0] for node in nodes] == ["background_shader"]
-    assert core.background == 0

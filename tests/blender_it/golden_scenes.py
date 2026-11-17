@@ -633,6 +633,19 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
         "golden_light_path_scenes.py", "light_path_ray_length_scene"
     ),
     "light_path_glossy": _batch_builder("golden_light_path_scenes.py", "light_path_glossy_scene"),
+    # Batch 28 (V1X-NODES batch 28): golden_batch_28_scenes.py, loaded by path when called.
+    "sky_single_scattering_plane": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_single_scattering_plane_scene"
+    ),
+    "sky_multiple_scattering_plane": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_multiple_scattering_plane_scene"
+    ),
+    "sky_single_scattering_world": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_single_scattering_world_scene"
+    ),
+    "sky_multiple_scattering_world": _batch_builder(
+        "golden_batch_28_scenes.py", "sky_multiple_scattering_world_scene"
+    ),
 }
 # V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
 # module imports bpy only in its builder, so its table loads here without a cycle.

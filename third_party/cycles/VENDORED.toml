@@ -14,6 +14,12 @@ repo = "https://github.com/DLTcollab/sse2neon.git"
 commit = "227cc413fb2d50b2a10073087be96b59d5364aea"
 root = ""
 
+[upstream.sky]
+repo = "https://github.com/blender/blender.git"
+tag = "v5.2.2"
+commit = "d13f752e3b9c4f8c261cda552b1021f8bcc0382c"
+root = "intern/sky"
+
 [[file]]
 upstream = "cycles"
 upstream_path = "util/aligned_malloc.cpp"
@@ -1548,6 +1554,86 @@ upstream_path = "kernel/svm/wireframe.h"
 dest = "kernel/svm/wireframe.h"
 upstream_sha256 = "9bca5e11d29b0ac00de4257b82477ff8859590e908724b881943b5a628e44b53"
 sha256 = "9bca5e11d29b0ac00de4257b82477ff8859590e908724b881943b5a628e44b53"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "include/sky_hosek.h"
+dest = "sky/sky_hosek.h"
+upstream_sha256 = "b57e54884c37416375a217c5d13914a96a3c278d6045f0655bd694ecb26682bc"
+sha256 = "b57e54884c37416375a217c5d13914a96a3c278d6045f0655bd694ecb26682bc"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "include/sky_nishita.h"
+dest = "sky/sky_nishita.h"
+upstream_sha256 = "133bff6ccdd4475b560d73d711f13d3b7aedf17f1ffd013621137b940b1f596c"
+sha256 = "133bff6ccdd4475b560d73d711f13d3b7aedf17f1ffd013621137b940b1f596c"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_hosek.cpp"
+dest = "sky/sky_hosek.cpp"
+upstream_sha256 = "64d65d54d4baa8b006f4325a1690f9182d4e5ef9bfdea2bc144479da7a67aaf4"
+sha256 = "64d65d54d4baa8b006f4325a1690f9182d4e5ef9bfdea2bc144479da7a67aaf4"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_hosek_data.h"
+dest = "sky/sky_hosek_data.h"
+upstream_sha256 = "179e5e7aa2011438a0cab7882f157a8a8d65326ffdd82f2aaa207ed55a8400c5"
+sha256 = "179e5e7aa2011438a0cab7882f157a8a8d65326ffdd82f2aaa207ed55a8400c5"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_math.h"
+dest = "sky/sky_math.h"
+upstream_sha256 = "4121388184661698e6ffaaa86a8fd6b5849da903ef3cc2228660253bbda516b6"
+sha256 = "4121388184661698e6ffaaa86a8fd6b5849da903ef3cc2228660253bbda516b6"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_multiple_scattering.cpp"
+dest = "sky/sky_multiple_scattering.cpp"
+upstream_sha256 = "90c80910e159fea7c3f9ba7ca166202a612690c9d03785060a254b51b5748047"
+sha256 = "90c80910e159fea7c3f9ba7ca166202a612690c9d03785060a254b51b5748047"
+patched = false
+
+[[file]]
+upstream = "sky"
+upstream_path = "source/sky_single_scattering.cpp"
+dest = "sky/sky_single_scattering.cpp"
+upstream_sha256 = "782911bfef0620ac3ba47b6e4dd35af130bdff1edd83f6b47dc5544b6665a86b"
+sha256 = "782911bfef0620ac3ba47b6e4dd35af130bdff1edd83f6b47dc5544b6665a86b"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/sky.h"
+dest = "kernel/svm/sky.h"
+upstream_sha256 = "0b65d0c381eb377d1bf8decf669b63d5fe069ce180ae345cc905752f71019cd3"
+sha256 = "0b65d0c381eb377d1bf8decf669b63d5fe069ce180ae345cc905752f71019cd3"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "scene/image_sky.h"
+dest = "scene/image_sky.h"
+upstream_sha256 = "eea45d39d3bcb987d0ca03bd5198967df54d8b7ef268fde915ce39443f165a99"
+sha256 = "eea45d39d3bcb987d0ca03bd5198967df54d8b7ef268fde915ce39443f165a99"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "scene/image_sky.cpp"
+dest = "scene/image_sky.cpp"
+upstream_sha256 = "2bf1c1653df50aff6bc51b00cd73356d5089e02e0fbf88b87db6f041de3e76cd"
+sha256 = "2bf1c1653df50aff6bc51b00cd73356d5089e02e0fbf88b87db6f041de3e76cd"
 patched = false
 
 [[fragment]]
@@ -7034,3 +7120,105 @@ anchor = "MetallicBsdfNode::compile"
 params = "OSLCompiler"
 upstream_lines = [2318, 2323]
 sha256 = "04c4c525aae46ce29d9256acd86c19a683c3aa152d400c4f41644ad46127a08d"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_TEX_SKY"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_TEX_SKY"
+upstream_lines = [451, 456]
+sha256 = "878d60f71e670131e1a478f044cf5a37d78ed4e3fb009b0495959f3a5a29b868"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/span/SunSky"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "span"
+id = "SunSky"
+begin = "struct SunSky {"
+end = "};"
+upstream_lines = [683, 690]
+sha256 = "b07d7e833a7c0e2e0caa00587888f40064ef073efe7550d9f03b6d2e9273209a"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_spherical_coordinates"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_spherical_coordinates"
+upstream_lines = [678, 681]
+sha256 = "13dde6e752b9c98e5b3be7e6d060a58d162740297123f69d21ddd9a7e7d0e7cd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_perez_function"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_perez_function"
+upstream_lines = [693, 697]
+sha256 = "bbc946d28bada321e756a809333a43d737579adc444204a3f4230dd705a94db8"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_preetham"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_preetham"
+upstream_lines = [699, 761]
+sha256 = "ba80df288f6edbf789f8cb6980ef767ba4d212320c2f2ee8c3b43f1d67c4f6ae"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_hosek"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_hosek"
+upstream_lines = [764, 802]
+sha256 = "3875ab6515a42d43c7fc01189a063c4b87b5835faf06c89063b000a03218ca90"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/function/sky_texture_precompute_nishita"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "function"
+anchor = "sky_texture_precompute_nishita"
+upstream_lines = [805, 850]
+sha256 = "9d69f80b2ab7b621822ed93218d7b7de061644144ea13a251cb2823f99fc7ee2"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/SkyTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "SkyTextureNode"
+upstream_lines = [908, 938]
+sha256 = "3fa37340a1454d08733096146fb2411d22befbae136a342ccbda25d0e2f10d64"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.SkyTextureNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::SkyTextureNode"
+upstream_lines = [940, 940]
+sha256 = "6e8465e1f3c9e2e2ef06594df7486c1c7481120a9f31de0f1baad73304bbed73"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.simplify_settings"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::simplify_settings"
+upstream_lines = [942, 975]
+sha256 = "43c8d25ad219fa950edb57488dc2a8cce8e0efddcc86c83688d85676a1a47567"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SkyTextureNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SkyTextureNode::compile"
+params = "SVMCompiler"
+upstream_lines = [977, 1058]
+sha256 = "8c01a65c5add297ddb49ee1e1508978bd289d75085d77601d2839533b5e0bafe"

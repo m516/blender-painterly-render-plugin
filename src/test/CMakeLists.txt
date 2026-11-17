@@ -224,6 +224,10 @@ target_sources(painterly_tests PRIVATE test_displacement_bump.cpp)
 # M6b B5: the world shader on a miss (painterly/kernel/svm/background_shader.h): a Background or Gradient world evaluated by
 # the SVM, and the constant radiance without one (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_world.cpp)
+# V1X-NODES batch 28: the Sky Texture's Nishita types: the SkyLoader through the shim ImageManager, NODE_TEX_SKY against
+# sky_radiance_nishita and the OSL compile that throws (cycles_svm, cycles_scene, cycles_sky), and a Sky world through
+# PainterlyScene's device update (painterly_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_28.cpp test_svm_world_sky.cpp)
 
 # V1X-HOLDOUT (D7): a Holdout surface has no lobe and ends its path with its emission (painterly/kernel/svm,
 # painterly/kernel/integrator/path.h), against the reference geometry (cycles_svm, cycles_scene).

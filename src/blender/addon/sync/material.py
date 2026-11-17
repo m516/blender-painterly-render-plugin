@@ -37,7 +37,6 @@ from .image import begin_sync
 from .shader.export import (
     animated_image_messages,
     batch_19_messages,
-    batch_28_sky_messages,
     deferred_closure_messages,
     eevee_only_messages,
     export_material,
@@ -432,7 +431,6 @@ class MaterialTable:
                     *unprovided_output_messages(flat),
                     *unsynced_attribute_messages(flat),
                     *eevee_only_messages(flat),
-                    *batch_28_sky_messages(flat),
                 ]
             ]
             index = export_material(self._scene, flat, self.images, pass_index=material.pass_index)

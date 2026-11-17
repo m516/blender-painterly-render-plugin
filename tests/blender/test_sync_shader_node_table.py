@@ -156,8 +156,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-eight idnames and seventy-seven Cycles rows (V1X-N27 adds Sky Texture; V1X-N23 adds
-    the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
+    """Seventy-eight idnames and seventy-seven Cycles rows (V1X-N27 adds Sky Texture, which batch 28
+    completes; V1X-N23 adds the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
 
     Before the N27 row: seventy-seven idnames and seventy-six Cycles rows. Before the N23 and N25
     rows: seventy-four idnames and seventy-three Cycles rows (V1X-VECTRANSFORM adds Vector
@@ -220,6 +220,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeTexWave",
         "ShaderNodeNewGeometry",
         "ShaderNodeTexEnvironment",
+        "ShaderNodeTexSky",
         "ShaderNodeClamp",
         "ShaderNodeInvert",
         "ShaderNodeGamma",
@@ -261,7 +262,6 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeVectorTransform",
         "ShaderNodeWireframe",
         "ShaderNodeParticleInfo",
-        "ShaderNodeTexSky",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -299,6 +299,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "wave_texture",
         "geometry",
         "environment_texture",
+        "sky_texture",
         "clamp",
         "invert",
         "gamma",
@@ -340,7 +341,6 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "vector_transform",
         "wireframe",
         "particle_info",
-        "sky_texture",
     }
 
 

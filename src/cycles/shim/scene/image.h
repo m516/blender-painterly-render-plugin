@@ -8,7 +8,9 @@
 /* Modified by the Painterly project: ImageParams without animated, colorspace and frame;
  * ImageHandle for one untiled image; ImageManager reduced to add_image() of pixels given in
  * memory; and the painterly types PainterlyImageColorSpace, PainterlyImagePixels and
- * PainterlyImageMetaData. */
+ * PainterlyImageMetaData. V1X-NODES batch 28 adds ImageHandle::clear(), PainterlyImageMetaData's
+ * channels and conform_pixels(), and add_image() of an ImageLoader (the SkyLoader of
+ * scene/image_sky.cpp). */
 
 #pragma once
 
@@ -29,6 +31,7 @@ CCL_NAMESPACE_BEGIN
 
 class ImageManager;
 class Progress;
+class ImageLoader;
 
 /* Upstream's ImageParams (scene/image.h:38-55) reduced to the members that the in-memory path
  * reads, with upstream's defaults. Upstream also has frame: painterly gets one frame of pixels
@@ -122,6 +125,17 @@ struct PainterlyImageMetaData {
   bool is_unassociated_alpha = false;
   bool ignore_alpha = false;
   bool is_channel_packed = false;
+  /* The channels per pixel that an ImageLoader's load_pixels() writes before conform_pixels()
+   * expands them to four (util/image_metadata.h:27; SkyLoader sets 3, scene/image_sky.cpp:36).
+   * 0 for the pixels of add_image(const PainterlyImagePixels &), which are RGBA already. */
+  int channels = 0;
+
+  /* Upstream's ImageMetaData::conform_pixels(void *) (util/image_metadata.cpp:484-611, 657-660)
+   * for what an ImageLoader of this shim produces: IMAGE_DATA_TYPE_FLOAT4 with 3 or 4 channels in
+   * scene linear. In upstream's order it associates an unassociated alpha, expands RGB to RGBA
+   * with alpha 1, applies ignore_alpha, and zeroes a pixel with a non-finite channel. Any other
+   * type or channel count throws std::logic_error. Defined in image.cpp. */
+  void conform_pixels(void *pixels) const;
 };
 
 /* Upstream's name for the metadata of an image; the vendored image nodes read it through this
@@ -147,14 +161,6 @@ class ImageHandle {
     return image_texture_id;
   }
 
-  /* Upstream's ImageHandle::clear() (scene/image.h), which SkyTextureNode::simplify_settings calls
-   * (scene/shader_nodes.cpp:942-975) when the sky's sun position changes. Empties the handle. */
-  void clear()
-  {
-    manager = nullptr;
-    image_texture_id = KERNEL_IMAGE_NONE;
-  }
-
   /* scene/image.cpp:185-188. */
   ImageManager *get_manager() const
   {
@@ -168,6 +174,15 @@ class ImageHandle {
    * image, or a default one for an empty handle. The progress is not used, because nothing is
    * loaded. Defined at the end of this header. */
   ImageMetaData metadata(Progress &progress) const;
+
+  /* Upstream's clear() (scene/image.cpp:82-96) without the user count: the handle becomes empty,
+   * and its image stays in the manager until the manager is destroyed. SkyTextureNode's
+   * simplify_settings() calls it (scene/shader_nodes.cpp:972-974). */
+  void clear()
+  {
+    manager = nullptr;
+    image_texture_id = KERNEL_IMAGE_NONE;
+  }
 
  protected:
   ImageManager *manager = nullptr;
@@ -217,6 +232,14 @@ class ImageManager {
    * handles. Invalid pixels (see PainterlyImagePixels) give a missing image and an error in the
    * log, as a failed load does upstream (scene/image_cache.cpp:237-244). */
   ImageHandle add_image(const PainterlyImagePixels &pixels, const ImageParams &params);
+
+  /* Upstream's add_image() of an image loader (scene/image.cpp:332-348), loaded at once:
+   * load_metadata(), then load_pixels() into width * height float4 texels, which the loader
+   * conforms (scene/image_loader.h), then the in-memory path above with those texels as a float
+   * source. Only IMAGE_DATA_TYPE_FLOAT4 loaders are supported (SkyLoader,
+   * scene/image_sky.cpp:31-41); a loader that fails or reports another type gives a missing image
+   * and an error in the log, as a failed load does upstream (scene/image_cache.cpp:237-244). */
+  ImageHandle add_image(unique_ptr<ImageLoader> &&loader, const ImageParams &params);
 
   /* scene/image.h:184-185: painterly never uses the texture cache. */
   bool get_use_texture_cache() const

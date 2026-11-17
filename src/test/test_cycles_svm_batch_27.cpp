@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 
 /* V1X-N27 (node batch 27): the Sky Texture node's Preetham and Hosek-Wilkie types, end to end
- * through SkyTextureNode::compile(SVMCompiler &) (the shim in src/cycles/shim/scene/
- * sky_texture_compile.inc, inside the shader_nodes unit) and the generated svm_eval_nodes()
+ * through SkyTextureNode::compile(SVMCompiler &) (the vendored fragment of scene/shader_nodes.cpp)
+ * and the generated svm_eval_nodes()
  * (NODE_TEX_SKY, kernel/svm/svm.h:452, kernel/svm/sky.h:185-).
  *
  * The precompute statics of scene/shader_nodes.cpp (sky_texture_precompute_preetham and _hosek)
@@ -14,8 +14,7 @@
  *      svm_node_tex_sky called directly on those words, with the direction stored where the
  *      compiled Vector input put it;
  *   2. the words are not constant: the colour differs across the five directions.
- * Nishita types (NODE_SKY_SINGLE_SCATTERING) throw std::invalid_argument at compile time (card
- * V1X-N28 owns them). */
+ * The Nishita types are tested by test_svm_world_sky.cpp (V1X-NODES batch 28). */
 
 #include "cycles_svm_test_support.h"
 
@@ -204,19 +203,6 @@ TEST_CASE("cycles svm batch 27: Preetham and Hosek-Wilkie colours from the compi
     }
     /* The values are not constant across directions (the sky varies with the sun's angle). */
     CHECK(distinct.size() > 1);
-  }
-}
-
-TEST_CASE("cycles svm batch 27: a Nishita type is rejected at compile time")
-{
-  for (const NodeSkyType sky_type : {NODE_SKY_SINGLE_SCATTERING, NODE_SKY_MULTIPLE_SCATTERING}) {
-    const unique_ptr<Scene> scene = make_scene();
-    add_shader(*scene, sky_graph(sky_type, make_float3(0.0f, 0.0f, 1.0f)));
-    prepare_unfolded(*scene);
-    Progress progress;
-    CHECK_THROWS_AS(
-        shader_manager(*scene).device_update_post(nullptr, &scene->dscene, scene.get(), progress),
-        std::invalid_argument);
   }
 }
 

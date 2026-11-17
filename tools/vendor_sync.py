@@ -15,6 +15,9 @@ Subcommands (paths in the manifest are relative to each upstream's `root`):
   add [--upstream NAME] PATH... [--dest-prefix P]
                               vendor upstream files (dest = PATH, or P/<file name> with
                               --dest-prefix), then sync
+  add-upstream NAME --repo URL --commit SHA [--tag TAG] [--root ROOT]
+                              pin a new upstream in VENDORED.toml with no files; add --upstream
+                              NAME then vendors from it
   remove DEST...              delete the entries and their files, then sync
   closure HEADER...           print the transitive quoted-#include closure of HEADERs inside the
                               cycles root
@@ -73,9 +76,10 @@ PATCH_GLOB = "*.patch"
 UNLISTED_FILES = frozenset({"VENDORED.toml", "README.md"})
 # Upstream checkouts live under .cache/ (git-ignored, CLAUDE.md rule 4).
 CHECKOUT_DIR = REPO_ROOT / ".cache" / "vendor"
-# Checkout directory prefix per upstream. Blender's repository is the upstream of Cycles.
-# Blender's intern/sky: a second root of the same pinned checkout (Hosek-Wilkie, card V1X-N27).
-CHECKOUT_PREFIX = {"cycles": "blender", "blender_sky": "blender", "sse2neon": "sse2neon"}
+# Checkout directory prefix per upstream. Blender's repository is the upstream of Cycles and of its
+# sky models (intern/sky, V1X-NODES batch 28); both pin the same commit, so both read the one
+# checkout .cache/vendor/blender-<tag>.
+CHECKOUT_PREFIX = {"cycles": "blender", "sky": "blender", "sse2neon": "sse2neon"}
 # A checkout directory is named by its tag, or else by the first SHORT_SHA_LEN hex digits of its
 # commit, as in the T3.1 card (.cache/vendor/blender-v5.2.2, .cache/vendor/sse2neon-227cc413).
 SHORT_SHA_LEN = 8
@@ -1884,6 +1888,26 @@ def cmd_add(upstream: str, upstream_paths: list[str], dest_prefix: str | None) -
     return 0
 
 
+def cmd_add_upstream(name: str, repo: str, commit: str, tag: str, root: str) -> int:
+    """Pin a new upstream in VENDORED.toml with no files; `add --upstream NAME` then vendors.
+
+    The name needs a CHECKOUT_PREFIX entry, which names its checkout directory, so an upstream that
+    pins another's repository and commit (sky and cycles) shares that checkout. The checkout must
+    be at the pin and hold the root as a directory (ensure_checkout) before VENDORED.toml is
+    rewritten, so a wrong pin changes nothing.
+    """
+    manifest = load_manifest()
+    if name in manifest.upstreams:
+        raise VendorError(f"upstream {name!r} is already pinned in VENDORED.toml")
+    upstream = Upstream(name=name, repo=repo, commit=commit, root=root, tag=tag)
+    result = Manifest({**manifest.upstreams, name: upstream}, manifest.entries, manifest.fragments)
+    check_structure(result)
+    ensure_checkout(upstream)
+    MANIFEST.write_bytes(render_manifest(result).encode("utf-8"))
+    print(f"pinned upstream {name} at {commit} (root {root!r}); rewrote {_shown(MANIFEST)}")
+    return 0
+
+
 def cmd_remove(dests: list[str]) -> int:
     """Drop the entries for dests, sync the rest, then delete the removed files.
 
@@ -2058,6 +2082,18 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="upstream_path",
         help="path relative to the upstream root",
     )
+    add_upstream = commands.add_parser(
+        "add-upstream", help="pin a new upstream in VENDORED.toml (add --upstream NAME vendors)"
+    )
+    add_upstream.add_argument(
+        "name", metavar="NAME", help=f"upstream name, one of {sorted(CHECKOUT_PREFIX)}"
+    )
+    add_upstream.add_argument("--repo", required=True, help="the repository URL")
+    add_upstream.add_argument("--commit", required=True, help="the pinned commit (40 hex digits)")
+    add_upstream.add_argument("--tag", default="", help="the commit's tag, if the pin has one")
+    add_upstream.add_argument(
+        "--root", default="", help="the upstream root in the repository ('' is its top)"
+    )
     remove = commands.add_parser(
         "remove", help="delete vendored files and their entries, then sync"
     )
@@ -2126,6 +2162,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_check(args.upstream)
         if args.command == "add":
             return cmd_add(args.upstream, args.upstream_paths, args.dest_prefix)
+        if args.command == "add-upstream":
+            return cmd_add_upstream(args.name, args.repo, args.commit, args.tag, args.root)
         if args.command == "remove":
             return cmd_remove(args.dests)
         if args.command == "add-fragment":

@@ -19,8 +19,6 @@ endif()
 add_library(cycles_util STATIC
   ${PAINTERLY_CYCLES_VENDOR}/util/aligned_malloc.cpp
   ${PAINTERLY_CYCLES_VENDOR}/util/guarded_allocator.cpp
-  # V1X-N27: Hosek-Wilkie model, Blender intern/sky, vendored flat into sky/ (shader_nodes.cpp:23).
-  ${PAINTERLY_CYCLES_VENDOR}/sky/sky_hosek.cpp
   ${PAINTERLY_CYCLES_VENDOR}/util/transform_avx2.cpp
   shim/util/path.cpp
   shim/util/string.cpp
@@ -263,3 +261,18 @@ target_sources(cycles_scene PRIVATE shim/scene/image.cpp shim/scene/image_slot_n
 # M6b N10: the shim colour-space names and ColorSpaceManager::colorspace_is_data(), which the vendored
 # ImageTextureNode::compile reads (scene/shader_nodes.cpp:432-485). Built with the other shim util sources.
 target_sources(cycles_util PRIVATE shim/util/colorspace.cpp)
+
+# V1X-NODES batch 28: the Sky Texture. Blender's sky models (intern/sky, vendored as third_party/cycles/sky/ from the
+# `sky` upstream of VENDORED.toml) form cycles_sky, as Blender builds them into bf_intern_sky (intern/sky/CMakeLists.txt):
+# the Hosek-Wilkie model that sky_texture_precompute_hosek calls, and the single and multiple scattering models that
+# sky_texture_precompute_nishita and SkyLoader call (scene/shader_nodes.cpp:23-24, scene/image_sky.cpp:9). WITH_TBB stays
+# undefined, so sky_math.h's SKY_parallel_for runs its rows in order; every row is computed on its own, so the texels are
+# the same. The SkyLoader (scene/image_sky.cpp) and the shim's SkyTextureNode::compile(OSLCompiler &) are cycles_scene
+# sources; SkyTextureNode::compile(SVMCompiler &) adds the loader's image through the shim ImageManager.
+add_library(cycles_sky STATIC
+  ${PAINTERLY_CYCLES_VENDOR}/sky/sky_hosek.cpp
+  ${PAINTERLY_CYCLES_VENDOR}/sky/sky_multiple_scattering.cpp
+  ${PAINTERLY_CYCLES_VENDOR}/sky/sky_single_scattering.cpp)
+target_include_directories(cycles_sky SYSTEM PUBLIC "${PAINTERLY_CYCLES_VENDOR}/sky")
+target_link_libraries(cycles_scene PUBLIC cycles_sky)
+target_sources(cycles_scene PRIVATE ${PAINTERLY_CYCLES_VENDOR}/scene/image_sky.cpp shim/scene/sky_texture_node.cpp)
