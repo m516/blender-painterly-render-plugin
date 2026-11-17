@@ -202,6 +202,209 @@ def cycles_hash_string(name: str) -> int:
     return i
 
 
+# The seed of Cycles' hash_uint (util/hash.h:131): 0xdeadbeef + (1 << 2) + 13.
+_HASH_SEED_1 = (0xDEADBEEF + (1 << 2) + 13) & _UINT32_MASK
+# FLT_EPSILON, the tolerance of the duplicate test of Cycles' attr_create_pointiness (mesh.cpp).
+_FLT_EPSILON = float(np.finfo(np.float32).eps)
+
+
+def cycles_hash_uint(k: int) -> int:
+    """Cycles' ``hash_uint(kx)`` (util/hash.h:126-137) of one 32-bit unsigned value."""
+    a = b = c = _HASH_SEED_1
+    a = (a + k) & _UINT32_MASK
+    _, _, c = _final(a, b, c)
+    return c
+
+
+def cycles_hash_uint_to_float(k: int) -> np.float32:
+    """Cycles' ``hash_uint_to_float(kx)`` (util/hash.h:192-195): ``uint_to_float_incl`` of the hash.
+
+    The conversion is float32 arithmetic, as in the C code:
+    ``(float)n * (1.0f / (float)0xFFFFFFFF)`` (util/hash.h:25-28).
+    """
+    scale = np.float32(1.0) / np.float32(_UINT32_MASK)
+    return np.float32(cycles_hash_uint(k)) * scale
+
+
+def _disjoint_set_roots(vertex_count: int, edges: np.ndarray) -> list[int]:
+    """The root of each vertex after Cycles' DisjointSet joins the edges (util/disjoint_set.h).
+
+    The joins are ``join(edge[0], edge[1])`` in the order of ``edges``, with union by rank and path
+    compression, exactly as ``DisjointSet`` does, so the root of an island is the one Cycles hashes.
+
+    Args:
+        vertex_count: the number of vertices.
+        edges: the (E, 2) vertex pairs of the mesh's edges, in Blender's order.
+
+    Returns:
+        The root of each vertex, a list of ``vertex_count`` ints.
+    """
+    parents = list(range(vertex_count))
+    ranks = [0] * vertex_count
+
+    def find(x: int) -> int:
+        root = x
+        while parents[root] != root:
+            root = parents[root]
+        while parents[x] != root:
+            parent = parents[x]
+            parents[x] = root
+            x = parent
+        return root
+
+    for x, y in edges.tolist():
+        x_root = find(x)
+        y_root = find(y)
+        if x_root == y_root:
+            continue
+        if ranks[x_root] < ranks[y_root]:
+            x_root, y_root = y_root, x_root
+        parents[y_root] = x_root
+        if ranks[x_root] == ranks[y_root]:
+            ranks[x_root] += 1
+    return [find(v) for v in range(vertex_count)]
+
+
+def random_per_island_values(
+    triangles: np.ndarray, vertex_count: int, edges: np.ndarray
+) -> np.ndarray:
+    """The Random Per Island value of each triangle (mesh.cpp:573-600, the non-subdivided branch).
+
+    Each triangle takes ``hash_uint_to_float`` of the root of its first vertex's island, where the
+    islands are the connected components of ``edges`` (:func:`_disjoint_set_roots`). Triangles of
+    one island share one value, and the value is a face attribute, so it is not interpolated.
+
+    Args:
+        triangles: the (T, 3) vertex indices of the mesh's triangles.
+        vertex_count: the number of vertices.
+        edges: the (E, 2) vertex pairs of the mesh's edges, in Blender's order.
+
+    Returns:
+        A (T,) float32 array.
+    """
+    roots = _disjoint_set_roots(vertex_count, edges)
+    values = np.empty(len(triangles), dtype=np.float32)
+    for index, corners in enumerate(triangles.tolist()):
+        values[index] = cycles_hash_uint_to_float(roots[corners[0]])
+    return values
+
+
+def pointiness_values(
+    positions: np.ndarray, vertex_normals: np.ndarray, edges: np.ndarray
+) -> np.ndarray:
+    """The Pointiness value of each vertex: Cycles' ``attr_create_pointiness`` (mesh.cpp:413-531).
+
+    The port keeps Cycles' steps: vertices at the same position are welded to the first of them
+    (the sort by coordinate sum and the FLT_EPSILON test), each welded vertex's normal is the
+    normalized sum of its group's normals, and each original vertex's raw value is the angle, over
+    pi, between its normal and the mean of its unit one-ring edge directions (the edges are the
+    mesh's, each once). The raw values are then averaged over the one ring and its neighbours,
+    ``data[v] = (raw[v] + sum of neighbours' raw) / (valence + 1)``, and each welded vertex copies
+    its original's value.
+
+    Args:
+        positions: the (V, 3) vertex coordinates.
+        vertex_normals: the (V, 3) vertex normals (Blender's ``vertex_normals``).
+        edges: the (E, 2) vertex pairs of the mesh's edges, in Blender's order.
+
+    Returns:
+        A (V,) float32 array.
+    """
+    count = len(positions)
+    pos = [tuple(np.float32(c) for c in row) for row in positions.tolist()]
+    if count == 0:
+        return np.zeros(0, dtype=np.float32)
+
+    def coordinate_sum(v: int) -> np.float32:
+        x, y, z = pos[v]
+        return np.float32(np.float32(x + y) + z)
+
+    # STEP 1: the welded original of each vertex. The sort is by coordinate sum; among equal
+    # positions the higher index comes first (VertexAverageComparator).
+    sums = [coordinate_sum(v) for v in range(count)]
+    order = sorted(range(count), key=lambda v: (sums[v], -v))
+    orig = list(range(count))
+    tolerance = np.float32(3.0 * _FLT_EPSILON)
+    for position, vert in enumerate(order):
+        for other in order[position + 1 :]:
+            if np.float32(sums[other] - sums[vert]) > tolerance:
+                break
+            delta = [np.float32(a - b) for a, b in zip(pos[other], pos[vert], strict=True)]
+            length_sq = np.float32(
+                np.float32(np.float32(delta[0] * delta[0]) + delta[1] * delta[1])
+                + delta[2] * delta[2]
+            )
+            if length_sq < _FLT_EPSILON:
+                orig[vert] = other
+                break
+    for vert in range(count):
+        head = orig[vert]
+        while head != orig[head]:
+            head = orig[head]
+        orig[vert] = head
+
+    # STEP 2: the normal of each welded group, normalized, flushed to every duplicate.
+    group_normal = [np.zeros(3, dtype=np.float32) for _ in range(count)]
+    for vert in range(count):
+        group_normal[orig[vert]] += np.asarray(vertex_normals[vert], dtype=np.float32)
+    normal = [np.zeros(3, dtype=np.float32) for _ in range(count)]
+    for vert in range(count):
+        normal[vert] = _safe_normalize(group_normal[orig[vert]])
+
+    # STEP 3: the raw value from the one ring, over the mesh's edges, each once (EdgeMap).
+    edge_accum = [np.zeros(3, dtype=np.float32) for _ in range(count)]
+    counter = [0] * count
+    visited: set[tuple[int, int]] = set()
+    for a, b in edges.tolist():
+        v0, v1 = orig[a], orig[b]
+        key = (min(v0, v1), max(v0, v1))
+        if key in visited:
+            continue
+        visited.add(key)
+        co0 = np.asarray(pos[v0], dtype=np.float32)
+        co1 = np.asarray(pos[v1], dtype=np.float32)
+        edge = _safe_normalize(co1 - co0)
+        edge_accum[v0] += edge
+        edge_accum[v1] += -edge
+        counter[v0] += 1
+        counter[v1] += 1
+    raw = np.zeros(count, dtype=np.float32)
+    for vert in range(count):
+        if orig[vert] != vert or counter[vert] == 0:
+            continue
+        mean_edge = edge_accum[vert] / np.float32(counter[vert])
+        cosine = float(np.clip(np.dot(normal[vert], mean_edge), -1.0, 1.0))
+        raw[vert] = np.float32(np.arccos(cosine) / np.pi)
+
+    # STEP 3 (blur): each one-ring neighbour's raw value, averaged over the valence plus one.
+    data = raw.copy()
+    counter = [0] * count
+    visited = set()
+    for a, b in edges.tolist():
+        v0, v1 = orig[a], orig[b]
+        key = (min(v0, v1), max(v0, v1))
+        if key in visited:
+            continue
+        visited.add(key)
+        data[v0] += raw[v1]
+        data[v1] += raw[v0]
+        counter[v0] += 1
+        counter[v1] += 1
+    for vert in range(count):
+        data[vert] = np.float32(data[vert] / np.float32(counter[vert] + 1))
+
+    # STEP 4: every welded vertex takes its original's value.
+    return np.array([data[orig[vert]] for vert in range(count)], dtype=np.float32)
+
+
+def _safe_normalize(vector: np.ndarray) -> np.ndarray:
+    """Cycles' ``safe_normalize`` (util/math_float3.h:536-540): a zero vector stays zero."""
+    length = np.float32(np.sqrt(np.float32(np.dot(vector, vector))))
+    if length == 0.0:
+        return vector.astype(np.float32)
+    return (vector * (np.float32(1.0) / length)).astype(np.float32)
+
+
 def object_random_id(inst, obj) -> int:
     """The Random ID that Cycles gives an object (scene/object.cpp, blender/object.cpp:337-350).
 
