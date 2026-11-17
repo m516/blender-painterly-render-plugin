@@ -31,6 +31,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -159,16 +160,11 @@ int add_node(PainterlyScene &scene, std::unique_ptr<ShaderGraph> graph)
   return scene.add_node_material(scene.add_shader(std::move(graph)));
 }
 
-/* The quad with its material `tested`, the camera and a one-bounce integrator. */
-void build_quad(PainterlyScene &scene, const int tested)
+/* The pinhole camera at the origin looking down -z, 45 degrees to each edge, and a one-bounce
+ * integrator. The smallpaint camera has no ray differentials (camera.h), and the bump needs them
+ * (V1X-BUMP). */
+void set_view(PainterlyScene &scene)
 {
-  const std::vector<float> vertices(QUAD_VERTICES, QUAD_VERTICES + 12);
-  const std::vector<uint32_t> triangles(QUAD_TRIANGLES, QUAD_TRIANGLES + 6);
-  const std::vector<float> generated(QUAD_GENERATED, QUAD_GENERATED + 12);
-  const int mesh = scene.add_mesh(vertices, triangles, {tested, tested}, {}, {}, generated);
-  scene.add_object(mesh, IDENTITY_3X4, QUAD_OBJECT);
-  /* A pinhole camera at the origin looking down -z, 45 degrees to each edge: the smallpaint camera
-   * has no ray differentials (camera.h), and the bump needs them (V1X-BUMP). */
   scene.set_camera_perspective(WIDTH,
                                HEIGHT,
                                RASTER_TO_CAMERA,
@@ -177,6 +173,104 @@ void build_quad(PainterlyScene &scene, const int tested)
   scene.integrator.set_max_depth(MAX_DEPTH);
   scene.integrator.set_bounce(BOUNCE_SMALLPAINT);
   scene.integrator.set_two_sided(true);
+}
+
+/* The quad with its material `tested`, the camera and a one-bounce integrator. */
+void build_quad(PainterlyScene &scene, const int tested)
+{
+  const std::vector<float> vertices(QUAD_VERTICES, QUAD_VERTICES + 12);
+  const std::vector<uint32_t> triangles(QUAD_TRIANGLES, QUAD_TRIANGLES + 6);
+  const std::vector<float> generated(QUAD_GENERATED, QUAD_GENERATED + 12);
+  const int mesh = scene.add_mesh(vertices, triangles, {tested, tested}, {}, {}, generated);
+  scene.add_object(mesh, IDENTITY_3X4, QUAD_OBJECT);
+  set_view(scene);
+}
+
+/* The sphere of the card's step 5 (fifth bullet): a smooth UV sphere of radius SPHERE_RADIUS
+ * centred at (0, 0, SPHERE_CENTRE_Z), in front of the camera. Its corner normals are the outward
+ * radii, so the shading normal is the interpolated one of the mesh, not the exact sphere normal.
+ * Vertex 0 is the north pole, the last vertex the south pole, the rings between them. */
+constexpr double PI = 3.14159265358979323846;
+constexpr double SPHERE_RADIUS = 1.0;
+constexpr double SPHERE_CENTRE_Z = -2.0;
+constexpr int SPHERE_SEGMENTS = 24;
+constexpr int SPHERE_RINGS = 12;
+/* The sphere's tolerance: the float32 round-off of the bump's offsets. The height is the
+ * position's z, about -1 to -3 at the hit, so float32 spacing there is 2.4e-7, and the offset
+ * h_x - h_c = filter_width * dP.x is about 4e-3 at this hit (dP.x about 4e-2 at a distance of
+ * about 1, filter width 0.1); the relative error of the gradient is about 6e-5, and the
+ * normalised normal shares it at most, so 1e-4 is above the round-off. */
+constexpr double SPHERE_TOLERANCE = 1e-4;
+
+struct SphereMesh {
+  std::vector<float> vertices;
+  std::vector<uint32_t> triangles;
+  std::vector<float> corner_normals;
+};
+
+SphereMesh sphere_mesh()
+{
+  std::vector<double3> points;
+  points.push_back(make_double3(0.0, 0.0, SPHERE_CENTRE_Z + SPHERE_RADIUS));
+  for (int ring = 1; ring < SPHERE_RINGS; ring++) {
+    const double theta = PI * ring / SPHERE_RINGS;
+    for (int seg = 0; seg < SPHERE_SEGMENTS; seg++) {
+      const double phi = 2.0 * PI * seg / SPHERE_SEGMENTS;
+      const double3 unit = make_double3(
+          std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi), std::cos(theta));
+      points.push_back(make_double3(0.0, 0.0, SPHERE_CENTRE_Z) + unit * SPHERE_RADIUS);
+    }
+  }
+  points.push_back(make_double3(0.0, 0.0, SPHERE_CENTRE_Z - SPHERE_RADIUS));
+
+  const int south = int(points.size()) - 1;
+  auto at = [&](const int ring, const int seg) -> uint32_t {
+    if (ring == 0) {
+      return 0;
+    }
+    if (ring == SPHERE_RINGS) {
+      return uint32_t(south);
+    }
+    return uint32_t(1 + (ring - 1) * SPHERE_SEGMENTS +
+                    ((seg % SPHERE_SEGMENTS) + SPHERE_SEGMENTS) % SPHERE_SEGMENTS);
+  };
+
+  SphereMesh m;
+  auto add_tri = [&](const uint32_t a, const uint32_t b, const uint32_t c) {
+    m.triangles.push_back(a);
+    m.triangles.push_back(b);
+    m.triangles.push_back(c);
+  };
+  for (int seg = 0; seg < SPHERE_SEGMENTS; seg++) {
+    add_tri(at(0, 0), at(1, seg), at(1, seg + 1));
+    for (int ring = 1; ring < SPHERE_RINGS - 1; ring++) {
+      add_tri(at(ring, seg), at(ring + 1, seg), at(ring + 1, seg + 1));
+      add_tri(at(ring, seg), at(ring + 1, seg + 1), at(ring, seg + 1));
+    }
+    add_tri(at(SPHERE_RINGS, 0), at(SPHERE_RINGS - 1, seg + 1), at(SPHERE_RINGS - 1, seg));
+  }
+  for (const double3 &p : points) {
+    m.vertices.push_back(float(p.x));
+    m.vertices.push_back(float(p.y));
+    m.vertices.push_back(float(p.z));
+  }
+  for (const uint32_t v : m.triangles) {
+    const double3 n = (points[v] - make_double3(0.0, 0.0, SPHERE_CENTRE_Z)) / SPHERE_RADIUS;
+    m.corner_normals.push_back(float(n.x));
+    m.corner_normals.push_back(float(n.y));
+    m.corner_normals.push_back(float(n.z));
+  }
+  return m;
+}
+
+void build_sphere(PainterlyScene &scene, const int tested)
+{
+  const SphereMesh m = sphere_mesh();
+  const int triangles = int(m.triangles.size() / 3);
+  const int mesh = scene.add_mesh(
+      m.vertices, m.triangles, std::vector<int>(triangles, tested), m.corner_normals, {}, {});
+  scene.add_object(mesh, IDENTITY_3X4, QUAD_OBJECT);
+  set_view(scene);
 }
 
 /* The first primary hit on a triangle of `material`, in row-major order. */
@@ -250,10 +344,31 @@ uint svm_word(const PainterlyGlobalsCPU &kg, const int fetched)
 }
 
 /* Componentwise comparison within BUMP_TOLERANCE. */
-bool near_vector(const double3 a, const double3 b)
+bool near_vector(const double3 a, const double3 b, const double tol = BUMP_TOLERANCE)
 {
-  return std::abs(a.x - b.x) <= BUMP_TOLERANCE && std::abs(a.y - b.y) <= BUMP_TOLERANCE &&
-         std::abs(a.z - b.z) <= BUMP_TOLERANCE;
+  return std::abs(a.x - b.x) <= tol && std::abs(a.y - b.y) <= tol && std::abs(a.z - b.z) <= tol;
+}
+
+/* The displacement of the sphere: Height = Position.z (a linear ramp of the object position, so
+ * its finite difference under the bump's offset is exact), Midlevel 0, Scale 1, object space;
+ * the Diffuse's Normal is unlinked. The card's ramp of Generated.z would need the bounding box of
+ * the sphere; the position is the same ramp without it. */
+std::unique_ptr<ShaderGraph> positional_graph()
+{
+  std::unique_ptr<ShaderGraph> graph = new_graph();
+  ShaderNode *geometry = create_node_by_name(*graph, "geometry");
+  ShaderNode *separate = create_node_by_name(*graph, "separate_xyz");
+  ShaderNode *displacement = create_node_by_name(*graph, "displacement");
+  displacement->input("Midlevel")->set(0.0f);
+  displacement->input("Scale")->set(1.0f);
+  displacement->set(*displacement->type->find_input(ustring("space")), ustring("object"));
+  graph->connect(geometry->output("Position"), separate->input("Vector"));
+  graph->connect(separate->output("Z"), displacement->input("Height"));
+  graph->connect(displacement->output("Displacement"), graph->output()->input("Displacement"));
+  ShaderNode *diffuse = create_node_by_name(*graph, "diffuse_bsdf");
+  diffuse->input("Color")->set(make_float3(0.5f, 0.25f, 0.125f));
+  graph->connect(diffuse->output("BSDF"), graph->output()->input("Surface"));
+  return graph;
 }
 
 /* The bumped normal of the quad, from the header's derivation with the back-face sign.
@@ -343,6 +458,67 @@ TEST_CASE("displacement as bump: the program sets the normal only when Surface i
   /* No closure: the one zero-weight diffuse lobe of collect.h (painterly_svm_collect). */
   CHECK(svm.num_lobes == 1);
   CHECK(svm.lobes[0].weight.x == 0.0);
+}
+
+/* The sphere's bumped normal (card step 5, fifth bullet). The bump of kernel/svm/displace.h
+ * (svm_node_set_bump) with the hand value of the header, for a height h = k . P with k = (0, 0,
+ * 1): X = dP.dx, Y = dP.dy from differential_from_compact(Ng, the compact dP) (the bump's own
+ *   reconstruction, displace.h:34), with Ng = sd->Ng, which Painterly sets to the unflipped
+ *   shading normal for a triangle hit (shader_data.h:157-158; the frame is the one of N, which
+ *   the measured lobe confirmed to 2e-5, where the geometric normal gave 3.6e-2);
+ *   the offsets are h_x - h_c = fw k.X and h_y - h_c = fw k.Y, so, with Rx = Y x N, Ry = N x X,
+ *   det = X . (Y x N) and surfgrad = fw ((k.X) Rx + (k.Y) Ry) = fw det G, where
+ *   G = ((k.X) (Y x N) + (k.Y) (N x X)) / det. Then N' = normalize(fw |det| N - sign(det)
+ * surfgrad) = normalize(N - G) (Distance 1, Scale 1, Strength 1), and G . N = 0, so the angle
+ * between the bumped and the interpolated normal is atan(|G|) exactly. The shading normal N of the
+ * sphere is the interpolated corner normal (painterly_triangle_shading_normal), not the exact
+ * sphere normal, so the check holds for any hit of the mesh. */
+TEST_CASE(
+    "displacement as bump: the sphere's bumped normal tilts the interpolated normal by the height "
+    "gradient")
+{
+  PainterlyScene scene;
+  const int tested = add_node(scene, positional_graph());
+  build_sphere(scene, tested);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+  PainterlyRay ray;
+  PainterlyIntersection isect;
+  REQUIRE(first_primary_hit(kg, tested, ray, isect));
+
+  auto to_double = [](const float3 v) { return make_double3(v.x, v.y, v.z); };
+  auto dot3 = [](const double3 a, const double3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+  auto cross3 = [](const double3 a, const double3 b) {
+    return make_double3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+  };
+
+  const double3 N = painterly_triangle_shading_normal(&kg, isect, ray, true);
+  /* sd->Ng of a triangle hit is the unflipped shading normal (shader_data.h:157-158), so the
+   * bump's tangent frame comes from N, not from the geometric normal isect.Ng. */
+  double3 Ng = painterly_triangle_shading_normal(&kg, isect, ray, false);
+  if (dot3(Ng, ray.d) > 0.0) {
+    Ng = Ng * -1.0;
+  }
+  const differential3 dP = differential_from_compact(make_float3(Ng),
+                                                     painterly_hit_dP(ray, isect));
+  const double3 X = to_double(dP.dx);
+  const double3 Y = to_double(dP.dy);
+  const double3 k = make_double3(0.0, 0.0, 1.0);
+  const double3 Y_x_N = cross3(Y, N);
+  const double3 N_x_X = cross3(N, X);
+  const double det = dot3(X, Y_x_N);
+  REQUIRE(det != 0.0);
+  const double3 G = (Y_x_N * dot3(k, X) + N_x_X * dot3(k, Y)) * (1.0 / det);
+  const double g_len = std::sqrt(dot3(G, G));
+  const double3 expected = normalize(N - G);
+
+  const Evaluation e = evaluate_at_quad(scene, tested);
+  CHECK(near_vector(e.lobe.normal, expected, SPHERE_TOLERANCE));
+  const double cos_tilt = std::min(1.0, std::max(-1.0, dot3(e.lobe.normal, N)));
+  CHECK(std::abs(std::acos(cos_tilt) - std::atan(g_len)) <= SPHERE_TOLERANCE);
+  /* The power of the check: the sphere's gradient is not zero at this hit. */
+  CHECK(g_len > 1e-2);
 }
 
 CCL_NAMESPACE_END
