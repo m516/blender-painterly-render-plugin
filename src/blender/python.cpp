@@ -627,6 +627,20 @@ ExtensionType image_extension_from_python(const std::string &name)
   throw nb::value_error(("Scene.add_image: unknown extension \"" + name + "\"").c_str());
 }
 
+// Scene.set_colour_rows' matrices: a C-contiguous float32 (3, 3) array, row-major. A wrong dtype
+// or rank is a TypeError (the pyi's contract, as above); a wrong shape is a ValueError.
+std::vector<float> colour_matrix_from_python(nb::handle value, const std::string &what)
+{
+  const auto array = cast_array<float>(value, what);
+  if (array.ndim() != 2) {
+    throw nb::type_error((what + ": expected a 2-D float32 array").c_str());
+  }
+  if (array.shape(0) != 3 || array.shape(1) != 3) {
+    throw std::invalid_argument(what + ": expected shape (3, 3)");
+  }
+  return std::vector<float>(array.data(), array.data() + 9);
+}
+
 // Scene.add_image's pixels: a C-contiguous (H, W, 4) array, uint8 for a byte image or float32 for
 // a float image (row 0 first, scene/image.h:95-98). The dtype only picks the helper that stores
 // the pixels (set_image_bytes or set_image_floats, painterly/scene): the source type and the alpha
@@ -1578,8 +1592,12 @@ void bind_module(nb::module_ &m)
           nb::arg("object"))
       .def(
           "set_colour_rows",
-          [](PainterlyScene &, nb::object, nb::object) {
-            raise_not_implemented("Scene.set_colour_rows (COLOUR-ROWS)");
+          [](PainterlyScene &self, nb::object xyz_to_rgb, nb::object rec709_to_rgb) {
+            const std::vector<float> xyz = colour_matrix_from_python(
+                xyz_to_rgb, "Scene.set_colour_rows: xyz_to_rgb");
+            const std::vector<float> rec709 = colour_matrix_from_python(
+                rec709_to_rgb, "Scene.set_colour_rows: rec709_to_rgb");
+            self.set_colour_rows(xyz.data(), rec709.data());
           },
           nb::arg("xyz_to_rgb"),
           nb::arg("rec709_to_rgb"))

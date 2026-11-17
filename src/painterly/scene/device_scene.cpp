@@ -4,6 +4,7 @@
 #include "painterly/scene/device_scene.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -22,6 +23,12 @@
 CCL_NAMESPACE_BEGIN
 
 namespace {
+
+/* V1X-COLOUR-ROWS: the matrix of a row-major 3x3 as a Cycles Transform (rows x, y, z). */
+Transform colour_matrix_transform(const std::array<float, 9> &m)
+{
+  return make_transform(m[0], m[1], m[2], 0.0f, m[3], m[4], m[5], 0.0f, m[6], m[7], m[8], 0.0f);
+}
 
 /* Row-major 3x3 product a * b. */
 void painterly_matmul_3x3(const double a[9], const double b[9], double out[9])
@@ -530,9 +537,19 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
    * untouched, which is the strong guarantee. The manager runs on every update, so a
    * constant-material scene still carries Cycles' closure budget and film members, and its three
    * Cycles arrays stay empty. --- */
+  /* V1X-COLOUR-ROWS: the colour rows are the ones set_colour_rows gave, or the textbook ones
+   * after clear() or before any call. They are set before device_update_pre reads rgb_to_y. */
+  PainterlyShaderManager &shader_manager = static_cast<PainterlyShaderManager &>(
+      *cycles_->shader_manager);
+  if (colour_rows_set_) {
+    shader_manager.set_xyz_transforms(colour_matrix_transform(colour_xyz_to_rgb_),
+                                      colour_matrix_transform(colour_rec709_to_rgb_));
+  }
+  else {
+    shader_manager.reset_xyz_transforms();
+  }
   Progress progress;
-  static_cast<PainterlyShaderManager &>(*cycles_->shader_manager)
-      .device_update(&cycles_->dscene, cycles_.get(), progress);
+  shader_manager.device_update(&cycles_->dscene, cycles_.get(), progress);
 
   /* --- Commit. Nothing below throws: a vector move assignment is noexcept, set_bvh only swaps
    * pointers and bind_globals only stores pointers and sizes. --- */

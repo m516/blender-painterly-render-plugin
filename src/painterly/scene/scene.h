@@ -72,8 +72,9 @@ class PainterlyScene {
   PainterlyScene &operator=(const PainterlyScene &) = delete;
 
   /* Empties every list, the shaders and the camera, the background, the integrator, the spiral
-   * object and the automatic object-id counter. Images are cleared too, but a device scene that
-   * was updated before keeps the pixels it copied (CORE-1). */
+   * object, the colour rows (back to Linear Rec.709) and the automatic object-id counter. Images
+   * are cleared too, but a device scene that was updated before keeps the pixels it copied
+   * (CORE-1). */
   void clear();
 
   /* A material with at least one lobe (SPEC §6). Validated by PainterlyMaterial::validate().
@@ -177,6 +178,14 @@ class PainterlyScene {
    * (SPEC §6). Returns its index. */
   int add_sun(const double3 direction, double angle, const double3 radiance);
 
+  /* V1X-COLOUR-ROWS (R6): the scene-linear working space's colour rows, row-major 3x3, as
+   * Cycles derives them from OCIO (scene/shader.cpp:995-1023). xyz_to_rgb[i] is xyz_to_r,
+   * xyz_to_g, xyz_to_b (i = 0, 1, 2) and rec709_to_rgb[i] is rec709_to_r, rec709_to_g,
+   * rec709_to_b. The core derives rgb_to_y, white_xyz and the thin-film table from them at
+   * device_update. Until a call and after clear(), the rows are the textbook Linear Rec.709 ones.
+   * The values are copied. */
+  void set_colour_rows(const float xyz_to_rgb[9], const float rec709_to_rgb[9]);
+
   /* SPEC §1: the rotation R_obj of spiral_frame `object`, row-major 3x3, double. The caller
    * passes an orthonormal rotation (Blender's matrix_world.to_quaternion().to_matrix(), M5); the
    * core never orthonormalizes. */
@@ -213,6 +222,11 @@ class PainterlyScene {
    * caller passes object_id < 0. */
   int next_object_id_ = 0;
   bool has_spiral_object_ = false;
+  /* The colour rows of set_colour_rows (V1X-COLOUR-ROWS); colour_rows_set_ false keeps the
+   * textbook rows of the shim's constructor. */
+  bool colour_rows_set_ = false;
+  std::array<float, 9> colour_xyz_to_rgb_{};
+  std::array<float, 9> colour_rec709_to_rgb_{};
   /* Row-major 3x3, the identity until set_spiral_object is called. */
   std::array<double, 9> spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
 };

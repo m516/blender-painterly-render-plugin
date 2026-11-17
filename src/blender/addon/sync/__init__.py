@@ -20,8 +20,9 @@ import _painterly
 import numpy as np
 
 from .camera import sync_camera
+from .colour import colour_rows
 from .geometry import GEOMETRY_TYPES, ObjectKey, SyncStats, _visible, object_key, sync_geometry
-from .image import end_sync
+from .image import colour_config, end_sync
 from .light import TYPE_LIGHT, sync_lights
 from .material import DEFAULT_GREY, MaterialTable
 from .world import sync_world
@@ -75,6 +76,18 @@ def sync_content(scene_core, depsgraph, settings, stats: SyncStats | None = None
     """
     if stats is None:
         stats = SyncStats()
+
+    # V1X-COLOUR-ROWS: the working space's colour rows, every sync (clear() resets them, and the
+    # viewport clears its scene before it calls this). Without PyOpenColorIO (painterly's project
+    # venv, which has bpy but no OCIO module) the scene keeps the textbook rows, as a Cycles build
+    # without OCIO does (util/colorspace.cpp:739).
+    try:
+        config = colour_config()
+    except RuntimeError:
+        config = None
+    if config is not None:
+        xyz_to_rgb, rec709_to_rgb = colour_rows(config)
+        scene_core.set_colour_rows(xyz_to_rgb, rec709_to_rgb)
 
     materials = MaterialTable(scene_core, stats=stats)
     sync_geometry(scene_core, depsgraph, materials.material_index_of, stats)

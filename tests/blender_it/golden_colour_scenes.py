@@ -2,9 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The golden scenes of V1X-COLOUR: an Image Texture per OCIO colour space and working space.
 
-Each scene is N10's byte image scene (``golden_batch_10_scenes._image_texture_scene`` at its
-``BYTE_UV_SCALE``: an emission plane whose Emission Color is a packed 4x4 byte image read at Closest
-through UVs in [0, 1], so no texel reaches the extension) with its own
+Each scene is N10's image scene (``golden_batch_10_scenes._image_texture_scene``: an emission
+plane whose Emission Color is a packed 4x4 byte image read at Closest through the UV) with its own
 near-grey byte image (:func:`byte_texel`), tagged with one of the colour spaces Blender 5.2.2 offers
 an Image Texture, and the file's working colour space (``bpy.data.colorspace.working_space``) is set
 without converting the file's colours. Cycles reads the bytes through OCIO's current
@@ -103,17 +102,15 @@ SPACES_BY_WORKING_SPACE: dict[str, tuple[str, ...]] = {
 }
 
 
+def _slug(text: str) -> str:
+    """A file-stem form of ``text``: every run of characters other than a letter or a digit is one
+    underscore (``render_golden.py`` saves ``<name>.blend``)."""
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
 def scene_name(colorspace: str, working_space: str) -> str:
-    """The registry name of a colour scene: ``colour_<space>__<working space>``, lowercase.
-
-    Every run of characters other than a letter or a digit becomes one underscore, so the name is
-    a file stem (``render_golden.py`` saves ``<name>.blend``).
-    """
-
-    def slug(text: str) -> str:
-        return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
-
-    return f"colour_{slug(colorspace)}__{slug(working_space)}"
+    """The registry name of a colour scene: ``colour_<space>__<working space>``, lowercase."""
+    return f"colour_{_slug(colorspace)}__{_slug(working_space)}"
 
 
 # Registry name -> (image colour space, working space).
@@ -144,39 +141,23 @@ def _batch_10() -> ModuleType:
     return module
 
 
-def build_colour_scene(name: str):
-    """Build the colour scene ``name`` of :data:`COLOUR_SCENES` and return its ``bpy`` scene.
+# V1X-COLOUR-ROWS: the colour-to-float scenes. An sRGB byte image's Color drives the Emission's
+# Strength (a colour-to-float link, which Cycles converts with rgb_to_y, kernel/svm/convert.h:37),
+# under each working space. The name is ``colour_to_float__<working space>``.
+COLOUR_TO_FLOAT_SCENES: dict[str, str] = {
+    f"colour_to_float__{_slug(working)}": working for working in (REC709, REC2020, ACESCG)
+}
+COLOUR_TO_FLOAT_IMAGE_SPACE = "sRGB"
 
-    The working space is set after the scene is built, because ``build()`` starts from a factory
-    reset, which restores Linear Rec.709. ``convert_colors=False`` keeps every colour of the file
-    as it is: the scene's only colours are the image's bytes, which no working space converts.
+
+def _set_working_space(working_space: str) -> None:
+    """Set the file's working colour space without converting the file's colours.
+
+    The operator cancels when the file is already in the requested space (measured: Linear
+    Rec.709 after the factory reset), so it runs only for a change.
     """
     import bpy
 
-    colorspace, working_space = COLOUR_SCENES[name]
-    batch = _batch_10()
-
-    def make_image():
-        image = bpy.data.images.new(IMAGE_NAME, IMAGE_SIZE, IMAGE_SIZE, alpha=True)
-        image.colorspace_settings.name = colorspace
-        pixels: list[float] = []
-        for row in range(IMAGE_SIZE):
-            for column in range(IMAGE_SIZE):
-                red, green, blue = byte_texel(row, column)
-                pixels.extend((red / BYTE_MAX, green / BYTE_MAX, blue / BYTE_MAX, 1.0))
-        image.pixels.foreach_set(pixels)
-        image.pack()
-        return image
-
-    # The unit-square UV (BYTE_UV_SCALE): texel (row, column) lands at its own pixel,
-    # as in N10's byte scene.
-    # N10 gained a required uv_scale in M6b-FIX-TQ7c (golden_batch_10_scenes.py:159); the colour
-    # scenes are the byte image over the unit square, i.e. BYTE_UV_SCALE (1.0), the geometry they
-    # were written against.
-    # N10's byte scene's UV scale (1): the UVs stay in [0, 1], so no texel reaches the extension.
-    batch._image_texture_scene(make_image, batch.BYTE_UV_SCALE)
-    # The operator cancels when the file is already in the requested space (measured: Linear
-    # Rec.709 after the factory reset), so it runs only for a change.
     if bpy.data.colorspace.working_space != working_space:
         result = bpy.ops.wm.set_working_color_space(
             convert_colors=False, working_space=working_space
@@ -187,4 +168,57 @@ def build_colour_scene(name: str):
         raise RuntimeError(
             f"the working space is {bpy.data.colorspace.working_space!r}, not {working_space!r}"
         )
+
+
+def build_colour_to_float_scene(name: str):
+    """Build the colour-to-float scene ``name`` of :data:`COLOUR_TO_FLOAT_SCENES`.
+
+    The byte image of :func:`build_colour_scene` (sRGB) is the Image Texture's Color, linked to the
+    Emission's Strength instead of its Color (the Emission Color stays white).
+    """
+    working_space = COLOUR_TO_FLOAT_SCENES[name]
+    batch = _batch_10()
+    scene = batch._image_texture_scene(
+        lambda: _byte_image(COLOUR_TO_FLOAT_IMAGE_SPACE), batch.BYTE_UV_SCALE
+    )
+    _set_working_space(working_space)
+    tree = scene.objects["GoldenPlane"].data.materials[0].node_tree
+    emit = tree.nodes["emit"]
+    for link in list(tree.links):
+        if link.to_node == emit and link.to_socket == emit.inputs["Color"]:
+            tree.links.remove(link)
+    tree.links.new(tree.nodes["image"].outputs["Color"], emit.inputs["Strength"])
+    return scene
+
+
+def build_colour_scene(name: str):
+    """Build the colour scene ``name`` of :data:`COLOUR_SCENES` and return its ``bpy`` scene.
+
+    The working space is set after the scene is built, because ``build()`` starts from a factory
+    reset, which restores Linear Rec.709. ``convert_colors=False`` keeps every colour of the file
+    as it is: the scene's only colours are the image's bytes, which no working space converts.
+    """
+    import bpy
+
+    colorspace, working_space = COLOUR_SCENES[name]
+    # N10's helper takes the UV map's scale since M6b-FIX-TQ7c; byte images use BYTE_UV_SCALE.
+    batch = _batch_10()
+    batch._image_texture_scene(lambda: _byte_image(colorspace), batch.BYTE_UV_SCALE)
+    _set_working_space(working_space)
     return bpy.context.scene
+
+
+def _byte_image(colorspace: str):
+    """The IMAGE_NAME byte image in ``colorspace``, packed, with the bytes of :func:`byte_texel`."""
+    import bpy
+
+    image = bpy.data.images.new(IMAGE_NAME, IMAGE_SIZE, IMAGE_SIZE, alpha=True)
+    image.colorspace_settings.name = colorspace
+    pixels: list[float] = []
+    for row in range(IMAGE_SIZE):
+        for column in range(IMAGE_SIZE):
+            red, green, blue = byte_texel(row, column)
+            pixels.extend((red / BYTE_MAX, green / BYTE_MAX, blue / BYTE_MAX, 1.0))
+    image.pixels.foreach_set(pixels)
+    image.pack()
+    return image

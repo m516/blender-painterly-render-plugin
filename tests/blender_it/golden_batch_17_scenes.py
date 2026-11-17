@@ -42,6 +42,18 @@ BLACKBODY_STRENGTH = 0.2
 WAVELENGTH_SCALE = 300.0
 WAVELENGTH_OFFSET = 400.0
 WAVELENGTH_STRENGTH = 0.5
+# V1X-COLOUR-ROWS: the dim Wavelength scenes. The wavelength is a float32 in [400, 700] nm, whose
+# step is 2^-15 nm below 512 nm and 2^-14 nm above. The node's colour changes by up to 0.0333 per
+# nm (the largest slope of kernel/tables.h's cie_color_match through Blender 5.2.2's Linear Rec.709
+# rows, divided by 2.52; 0.0295 under Linear Rec.2020, 0.0286 under ACEScg), so at
+# WAVELENGTH_STRENGTH one float32 step of the wavelength changes the radiance by up to 3.23 band
+# units (1.90, 1.84): wavelength_scene amplifies a last-bit difference of its own input past the
+# band, and it is a golden gap under all three working spaces (1.31, 1.19, 1.12 band units,
+# V1X-COLOURROWS commit message). At WAVELENGTH_DIM_STRENGTH = 1/16 the same step is at most 0.41
+# band units (0.24, 0.23), and the radiance is at most 0.0625 * 0.9988 = 0.0624. A power of two, so
+# the product with the colour is exact. The rows' pre-R6 error (376 band units at strength 0.5,
+# docs/tasks/V1X/NODES-batch-17.md) is still 47 band units here.
+WAVELENGTH_DIM_STRENGTH = 0.0625
 
 # RGB to BW: the grey of Generated is the Emission's Strength, and the Color is RGB_TO_BW_COLOR.
 # Bound: the grey is dot(Generated, rgb_to_y) (kernel/util/colorspace.h:34-37), whose weights are
@@ -136,6 +148,17 @@ def wavelength_scene() -> bpy.types.Scene:
     return scene
 
 
+def wavelength_dim_scene() -> bpy.types.Scene:
+    """:func:`wavelength_scene` at WAVELENGTH_DIM_STRENGTH (see the constant's comment)."""
+    scene, tree = _plane_tree()
+    wavelength_in = _generated_ramp(tree, WAVELENGTH_SCALE, WAVELENGTH_OFFSET)
+    wavelength = _node(tree, "ShaderNodeWavelength", "wavelength")
+    emit = _emit(tree, WAVELENGTH_DIM_STRENGTH)
+    tree.links.new(wavelength_in, wavelength.inputs["Wavelength"])
+    tree.links.new(wavelength.outputs["Color"], emit.inputs["Color"])
+    return scene
+
+
 def rgb_to_bw_scene() -> bpy.types.Scene:
     """The grey of Generated (RGB to BW's Val) as the Strength of an RGB_TO_BW_COLOR Emission."""
     scene, tree = _plane_tree()
@@ -170,6 +193,69 @@ def _vector_rotate_scene(rotation_type: str) -> bpy.types.Scene:
     tree.links.new(rotate.outputs["Vector"], mapping.inputs["Vector"])
     tree.links.new(mapping.outputs["Vector"], emit.inputs["Color"])
     return scene
+
+
+# V1X-COLOUR-ROWS: the colour rows of the working space (R6). Each of the three colour-row scenes
+# also builds under Linear Rec.2020 and ACEScg, with the working space set after the scene is built
+# (build() starts from a factory reset, which restores Linear Rec.709). convert_colors=False keeps
+# every colour of the file as it is, as golden_colour_scenes.build_colour_scene does.
+REC2020 = "Linear Rec.2020"
+ACESCG = "ACEScg"
+
+
+def _in_working_space(working_space: str, scene: bpy.types.Scene) -> bpy.types.Scene:
+    """``scene`` with the file's working colour space set to ``working_space``."""
+    if bpy.data.colorspace.working_space != working_space:
+        result = bpy.ops.wm.set_working_color_space(
+            convert_colors=False, working_space=working_space
+        )
+        if result != {"FINISHED"}:
+            raise RuntimeError(f"set_working_color_space({working_space!r}) returned {result}")
+    if bpy.data.colorspace.working_space != working_space:
+        raise RuntimeError(
+            f"the working space is {bpy.data.colorspace.working_space!r}, not {working_space!r}"
+        )
+    return scene
+
+
+def blackbody_rec2020_scene() -> bpy.types.Scene:
+    """:func:`blackbody_scene` under Linear Rec.2020."""
+    return _in_working_space(REC2020, blackbody_scene())
+
+
+def blackbody_acescg_scene() -> bpy.types.Scene:
+    """:func:`blackbody_scene` under ACEScg."""
+    return _in_working_space(ACESCG, blackbody_scene())
+
+
+def wavelength_rec2020_scene() -> bpy.types.Scene:
+    """:func:`wavelength_scene` under Linear Rec.2020."""
+    return _in_working_space(REC2020, wavelength_scene())
+
+
+def wavelength_acescg_scene() -> bpy.types.Scene:
+    """:func:`wavelength_scene` under ACEScg."""
+    return _in_working_space(ACESCG, wavelength_scene())
+
+
+def wavelength_dim_rec2020_scene() -> bpy.types.Scene:
+    """:func:`wavelength_dim_scene` under Linear Rec.2020."""
+    return _in_working_space(REC2020, wavelength_dim_scene())
+
+
+def wavelength_dim_acescg_scene() -> bpy.types.Scene:
+    """:func:`wavelength_dim_scene` under ACEScg."""
+    return _in_working_space(ACESCG, wavelength_dim_scene())
+
+
+def rgb_to_bw_rec2020_scene() -> bpy.types.Scene:
+    """:func:`rgb_to_bw_scene` under Linear Rec.2020."""
+    return _in_working_space(REC2020, rgb_to_bw_scene())
+
+
+def rgb_to_bw_acescg_scene() -> bpy.types.Scene:
+    """:func:`rgb_to_bw_scene` under ACEScg."""
+    return _in_working_space(ACESCG, rgb_to_bw_scene())
 
 
 def vector_rotate_axis_scene() -> bpy.types.Scene:
