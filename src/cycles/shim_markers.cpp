@@ -58,3 +58,18 @@ static_assert(PAINTERLY_SHIM_SCENE_SCENE_H == 1,
               "scene/scene.h did not resolve to src/cycles/shim/scene/scene.h");
 static_assert(PAINTERLY_SHIM_SCENE_SHADER_H == 1,
               "scene/shader.h did not resolve to src/cycles/shim/scene/shader.h");
+
+/* V1X-NODES batch 31: the three paths that the vendored kernel/svm/raycast.h includes (:9, :11,
+ * :18). */
+#include "kernel/bvh/bvh.h"
+#include "kernel/geom/shader_data.h"
+#include "kernel/integrator/path_state.h"
+
+static_assert(PAINTERLY_SHIM_KERNEL_BVH_BVH_H == 1,
+              "kernel/bvh/bvh.h did not resolve to src/cycles/shim/kernel/bvh/bvh.h");
+static_assert(PAINTERLY_SHIM_KERNEL_GEOM_SHADER_DATA_H == 1,
+              "kernel/geom/shader_data.h did not resolve to "
+              "src/cycles/shim/kernel/geom/shader_data.h");
+static_assert(PAINTERLY_SHIM_KERNEL_INTEGRATOR_PATH_STATE_H == 1,
+              "kernel/integrator/path_state.h did not resolve to "
+              "src/cycles/shim/kernel/integrator/path_state.h");

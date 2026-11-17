@@ -112,6 +112,17 @@ TEST_CASE("the Raycast shim: a plane in front gives t, object and normal, and a 
   Ray up = make_ray(make_float3(0.25f, 0.25f, 8.0f), make_float3(0.0f, 0.0f, 1.0f));
   Intersection missed{};
   CHECK_FALSE(scene_intersect(kg, &up, PATH_RAY_VISIBILITY_ALL, &missed));
+
+  // A direction of length 2, which raycast.h does not normalize: t is parametric, 4, and the hit's
+  // ray_length is that t, as Cycles' shader_setup_from_ray sets it (kernel/geom/shader_data.h:59),
+  // not t |D| = 8.
+  Ray twice = make_ray(make_float3(0.25f, 0.25f, 8.0f), make_float3(0.0f, 0.0f, -2.0f));
+  Intersection twice_isect{};
+  REQUIRE(scene_intersect(kg, &twice, PATH_RAY_VISIBILITY_ALL, &twice_isect));
+  CHECK(twice_isect.t == 4.0f);
+  ShaderData twice_sd = {};
+  shader_setup_from_ray(kg, &twice_sd, &twice, &twice_isect);
+  CHECK(twice_sd.ray_length == 4.0f);
 }
 
 TEST_CASE("the Raycast shim: the nearest hit of the scene, then the nearest hit of one object")

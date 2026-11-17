@@ -256,6 +256,11 @@ ccl_device_inline void shader_setup_from_ray(KernelGlobals kg,
   painterly_svm_shader_data_clear(sd);
   painterly_svm_shader_setup(
       pg, painterly_ray, hit, pg->materials[material_index].cycles_shader, sd);
+  /* Cycles' shader_setup_from_ray sets ray_length to the intersection's t
+   * (kernel/geom/shader_data.h:59), parametric along a direction that raycast.h does not normalize
+   * (raycast.h:56-61), so the Raycast's Hit Distance is t. painterly_svm_shader_setup gives t |D|
+   * (painterly/kernel/svm/shader_data.h), which differs when |D| != 1. */
+  sd->ray_length = isect->t;
 }
 
 CCL_NAMESPACE_END

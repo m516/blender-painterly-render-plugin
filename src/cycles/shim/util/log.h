@@ -23,6 +23,18 @@
 #define LOG_WARNING (std::cerr << "Warning: ")
 #define LOG_INFO (std::cerr << "Info: ")
 
+/* Upstream's LOG_DFATAL (util/log.h:100). Cycles' release build, compiled with NDEBUG, drops the
+ * message (util/log.h:83-87); a debug build logs it and aborts (util/log.cpp:126-128). The shim
+ * keeps the release behaviour: the streamed expressions compile and never run. The vendored
+ * RaycastNode helpers get_socket_type and get_node_attribute_output_type
+ * (scene/shader_nodes.cpp:8186, :8201) use it for an attribute output type outside their enum
+ * (V1X-NODES batch 31). */
+#define LOG_DFATAL \
+  if (true) { \
+  } \
+  else \
+    (std::cerr << "Fatal: ")
+
 CCL_NAMESPACE_BEGIN
 
 /* TQ.4 F2, F14: an error that the shader compiler logs is otherwise invisible.

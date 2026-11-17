@@ -737,6 +737,11 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.cycles_dscene_->lookup_table.steal_data(cycles_->dscene.lookup_table);
   ds.cycles_dscene_->data = cycles_->dscene.data;
   ds.cycles_dscene_->data.cam = new_cycles_cam;
+  /* V1X-NODES batch 31: the Raycast node traces only when a BVH layout is set
+   * (kernel/svm/raycast.h:40), which Cycles does when it builds the BVH (scene/geometry.cpp:1152).
+   * Painterly's BVH is Embree (painterly/bvh/embree.h), and bind_kernel_globals copies this data
+   * over the globals' own, so the layout is set here, on every update. */
+  ds.cycles_dscene_->data.bvh.bvh_layout = BVH_LAYOUT_EMBREE;
   PainterlyShaderManager::bind_kernel_globals(*ds.cycles_dscene_, ds.cycles_);
   /* The image arrays are bound by bind_globals, from the copies committed above (CORE-1). */
   /* Takes ownership of the new Embree scene; releases the previous one, or none when the scene has
