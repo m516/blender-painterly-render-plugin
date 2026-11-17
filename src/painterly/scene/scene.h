@@ -134,18 +134,25 @@ class PainterlyScene {
    * Blender exports it and as Embree receives it (painterly/bvh/embree.h). Returns its index. */
   int add_object(int mesh, const float object_to_world[12], int object_id);
 
-  /* SPEC §7 cameras. The smallpaint camera has no fit and no matrices (D19). */
+  /* SPEC §7 cameras. The smallpaint camera has no fit and no matrices (D19). The perspective and
+   * orthographic cameras take the clip (clip_start, clip_end) of SPEC §7 (R8): throws
+   * std::invalid_argument unless 0 <= clip_start < clip_end. The defaults (0, 1e30) clip nothing.
+   */
   void set_camera_smallpaint(int width, int height);
   void set_camera_perspective(int width,
                               int height,
                               const double raster_to_camera[16],
                               const double camera_to_world[12],
-                              PainterlyCameraFit fit);
+                              PainterlyCameraFit fit,
+                              double clip_start = 0.0,
+                              double clip_end = 1.0e30);
   void set_camera_orthographic(int width,
                                int height,
                                const double raster_to_camera[16],
                                const double camera_to_world[12],
-                               PainterlyCameraFit fit);
+                               PainterlyCameraFit fit,
+                               double clip_start = 0.0,
+                               double clip_end = 1.0e30);
 
   /* The constant world radiance seen on a miss (SPEC §6). */
   void set_background(const double3 radiance);

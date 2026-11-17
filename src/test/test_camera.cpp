@@ -15,7 +15,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 
+#include "painterly/kernel/bvh/bvh.h"
 #include "painterly/kernel/camera/camera.h"
 
 #include "bitwise.h"
@@ -334,6 +336,150 @@ TEST_CASE("orthographic camera rays under a permuted, scaled, translated camera_
 TEST_CASE("perspective camera rays under a permuted, scaled, translated camera_to_world")
 {
   CHECK_EQ(count_permuted_mismatches(PAINTERLY_CAMERA_PERSPECTIVE), 0);
+}
+
+// SPEC §7 clip (R8). The pinhole of the test above, with the clip given. Its camera_to_world is
+// the identity, so camera space is world space and a ray's direction is its camera-space
+// direction.
+KernelPainterlyData clipped_pinhole_data(const PainterlyCameraType type,
+                                         const double clip_start,
+                                         const double clip_end)
+{
+  const double inv_half_side = 1.0 / PINHOLE_HALF_SIDE;
+  const double raster_to_camera[4][4] = {
+      {inv_half_side, 0.0, 0.0, -1.0},
+      {0.0, -inv_half_side, 0.0, 1.0},
+      {0.0, 0.0, 0.0, -1.0},
+      {0.0, 0.0, 0.0, 1.0},
+  };
+  const double camera_to_world[3][4] = {
+      {1.0, 0.0, 0.0, 0.0},
+      {0.0, 1.0, 0.0, 0.0},
+      {0.0, 0.0, 1.0, 0.0},
+  };
+  KernelPainterlyData data{};
+  data.cam.type = type;
+  data.cam.width = PINHOLE_SIDE;
+  data.cam.height = PINHOLE_SIDE;
+  data.cam.jitter = 0.0;
+  std::memcpy(data.cam.raster_to_camera, raster_to_camera, sizeof(raster_to_camera));
+  std::memcpy(data.cam.camera_to_world, camera_to_world, sizeof(camera_to_world));
+  data.cam.clip_start = clip_start;
+  data.cam.clip_end = clip_end;
+  return data;
+}
+
+TEST_CASE(
+    "perspective clip: the ray starts on the near plane at clip_start * z_inv along the "
+    "unclipped ray, and t_max is (clip_end - clip_start) * z_inv (R8)")
+{
+  KernelPainterlyData unclipped = clipped_pinhole_data(PAINTERLY_CAMERA_PERSPECTIVE, 0.0, 1.0e30);
+  KernelPainterlyData clipped = clipped_pinhole_data(PAINTERLY_CAMERA_PERSPECTIVE, 0.1, 10.0);
+  PainterlyGlobalsCPU kg0;
+  kg0.data = &unclipped;
+  PainterlyGlobalsCPU kg1;
+  kg1.data = &clipped;
+  const int last = PINHOLE_SIDE - 1;
+  const int mid = PINHOLE_SIDE / 2;
+  const int pixels[][2] = {{0, 0}, {0, last}, {last, 0}, {last, last}, {mid, mid}};
+  for (const auto &pixel : pixels) {
+    const PainterlyRay ray0 = painterly_camera_generate_ray(&kg0, pixel[0], pixel[1], 0, false);
+    double t_max = 0.0;
+    const PainterlyRay ray1 = painterly_camera_generate_ray(
+        &kg1, pixel[0], pixel[1], 0, false, &t_max);
+    // The identity camera: normalize(Pc).z is the unclipped direction's z.
+    const double z_inv = 1.0 / std::fabs(ray0.d.z);
+    CHECK(near_float64(ray1.o.x, 0.1 * z_inv * ray0.d.x));
+    CHECK(near_float64(ray1.o.y, 0.1 * z_inv * ray0.d.y));
+    CHECK(near_float64(ray1.o.z, 0.1 * z_inv * ray0.d.z));
+    // The clip moves the origin along the ray and leaves its direction bit for bit.
+    CHECK_EQ(ray1.d.x, ray0.d.x);
+    CHECK_EQ(ray1.d.y, ray0.d.y);
+    CHECK_EQ(ray1.d.z, ray0.d.z);
+    CHECK(near_float64(t_max, (10.0 - 0.1) * z_inv));
+  }
+  // An off-axis pixel has |d.z| < 1, so z_inv > 1 and the near plane is further along the ray.
+  const PainterlyRay corner = painterly_camera_generate_ray(&kg0, 0, 0, 0, false);
+  CHECK(1.0 / std::fabs(corner.d.z) > 1.0);
+}
+
+TEST_CASE(
+    "orthographic clip: the origin is on the near plane at camera z = -clip_start and "
+    "t_max is clip_end - clip_start (R8)")
+{
+  KernelPainterlyData unclipped = clipped_pinhole_data(PAINTERLY_CAMERA_ORTHOGRAPHIC, 0.0, 1.0e30);
+  KernelPainterlyData clipped = clipped_pinhole_data(PAINTERLY_CAMERA_ORTHOGRAPHIC, 0.25, 10.0);
+  PainterlyGlobalsCPU kg0;
+  kg0.data = &unclipped;
+  PainterlyGlobalsCPU kg1;
+  kg1.data = &clipped;
+  double t_max = 0.0;
+  const PainterlyRay ray0 = painterly_camera_generate_ray(&kg0, 7, 300, 0, false);
+  const PainterlyRay ray1 = painterly_camera_generate_ray(&kg1, 7, 300, 0, false, &t_max);
+  CHECK_EQ(ray0.o.z, 0.0);
+  CHECK_EQ(ray1.o.z, -0.25);
+  // The lateral origin and the direction do not change.
+  CHECK_EQ(ray1.o.x, ray0.o.x);
+  CHECK_EQ(ray1.o.y, ray0.o.y);
+  CHECK_EQ(ray1.d.z, -1.0);
+  CHECK_EQ(t_max, 10.0 - 0.25);
+}
+
+TEST_CASE("the smallpaint camera has no clip: its limit is +infinity (R8)")
+{
+  KernelPainterlyData data = clipped_pinhole_data(PAINTERLY_CAMERA_SMALLPAINT, 0.5, 1.0);
+  PainterlyGlobalsCPU kg;
+  kg.data = &data;
+  double t_max = 0.0;
+  (void)painterly_camera_generate_ray(&kg, 3, 4, 0, false, &t_max);
+  CHECK(t_max == std::numeric_limits<double>::infinity());
+}
+
+TEST_CASE(
+    "a plane at camera depth 5.5 is hit at 5.4 from the near plane 0.1, and a hit beyond "
+    "clip_end is a miss (R8)")
+{
+  // n.p + d = 0 with n = (0, 0, 1) and d = 5.5: the plane z = -5.5 (camera space is world space).
+  KernelPainterlyAnalytic plane{};
+  plane.type = ANALYTIC_PLANE;
+  plane.a = make_double3(0.0, 0.0, 1.0);
+  plane.b = 5.5;
+  const int mid = PINHOLE_SIDE / 2;
+
+  KernelPainterlyData unclipped = clipped_pinhole_data(PAINTERLY_CAMERA_PERSPECTIVE, 0.0, 1.0e30);
+  PainterlyGlobalsCPU kg0;
+  kg0.data = &unclipped;
+  kg0.analytic = &plane;
+  kg0.num_analytic = 1;
+  const PainterlyRay ray0 = painterly_camera_generate_ray(&kg0, mid, mid, 0, false);
+  PainterlyIntersection isect0;
+  REQUIRE(painterly_scene_intersect(&kg0, ray0, &isect0));
+  // Without the clip, the distance along the unit direction is 5.5 / |d.z|.
+  CHECK(near_float64(isect0.t * std::fabs(ray0.d.z), 5.5));
+
+  KernelPainterlyData clipped = clipped_pinhole_data(PAINTERLY_CAMERA_PERSPECTIVE, 0.1, 5.6);
+  PainterlyGlobalsCPU kg1;
+  kg1.data = &clipped;
+  kg1.analytic = &plane;
+  kg1.num_analytic = 1;
+  double t_max = 0.0;
+  const PainterlyRay ray1 = painterly_camera_generate_ray(&kg1, mid, mid, 0, false, &t_max);
+  PainterlyIntersection isect1;
+  REQUIRE(painterly_scene_intersect(&kg1, ray1, &isect1, t_max));
+  // From the near plane the same plane is at 5.4 (5.5 - 0.1), measured along the unit direction.
+  CHECK(near_float64(isect1.t * std::fabs(ray1.d.z), 5.4));
+
+  // A clip_end at 5.45 cuts the plane off: the hit at 5.4 lies beyond t_max = 5.35 / |d.z|.
+  KernelPainterlyData short_clip = clipped_pinhole_data(PAINTERLY_CAMERA_PERSPECTIVE, 0.1, 5.45);
+  PainterlyGlobalsCPU kg2;
+  kg2.data = &short_clip;
+  kg2.analytic = &plane;
+  kg2.num_analytic = 1;
+  double short_t_max = 0.0;
+  const PainterlyRay ray2 = painterly_camera_generate_ray(&kg2, mid, mid, 0, false, &short_t_max);
+  PainterlyIntersection isect2;
+  CHECK_FALSE(painterly_scene_intersect(&kg2, ray2, &isect2, short_t_max));
+  CHECK(isect2.kind == HIT_NONE);
 }
 
 CCL_NAMESPACE_END

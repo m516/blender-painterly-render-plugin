@@ -202,7 +202,14 @@ class ViewportSession:
 
     # --- view_draw ---
 
-    def set_view(self, width: int, height: int, region_data) -> None:
+    def set_view(
+        self,
+        width: int,
+        height: int,
+        region_data,
+        clip: tuple[float, float],
+        camera_view: bool,
+    ) -> None:
         """Set the camera from the region's view when it changed (``view_draw``).
 
         Blender sends no update for navigation or a resize, so ``view_draw`` checks the view on
@@ -213,18 +220,25 @@ class ViewportSession:
             height: the region height in pixels.
             region_data: the ``RegionView3D``, or any object with ``window_matrix`` and
                 ``view_matrix``.
+            clip: the region's ``(clip_start, clip_end)`` (:func:`sync.camera.view_clip`).
+            camera_view: whether the region is a camera view.
         """
         window = np.array(region_data.window_matrix, dtype=np.float64)
         view = np.array(region_data.view_matrix, dtype=np.float64)
+        clip = (float(clip[0]), float(clip[1]))
         if self._view is not None:
             old_width, old_height, old = self._view
             if (
                 (old_width, old_height) == (width, height)
                 and np.array_equal(old.window_matrix, window)
                 and np.array_equal(old.view_matrix, view)
+                and old.clip == clip
+                and old.camera_view == camera_view
             ):
                 return
-        region = SimpleNamespace(window_matrix=window, view_matrix=view)
+        region = SimpleNamespace(
+            window_matrix=window, view_matrix=view, clip=clip, camera_view=camera_view
+        )
         self._view = (width, height, region)
         if self._content_ready and not self._blocked:
             try:

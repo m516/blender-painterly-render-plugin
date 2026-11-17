@@ -12,6 +12,7 @@
  * function of its arguments, apart from *K and scratch. */
 
 #include <cstdint>
+#include <limits>
 
 #include "painterly/kernel/bvh/bvh.h"
 #include "painterly/kernel/camera/camera.h"
@@ -70,7 +71,8 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
   /* No radiance: the color of a VERTEX_END vertex and the start of the backward evaluation. The
    * name differs from util/simd.h:90's namespace-scope global, which -Wshadow would report. */
   const double3 black = make_double3(0.0);
-  PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, pass, true);
+  double camera_t_max = 0.0;
+  PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, pass, true, &camera_t_max);
   int n = 0;
   /* B4: one ShaderData and one collector result per call, reused for every bounce (BRIEF.md:168).
    * The SVM writes the closures into sd, and the collector reads that same object in place: a
@@ -84,7 +86,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
    * smallpaint_painterly.cpp:190), so the loop bound is max_depth. */
   for (int depth = 0; depth < p.max_depth; depth++) {
     PainterlyIntersection isect;
-    if (!painterly_scene_intersect(kg, ray, &isect)) {
+    /* SPEC §7 clip: only the camera ray is limited to clip_end; later bounces have no limit. */
+    const double t_max = depth == 0 ? camera_t_max : std::numeric_limits<double>::infinity();
+    if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
       /* A miss: the background, scaled by emission_gain (SPEC §6). */
       const double3 background = painterly_background_radiance(kg, ray.d, &sd);
       scratch[n++] = PainterlyPathVertex{
@@ -212,9 +216,10 @@ constexpr int32_t PAINTERLY_OBJECT_ID_MISS = -1;
  * used. */
 ccl_device int painterly_primary_object_id(PainterlyGlobals kg, int row, int col)
 {
-  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false);
+  double t_max = 0.0;
+  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false, &t_max);
   PainterlyIntersection isect;
-  if (!painterly_scene_intersect(kg, ray, &isect)) {
+  if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
     return PAINTERLY_OBJECT_ID_MISS;
   }
   if (isect.kind == HIT_TRIANGLE) {

@@ -50,9 +50,10 @@ ccl_device PainterlyDataPassSample painterly_primary_data_passes(PainterlyGlobal
       0.0, no_value, no_value, no_value, no_value, PAINTERLY_MATERIAL_INDEX_MISS};
 
   /* The unjittered ray does not depend on the pass, so pass 0 is used (as for object_id). */
-  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false);
+  double t_max = 0.0;
+  const PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, 0, false, &t_max);
   PainterlyIntersection isect;
-  if (!painterly_scene_intersect(kg, ray, &isect)) {
+  if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
     return sample;
   }
 

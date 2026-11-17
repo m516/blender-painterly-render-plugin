@@ -319,26 +319,58 @@ void PainterlyScene::set_camera_smallpaint(const int width, const int height)
   camera.set_smallpaint(width, height);
 }
 
+namespace {
+
+/* SPEC §7 (R8): the clip must satisfy 0 <= clip_start < clip_end. NaN fails both comparisons,
+ * so it is refused too. */
+void check_camera_clip(const double clip_start, const double clip_end)
+{
+  if (!(0.0 <= clip_start && clip_start < clip_end)) {
+    throw std::invalid_argument(
+        "Scene.set_camera: the clip must satisfy 0 <= clip_start < clip_end");
+  }
+}
+
+}  // namespace
+
 void PainterlyScene::set_camera_perspective(const int width,
                                             const int height,
                                             const double raster_to_camera[16],
                                             const double camera_to_world[12],
-                                            const PainterlyCameraFit fit)
+                                            const PainterlyCameraFit fit,
+                                            const double clip_start,
+                                            const double clip_end)
 {
+  check_camera_clip(clip_start, clip_end);
   const std::unique_lock<std::mutex> lock = lock_scene();
-  camera.set_projective(
-      PAINTERLY_CAMERA_PERSPECTIVE, width, height, raster_to_camera, camera_to_world, fit);
+  camera.set_projective(PAINTERLY_CAMERA_PERSPECTIVE,
+                        width,
+                        height,
+                        raster_to_camera,
+                        camera_to_world,
+                        fit,
+                        clip_start,
+                        clip_end);
 }
 
 void PainterlyScene::set_camera_orthographic(const int width,
                                              const int height,
                                              const double raster_to_camera[16],
                                              const double camera_to_world[12],
-                                             const PainterlyCameraFit fit)
+                                             const PainterlyCameraFit fit,
+                                             const double clip_start,
+                                             const double clip_end)
 {
+  check_camera_clip(clip_start, clip_end);
   const std::unique_lock<std::mutex> lock = lock_scene();
-  camera.set_projective(
-      PAINTERLY_CAMERA_ORTHOGRAPHIC, width, height, raster_to_camera, camera_to_world, fit);
+  camera.set_projective(PAINTERLY_CAMERA_ORTHOGRAPHIC,
+                        width,
+                        height,
+                        raster_to_camera,
+                        camera_to_world,
+                        fit,
+                        clip_start,
+                        clip_end);
 }
 
 void PainterlyScene::set_background(const double3 radiance)

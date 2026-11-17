@@ -54,6 +54,8 @@ class PainterlyCamera {
   /* Row-major 4x4 and row-major 3x4, as KernelPainterlyCamera's (painterly/kernel/types.h). */
   double raster_to_camera[16] = {0.0};
   double camera_to_world[12] = {0.0};
+  /* SPEC §7 (R8): the clip of a perspective or orthographic camera, in scene units. */
+  double clip_start = 0.0, clip_end = 1.0e30;
 
   /* The smallpaint camera (SPEC §7, smallpaint_painterly.cpp:171-179). camera_to_world is
    * M_s->cam^T (SPEC §1) with translation 0; raster_to_camera stays zero, because the smallpaint
@@ -66,7 +68,9 @@ class PainterlyCamera {
                       int new_height,
                       const double new_raster_to_camera[16],
                       const double new_camera_to_world[12],
-                      PainterlyCameraFit new_fit);
+                      PainterlyCameraFit new_fit,
+                      double new_clip_start = 0.0,
+                      double new_clip_end = 1.0e30);
 
   /* Fills the kernel camera and converts the integrator's `jitter` (a fraction of the fitted image
    * side, SPEC §7) into the units of the camera type:

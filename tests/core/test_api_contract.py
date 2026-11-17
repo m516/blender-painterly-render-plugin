@@ -267,6 +267,39 @@ def test_set_camera_perspective_projects_through_the_camera_origin() -> None:
     assert not np.array_equal(expected, orthographic)
 
 
+def test_set_camera_clip_is_validated_and_defaults_to_no_clip() -> None:
+    """SPEC §7 (R8): the clip is (clip_start, clip_end) with 0 <= clip_start < clip_end, else a
+    ValueError; a call without it clips nothing, so the default render is unchanged."""
+    scene = _painterly.Scene()
+    for clip in [(-0.1, 1.0), (1.0, 1.0), (2.0, 1.0), (float("nan"), 1.0)]:
+        with pytest.raises(ValueError):
+            scene.set_camera_perspective(
+                EFFECT_SIDE,
+                EFFECT_SIDE,
+                _raster_to_camera(EFFECT_SIDE),
+                np.eye(3, 4, dtype=np.float64),
+                "horizontal",
+                clip=clip,
+            )
+        with pytest.raises(ValueError):
+            scene.set_camera_orthographic(
+                EFFECT_SIDE,
+                EFFECT_SIDE,
+                _raster_to_camera(EFFECT_SIDE),
+                np.eye(3, 4, dtype=np.float64),
+                "horizontal",
+                clip=clip,
+            )
+    scene.set_camera_perspective(
+        EFFECT_SIDE,
+        EFFECT_SIDE,
+        _raster_to_camera(EFFECT_SIDE),
+        np.eye(3, 4, dtype=np.float64),
+        "horizontal",
+        clip=(0.0, 1.0e30),
+    )
+
+
 def test_set_camera_perspective_uses_camera_to_world() -> None:
     """camera_to_world's translation moves the camera and the image with it.
 
