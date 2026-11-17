@@ -3,6 +3,7 @@
 
 #include "painterly/scene/device_scene.h"
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -15,6 +16,7 @@
 #include "scene/image.h"
 #include "scene/scene.h"
 #include "util/transform.h"
+#include "util/types_normal.h"
 #include "util/types_uint3.h"
 
 CCL_NAMESPACE_BEGIN
@@ -46,6 +48,16 @@ void painterly_euler_rotation(const float3 euler, double out[9])
   out[6] = double(t.z.x);
   out[7] = double(t.z.y);
   out[8] = double(t.z.z);
+}
+
+/* A smooth mesh's corner normal as the kernel sees it. Cycles stores each corner normal packed
+ * (packed_normal: an octahedral encoding, 16 bits per axis, written at
+ * blender/mesh.cpp:755-767) and decodes it in the kernel (util/types_normal.h:26-40). Painterly
+ * does the same round trip at device update, so the shading normal of the SVM and the bounce
+ * equals Cycles'. */
+float3 painterly_packed_corner_normal(const float *n)
+{
+  return packed_normal(make_float3(n[0], n[1], n[2])).decode();
 }
 
 }  // namespace
@@ -319,8 +331,23 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
       const size_t block = size_t(num_tris) * size_t(PAINTERLY_TRIANGLE_CORNERS) *
                            size_t(PAINTERLY_POINT_FLOATS);
       if (mesh.has_corner_normals()) {
-        new_tri_corner_normals.insert(
-            new_tri_corner_normals.end(), mesh.corner_normals.begin(), mesh.corner_normals.end());
+        const size_t per_tri = size_t(PAINTERLY_TRIANGLE_CORNERS) * size_t(PAINTERLY_POINT_FLOATS);
+        for (size_t t = 0; t < mesh.corner_normals.size(); t += per_tri) {
+          const float *corners = &mesh.corner_normals[t];
+          /* Cycles packs a smooth triangle's normals only; a flat one keeps the geometric normal
+           * exactly (primitive.h:69-75). Painterly has no smooth flag in its contract, so a
+           * triangle whose three corner normals are bitwise equal is taken as flat. */
+          const bool flat = std::equal(corners, corners + 3, corners + 3) &&
+                            std::equal(corners, corners + 3, corners + 6);
+          for (size_t c = 0; c < size_t(PAINTERLY_TRIANGLE_CORNERS); c++) {
+            const float *n = corners + c * size_t(PAINTERLY_POINT_FLOATS);
+            const float3 out = flat ? make_float3(n[0], n[1], n[2]) :
+                                      painterly_packed_corner_normal(n);
+            new_tri_corner_normals.push_back(out.x);
+            new_tri_corner_normals.push_back(out.y);
+            new_tri_corner_normals.push_back(out.z);
+          }
+        }
       }
       else {
         new_tri_corner_normals.insert(new_tri_corner_normals.end(), block, 0.0f);

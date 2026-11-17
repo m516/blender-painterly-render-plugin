@@ -190,3 +190,21 @@ def test_the_object_info_location_matches_cycles(tmp_path: Path) -> None:
 def test_the_camera_data_view_distance_matches_cycles(tmp_path: Path) -> None:
     """Camera Data's View Distance, scaled by 1/8, meets the rule."""
     _render_and_decide(tmp_path, "camera_view_distance")
+
+
+@pytest.mark.slow
+def test_the_smooth_sphere_fresnel_matches_cycles(tmp_path: Path) -> None:
+    """Fresnel's Fac on the smooth sphere (N varies over the frame, R4 packing) meets the rule."""
+    _render_and_decide(tmp_path, "smooth_sphere_fresnel")
+
+
+@pytest.mark.slow
+def test_the_smooth_sphere_layer_weight_fresnel_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Fresnel output on the smooth sphere meets the rule."""
+    _render_and_decide(tmp_path, "smooth_sphere_layer_weight_fresnel")
+
+
+@pytest.mark.slow
+def test_the_smooth_sphere_layer_weight_facing_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Facing on the smooth sphere (powf branch, Blend 0.3) meets the rule."""
+    _render_and_decide(tmp_path, "smooth_sphere_layer_weight_facing")
