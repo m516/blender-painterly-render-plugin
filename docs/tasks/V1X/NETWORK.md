@@ -31,6 +31,7 @@ Conventions:
 | exp018 | R9.1: experiment 018, centred references, the band re-measured with `measure_levers` | none | running | worktree `t-exp018` |
 | meshbake | R9.2: a single-user mesh's transform baked into world-space vertices in Cycles' `transform_point` order | none | running | worktree `t-meshbake` |
 | packed | R4: Cycles' `packed_normal` encoding of smooth-mesh normals at device update | none | running | worktree `t-packed` |
+| smoothflag | R4 follow-up: a per-triangle smooth flag (smooth planes packed, flat triangles use `Ng`) | steward: binding-2, packed | blocked | `SMOOTHFLAG-per-triangle-smooth.md` |
 | llmrss | Local-LLM runner peak-RSS statistic | none | running | coordinator |
 | cards | This wave: rulings, SPEC and binding proposals, cards, this table | none | done at this commit | this branch (`task/cards`) |
 | svmp | R9.3: the SVM's P from (u, v) by `triangle_point_from_uv` | meshbake | blocked | worktree `t-svmp` ready |
@@ -40,6 +41,7 @@ Conventions:
 | steward-spec-7 | Opus applies S7-1 and S7-2 (SPEC §7 camera clip and deferred film alpha: R8, D7) | cards | blocked | same file |
 | steward-spec-8 | Opus applies S8-1 (SPEC §8 `transparent_max_depth`: D5) | cards | blocked | same file |
 | steward-binding | Opus applies binding revision 1 (`_painterly.pyi` and the `python.cpp` stubs: R10, R6, R8, Vector Curves) | cards | blocked | `docs/proposals/binding-revision-1.md` |
+| steward-binding-2 | Opus applies binding revision 2 (`_painterly.pyi` `add_mesh(tri_smooth=None)` and the `python.cpp` stub) | cards | blocked | `docs/proposals/binding-revision-2.md` |
 | lobenormal | R1: each lobe carries its closure's shading normal (both modes) | steward: SPEC §6 | blocked | `LOBENORMAL-lobe-shading-normal.md` |
 | backface | R3: the SVM sees Cycles' back-face convention | steward: SPEC §6 | blocked | `BACKFACE-cycles-back-face-convention.md` |
 | lightpath | R2: the Light Path node and the path state of a node graph | steward: SPEC §6 | blocked | `LIGHTPATH-path-state.md` |
