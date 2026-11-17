@@ -15,9 +15,10 @@
  *   (kernel/closure/alloc.h:96-118) and no PATH_RAY_TERMINATE limits them
  *   (kernel/closure/bsdf_transparent.h:43-48);
  * - ShaderData prepared as surface_shader_eval() prepares it (num_closure 0, num_closure_left
- *   kernel_data.max_closures, lcg_state 0), and SD_BACKFACING clear: the glass lobe decides
- *   inside and outside itself (SPEC §6), so its IOR must be the authored one that Cycles inverts
- *   on back faces (kernel/svm/closure.h:761, 816);
+ *   kernel_data.max_closures, lcg_state 0). SD_BACKFACING is set on a triangle back face, as in
+ *   Cycles (shader_data.h); the SVM then inverts a glass closure's IOR on a back face
+ *   (kernel/svm/closure.h:760, 816), and the collector undoes that inversion for the glass lobe,
+ *   which decides inside and outside itself and wants the authored IOR (SPEC §6);
  * - the collector reads the ShaderData that svm_eval_nodes() wrote, never a copy: a microfacet
  *   closure's Fresnel payload is a pointer into that object's closure array
  *   (kernel/closure/alloc.h:34-53). */
@@ -151,6 +152,24 @@ ccl_device_inline double3 painterly_svm_lobe_weight(const Spectrum weight, const
                       double(weight.z) * double(color.z));
 }
 
+/* The authored IOR behind a back-face glass IOR. The SVM stores 1.0f / ior on a back face
+ * (kernel/svm/closure.h:400, :816), a float. This returns the authored float exactly whenever
+ * 1.0f / c is injective at that value, and otherwise the nearest float. The candidates are the
+ * rounded quotient r and its neighbours one float ulp either side (IORs are positive and finite,
+ * so the bit adjustment steps one ulp); the first with (1.0f / c) == stored wins. */
+ccl_device_inline double painterly_svm_authored_ior(const float stored)
+{
+  const float r = float(1.0 / double(stored));
+  const float candidates[3] = {
+      r, __uint_as_float(__float_as_uint(r) - 1u), __uint_as_float(__float_as_uint(r) + 1u)};
+  for (int i = 0; i < 3; i++) {
+    if ((1.0f / candidates[i]) == stored) {
+      return double(candidates[i]);
+    }
+  }
+  return double(r);
+}
+
 /* Maps the closures of `sd` to `material` (see the policy above):
  * - each closure in sd->closure[0, num_closure), in order. CLOSURE_NONE_ID slots are skipped:
  *   Cycles leaves them when a setup moves the weight elsewhere or gives up
@@ -191,7 +210,12 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
     if (kind == LOBE_GLASS) {
       const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
       lobe->weight = painterly_svm_lobe_weight(sc->weight, painterly_svm_transmission_color(bsdf));
-      lobe->ior = double(bsdf->ior);
+      /* The SVM stored a float 1/ior on a back face (kernel/svm/closure.h:816). The helper
+       * returns the authored float exactly whenever 1/ior is injective at that value, and
+       * otherwise the nearest float. 1.0/double(stored) alone gives 1.4999999552965178 for the
+       * authored 1.5, which broke the bit-for-bit node/constant parity of the reference scene. */
+      lobe->ior = (sd->flag & SD_BACKFACING) ? painterly_svm_authored_ior(bsdf->ior) :
+                                               double(bsdf->ior);
     }
     else if (kind == LOBE_MIRROR && CLOSURE_IS_BSDF_MICROFACET(sc->type)) {
       const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;

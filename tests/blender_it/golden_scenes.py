@@ -384,6 +384,14 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     ),
     "view_vector": _batch_builder("golden_batch_18_scenes.py", "view_vector_scene"),
     "view_z_depth": _batch_builder("golden_batch_18_scenes.py", "view_z_depth_scene"),
+    # V1X-BACKFACE: the back-face variants of two SVM scenes above (winding reversed). The Fresnel
+    # back face misses the band (golden_batch_18_scenes.py's docstring, "Golden gaps").
+    "layer_weight_fresnel_back_face": _batch_builder(
+        "golden_batch_18_scenes.py", "layer_weight_fresnel_back_face_scene"
+    ),
+    "layer_weight_facing_back_face": _batch_builder(
+        "golden_batch_18_scenes.py", "layer_weight_facing_back_face_scene"
+    ),
     # Batch 19 (V1X-N19): golden_batch_19_scenes.py. Only the scenes that meet the band are
     # registered; the misses are in that module's docstring (the golden gaps).
     "displacement_object": _batch_builder("golden_batch_19_scenes.py", "displacement_object_scene"),

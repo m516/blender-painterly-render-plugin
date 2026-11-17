@@ -148,12 +148,14 @@ TEST_CASE("painterly svm shader data: a triangle hit carries the mesh's own data
   CHECK(sd.wi.z == 1.0f);
   CHECK(sd.ray_length == 4.0f);
 
-  /* The normal: unflipped and unsmoothed, so N = Ng = normalize(Ng). */
+  /* The normal: unsmoothed, so N = normalize(Ng) before the back-face test. The ray comes from
+   * the +z side, wi = (0, 0, 1), and Ng = (0, 0, -1): dot(Ng, wi) = -1 < 0, a back face. Cycles'
+   * convention (kernel/geom/shader_data.h:116-121) negates N and Ng, so both are (0, 0, 1). */
   const double3 N = normalize(isect.Ng);
-  CHECK(sd.N.x == float(N.x));
-  CHECK(sd.N.y == float(N.y));
-  CHECK(sd.N.z == float(N.z));
-  CHECK(sd.N.z == -1.0f);
+  CHECK(sd.N.x == float(-N.x));
+  CHECK(sd.N.y == float(-N.y));
+  CHECK(sd.N.z == float(-N.z));
+  CHECK(sd.N.z == 1.0f);
   CHECK(sd.Ng.x == sd.N.x);
   CHECK(sd.Ng.y == sd.N.y);
   CHECK(sd.Ng.z == sd.N.z);
@@ -168,8 +170,7 @@ TEST_CASE("painterly svm shader data: a triangle hit carries the mesh's own data
 
   /* surface_shader_eval()'s preparation (kernel/svm/collect.h:11-23). */
   CHECK(sd.shader == 0);
-  CHECK(sd.flag == SD_BSDF);
-  CHECK((sd.flag & SD_BACKFACING) == 0);
+  CHECK(sd.flag == (SD_BSDF | SD_BACKFACING));
   CHECK(sd.num_closure == 0);
   CHECK(sd.num_closure_left == MAX_CLOSURE);
   CHECK(sd.lcg_state == 0);

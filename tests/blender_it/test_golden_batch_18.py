@@ -220,3 +220,15 @@ def test_the_smooth_sphere_layer_weight_fresnel_matches_cycles(tmp_path: Path) -
 def test_the_smooth_sphere_layer_weight_facing_matches_cycles(tmp_path: Path) -> None:
     """Layer Weight's Facing on the smooth sphere (powf branch, Blend 0.3) meets the rule."""
     _render_and_decide(tmp_path, "smooth_sphere_layer_weight_facing")
+
+
+@pytest.mark.slow
+def test_the_layer_weight_fresnel_back_face_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Fresnel seen from the back of the plane meets the rule."""
+    _render_and_decide(tmp_path, "layer_weight_fresnel_back_face")
+
+
+@pytest.mark.slow
+def test_the_layer_weight_facing_back_face_matches_cycles(tmp_path: Path) -> None:
+    """Layer Weight's Facing seen from the back of the plane meets the rule."""
+    _render_and_decide(tmp_path, "layer_weight_facing_back_face")
