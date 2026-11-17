@@ -205,6 +205,20 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
   material->num_lobes = 0;
   material->num_dropped = 0;
   material->holdout = (sd->flag & SD_HOLDOUT) != 0;
+  /* A volume-only shader is a volume boundary (SPEC §6, D6, "Blender extras"): Cycles marks it
+   * SD_HAS_ONLY_VOLUME when a Volume is connected and no Surface is (scene/shader.cpp:656-658),
+   * and then skips the surface shader and passes the ray on
+   * (kernel/integrator/shade_surface.h:779, :637-648). Its closures are not read. One transparent
+   * lobe of weight 1 draws no K. */
+  if (sd->flag & SD_HAS_ONLY_VOLUME) {
+    material->lobes[0].kind = LOBE_TRANSPARENT;
+    material->lobes[0].weight = make_double3(1.0);
+    material->lobes[0].ior = 0.0;
+    material->num_lobes = 1;
+    material->emission = make_double3(0.0);
+    return;
+  }
+
   material->emission = (sd->flag & SD_EMISSION) ?
                            make_double3(double(sd->closure_emission_background.x),
                                         double(sd->closure_emission_background.y),

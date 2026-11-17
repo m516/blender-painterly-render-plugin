@@ -167,8 +167,8 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     and Camera Data), batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement), and
     batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
     Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
-    Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), and V1X-HOLDOUT's one (Holdout;
-    the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES).
+    Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), and V1X-HOLDOUT's one
+    (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,

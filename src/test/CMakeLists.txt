@@ -125,6 +125,9 @@ target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
 # T6.7: closure SVM nodes, the BSDF lookup tables and the painterly closure collector (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_closures.cpp)
 
+# V1X-VOLUMEPASS (D6): a volume-only shader is one transparent lobe (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_volume_only.cpp)
+
 # M6b N11: the lobe lists of the seven BSDF and emission nodes of batch 11 (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_11.cpp)
 
