@@ -1,0 +1,30 @@
+{
+ "diffuse_AUTO": {
+  "shader": "diffuse_white",
+  "r": 0.25,
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   1.0
+  ],
+  "plate_sampling": "AUTO",
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "diffuse_NONE": {
+  "shader": "diffuse_white",
+  "r": 0.25,
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   1.0
+  ],
+  "plate_sampling": "NONE",
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ }
+}

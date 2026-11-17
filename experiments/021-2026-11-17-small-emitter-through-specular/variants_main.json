@@ -1,0 +1,533 @@
+{
+ "lobes_default__metal_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.1
+ },
+ "lobes_default__metal_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.25
+ },
+ "lobes_default__metal_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.5
+ },
+ "lobes_default__glossy_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.1
+ },
+ "lobes_default__glossy_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25
+ },
+ "lobes_default__glossy_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.5
+ },
+ "lobes_default__glass_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.1
+ },
+ "lobes_default__glass_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25
+ },
+ "lobes_default__glass_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.5
+ },
+ "lobes_default__rough_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.1
+ },
+ "lobes_default__rough_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.25
+ },
+ "lobes_default__rough_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.5
+ },
+ "lobes_box__metal_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__metal_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__metal_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glossy_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glossy_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glossy_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glass_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glass_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glass_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__rough_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__rough_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__rough_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "shading_default__smooth": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "smooth": true
+ },
+ "shading_default__flat": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "smooth": false
+ },
+ "shading_box__smooth": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "smooth": true,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "shading_box__flat": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "smooth": false,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "dose__jit_0.00000": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "dose__jit_0.00071": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0007142857142857143,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "dose__jit_0.00063": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.000625,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "dose__jit_0.00125": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.00125,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "dose__jit_0.00250": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "dose__jit_0.00500": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.005,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter__AUTO_down": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "plate_sampling": "AUTO",
+  "plate_down": true,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter__AUTO_up": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "plate_sampling": "AUTO",
+  "plate_down": false,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter__NONE_down": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "plate_sampling": "NONE",
+  "plate_down": true,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter__NONE_up": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "plate_sampling": "NONE",
+  "plate_down": false,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter_size__plate_0.1": {
+  "plate_size": 0.1,
+  "plate_pos": [
+   0.8,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter_size__plate_0.5": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter_size__plate_1.0": {
+  "plate_size": 1.0,
+  "plate_pos": [
+   1.25,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter_floor__glossy_floor": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "floor": "emissive",
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "emitter_floor__glass_floor": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "floor": "emissive",
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ }
+}

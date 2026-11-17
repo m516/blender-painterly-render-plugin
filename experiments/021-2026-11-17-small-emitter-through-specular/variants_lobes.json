@@ -1,0 +1,278 @@
+{
+ "lobes_default__metal_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.1
+ },
+ "lobes_default__metal_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.25
+ },
+ "lobes_default__metal_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.5
+ },
+ "lobes_default__glossy_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.1
+ },
+ "lobes_default__glossy_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25
+ },
+ "lobes_default__glossy_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.5
+ },
+ "lobes_default__glass_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.1
+ },
+ "lobes_default__glass_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25
+ },
+ "lobes_default__glass_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.5
+ },
+ "lobes_default__rough_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.1
+ },
+ "lobes_default__rough_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.25
+ },
+ "lobes_default__rough_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.5
+ },
+ "lobes_box__metal_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__metal_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__metal_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "metal",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glossy_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glossy_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glossy_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glossy",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glass_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glass_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__glass_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "glass",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__rough_r10": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.1,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__rough_r25": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.25,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ },
+ "lobes_box__rough_r50": {
+  "plate_size": 0.5,
+  "plate_pos": [
+   1.0,
+   0.0,
+   3.0
+  ],
+  "shader": "rough",
+  "r": 0.5,
+  "jitter": 0.0025,
+  "cfilter": "BOX",
+  "cwidth": 1.0
+ }
+}
