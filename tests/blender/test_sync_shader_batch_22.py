@@ -209,5 +209,7 @@ def test_each_warning_text_is_its_own_dropped_node_text() -> None:
     node = tree.nodes.new("ShaderNodeSqueeze")
     node.name = "Squeeze"
     (message,) = eevee_only_messages(flatten_tree(tree))
-    assert CYCLES_DROPPED_NODES["ShaderNodeSqueeze"] in message
+    text = CYCLES_DROPPED_NODES["ShaderNodeSqueeze"]
+    assert text
+    assert message == f"Painterly: the node 'Squeeze' (ShaderNodeSqueeze) is {text}"
     assert "EEVEE-only" not in message
