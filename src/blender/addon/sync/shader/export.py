@@ -8,7 +8,8 @@
 
 - a node is exported as ``(Cycles type name, parameters, linkable input defaults)``: the parameters
   come from the row's getter, and each unlinked, available, non-closure input whose socket has a
-  Cycles name gives one default (``shader.cpp:1461-1478``);
+  Cycles name gives one default (``shader.cpp:1461-1478``); a row with a ``cycles_class`` getter
+  (Mix, Map Range: N16b) gives the type and appends that class's internal defaults;
 - the output node (a row of Cycles type ``output``) is not a node: Cycles exports only *the* output
   and gives every other output node ``nullptr`` (``shader.cpp:1180``, ``:1196-1200``,
   ``:1451-1453``), so its links are dropped (``:1510-1521``);
@@ -93,7 +94,13 @@ def _node_spec(flat_node) -> NodeSpec:
         value = _default_of(socket)
         if value is not None:
             defaults[name] = value
-    return row.cycles_type, parameters, defaults
+    if row.cycles_class is None:
+        return row.cycles_type, parameters, defaults
+    # N16b: a node whose Cycles class depends on its settings (Mix, Map Range; shader.cpp:467-493,
+    # :518-532) takes the class's type, and the class's internal defaults follow the socket ones.
+    picked = row.cycles_class(flat_node.node)
+    defaults.update(picked.internal_defaults)
+    return picked.cycles_type, parameters, defaults
 
 
 def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:

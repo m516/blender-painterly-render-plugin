@@ -6,27 +6,28 @@ Rule 1: :data:`NODE_TABLE` maps a Blender node's ``bl_idname`` to a :class:`Node
 the Cycles type name (``NodeType::add``'s first argument, e.g. ``"emission"``, which is a Cycles
 type name and not a Blender idname: BRIEF.md:52-55), the Cycles UI names of the node's linkable
 inputs and outputs, and the getter that reads the node's parameters from Blender's RNA. Each row is
-transcribed from the vendored node definition named beside it. The table holds B8's four rows,
-batch 1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB
-Curves), batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image
-Texture), batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and
-Transparent BSDFs; Emission is B8's row) and batch 12's three (N12: Mix Shader, Add Shader and
-Background) and batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast,
-Hue/Saturation, Separate and Combine Color, Separate and Combine XYZ). A node outside them has no
-row and :func:`export_graph` reports it. Mix and Map Range are not rows: their Cycles class depends
-on the node's ``data_type`` (and Mix's ``factor_mode``, shader.cpp:467-493, :518-532), while
-``export._node_spec`` takes the type from the row alone (``row.cycles_type``, export.py:84-96), and
-export.py is outside batch 16's paths (N16 report).
+transcribed from the vendored node definition named beside it. The table holds B8's four rows, batch
+1's four (N1: Value, RGB, Math and Vector Math), batch 5's two (N5: Color Ramp and RGB Curves),
+batch 6's one (N6: Mapping; Texture Coordinate is B8's row), batch 10's one (N10: Image Texture),
+batch 11's six (N11: the Principled, Diffuse, Glossy, Glass, Refraction and Transparent BSDFs;
+Emission is B8's row), batch 12's three (N12: Mix Shader, Add Shader and Background), batch 16's
+nine (N16: Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Color,
+Separate and Combine XYZ) and batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB). A
+node outside them has no row and :func:`export_graph` reports it. Mix's and Map Range's Cycles class
+depends on the node's settings (shader.cpp:467-493, :518-532): their rows carry a ``cycles_class``
+getter, which :mod:`export` uses in place of ``cycles_type`` (N16b's one export change), and
+``cycles_type`` is then the class of Blender's default settings.
 
 Rule 2: :func:`input_candidates` and :func:`output_candidates` are Cycles' socket-name ladders
 (``intern/cycles/blender/shader.cpp:1212-1281`` and ``:1283-1323``). :func:`socket_name` returns the
 first candidate that the row names.
 
 Rule 3: :func:`enum_name` turns an RNA enum identifier (a Math or Vector Math ``operation``, a
-BSDF's ``distribution``, Principled's ``subsurface_method``, a Clamp ``clamp_type`` or a Separate or
-Combine Color ``mode``) into Cycles' ``NodeEnum`` name: the lowercase of the identifier, except the
-four entries of :data:`ENUM_ALIASES`. Every BSDF identifier of bpy 5.2.2 lowercases onto its Cycles
-name, so the BSDF rows need no alias (batch 11's test pins it); batch 16's enums do too.
+BSDF's ``distribution``, Principled's ``subsurface_method``, a Clamp ``clamp_type``, a Separate or
+Combine Color ``mode``, a Mix ``blend_type`` or a Map Range ``interpolation_type``) into Cycles'
+``NodeEnum`` name: the lowercase of the identifier, except the four entries of :data:`ENUM_ALIASES`.
+Every BSDF identifier of bpy 5.2.2 lowercases onto its Cycles name, so the BSDF rows need no alias
+(batch 11's test pins it); batch 16's and 16b's enums do too.
 
 No value here is a tunable: every entry is a Cycles or Blender definition. Nothing is exported by
 this module; :mod:`export` uses it.
@@ -36,7 +37,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final, Literal, NamedTuple
 
 import bpy
 
@@ -105,6 +106,21 @@ class PainterlyUnknownNode(Exception):
         self.idname = idname
 
 
+class CyclesClass(NamedTuple):
+    """The Cycles class a node's settings pick (N16b), as a row's ``cycles_class`` returns it.
+
+    Attributes:
+        cycles_type: ``NodeType::add``'s name of the picked class, e.g. ``"mix_color"``.
+        internal_defaults: values of linkable Cycles inputs that Blender keeps as node properties,
+            not sockets, by Cycles UI name; :mod:`export` appends them to the node's defaults.
+            Only Map Range's ``Clamp`` (a ``SOCKET_IN_BOOLEAN``, MapRangeNode.inc) is one: B6
+            refuses a linkable input as a parameter (python.cpp:1007-1010).
+    """
+
+    cycles_type: str
+    internal_defaults: Mapping[str, object]
+
+
 @dataclass(frozen=True)
 class NodeRow:
     """One row of the table: a Cycles node type and its socket names.
@@ -115,12 +131,17 @@ class NodeRow:
         outputs: the Cycles UI names of the outputs, in Cycles' order.
         parameters: reads the node's parameters from Blender's RNA, keyed by Cycles member name,
             or ``None`` for a node with no parameter a caller must set.
+        cycles_class: for a node whose Cycles class depends on its settings, reads that class
+            from Blender's RNA; ``None`` (every other row) exports ``cycles_type``. The row's
+            ``inputs`` and ``outputs`` are then the union of the classes' sockets: only available
+            sockets are exported (export.py, flatten.py), and each class has its own.
     """
 
     cycles_type: str
     inputs: tuple[str, ...] = ()
     outputs: tuple[str, ...] = ()
     parameters: Callable[[bpy.types.Node], dict[str, object]] | None = None
+    cycles_class: Callable[[bpy.types.Node], CyclesClass] | None = None
 
 
 def _texture_coordinate_parameters(node: bpy.types.Node) -> dict[str, object]:
@@ -374,6 +395,133 @@ def _color_mode_parameters(node: bpy.types.Node) -> dict[str, object]:
     return {"color_type": enum_name(node.mode)}
 
 
+# The Cycles type names of the Mix classes (MixFloatNode.inc:3, MixVectorNode.inc:3,
+# MixVectorNonUniformNode.inc:3, MixColorNode.inc:3) and the Blender settings that pick them
+# (shader.cpp:467-493): VECTOR with UNIFORM or NON_UNIFORM, RGBA, and anything else (FLOAT,
+# ROTATION) is the float class (the `else`, :487-491).
+MIX_FLOAT: Final = "mix_float"
+MIX_VECTOR: Final = "mix_vector"
+MIX_VECTOR_NON_UNIFORM: Final = "mix_vector_non_uniform"
+MIX_COLOR: Final = "mix_color"
+_MIX_VECTOR_DATA_TYPE: Final = "VECTOR"
+_MIX_COLOR_DATA_TYPE: Final = "RGBA"
+_MIX_UNIFORM_FACTOR: Final = "UNIFORM"
+
+
+def _mix_class(node: bpy.types.Node) -> CyclesClass:
+    """The Cycles class of a Mix node (shader.cpp:467-493); Mix sets no internal default.
+
+    Args:
+        node: a ``ShaderNodeMix``.
+
+    Returns:
+        ``mix_vector`` or ``mix_vector_non_uniform`` for ``data_type`` VECTOR by ``factor_mode``,
+        ``mix_color`` for RGBA, ``mix_float`` otherwise.
+    """
+    if node.data_type == _MIX_VECTOR_DATA_TYPE:
+        if node.factor_mode == _MIX_UNIFORM_FACTOR:
+            return CyclesClass(MIX_VECTOR, {})
+        return CyclesClass(MIX_VECTOR_NON_UNIFORM, {})
+    if node.data_type == _MIX_COLOR_DATA_TYPE:
+        return CyclesClass(MIX_COLOR, {})
+    return CyclesClass(MIX_FLOAT, {})
+
+
+def _mix_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """The members upstream sets on the picked Mix class (shader.cpp:470-490).
+
+    ``use_clamp`` is ``clamp_factor`` in every class; the colour class also takes ``blend_type`` (a
+    NodeEnum name, MixColorNode.inc:6-25) and ``use_clamp_result`` from ``clamp_result``.
+
+    Args:
+        node: a ``ShaderNodeMix``.
+
+    Returns:
+        ``{"use_clamp": bool}``, plus ``blend_type`` and ``use_clamp_result`` for ``mix_color``.
+    """
+    parameters: dict[str, object] = {"use_clamp": bool(node.clamp_factor)}
+    if _mix_class(node).cycles_type == MIX_COLOR:
+        parameters["blend_type"] = enum_name(node.blend_type)
+        parameters["use_clamp_result"] = bool(node.clamp_result)
+    return parameters
+
+
+# The Cycles type names of the Map Range classes (MapRangeNode.inc:3, VectorMapRangeNode.inc:3)
+# and the setting that picks the vector one (CD_PROP_FLOAT3, RNA FLOAT_VECTOR; shader.cpp:520).
+MAP_RANGE: Final = "map_range"
+VECTOR_MAP_RANGE: Final = "vector_map_range"
+_MAP_RANGE_VECTOR_DATA_TYPE: Final = "FLOAT_VECTOR"
+# MapRangeNode's `clamp` is the linkable input "Clamp" (MapRangeNode.inc, SOCKET_IN_BOOLEAN).
+MAP_RANGE_CLAMP_INPUT: Final = "Clamp"
+
+
+def _map_range_class(node: bpy.types.Node) -> CyclesClass:
+    """The Cycles class of a Map Range node (shader.cpp:518-532).
+
+    The float class's ``clamp`` is a linkable input that Blender keeps as the node's ``clamp``
+    property (``set_clamp(storage.clamp)``, :528), so it is an internal default; the vector class's
+    ``use_clamp`` is a plain parameter (:522).
+
+    Args:
+        node: a ``ShaderNodeMapRange``.
+
+    Returns:
+        ``vector_map_range`` with no internal default for FLOAT_VECTOR, else ``map_range`` with
+        ``{"Clamp": bool}``.
+    """
+    if node.data_type == _MAP_RANGE_VECTOR_DATA_TYPE:
+        return CyclesClass(VECTOR_MAP_RANGE, {})
+    return CyclesClass(MAP_RANGE, {MAP_RANGE_CLAMP_INPUT: bool(node.clamp)})
+
+
+def _map_range_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `range_type` (a NodeEnum name of ``interpolation_type``), and the vector class's
+    `use_clamp` (shader.cpp:521-522, :529).
+
+    Args:
+        node: a ``ShaderNodeMapRange``.
+
+    Returns:
+        ``{"range_type": str}``, plus ``use_clamp`` for ``vector_map_range``.
+    """
+    parameters: dict[str, object] = {"range_type": enum_name(node.interpolation_type)}
+    if _map_range_class(node).cycles_type == VECTOR_MAP_RANGE:
+        parameters["use_clamp"] = bool(node.clamp)
+    return parameters
+
+
+def _mix_rgb_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `mix_type` and `use_clamp` of the legacy Mix RGB (shader.cpp:461-466).
+
+    Args:
+        node: a ``ShaderNodeMixRGB``; ``blend_type`` is ``custom1`` and ``use_clamp`` the
+            ``SHD_MIXRGB_CLAMP`` bit of ``custom2``.
+
+    Returns:
+        ``{"mix_type": str, "use_clamp": bool}``.
+    """
+    return {"mix_type": enum_name(node.blend_type), "use_clamp": bool(node.use_clamp)}
+
+
+# The inputs of the two Map Range classes, in file order: MapRangeNode.inc's six float inputs
+# (its seventh, `Clamp`, is the internal default above, Blender having no socket for it) and
+# VectorMapRangeNode.inc's six vector inputs. Blender's identifiers are these names.
+MAP_RANGE_INPUTS: Final[tuple[str, ...]] = (
+    "Value",
+    "From Min",
+    "From Max",
+    "To Min",
+    "To Max",
+    "Steps",
+    "Vector",
+    "From_Min_FLOAT3",
+    "From_Max_FLOAT3",
+    "To_Min_FLOAT3",
+    "To_Max_FLOAT3",
+    "Steps_FLOAT3",
+)
+
+
 # The 31 linkable inputs of PrincipledBsdfNode.inc:21-60, in file order: the file's 32 SOCKET_IN_
 # lines less the internal SurfaceMixWeight (:62).
 PRINCIPLED_INPUTS: Final[tuple[str, ...]] = (
@@ -585,6 +733,22 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeSeparateXYZ": NodeRow("separate_xyz", ("Vector",), ("X", "Y", "Z")),
     # CombineXYZNode.inc:3-12. Three float inputs and one vector output; no parameter.
     "ShaderNodeCombineXYZ": NodeRow("combine_xyz", ("X", "Y", "Z"), ("Vector",)),
+    # Mix{Float,Vector,VectorNonUniform,Color}Node.inc: every class has `Factor`, `A`, `B` and
+    # `Result`, which Blender's `Factor_*`, `A_*`, `B_*` and `Result_*` reach through the MIX_*
+    # renames of the ladders (shader.cpp:1212-1323). `_mix_class` picks the class.
+    "ShaderNodeMix": NodeRow(
+        MIX_FLOAT, ("Factor", "A", "B"), ("Result",), _mix_parameters, _mix_class
+    ),
+    # MapRangeNode.inc and VectorMapRangeNode.inc: the union of their inputs (MAP_RANGE_INPUTS) and
+    # their outputs, `Result` (float) and `Vector` (vector). `_map_range_class` picks the class.
+    "ShaderNodeMapRange": NodeRow(
+        MAP_RANGE, MAP_RANGE_INPUTS, ("Result", "Vector"), _map_range_parameters, _map_range_class
+    ),
+    # MixNode.inc:3-24 (the legacy Mix RGB, still registered in bpy 5.2.2): `Fac`, `Color1`,
+    # `Color2`, output `Color`; `mix_type` and `use_clamp` are parameters.
+    "ShaderNodeMixRGB": NodeRow(
+        "mix", ("Fac", "Color1", "Color2"), ("Color",), _mix_rgb_parameters
+    ),
 }
 
 

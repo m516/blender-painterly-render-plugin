@@ -13,7 +13,7 @@ before, which the existing export tests, unchanged, prove. Everything else follo
 | `ShaderNodeMix` | `data_type` VECTOR, `factor_mode` UNIFORM | `MixVectorNode` (`mix_vector`) | `use_clamp` = `clamp_factor` | `:468-473` |
 | `ShaderNodeMix` | `data_type` VECTOR, `factor_mode` NON_UNIFORM | `MixVectorNonUniformNode` (`mix_vector_non_uniform`) | `use_clamp` = `clamp_factor` | `:474-478` |
 | `ShaderNodeMix` | `data_type` RGBA | `MixColorNode` (`mix_color`) | `blend_type`, `use_clamp` = `clamp_factor`, `use_clamp_result` = `clamp_result` | `:480-485` |
-| `ShaderNodeMix` | `data_type` FLOAT or ROTATION | `MixFloatNode` (`mix_float`) | `use_clamp` = `clamp_factor` | `:487-491` (the `else`) |
+| `ShaderNodeMix` | `data_type` FLOAT (and ROTATION, which bpy 5.2.2 refuses in a shader tree: "enum ROTATION not found in ('FLOAT', 'VECTOR', 'RGBA')") | `MixFloatNode` (`mix_float`) | `use_clamp` = `clamp_factor` | `:487-491` (the `else`) |
 | `ShaderNodeMapRange` | `data_type` FLOAT_VECTOR (`CD_PROP_FLOAT3`) | `VectorMapRangeNode` (`vector_map_range`) | `use_clamp` = `clamp`, `range_type` = `interpolation_type` | `:520-525` |
 | `ShaderNodeMapRange` | `data_type` FLOAT | `MapRangeNode` (`map_range`) | `clamp` = `clamp`, `range_type` = `interpolation_type` | `:526-531` |
 | `ShaderNodeMixRGB` (legacy, still registered in bpy 5.2.2) | — | `MixNode` (`mix`) | `mix_type` = `blend_type`, `use_clamp` = `use_clamp` | `:461-466` |
@@ -61,6 +61,13 @@ Create: this card; `tests/blender/test_sync_shader_batch_16b.py`; `tests/blender
 `src/blender/addon/sync/shader/export.py` (the one change), `tests/blender/test_sync_shader_node_table.py` (guard),
 `tests/blender_it/golden_scenes.py` (registration); `third_party/cycles/` and `VENDORED.toml` through `vendor_sync.py`
 only.
+
+## Probe findings (bpy 5.2.2)
+
+- `node.inputs[name]` finds only available sockets (a KeyError for Map Range's `Steps` outside STEPPED), so the golden
+  scenes look sockets up by identifier.
+- A fresh Mix stores `Factor_Float` = 1.0 and `Factor_Vector` = (0.5, 0.5, 0.5); a fresh Map Range `clamp` = True.
+- The core's `add_shader` accepts every class's export, legacy `mix` included (MixNode compiles after the vendoring).
 
 ## Tests
 

@@ -285,6 +285,70 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "separate_combine_xyz": _batch_builder(
         "golden_batch_16_scenes.py", "separate_combine_xyz_scene"
     ),
+    # Batch 16b (N16b): golden_batch_16b_scenes.py, loaded by path when its scene is called. The
+    # DODGE, DIVIDE, SATURATION and VALUE colour mixes and the SMOOTHERSTEP vector Map Range are not
+    # registered: they miss the band (V1X-N16b gaps table); their builders stay for EXP-016.
+    "mix_float": _batch_builder("golden_batch_16b_scenes.py", "mix_float_scene"),
+    "mix_float_unclamped_factor": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_float_unclamped_factor_scene"
+    ),
+    "mix_vector": _batch_builder("golden_batch_16b_scenes.py", "mix_vector_scene"),
+    "mix_vector_non_uniform": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_vector_non_uniform_scene"
+    ),
+    "mix_color_mix": _batch_builder("golden_batch_16b_scenes.py", "mix_color_mix_scene"),
+    "mix_color_darken": _batch_builder("golden_batch_16b_scenes.py", "mix_color_darken_scene"),
+    "mix_color_multiply": _batch_builder("golden_batch_16b_scenes.py", "mix_color_multiply_scene"),
+    "mix_color_burn": _batch_builder("golden_batch_16b_scenes.py", "mix_color_burn_scene"),
+    "mix_color_lighten": _batch_builder("golden_batch_16b_scenes.py", "mix_color_lighten_scene"),
+    "mix_color_screen": _batch_builder("golden_batch_16b_scenes.py", "mix_color_screen_scene"),
+    "mix_color_add": _batch_builder("golden_batch_16b_scenes.py", "mix_color_add_scene"),
+    "mix_color_overlay": _batch_builder("golden_batch_16b_scenes.py", "mix_color_overlay_scene"),
+    "mix_color_soft_light": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_color_soft_light_scene"
+    ),
+    "mix_color_linear_light": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_color_linear_light_scene"
+    ),
+    "mix_color_difference": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_color_difference_scene"
+    ),
+    "mix_color_exclusion": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_color_exclusion_scene"
+    ),
+    "mix_color_subtract": _batch_builder("golden_batch_16b_scenes.py", "mix_color_subtract_scene"),
+    "mix_color_hue": _batch_builder("golden_batch_16b_scenes.py", "mix_color_hue_scene"),
+    "mix_color_color": _batch_builder("golden_batch_16b_scenes.py", "mix_color_color_scene"),
+    "mix_color_unclamped_factor": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_color_unclamped_factor_scene"
+    ),
+    "mix_rgb": _batch_builder("golden_batch_16b_scenes.py", "mix_rgb_scene"),
+    "mix_rgb_overlay_clamp": _batch_builder(
+        "golden_batch_16b_scenes.py", "mix_rgb_overlay_clamp_scene"
+    ),
+    "map_range_linear": _batch_builder("golden_batch_16b_scenes.py", "map_range_linear_scene"),
+    "map_range_linear_unclamped": _batch_builder(
+        "golden_batch_16b_scenes.py", "map_range_linear_unclamped_scene"
+    ),
+    "map_range_stepped": _batch_builder("golden_batch_16b_scenes.py", "map_range_stepped_scene"),
+    "map_range_smoothstep": _batch_builder(
+        "golden_batch_16b_scenes.py", "map_range_smoothstep_scene"
+    ),
+    "map_range_smootherstep": _batch_builder(
+        "golden_batch_16b_scenes.py", "map_range_smootherstep_scene"
+    ),
+    "vector_map_range_linear": _batch_builder(
+        "golden_batch_16b_scenes.py", "vector_map_range_linear_scene"
+    ),
+    "vector_map_range_linear_unclamped": _batch_builder(
+        "golden_batch_16b_scenes.py", "vector_map_range_linear_unclamped_scene"
+    ),
+    "vector_map_range_stepped": _batch_builder(
+        "golden_batch_16b_scenes.py", "vector_map_range_stepped_scene"
+    ),
+    "vector_map_range_smoothstep": _batch_builder(
+        "golden_batch_16b_scenes.py", "vector_map_range_smoothstep_scene"
+    ),
 }
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is
