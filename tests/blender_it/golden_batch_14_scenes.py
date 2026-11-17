@@ -3,9 +3,10 @@
 """The scenes of node batch 14: Gradient, Checker, Brick, Magic and Wave (V1X-N14).
 
 Gradient, Checker and Brick have golden scenes (``test_golden_batch_14.py``). Magic and Wave have
-none committed: their Cycles-to-Painterly differences exceed the band (V1X ruling 2), so their
-builders serve only the export tests of ``test_sync_shader_batch_14.py``. Their measurements are in
-the commit's "Golden gaps" table.
+golden scenes only at the quarter Scale (``QUARTER_SCALE``): against Cycles' SSE4.2 kernel
+(experiment 016) those three meet the band, and the other Scales of the gap table do not. At Scale 4
+and at the other Scales the Cycles-to-Painterly differences exceed the band (V1X ruling 2), so those
+builders serve the export tests of ``test_sync_shader_batch_14.py`` and the gap table of the commit.
 
 Each builder starts from B9's ``build()`` (the plane, the camera and the film of ``golden_scenes``),
 replaces the node tree of that scene's one material with its own tree, and returns the scene. Each
@@ -66,8 +67,14 @@ BRICK_MORTAR = (0.5, 0.5, 0.5, 1.0)
 MAGIC_SCALE = 4.0
 MAGIC_DEPTH = 3
 
-# Wave: Scale 1 in both builders. Their goldens are not committed (module docstring).
+# Wave: Scale 1 in both builders. Only the quarter-Scale scenes have goldens (module docstring).
 WAVE_SCALE = 1.0
+
+# The Scale of the three committed Magic and Wave goldens: the smallest Scale of the N14 gap table
+# (0.25). Against Cycles' SSE4.2 kernel (experiment 016, render_golden.py) each of the three meets
+# the band (magic 0.875, wave bands 0.75, wave rings 0.625 band units); the other Scales of the
+# ladder miss it. Each scene's own lever band is in the commit message.
+QUARTER_SCALE = 0.25
 
 
 def _golden_scenes() -> ModuleType:
@@ -174,7 +181,7 @@ def brick_scene(**variant: object) -> bpy.types.Scene:
     return scene
 
 
-def magic_scene(**variant: object) -> bpy.types.Scene:
+def magic_scene(node_scale: float = MAGIC_SCALE, **variant: object) -> bpy.types.Scene:
     """Generated drives a Magic texture of Depth 3 and Scale 4, into the Emission.
 
     With Distortion 1 every intermediate of svm_magic lies in [-1, 1] (each sin and cos is bounded,
@@ -186,13 +193,13 @@ def magic_scene(**variant: object) -> bpy.types.Scene:
     coords = _node(tree, "ShaderNodeTexCoord", "coords")
     magic = _node(tree, "ShaderNodeTexMagic", "magic")
     magic.turbulence_depth = MAGIC_DEPTH
-    magic.inputs["Scale"].default_value = MAGIC_SCALE
+    magic.inputs["Scale"].default_value = node_scale
     tree.links.new(coords.outputs["Generated"], magic.inputs["Vector"])
     _emit(tree, output, magic.outputs["Color"])
     return scene
 
 
-def wave_scene(**variant: object) -> bpy.types.Scene:
+def wave_scene(node_scale: float = WAVE_SCALE, **variant: object) -> bpy.types.Scene:
     """Generated drives a Wave of Bands along the Diagonal with the Triangle profile.
 
     The triangle profile is continuous and lies in [0, 1] (wave.h), so the radiance is at most
@@ -205,13 +212,13 @@ def wave_scene(**variant: object) -> bpy.types.Scene:
     wave.wave_type = "BANDS"
     wave.bands_direction = "DIAGONAL"
     wave.wave_profile = "TRI"
-    wave.inputs["Scale"].default_value = WAVE_SCALE
+    wave.inputs["Scale"].default_value = node_scale
     tree.links.new(coords.outputs["Generated"], wave.inputs["Vector"])
     _emit(tree, output, wave.outputs["Color"])
     return scene
 
 
-def wave_rings_scene(**variant: object) -> bpy.types.Scene:
+def wave_rings_scene(node_scale: float = WAVE_SCALE, **variant: object) -> bpy.types.Scene:
     """Generated drives a Wave of Rings around the origin with the Spherical direction and Sawtooth.
 
     The sawtooth profile lies in [0, 1) (wave.h) and jumps at each wrap. Its export is tested; its
@@ -224,7 +231,22 @@ def wave_rings_scene(**variant: object) -> bpy.types.Scene:
     wave.wave_type = "RINGS"
     wave.rings_direction = "SPHERICAL"
     wave.wave_profile = "SAW"
-    wave.inputs["Scale"].default_value = WAVE_SCALE
+    wave.inputs["Scale"].default_value = node_scale
     tree.links.new(coords.outputs["Generated"], wave.inputs["Vector"])
     _emit(tree, output, wave.outputs["Color"])
     return scene
+
+
+def magic_quarter_scale_scene() -> bpy.types.Scene:
+    """magic_scene at QUARTER_SCALE (the golden scene of Magic)."""
+    return magic_scene(node_scale=QUARTER_SCALE)
+
+
+def wave_bands_quarter_scale_scene() -> bpy.types.Scene:
+    """wave_scene (Bands, Diagonal, Triangle) at QUARTER_SCALE (the golden scene of Wave Bands)."""
+    return wave_scene(node_scale=QUARTER_SCALE)
+
+
+def wave_rings_quarter_scale_scene() -> bpy.types.Scene:
+    """wave_rings_scene (Rings, Spherical, Sawtooth) at QUARTER_SCALE (Wave Rings' golden scene)."""
+    return wave_rings_scene(node_scale=QUARTER_SCALE)

@@ -1,10 +1,10 @@
 """The golden tests of node batch 14 (V1X-N14): one scene per committed node, by both engines.
 
-Each test renders one of the three committed scenes of ``golden_batch_14_scenes.py`` (Gradient,
-Checker and Brick), registered in ``golden_scenes.GOLDEN_SCENES`` under its node's name, with B9's
-``render_golden.py``, and decides it with B9's ``golden_rule``. It skips exactly as
-``test_golden.py`` does (``BLENDER`` unset, or no zip from ``make extension``). Nothing here is a
-tolerance: the band is ``golden_rule.BAND``.
+Each test renders one of the six committed scenes of ``golden_batch_14_scenes.py`` (Gradient,
+Checker, Brick, and the quarter-Scale Magic and Wave scenes), registered in
+``golden_scenes.GOLDEN_SCENES`` under its node's name, with B9's ``render_golden.py``, and decides
+it with B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no
+zip from ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``.
 """
 
 from __future__ import annotations
@@ -182,7 +182,17 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("scene", ["gradient", "checker", "brick"])
+@pytest.mark.parametrize(
+    "scene",
+    [
+        "gradient",
+        "checker",
+        "brick",
+        "magic_quarter_scale",
+        "wave_bands_quarter_scale",
+        "wave_rings_quarter_scale",
+    ],
+)
 def test_the_texture_node_matches_cycles(tmp_path: Path, scene: str) -> None:
-    """The golden scene of one committed N14 texture node meets the rule (three scenes)."""
+    """The golden scene of one committed N14 texture node meets the rule (six scenes)."""
     _render_and_decide(tmp_path, scene)
