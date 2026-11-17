@@ -250,6 +250,16 @@ def _batch_builder(module_file: str, name: str) -> Callable[[], bpy.types.Scene]
     return builder
 
 
+def _colour_to_float_builder(name: str) -> Callable[[], bpy.types.Scene]:
+    """A builder of the V1X-COLOUR-ROWS colour-to-float scene ``name`` (golden_colour_scenes.py)."""
+
+    def builder() -> bpy.types.Scene:
+        module = _load_beside("golden_colour_scenes.py")
+        return module.build_colour_to_float_scene(name)
+
+    return builder
+
+
 def _colour_builder(name: str) -> Callable[[], bpy.types.Scene]:
     """A builder of the V1X-COLOUR scene ``name``, loading ``golden_colour_scenes.py`` by path
     when it is called (as :func:`_batch_builder` loads a batch module)."""
@@ -350,10 +360,26 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
         "golden_batch_16_scenes.py", "separate_combine_xyz_scene"
     ),
     # Batch 17 (V1X-N17): golden_batch_17_scenes.py, loaded by path when its scene is called.
-    # blackbody, wavelength and rgb_to_bw are measured only (NODES-batch-17.md, "Golden gaps").
+    # blackbody, wavelength and rgb_to_bw under Linear Rec.709, and each again under Linear Rec.2020
+    # and ACEScg (V1X-COLOUR-ROWS, R6): their colour rows come from the working space.
     "blackbody": _batch_builder("golden_batch_17_scenes.py", "blackbody_scene"),
     "wavelength": _batch_builder("golden_batch_17_scenes.py", "wavelength_scene"),
     "rgb_to_bw": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_scene"),
+    "blackbody_rec2020": _batch_builder("golden_batch_17_scenes.py", "blackbody_rec2020_scene"),
+    "blackbody_acescg": _batch_builder("golden_batch_17_scenes.py", "blackbody_acescg_scene"),
+    "wavelength_rec2020": _batch_builder("golden_batch_17_scenes.py", "wavelength_rec2020_scene"),
+    "wavelength_acescg": _batch_builder("golden_batch_17_scenes.py", "wavelength_acescg_scene"),
+    # The dim Wavelength scenes (golden_batch_17_scenes.WAVELENGTH_DIM_STRENGTH): the three above
+    # are golden gaps and have no test.
+    "wavelength_dim": _batch_builder("golden_batch_17_scenes.py", "wavelength_dim_scene"),
+    "wavelength_dim_rec2020": _batch_builder(
+        "golden_batch_17_scenes.py", "wavelength_dim_rec2020_scene"
+    ),
+    "wavelength_dim_acescg": _batch_builder(
+        "golden_batch_17_scenes.py", "wavelength_dim_acescg_scene"
+    ),
+    "rgb_to_bw_rec2020": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_rec2020_scene"),
+    "rgb_to_bw_acescg": _batch_builder("golden_batch_17_scenes.py", "rgb_to_bw_acescg_scene"),
     "vector_rotate_axis": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_axis_scene"),
     "vector_rotate_euler": _batch_builder("golden_batch_17_scenes.py", "vector_rotate_euler_scene"),
     # Batch 20 (V1X-N20): golden_batch_20_scenes.py, loaded by path when its scene is called.
@@ -467,6 +493,13 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
 # module imports bpy only in its builder, so its table loads here without a cycle.
 GOLDEN_SCENES.update(
     {name: _colour_builder(name) for name in _load_beside("golden_colour_scenes.py").COLOUR_SCENES}
+)
+# V1X-COLOUR-ROWS: the colour-to-float scene under each working space (golden_colour_scenes.py).
+GOLDEN_SCENES.update(
+    {
+        name: _colour_to_float_builder(name)
+        for name in _load_beside("golden_colour_scenes.py").COLOUR_TO_FLOAT_SCENES
+    }
 )
 
 # The registered variants of the experiment's lever set, one entry per variant. Each value is

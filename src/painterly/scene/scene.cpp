@@ -3,6 +3,7 @@
 
 #include "painterly/scene/scene.h"
 
+#include <algorithm>
 #include <climits>
 #include <cstdint>
 #include <mutex>
@@ -52,6 +53,14 @@ size_t PainterlyScene::lock_acquisitions() const
   return lock_acquisitions_;
 }
 
+void PainterlyScene::set_colour_rows(const float xyz_to_rgb[9], const float rec709_to_rgb[9])
+{
+  const std::unique_lock<std::mutex> lock = lock_scene();
+  std::copy(xyz_to_rgb, xyz_to_rgb + 9, colour_xyz_to_rgb_.begin());
+  std::copy(rec709_to_rgb, rec709_to_rgb + 9, colour_rec709_to_rgb_.begin());
+  colour_rows_set_ = true;
+}
+
 void PainterlyScene::clear()
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
@@ -65,6 +74,7 @@ void PainterlyScene::clear()
   next_object_id_ = 0;
   has_spiral_object_ = false;
   spiral_object_rotation_ = PAINTERLY_IDENTITY_3X3;
+  colour_rows_set_ = false;
   /* A material index must not outlive the shaders it names. The next device update frees and
    * rebuilds cycles_->dscene. */
   cycles_->shaders.clear();

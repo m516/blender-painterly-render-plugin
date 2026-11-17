@@ -30,6 +30,8 @@
 #include "util/array.h"
 #include "util/progress.h"
 
+#include <bit>
+#include <cstdint>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -633,6 +635,168 @@ TEST_CASE("cycles shader manager: KernelData carries the film and closure member
   /* The closure budget that the SVM reads (collect.h:17-18, MAX_CLOSURE from kernel/types.h). */
   CHECK(ds.cycles_device_scene().data.max_closures == MAX_CLOSURE);
   CHECK(ds.cycles_globals().data.max_closures == MAX_CLOSURE);
+}
+
+namespace {
+
+/* V1X-COLOUR-ROWS: a float from its IEEE 754 bit pattern. */
+float colour_bits(const uint32_t bits)
+{
+  return std::bit_cast<float>(bits);
+}
+
+/* The add-on's rows under Linear Rec.2020 (tests/blender/test_sync_colour.py,
+ * EXPECTED_XYZ_TO_RGB and EXPECTED_REC709_TO_RGB), which reproduce Blender 5.2.2's Cycles float32
+ * rows bit for bit. Neither matrix is symmetric, so a transposed copy changes the film. */
+constexpr uint32_t REC2020_XYZ_TO_RGB_BITS[9] = {0x3fdbbb3e,
+                                                 0xbeb61a9c,
+                                                 0xbe81b94e,
+                                                 0xbf2aabd4,
+                                                 0x3fcee8d8,
+                                                 0x3c812c1c,
+                                                 0x3c90812a,
+                                                 0xbd2f2fd3,
+                                                 0x3f712da5};
+constexpr uint32_t REC2020_REC709_TO_RGB_BITS[9] = {0x3f20a414,
+                                                    0x3ea896b3,
+                                                    0x3d315d88,
+                                                    0x3d8d8895,
+                                                    0x3f6b6595,
+                                                    0x3c3a1bbb,
+                                                    0x3c864cdc,
+                                                    0x3db43f5a,
+                                                    0x3f65379d};
+/* Blender 5.2.2's Cycles rgb_to_y under Linear Rec.2020: the Y row of its own float32 inverse of
+ * the rows above (transform_inverse_cpu_avx2, which multiplies by 1/det), 0.26270029,
+ * 0.67799842, 0.05930224. The shim divides by det instead; for these rows the Y row is the same
+ * float32 values. */
+constexpr uint32_t REC2020_RGB_TO_Y_BITS[3] = {0x3e8680a7, 0x3f2d914e, 0x3d72e6e9};
+
+void colour_matrix(const uint32_t bits[9], float out[9])
+{
+  for (int i = 0; i < 9; i++) {
+    out[i] = colour_bits(bits[i]);
+  }
+}
+
+/* A row-major 3x3 as a Cycles Transform (rows x, y, z; zero translation). */
+Transform colour_transform(const float m[9])
+{
+  return make_transform(m[0], m[1], m[2], 0.0f, m[3], m[4], m[5], 0.0f, m[6], m[7], m[8], 0.0f);
+}
+
+/* util/colorspace.cpp:687-703, get_xyz_to_rec709(): the rows of a scene without set_colour_rows
+ * (the shim's reset_xyz_transforms). */
+Transform textbook_xyz_to_rec709()
+{
+  return make_transform(3.2404542f,
+                        -1.5371385f,
+                        -0.4985314f,
+                        0.0f,
+                        -0.9692660f,
+                        1.8760108f,
+                        0.0415560f,
+                        0.0f,
+                        0.0556434f,
+                        -0.2040259f,
+                        1.0572252f,
+                        0.0f);
+}
+
+/* Every entry of the three film rows equals the row-major m, bit for bit. */
+void check_film_rows(const float4 &r, const float4 &g, const float4 &b, const float m[9])
+{
+  const float4 rows[3] = {r, g, b};
+  for (int i = 0; i < 3; i++) {
+    CHECK(rows[i].x == m[3 * i + 0]);
+    CHECK(rows[i].y == m[3 * i + 1]);
+    CHECK(rows[i].z == m[3 * i + 2]);
+  }
+}
+
+/* rgb_to_y and white_xyz of the film are the Y row of the vendored transform_inverse of `xyz`
+ * and the XYZ of RGB white, as Cycles derives them (scene/shader.cpp:1018-1021). */
+void check_film_derived(const KernelFilm &film, const Transform &xyz)
+{
+  const Transform rgb_to_xyz = transform_inverse(xyz);
+  const float3 white = transform_direction(&rgb_to_xyz, one_float3());
+  CHECK(film.rgb_to_y.x == rgb_to_xyz.y.x);
+  CHECK(film.rgb_to_y.y == rgb_to_xyz.y.y);
+  CHECK(film.rgb_to_y.z == rgb_to_xyz.y.z);
+  CHECK(film.white_xyz.x == white.x);
+  CHECK(film.white_xyz.y == white.y);
+  CHECK(film.white_xyz.z == white.z);
+}
+
+/* The film of a scene without set_colour_rows, or after clear(): the textbook Linear Rec.709
+ * rows, the identity rec709 rows and is_rec709 (scene/shader.cpp:1001-1005). */
+void check_textbook_film(const KernelFilm &film)
+{
+  const Transform xyz = textbook_xyz_to_rec709();
+  const float xyz_rows[9] = {
+      xyz.x.x, xyz.x.y, xyz.x.z, xyz.y.x, xyz.y.y, xyz.y.z, xyz.z.x, xyz.z.y, xyz.z.z};
+  const float identity[9] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+  CHECK(film.is_rec709 == 1);
+  check_film_rows(film.xyz_to_r, film.xyz_to_g, film.xyz_to_b, xyz_rows);
+  check_film_rows(film.rec709_to_r, film.rec709_to_g, film.rec709_to_b, identity);
+  check_film_derived(film, xyz);
+}
+
+}  // namespace
+
+TEST_CASE("cycles shader manager: set_colour_rows sets the film's colour rows (V1X-COLOUR-ROWS)")
+{
+  float xyz[9];
+  float rec709[9];
+  colour_matrix(REC2020_XYZ_TO_RGB_BITS, xyz);
+  colour_matrix(REC2020_REC709_TO_RGB_BITS, rec709);
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  scene.add_plane(make_double3(0.0, 0.0, 1.0), 1.0, material, -1);
+  scene.set_colour_rows(xyz, rec709);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+
+  const KernelFilm &film = ds.cycles_device_scene().data.film;
+  check_film_rows(film.xyz_to_r, film.xyz_to_g, film.xyz_to_b, xyz);
+  check_film_rows(film.rec709_to_r, film.rec709_to_g, film.rec709_to_b, rec709);
+  CHECK(film.is_rec709 == 0);
+  check_film_derived(film, colour_transform(xyz));
+  /* And Cycles' own rgb_to_y under Linear Rec.2020, bit for bit. */
+  CHECK(film.rgb_to_y.x == colour_bits(REC2020_RGB_TO_Y_BITS[0]));
+  CHECK(film.rgb_to_y.y == colour_bits(REC2020_RGB_TO_Y_BITS[1]));
+  CHECK(film.rgb_to_y.z == colour_bits(REC2020_RGB_TO_Y_BITS[2]));
+}
+
+TEST_CASE("cycles shader manager: without colour rows, the film keeps the textbook Rec.709 values")
+{
+  PainterlyScene scene;
+  const int material = scene.add_material({diffuse_lobe()}, make_double3(0.0));
+  scene.add_plane(make_double3(0.0, 0.0, 1.0), 1.0, material, -1);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  check_textbook_film(ds.cycles_device_scene().data.film);
+}
+
+TEST_CASE("painterly scene: set_colour_rows is applied at device_update and clear() resets it")
+{
+  /* V1X-COLOUR-ROWS: the rows the scene was given reach the kernel film at device_update, and a
+   * clear() puts the textbook Linear Rec.709 rows back (binding-revision-1, decision 5). */
+  float xyz[9];
+  float rec709[9];
+  colour_matrix(REC2020_XYZ_TO_RGB_BITS, xyz);
+  colour_matrix(REC2020_REC709_TO_RGB_BITS, rec709);
+  PainterlyScene scene;
+  scene.set_colour_rows(xyz, rec709);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  CHECK(ds.cycles_device_scene().data.film.is_rec709 == 0);
+  CHECK(ds.cycles_device_scene().data.film.rgb_to_y.y == colour_bits(REC2020_RGB_TO_Y_BITS[1]));
+
+  scene.clear();
+  PainterlyDeviceScene after_clear;
+  scene.device_update(after_clear);
+  check_textbook_film(after_clear.cycles_device_scene().data.film);
 }
 
 TEST_CASE("cycles shader manager: the closure budget comes from kernel_data.max_closures")

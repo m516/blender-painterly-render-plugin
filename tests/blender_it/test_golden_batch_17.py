@@ -5,9 +5,12 @@ in ``golden_scenes.GOLDEN_SCENES`` under its name, with B9's ``render_golden.py`
 it with B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no
 zip from ``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``.
 
-The Blackbody, Wavelength and RGB to BW scenes are registered but have no golden test: they miss
-the band by a per-channel colour-row factor (Painterly's no-OCIO film rows against Blender's
-OCIO-derived ones), recorded in docs/tasks/V1X/NODES-batch-17.md, "Golden gaps".
+The Blackbody, Wavelength and RGB to BW scenes use the colour rows of the working space
+(V1X-COLOUR-ROWS, R6). Each is decided under Linear Rec.709 and again under Linear Rec.2020 and
+ACEScg; the Wavelength scenes are decided at strength 1/16 (``wavelength_dim*``), because the ones
+at strength 0.5 are golden gaps (golden_batch_17_scenes.py, WAVELENGTH_DIM_STRENGTH). Before R6
+all three missed the band by a per-channel colour-row factor (Painterly's textbook film rows
+against Blender's OCIO-derived ones), recorded in docs/tasks/V1X/NODES-batch-17.md, "Golden gaps".
 """
 
 from __future__ import annotations
@@ -176,3 +179,40 @@ def test_the_vector_rotate_axis_angle_matches_cycles(tmp_path: Path) -> None:
 def test_the_vector_rotate_euler_xyz_matches_cycles(tmp_path: Path) -> None:
     """The ``EULER_XYZ`` Vector Rotate scene (vector_rotate_euler_scene) meets the rule."""
     _render_and_decide(tmp_path, "vector_rotate_euler")
+
+
+# V1X-COLOUR-ROWS: the colour-row scenes, under each working space (golden_batch_17_scenes.py).
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "scene",
+    # A scene that misses the band is in the V1X-COLOURROWS commit's Golden gaps table.
+    [
+        "blackbody",
+        "blackbody_rec2020",
+        "blackbody_acescg",
+        "rgb_to_bw",
+        "rgb_to_bw_rec2020",
+        "rgb_to_bw_acescg",
+    ],
+)
+def test_the_colour_row_scene_matches_cycles(tmp_path: Path, scene: str) -> None:
+    """A Blackbody, Wavelength or RGB to BW scene under its working space meets the rule.
+
+    The empty suffix is Linear Rec.709, the default working space; ``_rec2020`` and ``_acescg`` set
+    Linear Rec.2020 and ACEScg, so the colour rows come from the working space's OCIO configuration.
+    """
+    _render_and_decide(tmp_path, scene)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "scene", ["wavelength_dim", "wavelength_dim_rec2020", "wavelength_dim_acescg"]
+)
+def test_the_dim_wavelength_scene_matches_cycles(tmp_path: Path, scene: str) -> None:
+    """The Wavelength scene at strength 1/16, under its working space, meets the rule.
+
+    The scenes at strength 0.5 (``wavelength``, ``wavelength_rec2020``, ``wavelength_acescg``) are
+    golden gaps: one float32 step of their wavelength changes the radiance by more than the band
+    (golden_batch_17_scenes.py, WAVELENGTH_DIM_STRENGTH). These read the same ``xyz_to_*`` rows.
+    """
+    _render_and_decide(tmp_path, scene)
