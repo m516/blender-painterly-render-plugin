@@ -230,10 +230,18 @@ The path follows `trace()` (`painterly.cpp:189-239`).
 - `if depth ≥ max_depth: return 0` *before* intersecting. `max_depth` is a knob, reference value 20.
 - In `bounce = cycles`, a vertex whose lobe is `transparent` (including a volume-only material, D6, and a ray portal)
   does not count against `max_depth`. It counts against `transparent_max_depth` (knob, default 8: Cycles'
-  `transparent_max_bounces`, `intern/cycles/blender/addon/properties.py:784-789`). The path ends with 0 when either
-  budget is exhausted before intersecting. `depth` in §2, §4 and §6 means the non-transparent bounce count, except that
-  the `PURPOSE_CLOSURE` hash takes the vertex index `depth + transparent_depth`. In `bounce = smallpaint` every vertex
-  counts against `max_depth`, as before, and `transparent_max_depth` is unused.
+  `transparent_max_bounces`, `intern/cycles/blender/addon/properties.py:784-789`). `depth` in §2, §4 and §6 means the
+  non-transparent bounce count, except that the `PURPOSE_CLOSURE` hash takes the vertex index
+  `depth + transparent_depth`. The transparent budget ends a path as Cycles ends it: once a transparent vertex has
+  brought the path's transparent count to `max(transparent_max_depth, 1)` or more, the next hit, whatever its material
+  and lobes, adds its emission and ends the path (it selects no lobe and draws nothing), exactly as `path_state_next`
+  sets `PATH_RAY_TERMINATE_ON_NEXT_SURFACE` (`intern/cycles/kernel/integrator/path_state.h:121-130`) and
+  `integrate_surface_terminate` ends the path after the emission (`shade_surface.h:651-660`, called at `:827`). A miss
+  still returns the background. The `max(·, 1)` is Cycles' own (the FIXME at `path_state.h:123`): with
+  `transparent_max_depth = 0` one transparent vertex is still crossed, and a hit with no transparent vertex before it is
+  shaded normally. The transparent count is cumulative over the path. A path therefore records at most
+  `max(transparent_max_depth, 1)` transparent vertices. `depth ≥ max_depth` still returns 0 before intersecting. In
+  `bounce = smallpaint` every vertex counts against `max_depth`, as before, and `transparent_max_depth` is unused.
 - A miss returns the world/background radiance. The reference scene is closed and never misses.
 - On a hit the path first adds emission, `L = 0 + (E·emission_gain)` per channel, with reference `emission_gain = 2`
   (`painterly.cpp:200`). Then it continues by the material type:
