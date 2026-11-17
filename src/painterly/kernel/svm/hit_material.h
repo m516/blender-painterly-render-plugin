@@ -7,11 +7,10 @@
  * material gives its flattened lobes; a node material gives the closure collector's lobes and
  * emission, from one SVM evaluation at the hit (painterly/kernel/svm/collect.h, "Contract"). */
 
-#include "svm_eval_nodes.h"
-
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/svm/collect.h"
 #include "painterly/kernel/svm/shader_data.h"
+#include "painterly/kernel/svm/svm_eval.h"
 #include "painterly/kernel/types.h"
 #include "painterly/util/math_double3.h"
 
@@ -60,8 +59,7 @@ painterly_hit_material(PainterlyGlobals kg,
    * and the SVM writes a closure before it reads it (painterly_svm_shader_data_clear, CORE-5). */
   painterly_svm_shader_data_clear(sd);
   painterly_svm_shader_setup(kg, ray, isect, material.cycles_shader, sd);
-  svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
-      kg->cycles, nullptr, sd, nullptr, PathRayVisibility(0), uint32_t(0));
+  painterly_svm_eval_surface(kg->cycles, sd);
   painterly_svm_collect(sd, svm);
   return PainterlyHitMaterial{svm->lobes, svm->num_lobes, svm->emission};
 }

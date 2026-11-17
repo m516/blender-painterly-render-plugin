@@ -9,3 +9,23 @@
 # (src/cycles/CMakeLists.txt:132,146-148). cycles_svm is header-only and adds no library to the link line.
 add_library(painterly_kernel INTERFACE)
 target_link_libraries(painterly_kernel INTERFACE painterly_bvh cycles_util cycles_svm)
+
+# V1X-SVMTU (experiments 016-018; Opus ruling 2026-11-16): the vendored SVM's node evaluation is compiled in its own
+# translation unit with Cycles' math flags, so that it rounds as Blender's Cycles SSE4.2 kernel does (svm/svm_eval.cpp).
+# CYCLES_MATH_FLAGS is intern/cycles/CMakeLists.txt:163-192 of Blender v5.2.2, GNU branch: -fno-trapping-math
+# -fno-math-errno -fno-signed-zeros -ffp-contract=on -freciprocal-math -fno-signaling-nans -fno-rounding-math
+# -mfpmath=sse. The SSE4.2 flags (-msse ... -msse4.2, :97) already reach this target from cycles_util, PUBLIC.
+# -ffp-contract=on contracts only where the target has an FMA instruction; the SSE4.2 target has none, so it
+# contracts nothing. Every other source keeps -ffp-contract=off (cmake/painterly_embree_config.cmake:34-40).
+# The flags come after the directory-level add_compile_options, so they take effect for this file alone.
+add_library(painterly_svm_eval STATIC svm/svm_eval.cpp)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(painterly_svm_eval PRIVATE
+    -fno-trapping-math -fno-math-errno -fno-signed-zeros -ffp-contract=on -freciprocal-math)
+endif()
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(painterly_svm_eval PRIVATE -fno-signaling-nans -fno-rounding-math -mfpmath=sse)
+endif()
+target_link_libraries(painterly_svm_eval PUBLIC cycles_svm cycles_util)
+painterly_target_warnings(painterly_svm_eval)
+target_link_libraries(painterly_kernel INTERFACE painterly_svm_eval)

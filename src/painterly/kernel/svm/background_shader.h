@@ -10,11 +10,10 @@
 
 #include <cfloat> /* FLT_MAX, upstream geom/shader_data.h:406. */
 
-#include "svm_eval_nodes.h"
-
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/svm/collect.h"
 #include "painterly/kernel/svm/shader_data.h"
+#include "painterly/kernel/svm/svm_eval.h"
 #include "painterly/kernel/types.h"
 
 #include "util/math_float3.h" /* The unary minus of -ray_D (upstream :399-401). */
@@ -77,8 +76,7 @@ ccl_device_inline double3 painterly_svm_background_radiance(PainterlyGlobals kg,
    * kernel_data.max_closures, written after the setup so it is the value this evaluation runs
    * with. */
   sd->num_closure_left = int(kg->cycles->data.max_closures);
-  svm_eval_nodes<painterly_svm_background_feature_mask, SHADER_TYPE_SURFACE>(
-      kg->cycles, nullptr, sd, nullptr, PathRayVisibility(0), uint32_t(0));
+  painterly_svm_eval_background(kg->cycles, sd);
   if ((sd->flag & SD_EMISSION) == 0) {
     return make_double3(0.0);
   }

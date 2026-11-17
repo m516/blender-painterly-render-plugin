@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The golden scenes of V1X-COLOUR: an Image Texture per OCIO colour space and working space.
 
-Each scene is N10's image scene (``golden_batch_10_scenes._image_texture_scene``: an emission
-plane whose Emission Color is a packed 4x4 byte image read at Closest through the UV) with its own
+Each scene is N10's byte image scene (``golden_batch_10_scenes._image_texture_scene`` at its
+``BYTE_UV_SCALE``: an emission plane whose Emission Color is a packed 4x4 byte image read at Closest
+through UVs in [0, 1], so no texel reaches the extension) with its own
 near-grey byte image (:func:`byte_texel`), tagged with one of the colour spaces Blender 5.2.2 offers
 an Image Texture, and the file's working colour space (``bpy.data.colorspace.working_space``) is set
 without converting the file's colours. Cycles reads the bytes through OCIO's current
@@ -172,6 +173,7 @@ def build_colour_scene(name: str):
     # N10 gained a required uv_scale in M6b-FIX-TQ7c (golden_batch_10_scenes.py:159); the colour
     # scenes are the byte image over the unit square, i.e. BYTE_UV_SCALE (1.0), the geometry they
     # were written against.
+    # N10's byte scene's UV scale (1): the UVs stay in [0, 1], so no texel reaches the extension.
     batch._image_texture_scene(make_image, batch.BYTE_UV_SCALE)
     # The operator cancels when the file is already in the requested space (measured: Linear
     # Rec.709 after the factory reset), so it runs only for a change.

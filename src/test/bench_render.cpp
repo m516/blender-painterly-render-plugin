@@ -59,6 +59,7 @@
 #include "scene/image.h"
 #include "scene/shader_graph.h"
 #include "scene/shader_nodes.h"
+#include "svm_eval_nodes.h" /* profile mode calls svm_eval_nodes() directly (V1X-SVMTU: no longer via hit_material.h) */
 
 CCL_NAMESPACE_BEGIN
 
