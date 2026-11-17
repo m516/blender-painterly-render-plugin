@@ -85,9 +85,10 @@ class PainterlySession {
    * render_passes(b, min(b + batch, passes)) per batch. After each batch it publishes passes_done
    * and a copy of the buffers.
    * Throws std::logic_error while a render is running, and std::invalid_argument for passes < 1 or
-   * batch < 1. If the render thread cannot be created, the session is left exactly as it was and
-   * the exception propagates (TQ.3 F14). */
-  void start(int passes, int batch);
+   * batch < 1, and for a data_passes flag outside DATA_PASS_ALL (PainterlyDataPass, buffers.h:
+   * the data passes to compute, 0 for none). If the render thread cannot be created, the session
+   * is left exactly as it was and the exception propagates (TQ.3 F14). */
+  void start(int passes, int batch, uint32_t data_passes = 0);
 
   /* Blocks until the state is no longer STATE_RENDERING, or until `timeout_seconds` elapsed. A
    * negative timeout waits forever, and so does a NaN, an infinite or a timeout too large for the
@@ -110,7 +111,7 @@ class PainterlySession {
 
  private:
   /* The worker thread: renders the passes of one start() and publishes after each batch. */
-  void render(int passes, int batch);
+  void render(int passes, int batch, uint32_t data_passes);
   /* Copies the finished batch state into the published buffers, under the mutex. */
   void publish(const PainterlyRenderBuffers &buffers);
   /* Moves to a final state, records the elapsed time and wakes wait(). */

@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "painterly/kernel/film/data_passes.h"
 #include "painterly/kernel/film/write.h"
 #include "painterly/kernel/sample/sampler.h"
 
@@ -50,6 +51,30 @@ void accumulate_pixel(PainterlyRenderBuffers &buffers,
   buffers.k_consumed[size_t(pixel)] += result.k_consumed;
 }
 
+/* Whether every data-pass vector has the size PainterlyRenderBuffers::reset gives it for the
+ * buffers' flags. */
+bool data_passes_sized(const PainterlyRenderBuffers &buffers, const size_t pixels)
+{
+  const auto expected = [&](const uint32_t flag, const size_t channels) {
+    return (buffers.data_passes & flag) ? pixels * channels : size_t(0);
+  };
+  return buffers.depth.size() == expected(DATA_PASS_DEPTH, 1) &&
+         buffers.position.size() == expected(DATA_PASS_POSITION, PAINTERLY_CHANNELS) &&
+         buffers.normal.size() == expected(DATA_PASS_NORMAL, PAINTERLY_CHANNELS) &&
+         buffers.diffuse_color.size() == expected(DATA_PASS_DIFFUSE_COLOR, PAINTERLY_CHANNELS) &&
+         buffers.emission.size() == expected(DATA_PASS_EMISSION, PAINTERLY_CHANNELS) &&
+         buffers.material_index.size() == expected(DATA_PASS_MATERIAL_INDEX, 1);
+}
+
+/* Writes v into the 3-channel float32 vector at `pixel`, one rounding per channel. */
+void store_rgb(std::vector<float> &values, const int64_t pixel, const double3 v)
+{
+  float *out = &values[size_t(PAINTERLY_CHANNELS * pixel)];
+  out[0] = float(v.x);
+  out[1] = float(v.y);
+  out[2] = float(v.z);
+}
+
 }  // namespace
 
 PainterlyPathTrace::PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
@@ -90,7 +115,8 @@ void PainterlyPathTrace::check_buffers() const
   const size_t pixels = size_t(buffers_.width) * size_t(buffers_.height);
   if (buffers_.width != cam.width || buffers_.height != cam.height ||
       buffers_.combined.size() != pixels * size_t(PAINTERLY_CHANNELS) ||
-      buffers_.k_consumed.size() != pixels || buffers_.object_id.size() != pixels)
+      buffers_.k_consumed.size() != pixels || buffers_.object_id.size() != pixels ||
+      !data_passes_sized(buffers_, pixels))
   {
     throw std::invalid_argument("PainterlyPathTrace: buffers must be reset to the camera's size");
   }
@@ -201,6 +227,40 @@ void PainterlyPathTrace::render_object_id()
     for (int col = 0; col < width; col++) {
       const int64_t pixel = row * width + col;
       buffers_.object_id[size_t(pixel)] = painterly_primary_object_id(kg_, int(row), col);
+    }
+  });
+}
+
+void PainterlyPathTrace::render_data_passes()
+{
+  check_buffers();
+  const uint32_t flags = buffers_.data_passes;
+  if (flags == 0) {
+    return;
+  }
+  const int width = buffers_.width;
+  pool_.parallel_for(buffers_.height, [&](int64_t row, int) {
+    for (int col = 0; col < width; col++) {
+      const int64_t pixel = row * width + col;
+      const PainterlyDataPassSample sample = painterly_primary_data_passes(kg_, int(row), col);
+      if (flags & DATA_PASS_DEPTH) {
+        buffers_.depth[size_t(pixel)] = float(sample.depth);
+      }
+      if (flags & DATA_PASS_POSITION) {
+        store_rgb(buffers_.position, pixel, sample.position);
+      }
+      if (flags & DATA_PASS_NORMAL) {
+        store_rgb(buffers_.normal, pixel, sample.normal);
+      }
+      if (flags & DATA_PASS_DIFFUSE_COLOR) {
+        store_rgb(buffers_.diffuse_color, pixel, sample.diffuse_color);
+      }
+      if (flags & DATA_PASS_EMISSION) {
+        store_rgb(buffers_.emission, pixel, sample.emission);
+      }
+      if (flags & DATA_PASS_MATERIAL_INDEX) {
+        buffers_.material_index[size_t(pixel)] = sample.material_index;
+      }
     }
   });
 }

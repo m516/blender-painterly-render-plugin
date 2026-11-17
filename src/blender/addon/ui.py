@@ -12,7 +12,12 @@ from __future__ import annotations
 
 import bpy
 
-from . import operators, presets, properties
+from . import operators, passes, presets, properties
+
+# Blender's View Layer > Passes panel (``scripts/startup/bl_ui/properties_view_layer.py:100-108``),
+# an empty parent that lists its engines in COMPAT_ENGINES. Painterly adds itself there, as that
+# file's comment invites external engines to, and hangs its Data panel below it.
+PASSES_PARENT_PANEL = "VIEWLAYER_PT_layer_passes"
 
 
 class PainterlyButtonsPanel:
@@ -230,6 +235,37 @@ class RENDER_PT_painterly_film(PainterlyButtonsPanel, bpy.types.Panel):
         layout.operator(operators.PAINTERLY_OT_apply_display_settings.bl_idname)
 
 
+class VIEWLAYER_PT_painterly_layer_passes_data(bpy.types.Panel):
+    """View Layer > Passes > Data: the Cycles data passes Painterly writes (V1X-PASSES).
+
+    The toggles are the view layer's own properties, which Cycles' panels draw too, so a scene
+    keeps its passes when it switches between the engines. A pass the native module cannot write
+    yet is not drawn (:func:`passes.supported`).
+    """
+
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "view_layer"
+    bl_label = "Data"
+    bl_parent_id = PASSES_PARENT_PANEL
+    COMPAT_ENGINES = {"PAINTERLY"}
+
+    @classmethod
+    def poll(cls, context):
+        return context.engine in cls.COMPAT_ENGINES
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        view_layer = context.view_layer
+        col = layout.column(heading="Include", align=True)
+        col.prop(view_layer, "use_pass_combined")
+        for data_pass in passes.DATA_PASSES:
+            if passes.supported(data_pass):
+                col.prop(view_layer, data_pass.view_layer_property, text=data_pass.name)
+
+
 classes = (
     RENDER_PT_painterly_sampling,
     RENDER_PT_painterly_brush,
@@ -237,6 +273,9 @@ classes = (
     RENDER_PT_painterly_lights,
     RENDER_PT_painterly_film,
 )
+
+# The panels of the View Layer properties (V1X-PASSES), registered after the render panels.
+view_layer_classes = (VIEWLAYER_PT_painterly_layer_passes_data,)
 
 # Blender's render panels that Painterly does not use, so it does not lend them to our engine.
 EXCLUDE_PANELS = {
@@ -285,8 +324,9 @@ def register() -> None:
 
     for panel in get_panels():
         panel.COMPAT_ENGINES.add("PAINTERLY")
+    getattr(bpy.types, PASSES_PARENT_PANEL).COMPAT_ENGINES.add("PAINTERLY")
 
-    for cls in classes:
+    for cls in classes + view_layer_classes:
         register_class(cls)
 
 
@@ -294,9 +334,10 @@ def unregister() -> None:
     """Undo :func:`register`."""
     from bpy.utils import unregister_class
 
-    for cls in classes:
+    for cls in classes + view_layer_classes:
         unregister_class(cls)
 
     for panel in get_panels():
         if "PAINTERLY" in panel.COMPAT_ENGINES:
             panel.COMPAT_ENGINES.remove("PAINTERLY")
+    getattr(bpy.types, PASSES_PARENT_PANEL).COMPAT_ENGINES.discard("PAINTERLY")

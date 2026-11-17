@@ -14,6 +14,7 @@
 // when the dict is filled.
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
+#include <nanobind/stl/vector.h>
 
 #include <algorithm>
 #include <array>
@@ -1155,6 +1156,64 @@ nb::ndarray<nb::numpy, T> numpy_copy(const std::vector<T> &values,
   return nb::ndarray<nb::numpy, T>(heap->data(), shape.size(), shape.data(), owner);
 }
 
+// The pyi's DataPass names, their PainterlyDataPass flags (integrator/buffers.h) and channel
+// counts.
+struct DataPassName {
+  const char *name;
+  PainterlyDataPass flag;
+  size_t channels;
+};
+
+constexpr std::array<DataPassName, 6> DATA_PASS_NAMES = {{
+    {"depth", DATA_PASS_DEPTH, 1},
+    {"position", DATA_PASS_POSITION, 3},
+    {"normal", DATA_PASS_NORMAL, 3},
+    {"diffuse_color", DATA_PASS_DIFFUSE_COLOR, 3},
+    {"emission", DATA_PASS_EMISSION, 3},
+    {"material_index", DATA_PASS_MATERIAL_INDEX, 1},
+}};
+
+// The entry of DATA_PASS_NAMES called `name`; ValueError for any other name (pyi: Session.start).
+const DataPassName &data_pass_by_name(const std::string &name)
+{
+  for (const DataPassName &entry : DATA_PASS_NAMES) {
+    if (name == entry.name) {
+      return entry;
+    }
+  }
+  throw nb::value_error(("unknown data pass '" + name + "'").c_str());
+}
+
+// The numpy copy of one data pass of `buffers`: (H, W) or (H, W, 3) as the pyi states.
+nb::object data_pass_array(const PainterlyRenderBuffers &buffers, const DataPassName &entry)
+{
+  if ((buffers.data_passes & entry.flag) == 0) {
+    throw nb::value_error(
+        (std::string("data pass '") + entry.name + "' was not requested in start()").c_str());
+  }
+  std::vector<size_t> shape = {size_t(buffers.height), size_t(buffers.width)};
+  if (entry.channels > 1) {
+    shape.push_back(entry.channels);
+  }
+  switch (entry.flag) {
+    case DATA_PASS_DEPTH:
+      return nb::cast(numpy_copy<float>(buffers.depth, shape));
+    case DATA_PASS_POSITION:
+      return nb::cast(numpy_copy<float>(buffers.position, shape));
+    case DATA_PASS_NORMAL:
+      return nb::cast(numpy_copy<float>(buffers.normal, shape));
+    case DATA_PASS_DIFFUSE_COLOR:
+      return nb::cast(numpy_copy<float>(buffers.diffuse_color, shape));
+    case DATA_PASS_EMISSION:
+      return nb::cast(numpy_copy<float>(buffers.emission, shape));
+    case DATA_PASS_MATERIAL_INDEX:
+      return nb::cast(numpy_copy<int32_t>(buffers.material_index, shape));
+    default:
+      break;
+  }
+  throw nb::value_error((std::string("unknown data pass '") + entry.name + "'").c_str());
+}
+
 // ---------------------------------------------------------------------------------------------
 // The module
 // ---------------------------------------------------------------------------------------------
@@ -1542,11 +1601,19 @@ void bind_module(nb::module_ &m)
            nb::keep_alive<1, 2>())
       .def(
           "start",
-          [](PainterlySession &self, const int passes, const int batch) {
-            self.start(passes, batch);
+          [](PainterlySession &self,
+             const int passes,
+             const int batch,
+             const std::vector<std::string> &data_passes) {
+            uint32_t flags = 0;
+            for (const std::string &name : data_passes) {
+              flags |= data_pass_by_name(name).flag;
+            }
+            self.start(passes, batch, flags);
           },
           nb::arg("passes"),
           nb::arg("batch") = 1,
+          nb::arg("data_passes") = std::vector<std::string>(),
           // The snapshot of start() and the start-up of the render thread happen while this call
           // runs, and nothing in it needs the GIL, so it is released (T3.15).
           nb::call_guard<nb::gil_scoped_release>())
@@ -1585,11 +1652,19 @@ void bind_module(nb::module_ &m)
              return numpy_copy<uint64_t>(buffers.k_consumed,
                                          {size_t(buffers.height), size_t(buffers.width)});
            })
-      .def("object_id", [](const PainterlySession &self) {
-        const PainterlyRenderBuffers buffers = self.buffers_copy();
-        return numpy_copy<int32_t>(buffers.object_id,
-                                   {size_t(buffers.height), size_t(buffers.width)});
-      });
+      .def("object_id",
+           [](const PainterlySession &self) {
+             const PainterlyRenderBuffers buffers = self.buffers_copy();
+             return numpy_copy<int32_t>(buffers.object_id,
+                                        {size_t(buffers.height), size_t(buffers.width)});
+           })
+      .def(
+          "data_pass",
+          [](const PainterlySession &self, const std::string &name) {
+            const DataPassName &entry = data_pass_by_name(name);
+            return data_pass_array(self.buffers_copy(), entry);
+          },
+          nb::arg("name"));
 }
 
 }  // namespace

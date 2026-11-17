@@ -298,6 +298,8 @@ class MaterialTable:
                 lobes, emission = material_lobes(material, self._warn)
                 index = self._scene.add_material(lobes=lobes, emission=emission)
             self._index[material] = index
+            if self.stats is not None and material is not None:
+                self.stats.material_pass_indices[index] = material.pass_index
         return index
 
     def _node_material_index(self, material) -> int | None:

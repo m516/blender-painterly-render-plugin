@@ -95,6 +95,13 @@ class SyncStats:
         object_ids: the core ``object_id`` of every synced instance, by :data:`ObjectKey`. T5.3's
             lights continue the counter this dict's length gives.
         warnings: one entry per node-graph fallback to the constant mapping (BRIEF.md:230-232).
+        object_pass_indices: the Blender ``Object.pass_index`` of every synced geometry object, by
+            core ``object_id``, for the Object Index pass (V1X-PASSES; Cycles'
+            ``blender/object.cpp:332``). Lights have no entry: Cycles writes no data pass on a
+            light.
+        material_pass_indices: the Blender ``Material.pass_index`` of every core material the
+            :class:`~sync.material.MaterialTable` added for a material datablock, by core material
+            index, for the Material Index pass (Cycles' ``blender/shader.cpp:1694``).
     """
 
     objects: int = 0
@@ -104,6 +111,8 @@ class SyncStats:
     object_ids: dict[ObjectKey, int] = field(default_factory=dict)
     # one entry per fallback (BRIEF.md:230-232)
     warnings: list[str] = field(default_factory=list)
+    object_pass_indices: dict[int, int] = field(default_factory=dict)
+    material_pass_indices: dict[int, int] = field(default_factory=dict)
 
 
 def object_key(inst) -> ObjectKey:
@@ -468,6 +477,7 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
         object_id = len(stats.object_ids)
         scene_core.add_object(mesh_id, matrix_world, object_id=object_id)
         stats.object_ids[key] = object_id
+        stats.object_pass_indices[object_id] = obj.pass_index
         objects += 1
 
     warn = WarnOnce()

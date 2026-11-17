@@ -19,8 +19,9 @@ from __future__ import annotations
 import _painterly
 import numpy as np
 
-from . import film, properties, sync
+from . import film, passes, properties, sync
 from .sync import reference
+from .sync.geometry import SyncStats
 
 # The poll timeout of the render loop, in seconds. It is the UI's responsiveness: Blender can only
 # notice a cancel request (``engine.test_break()``) and redraw the Render Result between two
@@ -30,7 +31,7 @@ POLL_SECONDS = 0.1
 
 # The layer and pass names Blender gives the engine's one result. ``begin_result`` with the view
 # layer's name creates a layer of that name, and every render engine has the Combined pass.
-COMBINED_PASS = "Combined"
+COMBINED_PASS = passes.COMBINED_PASS
 
 
 def resolution(scene) -> tuple[int, int]:
@@ -88,30 +89,47 @@ def _set_integrator(core_scene, settings, scene, *, reference_mode: bool) -> Non
     core_scene.set_integrator(**knobs)
 
 
-def film_rgba(settings, sums, passes_done: int) -> np.ndarray:
-    """Map the radiance sums to the Combined pass's pixels, in Blender's row order.
+def _map_radiance(settings, sums, passes_done: int) -> np.ndarray:
+    """SPEC §8's film mapping of radiance sums, the one the Combined pass uses.
 
     In ``blender`` units the output mode does not apply: the film writes ``L / emission_gain ·
     exposure`` (SPEC §8). The reference scene is always in smallpaint units (SPEC §9), so the
-    emission gain read here is the one the core rendered with. The F12 loop and the viewport
-    (V1X-VIEWPORT) share this mapping.
+    emission gain read here is the one the core rendered with. The F12 loop, its data passes
+    (V1X-PASSES) and the viewport (V1X-VIEWPORT, through :func:`film_rgba`) share this mapping.
 
     Args:
         settings: ``scene.painterly``, for the units, the output mode, the emission gain and the
             exposure.
+        sums: (H, W, 3) radiance sums over ``passes_done`` passes.
+        passes_done: the number of passes ``sums`` covers, at least 1.
+
+    Returns:
+        The (H, W, 4) float32 RGBA pixels in the core's row order.
+    """
+    if properties.effective_units(settings) == properties.UNITS_BLENDER:
+        return film.blender_linear(sums, passes_done, settings.emission_gain, settings.exposure)
+    if settings.output_mode == "scene_linear":
+        return film.scene_linear(sums, passes_done, settings.exposure)
+    return film.display_referred(sums, passes_done)
+
+
+def film_rgba(settings, sums, passes_done: int) -> np.ndarray:
+    """Map the radiance sums to the Combined pass's pixels, in Blender's row order.
+
+    The viewport's image (V1X-VIEWPORT): :func:`_map_radiance` in Blender's row order, as
+    :func:`_set_pass` writes the Combined pass of the F12 loop.
+
+    Args:
+        settings: ``scene.painterly`` (see :func:`_map_radiance`).
         sums: the (H, W, 3) float64 radiance sums of ``Session.combined()``.
         passes_done: the number of passes ``sums`` covers, at least 1.
 
     Returns:
         A C-contiguous (H, W, 4) float32 scene-linear image, bottom row first (Blender's order).
     """
-    if properties.effective_units(settings) == properties.UNITS_BLENDER:
-        rgba = film.blender_linear(sums, passes_done, settings.emission_gain, settings.exposure)
-    elif settings.output_mode == "scene_linear":
-        rgba = film.scene_linear(sums, passes_done, settings.exposure)
-    else:
-        rgba = film.display_referred(sums, passes_done)
-    return np.ascontiguousarray(film.to_blender_rows(rgba), np.float32)
+    return np.ascontiguousarray(
+        film.to_blender_rows(_map_radiance(settings, sums, passes_done)), np.float32
+    )
 
 
 def film_error(settings) -> str | None:
@@ -131,19 +149,50 @@ def film_error(settings) -> str | None:
     return None
 
 
+def _set_pass(result, name: str, pixels: np.ndarray) -> None:
+    """Write (H, W, C) ``pixels`` in the core's row order into the render pass ``name``."""
+    rect = result.layers[0].passes[name].rect
+    rect.foreach_set(np.ascontiguousarray(film.to_blender_rows(pixels), np.float32).ravel())
+
+
 def _write_result(engine, result, settings, sums, passes_done: int) -> None:
-    """Map ``sums`` to the Combined pass (:func:`film_rgba`) and hand the result to Blender.
+    """Map ``sums`` to the Combined pass and hand the result to Blender.
 
     Args:
         engine: the ``bpy.types.RenderEngine`` instance.
         result: the render result of ``engine.begin_result``.
-        settings: ``scene.painterly``.
+        settings: ``scene.painterly`` (see :func:`_map_radiance`).
         sums: the (H, W, 3) float64 radiance sums of ``Session.combined()``.
         passes_done: the number of passes ``sums`` covers, at least 1.
     """
-    rect = result.layers[0].passes[COMBINED_PASS].rect
-    rect.foreach_set(film_rgba(settings, sums, passes_done).ravel())
+    _set_pass(result, COMBINED_PASS, _map_radiance(settings, sums, passes_done))
     engine.update_result(result)
+
+
+def data_pass_pixels(data_pass, core_session, settings, stats: SyncStats) -> np.ndarray:
+    """The (H, W, C) float32 pixels of one data pass, in the core's row order (V1X-PASSES).
+
+    Args:
+        data_pass: a :class:`passes.DataPass` the session computed.
+        core_session: the finished ``_painterly.Session``.
+        settings: ``scene.painterly``, for the Emission pass's film mapping.
+        stats: the sync's :class:`SyncStats`, for the ``pass_index`` maps.
+
+    Returns:
+        Depth with Cycles' miss value; Position, Normal and Diffuse Color as the core gives them;
+        Emission through the Combined pass's film mapping of one pass, without alpha; the two
+        index passes mapped to Blender's ``pass_index``.
+    """
+    if data_pass.core_name is None:
+        return film.index_pass(core_session.object_id(), stats.object_pass_indices)
+    values = core_session.data_pass(data_pass.core_name)
+    if data_pass.core_name == "depth":
+        return film.depth_pass(values)
+    if data_pass.core_name == "material_index":
+        return film.index_pass(values, stats.material_pass_indices)
+    if data_pass.core_name == "emission":
+        return _map_radiance(settings, values, 1)[..., :3]
+    return np.asarray(values, dtype=np.float32)
 
 
 def render(engine, depsgraph) -> None:
@@ -163,6 +212,11 @@ def render(engine, depsgraph) -> None:
         engine.report({"ERROR"}, error)
         return
 
+    # The data passes of the view layer (V1X-PASSES); the sync records their pass_index maps.
+    # The reference scene has no Blender objects, so its maps stay empty and its indices are 0.
+    data_passes = passes.enabled_data_passes(depsgraph.view_layer)
+    stats = SyncStats()
+
     # The core scene: SPEC §9 in reference mode, the Blender scene otherwise (M5).
     if settings.reference_scene:
         if width != height:
@@ -178,7 +232,7 @@ def render(engine, depsgraph) -> None:
         reference.build_smallpaint_scene(core_scene, size=width)
     else:
         try:
-            core_scene = sync.build_scene(depsgraph, settings, width, height)
+            core_scene = sync.build_scene(depsgraph, settings, width, height, stats)
         except (NotImplementedError, ValueError) as exc:
             # The sync's messages already start with "Painterly:".
             engine.report({"ERROR"}, str(exc))
@@ -193,7 +247,11 @@ def render(engine, depsgraph) -> None:
     # alive for the loop below, which is what "keep a reference to it" means here: a dropped
     # Session is destroyed, which cancels its render.
     engine.session = session
-    session.start(total, settings.batch)
+    requests = passes.core_requests(data_passes)
+    if requests:
+        session.start(total, settings.batch, data_passes=requests)
+    else:
+        session.start(total, settings.batch)
 
     result = engine.begin_result(0, 0, width, height, layer=depsgraph.view_layer.name)
 
@@ -239,5 +297,9 @@ def render(engine, depsgraph) -> None:
     # the pass keeps the zeros Blender gave it.
     final = session.progress()["passes_done"]
     if final >= 1:
+        # The data passes are computed before the first sample pass and published with it, so
+        # they are complete whenever a pass is.
+        for data_pass in data_passes:
+            _set_pass(result, data_pass.name, data_pass_pixels(data_pass, session, settings, stats))
         _write_result(engine, result, settings, session.combined(), final)
     engine.end_result(result)

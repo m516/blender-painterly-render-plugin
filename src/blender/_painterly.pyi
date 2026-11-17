@@ -175,15 +175,21 @@ class Scene:
         """Set PainterlyIntegrator sockets by name; unknown names or bad values raise ValueError."""
     def get_integrator(self) -> dict[str, object]: ...
 
+# The first-hit data passes (V1X-PASSES, SPEC §0): taken, like object_id, from the unjittered
+# primary hit.
+DataPass = Literal["depth", "position", "normal", "diffuse_color", "emission", "material_index"]
+
 class Session:
     """One render of a Scene snapshot. The snapshot is taken in start()."""
 
     def __init__(self, scene: Scene, threads: int = 0) -> None:
         """threads=0 means hardware concurrency."""
-    def start(self, passes: int, batch: int = 1) -> None:
-        """Begin rendering asynchronously.
+    def start(self, passes: int, batch: int = 1, data_passes: list[DataPass] = []) -> None:
+        """Begin rendering asynchronously. `data_passes` names the first-hit data passes to compute;
+        an unknown name raises ValueError.
 
-        Output is bit-identical for any threads/batch (SPEC §3).
+        Output is bit-identical for any threads/batch (SPEC §3); data passes never change
+        combined().
         """
     def wait(self, timeout: float | None = None) -> bool:
         """Block (GIL released) until done/cancelled/error or timeout; True if finished."""
@@ -197,3 +203,9 @@ class Session:
         """(H, W) diffuse draws consumed per pixel over completed passes."""
     def object_id(self) -> npt.NDArray[np.int32]:
         """(H, W) object_id of the unjittered primary hit, -1 on miss."""
+    def data_pass(self, name: DataPass) -> npt.NDArray[np.float32] | npt.NDArray[np.int32]:
+        """The data pass `name` of the unjittered primary hit, row 0 = top (SPEC §0): (H, W) float32
+        for "depth" (0 on a miss); (H, W, 3) float32 for "position", "normal", "diffuse_color" and
+        "emission" (the emission term E·emission_gain), each 0 on a miss; (H, W) int32 core material
+        index for "material_index" (-1 on a miss). Raises ValueError for an unknown name or one not
+        requested in start()."""

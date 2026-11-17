@@ -30,13 +30,16 @@ PainterlySession::~PainterlySession()
   }
 }
 
-void PainterlySession::start(const int passes, const int batch)
+void PainterlySession::start(const int passes, const int batch, const uint32_t data_passes)
 {
   if (passes < 1) {
     throw std::invalid_argument("PainterlySession::start: passes must be >= 1");
   }
   if (batch < 1) {
     throw std::invalid_argument("PainterlySession::start: batch must be >= 1");
+  }
+  if ((data_passes & ~uint32_t(DATA_PASS_ALL)) != 0) {
+    throw std::invalid_argument("PainterlySession::start: unknown data pass flag");
   }
   {
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -81,7 +84,7 @@ void PainterlySession::start(const int passes, const int batch)
     previous.start_time = start_time_;
     previous.cancel_requested = cancel_requested_.load();
     previous.published = std::move(published_);
-    published_.reset(cam.width, cam.height);
+    published_.reset(cam.width, cam.height, data_passes);
     passes_done_ = 0;
     passes_total_ = passes;
     error_.clear();
@@ -94,7 +97,7 @@ void PainterlySession::start(const int passes, const int batch)
     state_ = PainterlySessionState::STATE_RENDERING;
   }
   try {
-    render_thread_ = std::thread(&PainterlySession::render, this, passes, batch);
+    render_thread_ = std::thread(&PainterlySession::render, this, passes, batch, data_passes);
   }
   catch (...) {
     /* std::thread threw, so no worker will ever leave STATE_RENDERING. Put back everything the
@@ -160,15 +163,16 @@ PainterlyRenderBuffers PainterlySession::buffers_copy() const
   return published_;
 }
 
-void PainterlySession::render(const int passes, const int batch)
+void PainterlySession::render(const int passes, const int batch, const uint32_t data_passes)
 {
   try {
     const PainterlyGlobalsCPU kg = device_scene_.globals();
     /* The working buffers of the render thread. published_ only ever receives finished batches. */
     PainterlyRenderBuffers buffers;
-    buffers.reset(kg.data->cam.width, kg.data->cam.height);
+    buffers.reset(kg.data->cam.width, kg.data->cam.height, data_passes);
     PainterlyPathTrace trace(kg, buffers, pool_);
     trace.render_object_id();
+    trace.render_data_passes();
     for (int pass_begin = 0; pass_begin < passes; pass_begin += batch) {
       if (cancel_requested_.load()) {
         finish(PainterlySessionState::STATE_CANCELLED, std::string());
