@@ -4,9 +4,9 @@ Written 2026-11-16 by Sonnet from `docs/decisions/V1X-rulings-2026-11-16.md` and
 is as of this commit; the coordinator updates the live copy after each landing and re-checks this table.
 
 Rule (Micah, 2026-11-16): every task whose prerequisites are complete has an agent on it. After each landing, re-check the
-table and dispatch every newly ready task. Workers are Haiku (one cluster at a time on this 31 GB host: it rebooted under
-parallel load); Sonnet plans and orchestrates; Opus gives rulings, makes the steward commits (SPEC, CONTRACT files) and
-lands branches.
+table and dispatch every newly ready task. Workers are Haiku (workers run in parallel: Micah lifted the limits on
+2026-11-05; the host has 125 GB; each task's checks stay fast, and the coordinator gates every head); Sonnet plans and
+orchestrates; Opus gives rulings, makes the steward commits (SPEC, CONTRACT files) and lands branches.
 
 Conventions:
 
