@@ -418,6 +418,17 @@ def _keys_of(directory: Path, mask: np.ndarray) -> list[dict[str, float]]:
     return keys
 
 
+# The Cycles side renders with Filter Glossy off (scene.cycles.blur_glossy = 0): Blender's default
+# is 1.0, and Painterly does not reproduce the filter (SPEC §6, steward d4d76bf). The unchanged
+# CYCLES_RENDER_SCRIPT gets one line inserted before the clamp; this copy is what the renders use.
+CYCLES_RENDER_SCRIPT_NO_FILTER_GLOSSY = CYCLES_RENDER_SCRIPT.replace(
+    "    c.sample_clamp_direct = args.clamp\n",
+    "    c.blur_glossy = 0.0\n    c.sample_clamp_direct = args.clamp\n",
+    1,
+)
+assert CYCLES_RENDER_SCRIPT_NO_FILTER_GLOSSY.count("c.blur_glossy = 0.0") == 1
+
+
 def _seeds(count: int) -> str:
     return ",".join(str(seed) for seed in range(1, count + 1))
 
@@ -473,7 +484,7 @@ def test_cycles_select_matches_cycles_on_a_furnace_sphere(tmp_path: Path) -> Non
     labels_blend = scenes / "labels.blend"
 
     cycles_script = tmp_path / "render_cycles_select.py"
-    cycles_script.write_text(CYCLES_RENDER_SCRIPT, encoding="utf-8")
+    cycles_script.write_text(CYCLES_RENDER_SCRIPT_NO_FILTER_GLOSSY, encoding="utf-8")
     painterly_script = tmp_path / "render_painterly_select.py"
     painterly_script.write_text(PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
 

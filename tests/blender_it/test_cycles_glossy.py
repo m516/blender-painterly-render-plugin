@@ -79,6 +79,9 @@ def _load_select_module() -> ModuleType:
 
 select = _load_select_module()
 
+# The Cycles side renders with Filter Glossy off (see test_cycles_select.py).
+GLOSSY_CYCLES_SCRIPT = select.CYCLES_RENDER_SCRIPT_NO_FILTER_GLOSSY
+
 # The family-wise level of the decision (alpha = 0.01, as the other statistical tests).
 ALPHA = 0.01
 # Renders per ensemble, on each side: seeds 1 to 16 (see test_cycles_select.py).
@@ -445,11 +448,13 @@ ALL_KEYS = [material[0] for material in MATERIALS]
 HOLM_KEYS = [key for key in ALL_KEYS if key != GAP_KEY]
 GAP_REASON = (
     "Recorded gap E, not a tolerance: beckmann.r0.3 in bounce = cycles is Painterly/Cycles "
-    "1.0000211, sign-flip p 3.05e-5 at n = 16, constant from 64 to 4096 passes. Cycles' own "
-    "Beckmann sampler/eval mismatch, measured offline (+2.35e-5 at 60 degrees, +5.76e-5 at 65, "
-    "about +6e-6 averaged over the eroded disc), explains about a third. World sampling None vs "
-    "Automatic is bit-identical in this scene. Cause open (task beckmanngap). Strict xfail: this "
-    "test fails loudly when the gap closes."
+    "1.0000211 with Cycles' Filter Glossy at its default 1.0 (recorded), and 1.0000211455 "
+    "with it off (blur_glossy = 0, this file's Cycles side; sign-flip p 3.05e-5 at n = 16, "
+    "the minimum attainable). Filter Glossy does not explain it. Cycles' own Beckmann "
+    "sampler/eval mismatch, measured offline (+2.35e-5 at 60 degrees, +5.76e-5 at 65, about "
+    "+6e-6 averaged over the eroded disc), explains about a third. World sampling None vs "
+    "Automatic is bit-identical in this scene. Cause open (task beckmanngap). Strict xfail: "
+    "this test fails loudly when the gap closes."
 )
 
 
@@ -468,7 +473,7 @@ def furnace_run(tmp_path_factory) -> dict:
     scene_script = tmp_path / "make_sphere.py"
     scene_script.write_text(SPHERE_SCRIPT, encoding="utf-8")
     cycles_script = tmp_path / "render_cycles_select.py"
-    cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
+    cycles_script.write_text(GLOSSY_CYCLES_SCRIPT, encoding="utf-8")
     painterly_script = tmp_path / "render_painterly_select.py"
     painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
     scenes = tmp_path / "scenes"
@@ -646,7 +651,7 @@ def test_cycles_glossy_lag_profile_report(tmp_path: Path) -> None:
     scene_script = tmp_path / "make_sphere.py"
     scene_script.write_text(SPHERE_SCRIPT, encoding="utf-8")
     cycles_script = tmp_path / "render_cycles_select.py"
-    cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
+    cycles_script.write_text(GLOSSY_CYCLES_SCRIPT, encoding="utf-8")
     painterly_script = tmp_path / "render_painterly_select.py"
     painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
 
