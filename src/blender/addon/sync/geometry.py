@@ -50,6 +50,11 @@ UV_FLOATS = 2
 # Cycles computes the Generated coordinates in.
 TEXSPACE_HALF = np.float32(0.5)
 
+# Blender's ``Mesh.normals_domain`` of a mesh whose faces are all flat (``'FACE'``). Cycles makes
+# every triangle of such a mesh flat when the mesh has no per-face smooth attribute
+# (``intern/cycles/blender/mesh.cpp:742-752``).
+NORMALS_DOMAIN_FACE = "FACE"
+
 # Blender's ``Object.type`` for the one geometry type whose evaluated data is a mesh already
 # (``DNA_object_types.h``). Every other type goes through ``Object.to_mesh``.
 TYPE_MESH = "MESH"
@@ -607,14 +612,36 @@ def _attribute_entries(mesh, requests: AttributeRequests, loop_indices, triangle
     return entries
 
 
+def _smooth_triangles(mesh, triangles) -> np.ndarray:
+    """The per-triangle smooth flag of ``mesh``'s loop triangles, as Cycles reads it.
+
+    ``LoopTriangle.use_smooth`` is Blender's own per-triangle smooth flag (the ``sharp_face``
+    attribute of the triangle's face, inverted; an absent attribute means smooth). A mesh whose
+    normals domain is ``'FACE'`` is all flat, as Cycles' ``Mesh::smooth`` is when the mesh has no
+    ``sharp_face`` attribute (``intern/cycles/blender/mesh.cpp:742-752``).
+
+    Args:
+        mesh: an evaluated ``Mesh`` with its loop triangles calculated.
+        triangles: ``mesh.loop_triangles``.
+
+    Returns:
+        The (T,) bool array, True for a smooth triangle, in the triangles' order.
+    """
+    smooth = np.empty(len(triangles), dtype=np.bool_)
+    _foreach_get(triangles, "use_smooth", smooth)
+    if mesh.normals_domain == NORMALS_DOMAIN_FACE:
+        smooth[:] = False
+    return smooth
+
+
 def _mesh_arrays(mesh, requests: AttributeRequests | None = None) -> tuple[Any, ...]:
     """The geometry arrays of ``mesh``, in the core's exact dtypes.
 
     Every ``foreach_get`` writes straight into a preallocated array of the dtype the core takes
     (``_painterly.pyi``), with no intermediate array and no cast copy: ``co`` float32;
     ``loop_triangles``' ``vertices`` and ``loops`` uint32; its ``material_index`` int32 (a signed
-    property, so int32 is its fast path); ``corner_normals``' ``vector`` float32; the render UV
-    map's ``uv`` float32.
+    property, so int32 is its fast path); its ``use_smooth`` bool (:func:`_smooth_triangles`);
+    ``corner_normals``' ``vector`` float32; the render UV map's ``uv`` float32.
 
     Args:
         mesh: an evaluated ``Mesh``.
@@ -625,8 +652,9 @@ def _mesh_arrays(mesh, requests: AttributeRequests | None = None) -> tuple[Any, 
         (T,) int32 per-triangle material slot indices (the mesh's own slots, not the scene's), the
         (T, 3, 3) float32 corner normals gathered through the triangles' loops, the (T, 3, 2)
         float32 corner UVs of the active render UV map (``None`` without a UV map), the (V, 3)
-        float32 Generated coordinates (:func:`_generated`), and the named attributes of
-        ``requests`` (:func:`_attribute_entries`; empty when ``requests`` is ``None``).
+        float32 Generated coordinates (:func:`_generated`), the named attributes of
+        ``requests`` (:func:`_attribute_entries`; empty when ``requests`` is ``None``), and the (T,)
+        bool smooth flag of each triangle (:func:`_smooth_triangles`).
     """
     mesh.calc_loop_triangles()
     vertices = np.empty(len(mesh.vertices) * POINT_FLOATS, dtype=np.float32)
@@ -640,6 +668,7 @@ def _mesh_arrays(mesh, requests: AttributeRequests | None = None) -> tuple[Any, 
     _foreach_get(triangles, "vertices", vertex_indices)
     material_index = np.empty(triangle_count, dtype=np.int32)
     _foreach_get(triangles, "material_index", material_index)
+    smooth = _smooth_triangles(mesh, triangles)
 
     corner_normals = np.empty(len(mesh.corner_normals) * POINT_FLOATS, dtype=np.float32)
     _foreach_get(mesh.corner_normals, "vector", corner_normals)
@@ -660,6 +689,7 @@ def _mesh_arrays(mesh, requests: AttributeRequests | None = None) -> tuple[Any, 
         _corner_uvs(mesh, loop_indices),
         _generated(vertices, mesh),
         attributes,
+        smooth,
     )
 
 
@@ -819,6 +849,7 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
                     corner_uvs,
                     generated,
                     attributes,
+                    smooth,
                 ) = _mesh_arrays(mesh, requested_attributes(_slot_materials(obj)))
                 triangle_materials = _triangle_materials(scene_indices, slot_material_index)
                 mesh_id = scene_core.add_mesh(
@@ -829,6 +860,7 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
                     corner_uvs=corner_uvs,
                     generated=generated,
                     attributes=attributes or None,
+                    tri_smooth=smooth,
                 )
                 mesh_ids[mesh_key] = mesh_id
                 meshes += 1

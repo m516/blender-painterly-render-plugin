@@ -21,11 +21,13 @@ ccl_device_inline int painterly_triangle_material(PainterlyGlobals kg,
 }
 
 /* Shading normal at a triangle hit, unit length, in world space (SPEC §6).
- *   With corner normals: n = (1 - u - v) n0 + u n1 + v n2 in object space, with the weights of the
- *   Embree convention (painterly/bvh/embree.h: p = (1 - u - v) v0 + u v1 + v v2). It is mapped to
- *   world space by the object's normal_to_world, the matrix that also maps isect.Ng (both come
- *   from painterly_normal_matrix), so the two routes agree on a flat triangle.
- *   Otherwise: the geometric normal isect.Ng, which the BVH returns in world space.
+ *   With corner normals and a smooth triangle: n = (1 - u - v) n0 + u n1 + v n2 in object space,
+ *   with the weights of the Embree convention (painterly/bvh/embree.h: p = (1 - u - v) v0 + u v1 +
+ *   v v2). It is mapped to world space by the object's normal_to_world, the matrix that also maps
+ *   isect.Ng (both come from painterly_normal_matrix), so the two routes agree on a flat triangle.
+ *   Otherwise: the geometric normal isect.Ng, which the BVH returns in world space. A triangle is
+ *   flat when its mesh has no corner normals, or when its tri_flat byte is 1 (the smooth flag of
+ *   SMOOTHFLAG, primitive.h:69-75); without the flag (tri_flat 0), the corner normals decide.
  * If two_sided, the normal is flipped to face the incoming ray: dot(N, ray.d) > 0 -> N = -N
  * (SPEC §6). The glass lobe calls this with two_sided = false, so it always gets the unflipped
  * normal. */
@@ -36,8 +38,9 @@ ccl_device_inline double3 painterly_triangle_shading_normal(PainterlyGlobals kg,
 {
   const KernelPainterlyObject &object = kg->objects[isect.index];
   const KernelPainterlyMesh &mesh = kg->meshes[object.mesh];
+  const bool flat = kg->tri_flat != nullptr && kg->tri_flat[mesh.tri_offset + isect.prim] != 0;
   double3 N;
-  if (mesh.has_corner_normals) {
+  if (mesh.has_corner_normals && !flat) {
     const float *n0 = kg->tri_corner_normals + PAINTERLY_TRIANGLE_CORNERS *
                                                    PAINTERLY_POINT_FLOATS *
                                                    (mesh.tri_offset + isect.prim);

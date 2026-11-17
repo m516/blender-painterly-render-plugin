@@ -117,6 +117,7 @@ void PainterlyDeviceScene::bind_globals()
   globals_.num_meshes = int(meshes.size());
   globals_.tri_material = array_or_null(tri_material);
   globals_.tri_corner_normals = array_or_null(tri_corner_normals);
+  globals_.tri_flat = array_or_null(tri_flat);
   globals_.bvh = bvh_;
 
   /* Cycles' arrays (M6b B3). The writes go to the Cycles globals this device scene owns. */
@@ -177,6 +178,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<KernelPainterlyMesh> new_meshes;
   std::vector<int> new_tri_material;
   std::vector<float> new_tri_corner_normals;
+  std::vector<uint8_t> new_tri_flat;
   std::vector<KernelPainterlyObject> new_objects;
   std::vector<KernelPainterlySun> new_suns;
   KernelPainterlyData new_data{};
@@ -474,11 +476,17 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
         const size_t per_tri = size_t(PAINTERLY_TRIANGLE_CORNERS) * size_t(PAINTERLY_POINT_FLOATS);
         for (size_t t = 0; t < mesh.corner_normals.size(); t += per_tri) {
           const float *corners = &mesh.corner_normals[t];
+          const size_t triangle = t / per_tri;
           /* Cycles packs a smooth triangle's normals only; a flat one keeps the geometric normal
-           * exactly (primitive.h:69-75). Painterly has no smooth flag in its contract, so a
-           * triangle whose three corner normals are bitwise equal is taken as flat. */
-          const bool flat = std::equal(corners, corners + 3, corners + 3) &&
-                            std::equal(corners, corners + 3, corners + 6);
+           * (primitive.h:69-75). With the smooth flag given (tri_smooth), that flag decides, and a
+           * flat triangle's corner normals are stored unchanged and unused (tri_flat). Without
+           * it, a triangle whose three corner normals are bitwise equal is taken as flat, and
+           * tri_flat stays 0, so the kernel interpolates as before. */
+          const bool inferred_flat = std::equal(corners, corners + 3, corners + 3) &&
+                                     std::equal(corners, corners + 3, corners + 6);
+          const bool flagged = mesh.has_tri_smooth();
+          const bool flat = flagged ? mesh.tri_smooth[triangle] == 0 : inferred_flat;
+          new_tri_flat.push_back(flagged && flat ? 1 : 0);
           for (size_t c = 0; c < size_t(PAINTERLY_TRIANGLE_CORNERS); c++) {
             const float *n = corners + c * size_t(PAINTERLY_POINT_FLOATS);
             const float3 out = flat ? make_float3(n[0], n[1], n[2]) :
@@ -491,6 +499,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
       }
       else {
         new_tri_corner_normals.insert(new_tri_corner_normals.end(), block, 0.0f);
+        new_tri_flat.insert(new_tri_flat.end(), size_t(num_tris), uint8_t(0));
       }
     }
     tri_offset += num_tris;
@@ -692,6 +701,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.meshes = std::move(new_meshes);
   ds.tri_material = std::move(new_tri_material);
   ds.tri_corner_normals = std::move(new_tri_corner_normals);
+  ds.tri_flat = std::move(new_tri_flat);
   ds.objects = std::move(new_objects);
   ds.suns = std::move(new_suns);
   ds.cycles_objects = std::move(new_cycles_objects);

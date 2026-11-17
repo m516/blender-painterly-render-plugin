@@ -104,6 +104,7 @@ class RecordingScene:
         corner_uvs=None,
         generated=None,
         attributes=None,
+        tri_smooth=None,
     ) -> int:
         self.meshes.append(
             {
@@ -114,6 +115,7 @@ class RecordingScene:
                 "corner_uvs": corner_uvs,
                 "generated": generated,
                 "attributes": attributes,
+                "tri_smooth": tri_smooth,
             }
         )
         return len(self.meshes) - 1
@@ -244,6 +246,7 @@ def test_every_foreach_get_reads_its_card_dtype(geometry_scene, monkeypatch) -> 
         "loops": np.uint32,
         "vertices": np.uint32,
         "material_index": np.int32,
+        "use_smooth": np.bool_,
         "vector": np.float32,
     }
     assert sorted(attribute for attribute, _ in recorded) == sorted(expected)
@@ -304,12 +307,77 @@ def test_the_exported_arrays_are_the_core_dtypes_and_shapes(geometry_scene) -> N
         "triangles": (np.uint32, (triangle_count, 3)),
         "tri_material": (np.int32, (triangle_count,)),
         "corner_normals": (np.float32, (triangle_count, 3, 3)),
+        "tri_smooth": (np.bool_, (triangle_count,)),
     }
     for name, (dtype, shape) in expected.items():
         array = exported[name]
         assert array.dtype == dtype, name
         assert array.shape == shape, name
         assert array.flags["C_CONTIGUOUS"], name
+
+
+def test_a_smooth_face_and_a_flat_face_export_their_own_flag(geometry_scene) -> None:
+    """Only the first face of a cube is smooth: its two triangles are smooth, the other ten flat.
+
+    The truth is Blender's own: each loop triangle takes the ``use_smooth`` of its face
+    (``polygon_index``), and a quad face's two triangles get the same value.
+    """
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    cube.data.attributes["sharp_face"].data[0].value = False
+    depsgraph = _depsgraph()
+    mesh = _evaluated_mesh(cube, depsgraph)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    expected = [mesh.polygons[tri.polygon_index].use_smooth for tri in mesh.loop_triangles]
+    assert exported["tri_smooth"].tolist() == expected
+    assert expected.count(True) == 2
+
+
+def test_an_all_smooth_mesh_exports_all_ones(geometry_scene) -> None:
+    """Every face smooth: every triangle is smooth, the array is (T,) bool of ones."""
+    cube = _cube_object(geometry_scene, "T5.2 cube")
+    for face in cube.data.attributes["sharp_face"].data:
+        face.value = False
+    depsgraph = _depsgraph()
+    triangle_count = len(_evaluated_mesh(cube, depsgraph).loop_triangles)
+    scene_core = RecordingScene()
+
+    sync.sync_geometry(scene_core, depsgraph, lambda material: 0, sync.geometry.SyncStats())
+
+    (exported,) = scene_core.meshes
+    assert exported["tri_smooth"].dtype == np.bool_
+    assert exported["tri_smooth"].shape == (triangle_count,)
+    assert exported["tri_smooth"].all()
+
+
+def test_the_binding_checks_the_smooth_flag() -> None:
+    """``add_mesh``'s ``tri_smooth``: a (T,) bool or uint8 array; a flag needs corner normals.
+
+    A wrong rank or dtype is a TypeError and a wrong length a ValueError (``_painterly.pyi``).
+    """
+    scene = _painterly.Scene()
+    vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=np.float32)
+    triangles = np.array([[0, 1, 2]], dtype=np.uint32)
+    materials = np.zeros(1, dtype=np.int32)
+    normals = np.tile(np.array([0, 0, 1], dtype=np.float32), (1, 3, 1))
+    with pytest.raises(ValueError):
+        scene.add_mesh(vertices, triangles, materials, tri_smooth=np.array([True]))
+    with pytest.raises(ValueError):
+        scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([True, False]))
+    with pytest.raises(TypeError):
+        scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([1.0]))
+    with pytest.raises(TypeError):
+        scene.add_mesh(
+            vertices, triangles, materials, normals, tri_smooth=np.ones((1, 1), np.uint8)
+        )
+    assert scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([True])) == 0
+    assert (
+        scene.add_mesh(vertices, triangles, materials, normals, tri_smooth=np.array([7], np.uint8))
+        == 1
+    )
 
 
 def test_the_exported_vertices_and_triangles_are_the_meshs_own(geometry_scene) -> None:

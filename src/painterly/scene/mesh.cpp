@@ -25,6 +25,14 @@ void PainterlyMesh::validate() const
   {
     throw std::invalid_argument("PainterlyMesh: corner_normals must have 9 floats per triangle");
   }
+  if (!tri_smooth.empty()) {
+    if (corner_normals.empty()) {
+      throw std::invalid_argument("PainterlyMesh: tri_smooth needs corner_normals");
+    }
+    if (tri_smooth.size() != num_tris) {
+      throw std::invalid_argument("PainterlyMesh: tri_smooth must have one entry per triangle");
+    }
+  }
   if (!corner_uvs.empty() &&
       corner_uvs.size() != num_tris * size_t(PAINTERLY_TRIANGLE_CORNERS) * 2)
   {

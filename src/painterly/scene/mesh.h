@@ -65,6 +65,11 @@ class PainterlyMesh {
   /* PAINTERLY_TRIANGLE_CORNERS * PAINTERLY_POINT_FLOATS floats per triangle (n0, n1, n2), object
    * space, or empty for flat shading from the geometric normal. */
   std::vector<float> corner_normals;
+  /* One byte per triangle: 1 smooth, 0 flat (Cycles' Mesh::smooth, blender/mesh.cpp:719-752). A
+   * smooth triangle's corner normals are packed as Cycles packs them; a flat one shades with its
+   * geometric normal. Empty to infer the flag (a triangle whose three corner normals are bitwise
+   * equal is flat). Needs corner_normals. */
+  std::vector<uint8_t> tri_smooth;
   /* PAINTERLY_TRIANGLE_CORNERS * 2 floats per triangle (u0, v0, u1, v1, u2, v2), the active render
    * UV map, object space, or empty for a mesh without UVs. */
   std::vector<float> corner_uvs;
@@ -86,6 +91,10 @@ class PainterlyMesh {
   bool has_corner_normals() const
   {
     return !corner_normals.empty();
+  }
+  bool has_tri_smooth() const
+  {
+    return !tri_smooth.empty();
   }
   bool has_corner_uvs() const
   {
