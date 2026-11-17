@@ -609,4 +609,182 @@ TEST_CASE(
   CHECK(shading_normal.z == expected.z);
 }
 
+// Reference of smallpaint's selection (bounce = smallpaint, SPEC §6) as it was on main: the
+// Rec.709 luma of each lobe, the same summation order, and the same uniform choice on a zero
+// total. The production code must equal it bit for bit.
+static KernelPainterlyLobe reference_luma_select(const PainterlyGlobalsCPU &kg,
+                                                 const std::vector<KernelPainterlyLobe> &lobes,
+                                                 int row,
+                                                 int col,
+                                                 int pass,
+                                                 int depth)
+{
+  const int num_lobes = int(lobes.size());
+  if (num_lobes == 1) {
+    return lobes[0];
+  }
+  double total = 0.0;
+  for (int k = 0; k < num_lobes; k++) {
+    total = total + painterly_luminance(lobes[k].weight);
+  }
+  const double u = painterly_rng_unit(
+      kg.data->integrator.seed, PURPOSE_CLOSURE, uint(depth), uint(row), uint(col), uint(pass));
+  KernelPainterlyLobe chosen;
+  double p;
+  if (total == 0.0) {
+    chosen = lobes[int(u * num_lobes)];
+    p = 1.0 / num_lobes;
+  }
+  else {
+    const double x = u * total;
+    int k = num_lobes - 1;
+    double cumulative = 0.0;
+    for (int i = 0; i < num_lobes; i++) {
+      cumulative = cumulative + painterly_luminance(lobes[i].weight);
+      if (x < cumulative) {
+        k = i;
+        break;
+      }
+    }
+    chosen = lobes[k];
+    p = painterly_luminance(chosen.weight) / total;
+  }
+  chosen.weight = chosen.weight / p;
+  return chosen;
+}
+
+TEST_CASE("painterly lobe selection, bounce = smallpaint: bit-identical to the luma rule of main")
+{
+  Fixture fixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH);
+  // Three lobe sets whose luma and channel means order the lobes differently: a saturated red and
+  // a saturated green (luma 0.2126 and 0.7152), a grey and a dark bluish lobe, and a set with a
+  // negative channel.
+  const std::vector<std::vector<KernelPainterlyLobe>> sets = {
+      {KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(1.0, 0.0, 0.0), 0.0},
+       KernelPainterlyLobe{LOBE_MIRROR, make_double3(0.0, 1.0, 0.0), 0.0}},
+      {KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(0.5), 0.0},
+       KernelPainterlyLobe{LOBE_MIRROR, make_double3(0.1, 0.1, 0.4), 0.0},
+       KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(0.0), 0.0}},
+      {KernelPainterlyLobe{LOBE_MIRROR, make_double3(-1.0, 1.0, 0.5), 0.0},
+       KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(0.3, -0.2, 0.9), 0.0}},
+  };
+  for (const std::vector<KernelPainterlyLobe> &set : sets) {
+    std::vector<KernelPainterlyLobe> lobes = set;
+    PainterlyGlobalsCPU kg = fixture.globals;
+    kg.lobes = lobes.data();
+    KernelPainterlyData data = *fixture.globals.data;
+    data.integrator.bounce = BOUNCE_SMALLPAINT;
+    kg.data = &data;
+    for (int row = 0; row < Fixture::HEIGHT; row++) {
+      for (int col = 0; col < Fixture::WIDTH; col++) {
+        for (int depth = 0; depth < 2; depth++) {
+          const KernelPainterlyLobe got = painterly_select_lobe(
+              &kg, lobes.data(), int(lobes.size()), row, col, 0, depth);
+          const KernelPainterlyLobe want = reference_luma_select(kg, lobes, row, col, 0, depth);
+          CHECK(got.kind == want.kind);
+          CHECK(got.weight.x == want.weight.x);
+          CHECK(got.weight.y == want.weight.y);
+          CHECK(got.weight.z == want.weight.z);
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("painterly lobe selection, bounce = cycles: channel-mean weights (SPEC §6, R5)")
+{
+  Fixture fixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH);
+  KernelPainterlyData data = *fixture.globals.data;
+  data.integrator.bounce = BOUNCE_CYCLES;
+  PainterlyGlobalsCPU kg = fixture.globals;
+  kg.data = &data;
+
+  // Two unit lobes, red and green. Their channel means are 1/3 each, so p = 0.5 each and the
+  // weight doubles. Their luma (0.2126 and 0.7152) would give other probabilities and weights.
+  std::vector<KernelPainterlyLobe> red_green = {
+      KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(1.0, 0.0, 0.0), 0.0},
+      KernelPainterlyLobe{LOBE_MIRROR, make_double3(0.0, 1.0, 0.0), 0.0}};
+  // Three equal lobes: p = 1/3 each, so the weight triples.
+  std::vector<KernelPainterlyLobe> three_equal(
+      3, KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(1.0), 0.0});
+  // A negative channel is clamped in the selection only. Lobe 0 has s = (0 + 1 + 1) / 3 = 2/3,
+  // lobe 1 has s = 1/3, so p_0 = 2/3 and p_1 = 1/3; its returned weight keeps the negative value.
+  std::vector<KernelPainterlyLobe> negative = {
+      KernelPainterlyLobe{LOBE_MIRROR, make_double3(-1.0, 1.0, 1.0), 0.0},
+      KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(1.0, 0.0, 0.0), 0.0}};
+  // Every channel <= 0 in every lobe: the total is 0, so the choice is uniform, with p = 1/2.
+  std::vector<KernelPainterlyLobe> all_negative = {
+      KernelPainterlyLobe{LOBE_MIRROR, make_double3(-1.0, -1.0, -1.0), 0.0},
+      KernelPainterlyLobe{LOBE_DIFFUSE, make_double3(0.0, -2.0, 0.0), 0.0}};
+  // One lobe: returned unchanged, with no draw.
+  std::vector<KernelPainterlyLobe> single = {
+      KernelPainterlyLobe{LOBE_MIRROR, make_double3(0.5, 0.25, 0.125), 0.0}};
+
+  bool red_seen = false;
+  bool green_seen = false;
+  bool negative_mirror_seen = false;
+  bool negative_diffuse_seen = false;
+  bool uniform_mirror_seen = false;
+  bool uniform_diffuse_seen = false;
+  for (int row = 0; row < Fixture::HEIGHT; row++) {
+    for (int col = 0; col < Fixture::WIDTH; col++) {
+      const KernelPainterlyLobe a = painterly_select_lobe(
+          &kg, red_green.data(), int(red_green.size()), row, col, 0, 0);
+      CHECK(a.weight.x + a.weight.y + a.weight.z == doctest::Approx(2.0).epsilon(1e-12));
+      CHECK((a.weight.x == doctest::Approx(2.0).epsilon(1e-12) ||
+             a.weight.y == doctest::Approx(2.0).epsilon(1e-12)));
+      red_seen = red_seen || (a.weight.x > 0.0);
+      green_seen = green_seen || (a.weight.y > 0.0);
+
+      const KernelPainterlyLobe b = painterly_select_lobe(
+          &kg, three_equal.data(), int(three_equal.size()), row, col, 0, 0);
+      CHECK(b.weight.x == doctest::Approx(3.0).epsilon(1e-12));
+      CHECK(b.weight.y == doctest::Approx(3.0).epsilon(1e-12));
+      CHECK(b.weight.z == doctest::Approx(3.0).epsilon(1e-12));
+
+      const KernelPainterlyLobe c = painterly_select_lobe(
+          &kg, negative.data(), int(negative.size()), row, col, 0, 0);
+      if (c.kind == LOBE_MIRROR) {
+        // Chosen with p = 2/3: the weight is (-1, 1, 1) / (2/3), the negative channel kept.
+        CHECK(c.weight.x == doctest::Approx(-1.5).epsilon(1e-12));
+        CHECK(c.weight.y == doctest::Approx(1.5).epsilon(1e-12));
+        CHECK(c.weight.z == doctest::Approx(1.5).epsilon(1e-12));
+        negative_mirror_seen = true;
+      }
+      else {
+        // Chosen with p = 1/3: the weight is (1, 0, 0) * 3.
+        CHECK(c.weight.x == doctest::Approx(3.0).epsilon(1e-12));
+        CHECK(c.weight.y == 0.0);
+        CHECK(c.weight.z == 0.0);
+        negative_diffuse_seen = true;
+      }
+
+      const KernelPainterlyLobe d = painterly_select_lobe(
+          &kg, all_negative.data(), int(all_negative.size()), row, col, 0, 0);
+      // Uniform choice, p = 1/2: the weight doubles.
+      if (d.kind == LOBE_MIRROR) {
+        CHECK(d.weight.x == doctest::Approx(-2.0).epsilon(1e-12));
+        uniform_mirror_seen = true;
+      }
+      else {
+        CHECK(d.weight.y == doctest::Approx(-4.0).epsilon(1e-12));
+        uniform_diffuse_seen = true;
+      }
+
+      const KernelPainterlyLobe e = painterly_select_lobe(
+          &kg, single.data(), int(single.size()), row, col, 0, 0);
+      CHECK(e.kind == LOBE_MIRROR);
+      CHECK(e.weight.x == 0.5);
+      CHECK(e.weight.y == 0.25);
+      CHECK(e.weight.z == 0.125);
+    }
+  }
+  CHECK(red_seen);
+  CHECK(green_seen);
+  CHECK(negative_mirror_seen);
+  CHECK(negative_diffuse_seen);
+  CHECK(uniform_mirror_seen);
+  CHECK(uniform_diffuse_seen);
+}
+
 CCL_NAMESPACE_END
