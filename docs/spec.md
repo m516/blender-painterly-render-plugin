@@ -362,8 +362,8 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
   a material containing a Bump node warns once that bump has no effect. A material whose Material Output Displacement is
   linked is rendered as Cycles renders it under `displacement_method = 'BUMP'` (`ShaderGraph::bump_from_displacement`):
   the displacement graph is evaluated at the hit and at two offsets of the ray differentials, its height is the dot
-  product with the geometric normal, and the resulting Bump normal becomes the shading normal of every closure whose
-  Normal input is unlinked. Painterly has no true displacement before v2: `DISPLACEMENT` and `BOTH` render the
+  product with the shading normal (the Geometry node's Normal, `scene/shader_graph.cpp:1080-1084`), and the resulting
+  Bump normal becomes the shading normal of every closure whose Normal input is unlinked. Painterly has no true displacement before v2: `DISPLACEMENT` and `BOTH` render the
   displacement as this bump, in world space (the fallback), and each warns once, naming the deferral.
 - Hair, subsurface scattering and true volumes are not rendered in v1.x (they are v2). Hair closures keep their lobe
   fallback, a BSSRDF becomes its diffuse limit, and volume closures are ignored (D6 gives a volume-only material its
