@@ -17,6 +17,8 @@ This module is pure numpy: ``bpy`` is not imported, so ``make check`` runs its t
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 
 # X-golden's band: lever_set.json's rule.band, 2.0**-30 = 9.313225746154785e-10. Written as a power
@@ -34,6 +36,38 @@ BYTE_MAX = 255.0
 
 # The number of channels of a Render Result: R, G, B and A.
 RGBA_CHANNELS = 4
+
+# Blender's log at info level in every category. Cycles writes "Using <uarch> CPU kernels." in its
+# category `cycles` at info level (experiment 016: a "cycles*" filter printed no Cycles line, "*"
+# did). The reference renders pass these arguments to Blender before ``--python``, so that
+# render_golden.require_sse42_kernel can check the kernel from Cycles' log.
+CYCLES_LOG_ARGS = ("--log", "*", "--log-level", "info")
+
+
+def render_command(blender: str | Path, script: str | Path, *script_args: str) -> list[str]:
+    """The Blender command line of one golden render: the log arguments, then the script.
+
+    Args:
+        blender: the Blender executable (``$(BLENDER)``).
+        script: the script Blender runs, normally ``render_golden.py``.
+        script_args: the arguments after ``--``, which the script reads from ``sys.argv``.
+
+    Returns:
+        ``[blender, -b, --factory-startup, *CYCLES_LOG_ARGS, --python-exit-code, 1, --python,
+        script, --, *script_args]``.
+    """
+    return [
+        str(blender),
+        "-b",
+        "--factory-startup",
+        *CYCLES_LOG_ARGS,
+        "--python-exit-code",
+        "1",
+        "--python",
+        str(script),
+        "--",
+        *script_args,
+    ]
 
 
 def scene_linear(cycles_rgb: np.ndarray) -> np.ndarray:

@@ -121,18 +121,7 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
 
     out_dir = tmp_path / "golden"
     _run(
-        [
-            str(blender),
-            "-b",
-            "--factory-startup",
-            "--python-exit-code",
-            "1",
-            "--python",
-            str(RENDER_GOLDEN),
-            "--",
-            scene,
-            str(out_dir),
-        ],
+        rule.render_command(blender, RENDER_GOLDEN, scene, str(out_dir)),
         env,
         "render_golden.py",
     )

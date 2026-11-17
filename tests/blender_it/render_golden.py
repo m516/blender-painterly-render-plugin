@@ -62,10 +62,8 @@ EXTENSION_MODULE = "bl_ext.user_default.painterly"
 ENGINE_ID = "PAINTERLY"
 CYCLES_ENGINE_ID = "CYCLES"
 
-# Blender's log at info level in every category: Cycles writes "Using <uarch> CPU kernels." in its
-# category `cycles` at info level (experiment 016: a "cycles*" filter printed no Cycles line, "*"
-# did). A caller of this script passes these arguments to Blender before ``--python``.
-CYCLES_LOG_ARGS = ("--log", "*", "--log-level", "info")
+# CYCLES_LOG_ARGS (the log arguments every caller passes to Blender before ``--python``) lives in
+# golden_rule.py, with render_command, so that the pytest side and this script share one definition.
 # The log line of Cycles' SSE4.2 CPU kernel, whose uarch name is "default"
 # (intern/cycles/device/cpu/kernel_function.h:54-65, device_impl.cpp:51-52).
 SSE42_KERNEL_LINE = "Using default CPU kernels."
@@ -111,6 +109,20 @@ def _load_golden_scenes() -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _load_golden_rule() -> ModuleType:
+    """Import ``golden_rule.py`` from this directory by path (its CYCLES_LOG_ARGS)."""
+    path = Path(__file__).resolve().with_name("golden_rule.py")
+    spec = importlib.util.spec_from_file_location("golden_rule", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"no module spec for {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+golden_rule = _load_golden_rule()
 
 
 def registered_engine_ids() -> set[str]:
@@ -193,14 +205,16 @@ def require_sse42_kernel(log: str) -> None:
     """Fail unless ``log`` has Cycles' SSE4.2 kernel line and no other kernel line.
 
     Raises:
-        RuntimeError: if no kernel line was printed (Blender started without ``CYCLES_LOG_ARGS``),
+        RuntimeError: if no kernel line was printed (Blender started without
+            ``golden_rule.CYCLES_LOG_ARGS``),
             or a kernel line names another kernel.
     """
     lines = [line for line in log.splitlines() if line.rstrip().endswith(KERNEL_LINE_SUFFIX)]
     if not lines:
         raise RuntimeError(
             f"Cycles printed no {KERNEL_LINE_SUFFIX.strip()!r} line, so the reference kernel is "
-            f"unverified; start Blender with {' '.join(CYCLES_LOG_ARGS)} before --python"
+            f"unverified; start Blender with {' '.join(golden_rule.CYCLES_LOG_ARGS)} "
+            "before --python"
         )
     others = [line for line in lines if not line.rstrip().endswith(SSE42_KERNEL_LINE)]
     if others:

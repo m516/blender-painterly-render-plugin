@@ -85,18 +85,7 @@ def _render(tmp_path: Path, scene: str) -> Path:
     )
     out_dir = tmp_path / "golden"
     batch_10._run(
-        [
-            str(blender),
-            "-b",
-            "--factory-startup",
-            "--python-exit-code",
-            "1",
-            "--python",
-            str(batch_10.RENDER_GOLDEN),
-            "--",
-            scene,
-            str(out_dir),
-        ],
+        rule.render_command(blender, batch_10.RENDER_GOLDEN, scene, str(out_dir)),
         env,
         "render_golden.py",
     )

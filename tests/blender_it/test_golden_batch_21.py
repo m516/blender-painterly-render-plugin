@@ -120,18 +120,7 @@ def render(tmp_path: Path, scene: str) -> tuple[dict, np.ndarray, np.ndarray]:
 
     out_dir = tmp_path / "golden"
     _run(
-        [
-            str(blender),
-            "-b",
-            "--factory-startup",
-            "--python-exit-code",
-            "1",
-            "--python",
-            str(RENDER_GOLDEN),
-            "--",
-            scene,
-            str(out_dir),
-        ],
+        rule.render_command(blender, RENDER_GOLDEN, scene, str(out_dir)),
         env,
         "render_golden.py",
     )

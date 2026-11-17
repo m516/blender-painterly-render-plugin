@@ -22,9 +22,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENDER_GOLDEN = Path(__file__).with_name("render_golden.py")
-# Blender's log at info level, so render_golden.py can check from Cycles' log that the reference ran
-# Cycles' SSE4.2 kernel (render_golden.CYCLES_LOG_ARGS; experiment 016).
-CYCLES_LOG_ARGS = ("--log", "*", "--log-level", "info")
 # `make extension` writes the zip path here (tools/build_extension.py).
 ZIP_PATH_FILE = REPO_ROOT / "build" / "extension" / "zip_path.txt"
 # The colour channels R, G and B; alpha is checked separately (golden_rule.RGBA_CHANNELS).
@@ -121,19 +118,7 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
 
     out_dir = tmp_path / "golden"
     _run(
-        [
-            str(blender),
-            "-b",
-            "--factory-startup",
-            *CYCLES_LOG_ARGS,
-            "--python-exit-code",
-            "1",
-            "--python",
-            str(RENDER_GOLDEN),
-            "--",
-            scene,
-            str(out_dir),
-        ],
+        rule.render_command(blender, RENDER_GOLDEN, scene, str(out_dir)),
         env,
         "render_golden.py",
     )
