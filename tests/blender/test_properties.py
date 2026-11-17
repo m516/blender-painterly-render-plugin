@@ -749,3 +749,46 @@ def test_unregistering_the_version_handler_removes_it(addon: ModuleType) -> None
     finally:
         version_update.register()
     assert version_update.do_versions in bpy.app.handlers.version_update
+
+
+# --------------------------------------------------------------------------------------------
+# V1X-EXACT-02: object.painterly, the analytic sphere settings (SPEC §5).
+# --------------------------------------------------------------------------------------------
+
+
+def test_object_painterly_is_the_registered_group(addon: ModuleType) -> None:
+    """``Object.painterly`` is the group, with the three sphere settings and their defaults."""
+    obj = bpy.data.objects.new("EXACT-02 registered", None)
+    try:
+        assert isinstance(obj.painterly, properties.PainterlyObjectSettings)
+    finally:
+        bpy.data.objects.remove(obj)
+    assert properties.PainterlyObjectSettings in properties.classes
+    assert properties.PainterlyObjectSettings.__annotations__.keys() == {
+        "shape",
+        "sphere_radius",
+        "ghost",
+    }
+
+
+def test_object_painterly_defaults_are_a_mesh_of_radius_one_and_ghost(addon: ModuleType) -> None:
+    """A new object is a mesh (no sphere), with radius 1.0 and the ghost test on."""
+    obj = bpy.data.objects.new("EXACT-02 defaults", None)
+    try:
+        assert obj.painterly.shape == "MESH"
+        assert obj.painterly.sphere_radius == 1.0
+        assert obj.painterly.ghost is True
+        items = [item.identifier for item in obj.painterly.bl_rna.properties["shape"].enum_items]
+        assert items == ["MESH", "SPHERE"]
+    finally:
+        bpy.data.objects.remove(obj)
+
+
+def test_object_painterly_radius_clamps_negative_values_to_zero(addon: ModuleType) -> None:
+    """The hard minimum is 0; the sync rejects a radius that is not above 0."""
+    obj = bpy.data.objects.new("EXACT-02 radius", None)
+    try:
+        obj.painterly.sphere_radius = -2.0
+        assert obj.painterly.sphere_radius == 0.0
+    finally:
+        bpy.data.objects.remove(obj)

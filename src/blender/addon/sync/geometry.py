@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .decimal import decimal_value, decimal_vector
 from .material import WarnOnce
 
 if TYPE_CHECKING:
@@ -64,6 +65,12 @@ TYPE_MESH = "MESH"
 # the same ones). A light, camera, empty, armature, lattice or speaker has no render geometry of
 # its own, and T5.3 syncs lights, so these are skipped silently.
 GEOMETRY_TYPES = frozenset({TYPE_MESH, "CURVE", "SURFACE", "META", "FONT"})
+
+# The value of ``painterly.shape`` (``properties.py``, V1X-EXACT-02) that makes a mesh object an
+# analytic sphere (SPEC §5): no triangles, the centre at the object's location, the radius of
+# ``painterly.sphere_radius``. The string is the property's identifier; this module does not import
+# ``properties``, which needs ``bpy``.
+SHAPE_SPHERE = "SPHERE"
 
 # The ``Object.type`` values that are geometry in Cycles but that the core cannot hold: hair
 # (``CURVES``), point clouds and volumes. Blender 5.2's ``to_mesh`` refuses them, and the core has
@@ -796,6 +803,63 @@ def _triangle_materials(scene_indices: np.ndarray, slot_material_index: np.ndarr
     return scene_indices[np.clip(slot_material_index, 0, len(scene_indices) - 1)]
 
 
+def _is_sphere(obj) -> bool:
+    """Whether a geometry object is an analytic sphere (``painterly.shape`` is ``SPHERE``).
+
+    The setting is read from the original datablock, which is where the artist's value is stored.
+
+    Args:
+        obj: the evaluated ``Object`` of the instance.
+
+    Returns:
+        True for a mesh object whose ``painterly.shape`` is :data:`SHAPE_SPHERE`.
+    """
+    return obj.type == TYPE_MESH and obj.original.painterly.shape == SHAPE_SPHERE
+
+
+def _add_sphere_object(
+    scene_core: Scene, inst, obj, matrix_world: np.ndarray, object_id: int, material_index_of
+) -> None:
+    """Add one analytic sphere object to the core: no triangles (SPEC §5, V1X-EXACT-02).
+
+    The centre is the object's world location read with :func:`decimal_vector` (SPEC §6), so a
+    location typed as 1.45 is the double 1.45. The radius is ``painterly.sphere_radius`` read with
+    :func:`decimal_value`. The object's scale is ignored, and so is its mesh, which is only the
+    viewport shape. The material is that of the object's first slot.
+
+    Args:
+        scene_core: the ``_painterly.Scene`` being built.
+        inst: the ``DepsgraphObjectInstance`` of the object, for ``is_instance``.
+        obj: the evaluated ``Object``; its original datablock holds the settings.
+        matrix_world: the instance's world matrix, (4, 4) float32, copied from the iteration.
+        object_id: the core object id of the sphere.
+        material_index_of: ``material -> scene material index``.
+
+    Raises:
+        ValueError: if the object is an instance, has a parent or a constraint, has no material
+            slot, or has a radius that is not above 0. Each message names the object.
+    """
+    source = obj.original
+    name = obj.name
+    if inst.is_instance or source.parent is not None or len(source.constraints) > 0:
+        raise ValueError(f"Painterly: sphere object {name!r} must have no parent or constraint")
+    if len(obj.material_slots) == 0:
+        raise ValueError(f"Painterly: sphere object {name!r} has no material slot")
+    radius = decimal_value(source.painterly.sphere_radius)
+    if not radius > 0.0:
+        raise ValueError(f"Painterly: sphere object {name!r} must have a radius above 0")
+
+    centre = decimal_vector(matrix_world[:3, 3])
+    material = material_index_of(obj.material_slots[0].material)
+    scene_core.add_sphere(
+        centre,
+        radius,
+        material,
+        intersection="ghost" if source.painterly.ghost else "exact",
+        object_id=object_id,
+    )
+
+
 def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncStats) -> None:
     """Add the depsgraph's meshes and objects to ``scene_core``, and fill ``stats``.
 
@@ -841,6 +905,15 @@ def sync_geometry(scene_core: Scene, depsgraph, material_index_of, stats: SyncSt
         key = object_key(inst)
         if key in stats.object_ids:
             raise ValueError(f"Painterly: the object key {key!r} was synced twice")
+
+        if _is_sphere(obj):
+            # An analytic sphere adds no mesh and no triangles; it takes an object id like a mesh.
+            sphere_id = len(stats.object_ids)
+            _add_sphere_object(scene_core, inst, obj, matrix_world, sphere_id, material_index_of)
+            stats.object_ids[key] = sphere_id
+            stats.object_pass_indices[sphere_id] = obj.pass_index
+            objects += 1
+            continue
 
         scene_indices = _slot_scene_indices(obj, material_index_of)
         mesh_key = _mesh_key(obj, key, scene_indices)

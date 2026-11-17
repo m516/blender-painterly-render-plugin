@@ -42,6 +42,10 @@ VECTOR_SUBTYPES = {"spiral_rotation": "EULER"}
 UNITS_BLENDER = "blender"
 UNITS_SMALLPAINT = "smallpaint"
 
+# The values of ``object.painterly.shape`` (SPEC §5). The PLANE item is added by V1X-EXACT-03.
+SHAPE_MESH = "MESH"
+SHAPE_SPHERE = "SPHERE"
+
 
 def effective_units(settings) -> str:
     """The units the core renders in: smallpaint while ``reference_scene`` is on, else ``units``.
@@ -298,7 +302,61 @@ class PainterlyLightSettings(bpy.types.PropertyGroup):
         del bpy.types.Light.painterly
 
 
-classes = (PainterlyRenderSettings, PainterlyLightSettings)
+class PainterlyObjectSettings(bpy.types.PropertyGroup):
+    """``object.painterly``: the add-on's settings of one mesh object (V1X-EXACT-02, SPEC §5).
+
+    ``shape`` ``SPHERE`` makes the object an analytic sphere: its centre is its world location, its
+    radius is ``sphere_radius``, and it adds no triangles. ``ghost`` picks the ghost test for it.
+    """
+
+    __slots__ = ()
+
+    shape: EnumProperty(
+        name="Shape",
+        description="How this object is rendered: as its triangles, or as an analytic sphere",
+        items=(
+            (SHAPE_MESH, "Mesh", "The object's triangles, as every mesh object is rendered"),
+            (
+                SHAPE_SPHERE,
+                "Sphere",
+                "An analytic sphere at the object's location. The object's scale is ignored, and "
+                "its mesh is only the viewport shape",
+            ),
+        ),
+        default=SHAPE_MESH,
+    )
+
+    sphere_radius: FloatProperty(
+        name="Radius",
+        description="Radius of the analytic sphere, in the scene's units",
+        default=1.0,
+        min=0.0,
+        soft_min=1e-6,
+        subtype="DISTANCE",
+    )
+
+    ghost: BoolProperty(
+        name="Ghost",
+        description="Intersect the sphere with the ghost test (SPEC §5); off uses the exact test",
+        default=True,
+    )
+
+    @classmethod
+    def register(cls) -> None:
+        """Attach the group to every object datablock as ``object.painterly``."""
+        bpy.types.Object.painterly = PointerProperty(
+            name="Painterly Object Settings",
+            description="Painterly settings of this object",
+            type=cls,
+        )
+
+    @classmethod
+    def unregister(cls) -> None:
+        """Remove ``object.painterly``."""
+        del bpy.types.Object.painterly
+
+
+classes = (PainterlyRenderSettings, PainterlyLightSettings, PainterlyObjectSettings)
 
 
 def register() -> None:
