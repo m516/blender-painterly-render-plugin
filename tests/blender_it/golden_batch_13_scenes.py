@@ -509,3 +509,13 @@ def _main(argv: list[str]) -> None:
 
 if __name__ == "__main__":
     _main(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
+
+
+def noise_baked_scene() -> bpy.types.Scene:
+    """noise_scene on the baked plane, rendered with centred references (experiment 019)."""
+    return noise_scene(baked=True)
+
+
+def voronoi_distance_scaled_baked_scene() -> bpy.types.Scene:
+    """voronoi_distance_scaled_scene on the baked plane; centred references (experiment 019)."""
+    return voronoi_distance_scaled_scene(baked=True)

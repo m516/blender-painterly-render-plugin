@@ -103,3 +103,26 @@ def light_path_camera_scene() -> bpy.types.Scene:
     tree.links.new(light.outputs["Is Camera Ray"], product.inputs[1])
     _emit(tree, product.outputs["Value"])
     return scene
+
+
+# The ray-length scene: the camera is a perspective camera 5.5 world units above the plane (the
+# golden camera's height), so Ray Length at depth 0 is the camera-to-plane distance, which varies
+# over the image. A lens of 100 mm gives a visible half-width of 5.5 * 18 / 100 = 0.99 world units
+# at the plane, inside the plane's half-width of 1, so the plane covers the frame (alpha 1).
+PERSPECTIVE_LENS_MM = 100.0
+# Ray Length is about 5.5 to 5.6 over the frame; this exact power of two maps it into [0.68, 0.7].
+RAY_LENGTH_SCALE = 0.125
+
+
+def light_path_ray_length_scene() -> bpy.types.Scene:
+    """Ray Length at depth 0 on a perspective plane, times RAY_LENGTH_SCALE (a Light Path row)."""
+    scene = _golden_scenes().build()
+    camera = scene.camera.data
+    camera.type = "PERSP"
+    camera.lens = PERSPECTIVE_LENS_MM
+    tree = _empty_tree(scene)
+    light = _node(tree, "ShaderNodeLightPath", "light")
+    scale = _math(tree, "ray_length_scale", "MULTIPLY", RAY_LENGTH_SCALE)
+    tree.links.new(light.outputs["Ray Length"], scale.inputs[0])
+    _emit(tree, scale.outputs["Value"])
+    return scene

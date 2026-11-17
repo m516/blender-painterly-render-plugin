@@ -200,10 +200,9 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
     assert cycles.dtype == np.float32
     assert painterly.dtype == np.float32
 
-    # Non-degeneracy: Cycles' render varies in every colour channel.
-    distinct = [int(np.unique(cycles[..., channel]).size) for channel in range(COLOUR_CHANNELS)]
-    for channel, count in enumerate(distinct):
-        assert count > 1, f"{scene!r}: Cycles' render is constant in colour channel {channel}"
+    # Non-degeneracy over the whole colour image (see test_golden.py: a channel may be constant).
+    distinct = int(np.unique(cycles[..., :COLOUR_CHANNELS]).size)
+    assert distinct > 1, f"{scene!r}: Cycles' render is constant over the colour image"
 
     _check_reopen(golden, scene)
 

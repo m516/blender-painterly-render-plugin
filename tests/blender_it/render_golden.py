@@ -61,6 +61,8 @@ EXTENSION_MODULE = "bl_ext.user_default.painterly"
 # The engine id of the add-on (src/blender/addon/__init__.py, PainterlyRender.bl_idname).
 ENGINE_ID = "PAINTERLY"
 CYCLES_ENGINE_ID = "CYCLES"
+# The exact pixel centre as a raster offset (experiment 019's C_centre, camera.h:466-467).
+CENTRE_JITTER = (-0.5, -0.5)
 
 # CYCLES_LOG_ARGS (the log arguments every caller passes to Blender before ``--python``) lives in
 # golden_rule.py, with render_command, so that the pytest side and this script share one definition.
@@ -311,6 +313,18 @@ def cycles_facts(scene, golden, name: str) -> dict[str, object]:
     }
 
 
+def use_centred_sampling(scene) -> None:
+    """Make Cycles sample the exact pixel centre (experiment 019's C_centre; the golden default).
+
+    Sets ``scene.cycles.use_pixel_jitter`` and the custom property ``override_pixel_jitter_sample``
+    to ``CENTRE_JITTER``. Cycles then samples at ``(x, y) - pixel_jitter``
+    (``intern/cycles/kernel/camera/camera.h:466-467``), so the filter type no longer reaches the
+    sample (experiments/019-2026-11-17-centred-references-baked/README.md, Conclusion).
+    """
+    scene.cycles.use_pixel_jitter = True
+    scene["override_pixel_jitter_sample"] = CENTRE_JITTER
+
+
 def painterly_configure(scene) -> None:
     """Set the scene's Painterly sockets to ``PAINTERLY_KNOBS``, with the engine and the reference
     scene off (the golden scene is a Blender scene, not SPEC §9)."""
@@ -341,10 +355,15 @@ def main(argv: list[str]) -> int:
     # The still goes next to the other outputs, not into Blender's default directory.
     scene.render.filepath = str(out_dir / f"{name}-still")
 
+    # Experiment 019's centred sampling: the reference samples the exact pixel centre. It is set
+    # after the save, so the saved .blend (which Painterly reopens) keeps the scene as built.
+    use_centred_sampling(scene)
     cycles = render_cycles_sse42(out_dir, "cycles", scene, golden.SIZE)
     np.save(out_dir / "cycles.npy", cycles)
     meta = cycles_facts(scene, golden, name)
     meta["cycles_debug_use_cpu_avx2"] = bool(scene.cycles.debug_use_cpu_avx2)
+    meta["cycles_use_pixel_jitter"] = bool(scene.cycles.use_pixel_jitter)
+    meta["cycles_override_pixel_jitter_sample"] = list(scene["override_pixel_jitter_sample"])
     meta["alpha_values"] = sorted({float(a) for a in cycles[..., 3].ravel()})
     meta["images_before_save"] = snapshot_before
     (out_dir / "golden.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")

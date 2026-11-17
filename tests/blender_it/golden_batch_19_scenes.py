@@ -15,10 +15,11 @@ mean(Generated) * 0.5 + 0.5 lies in [0.5, 1], so the radiance lies in [0.125, 0.
 [0, 0.9921875] (B9's domain), and each channel varies with Strength. Every constant here is dyadic,
 so float32 holds it.
 
-Golden gaps (measured 2026-11-05 with ``make.sh blender-it``; band 2^-30 = 9.313e-10). These
-scenes are built here but not registered in ``golden_scenes.GOLDEN_SCENES`` and not tested, under
-the batch 13-15 rulings 2 and 4 (docs/tasks/V1X/NODES-batches-13-15.md); they are inputs for
-experiment 016. Cycles' own lever spread on them was not measured.
+Golden gaps under the default Cycles sample (measured 2026-11-05 with ``make.sh blender-it``; band
+2^-30 = 9.313e-10). Under the centred references of experiment 019 (2026-11-17, measured on this
+tree) the Normal Map, Tangent and World Displacement scenes meet the band (0 band units each),
+and they are registered in ``golden_scenes.GOLDEN_SCENES`` and tested by ``test_golden_centred.py``.
+The table above is the default-sample record; Bump remains a gap (156098 band units, centred).
 
 =====================================  ==================  ===========
 scene                                  max |P - C|          band units
