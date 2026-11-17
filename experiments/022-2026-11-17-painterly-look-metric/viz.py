@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Painterly Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PNG writer (numpy + zlib, there is no PIL in the venv) and the residual/orientation figure of experiment 022."""
+"""PNG writer (numpy + zlib, there is no PIL in the venv) and the residual/orientation figure of
+experiment 022."""
 
 from __future__ import annotations
 
@@ -31,7 +32,8 @@ def _gray(a):
 
 
 def panel_set(stack_paths, tile=None):
-    """Returns a list of RGB float panels for the first render of an ensemble: image, residual, orientation."""
+    """Returns a list of RGB float panels for the first render of an ensemble: image, residual,
+    orientation."""
     import look_metric as lm  # noqa: PLC0415
 
     st = lm.load_stack(stack_paths)
@@ -47,15 +49,21 @@ def panel_set(stack_paths, tile=None):
         for j in range(coh.shape[1]):
             if np.isfinite(coh[i, j]):
                 hue = (phi[i, j] + np.pi / 2) / np.pi
-                ori[i * T : (i + 1) * T, j * T : (j + 1) * T] = colorsys.hsv_to_rgb(hue, 1.0, min(1.0, coh[i, j] * 3))
+                ori[i * T : (i + 1) * T, j * T : (j + 1) * T] = colorsys.hsv_to_rgb(
+                    hue, 1.0, min(1.0, coh[i, j] * 3)
+                )
     # the image's edge-tangent field, same colouring
-    ecoh, ephi = lm._tensor(mean / np.maximum(lm.ndi.gaussian_filter(mean, 8), 1e-6), lm.EDGE_SIGMA, mask, T)
+    ecoh, ephi = lm._tensor(
+        mean / np.maximum(lm.ndi.gaussian_filter(mean, 8), 1e-6), lm.EDGE_SIGMA, mask, T
+    )
     edg = np.zeros_like(ori)
     for i in range(ecoh.shape[0]):
         for j in range(ecoh.shape[1]):
             if np.isfinite(ecoh[i, j]):
                 hue = (ephi[i, j] + np.pi / 2) / np.pi
-                edg[i * T : (i + 1) * T, j * T : (j + 1) * T] = colorsys.hsv_to_rgb(hue, 1.0, min(1.0, ecoh[i, j]))
+                edg[i * T : (i + 1) * T, j * T : (j + 1) * T] = colorsys.hsv_to_rgb(
+                    hue, 1.0, min(1.0, ecoh[i, j])
+                )
     return [_gray(img), _gray(res), ori, edg]
 
 

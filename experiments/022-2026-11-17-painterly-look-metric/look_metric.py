@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 The Painterly Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Look metric of experiment 022: separates brushstrokes, row-locked streaks and structureless grain.
+"""Look metric of experiment 022: separates brushstrokes, row-locked streaks and structureless
+grain.
 
 Input is an ensemble: n >= 3 renders of one scene made with one setting and different seeds, as
 float32 linear (H, W, 4) .npy files (bottom row first). For each render the residual is
-r_i = x_i - mean_{j != i} x_j (leave-one-out ensemble mean, Rec.709 luminance), normalised by its own
+r_i = x_i - mean_{j != i} x_j (leave-one-out ensemble mean, Rec.709 luminance), normalised by its
+own
 local scale (Gaussian-blurred r^2, sigma 12 px) so that bright areas do not dominate. All statistics
 are computed on that residual, over a mask (converged image above a floor, local scale defined,
 eroded 3 px). One value per render per statistic.
@@ -40,16 +42,29 @@ ACF_SIGMA = 2.0  # px, smoothing before the autocorrelation moments
 ACF_RADIUS = 12  # px, lags used for the correlation-length moments
 MAX_LAG = 16  # lags used for the integral correlation lengths
 ERODE = 3
-FLOOR = 0.05  # a pixel counts when its local residual scale is above this fraction of the median scale
+FLOOR = (
+    0.05  # a pixel counts when its local residual scale is above this fraction of the median scale
+)
 CLIP = 3.0  # winsorise the normalised residual (fireflies are white and would hide the structure)
 MIN_COVER = 0.5  # fraction of a tile inside the mask for the tile to count
 EDGE_COH_MIN = 0.5  # image-structure coherence a tile needs to count for the alignment
 HIST_BINS = 12  # orientation histogram bins over 180 degrees
 
 STAT_NAMES = (
-    "rho_row", "rho_col", "aniso", "log_ratio", "L_row", "L_col",
-    "coh_mean", "orient_R", "horiz_frac", "orient_entropy",
-    "len_major", "len_minor", "elong", "acf_axis_R",
+    "rho_row",
+    "rho_col",
+    "aniso",
+    "log_ratio",
+    "L_row",
+    "L_col",
+    "coh_mean",
+    "orient_R",
+    "horiz_frac",
+    "orient_entropy",
+    "len_major",
+    "len_minor",
+    "elong",
+    "acf_axis_R",
     "edge_align",
 )
 
@@ -63,7 +78,8 @@ def load_stack(paths) -> np.ndarray:
 
 
 def residuals(stack: np.ndarray):
-    """(r, mean) with r_i = x_i - mean_{j != i} x_j, normalised by the local scale; plus the mask."""
+    """(r, mean) with r_i = x_i - mean_{j != i} x_j, normalised by the local scale; plus the
+    mask."""
     n = stack.shape[0]
     total = stack.sum(0)
     mean = total / n
@@ -88,7 +104,8 @@ def _lag_corr(r, mask, axis, k):
 
 
 def _tensor(img, sigma, mask, tile):
-    """Per-tile structure tensor sums of img. Returns dict of arrays over tiles (nan where not valid)."""
+    """Per-tile structure tensor sums of img. Returns dict of arrays over tiles (nan where not
+    valid)."""
     g = ndi.gaussian_filter(img, sigma)
     gy, gx = np.gradient(g)
     H, W = img.shape
@@ -116,7 +133,9 @@ def _tensor(img, sigma, mask, tile):
 
 def _acf_moments(r, mask):
     """Median over tiles of the correlation-length moments of the 2-D autocorrelation of r."""
-    r = ndi.gaussian_filter(r * mask, ACF_SIGMA)  # matched smoothing: long weak structure rises above the floor
+    r = ndi.gaussian_filter(
+        r * mask, ACF_SIGMA
+    )  # matched smoothing: long weak structure rises above the floor
     H, W = r.shape
     R = ACF_RADIUS
     ys, xs = np.mgrid[-R : R + 1, -R : R + 1]
@@ -138,14 +157,22 @@ def _acf_moments(r, mask):
             ac = ac[c - R : c + R + 1, c - R : c + R + 1]
             cn = np.maximum(cn[c - R : c + R + 1, c - R : c + R + 1], 1.0)
             rho = (ac / cn) / (ac[R, R] / cn[R, R])
-            # lags above the noise floor of a correlation estimate (3 sigma = 3 / sqrt(n pixels)) and
-            # connected to the origin; the rest of the window is noise and would dominate the moments
-            floor = 3.0 / np.sqrt(max(m.sum() / (4 * np.pi * ACF_SIGMA**2), 1.0))  # n_eff after the smoothing
+            # lags above the noise floor of a correlation estimate (3 sigma = 3 / sqrt(n pixels))
+            # and
+            # connected to the origin; the rest of the window is noise and would dominate the
+            # moments
+            floor = 3.0 / np.sqrt(
+                max(m.sum() / (4 * np.pi * ACF_SIGMA**2), 1.0)
+            )  # n_eff after the smoothing
             lab, _ = ndi.label(rho > floor)
             w = np.where(lab == lab[R, R], rho, 0.0) if lab[R, R] > 0 else np.zeros_like(rho)
             w[R, R] = 1.0
             s = w.sum()
-            sxx, syy, sxy = (w * xs * xs).sum() / s, (w * ys * ys).sum() / s, (w * xs * ys).sum() / s
+            sxx, syy, sxy = (
+                (w * xs * xs).sum() / s,
+                (w * ys * ys).sum() / s,
+                (w * xs * ys).sum() / s,
+            )
             tr, det = sxx + syy, sxx * syy - sxy**2
             disc = np.sqrt(max(tr * tr / 4 - det, 0.0))
             l1, l2 = tr / 2 + disc, max(tr / 2 - disc, 0.0)
@@ -165,9 +192,12 @@ def render_stats(r, mean, mask, edge_phi, edge_coh):
     rm = r - r[mask].mean()
     rho_row = _lag_corr(rm, mask, 1, 1)
     rho_col = _lag_corr(rm, mask, 0, 1)
+
     def excess(axis):
-        # sum of the autocorrelation over lags 2..MAX_LAG: zero for white noise, the streak length for streaks
+        # sum of the autocorrelation over lags 2..MAX_LAG: zero for white noise, the streak length
+        # for streaks
         return float(np.nansum([_lag_corr(rm, mask, axis, k) for k in range(2, MAX_LAG + 1)]))
+
     L_row, L_col = excess(1), excess(0)
     coh, phi = _tensor(rm, PRESMOOTH, mask, TILE)
     ok = np.isfinite(coh)
@@ -186,28 +216,40 @@ def render_stats(r, mean, mask, edge_phi, edge_coh):
     else:
         edge_align = np.nan
     return {
-        "rho_row": rho_row, "rho_col": rho_col,
+        "rho_row": rho_row,
+        "rho_col": rho_col,
         "aniso": L_row - L_col,
         "log_ratio": float(np.log(max(rho_row, 1e-3) / max(rho_col, 1e-3))),
-        "L_row": L_row, "L_col": L_col,
-        "coh_mean": float(np.nanmean(coh)), "orient_R": orient_R, "horiz_frac": horiz,
+        "L_row": L_row,
+        "L_col": L_col,
+        "coh_mean": float(np.nanmean(coh)),
+        "orient_R": orient_R,
+        "horiz_frac": horiz,
         "orient_entropy": ent,
-        "len_major": major, "len_minor": minor, "elong": major / max(minor, 1e-9),
-        "acf_axis_R": axis_R, "edge_align": edge_align,
+        "len_major": major,
+        "len_minor": minor,
+        "elong": major / max(minor, 1e-9),
+        "acf_axis_R": axis_R,
+        "edge_align": edge_align,
         "hist": [float(v) for v in q],
     }
 
 
 def geometry_image(paths) -> np.ndarray:
-    """Converged luminance of a render ensemble (the mean), used as the geometry reference of edge_align."""
+    """Converged luminance of a render ensemble (the mean), used as the geometry reference of
+    edge_align."""
     return load_stack(paths).mean(0)
 
 
 def ensemble_stats(paths, geometry=None):
-    """Per-render statistics of an ensemble. ``geometry`` is the luminance image whose gradient field
-    (relative brightness, i.e. shading and edges) the residual's orientation is compared with: pass the
-    converged Cycles image of the scene so every class is compared with the same surfaces. Default: the
-    ensemble's own mean, which for bounce = smallpaint is itself a stroke image and so a weaker reference."""
+    """Per-render statistics of an ensemble. ``geometry`` is the luminance image whose gradient
+    field
+    (relative brightness, i.e. shading and edges) the residual's orientation is compared with: pass
+    the
+    converged Cycles image of the scene so every class is compared with the same surfaces. Default:
+    the
+    ensemble's own mean, which for bounce = smallpaint is itself a stroke image and so a weaker
+    reference."""
     stack = load_stack(paths)
     r, mean, mask = residuals(stack)
     g = mean if geometry is None else geometry
@@ -226,24 +268,38 @@ def _expand(g):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("stats"); a.add_argument("--out", type=Path, required=True); a.add_argument("groups", nargs="+")
+    a = sub.add_parser("stats")
+    a.add_argument("--out", type=Path, required=True)
+    a.add_argument("groups", nargs="+")
     a.add_argument("--geometry", help="glob of a converged Cycles ensemble of the same scene")
-    j = sub.add_parser("judge"); j.add_argument("--reference", required=True); j.add_argument("--candidate", required=True)
-    j.add_argument("--geometry", help="glob of a converged (Cycles) ensemble of the same scene for edge_align")
-    v = sub.add_parser("viz"); v.add_argument("--out", type=Path, required=True); v.add_argument("glob")
+    j = sub.add_parser("judge")
+    j.add_argument("--reference", required=True)
+    j.add_argument("--candidate", required=True)
+    j.add_argument(
+        "--geometry", help="glob of a converged (Cycles) ensemble of the same scene for edge_align"
+    )
+    v = sub.add_parser("viz")
+    v.add_argument("--out", type=Path, required=True)
+    v.add_argument("glob")
     args = ap.parse_args(argv)
     if args.cmd == "stats":
         res = {}
         for g in args.groups:
             name, pat = g.split("=", 1)
-            res[name] = ensemble_stats(_expand(pat), geometry_image(_expand(args.geometry)) if args.geometry else None)
-            print(name, {k: round(float(np.nanmean(res[name][k])), 3) for k in STAT_NAMES}, flush=True)
+            res[name] = ensemble_stats(
+                _expand(pat), geometry_image(_expand(args.geometry)) if args.geometry else None
+            )
+            print(
+                name, {k: round(float(np.nanmean(res[name][k])), 3) for k in STAT_NAMES}, flush=True
+            )
         args.out.write_text(json.dumps(res, indent=1))
     elif args.cmd == "judge":
         from judge import judge  # noqa: PLC0415
+
         sys.exit(judge(args))
     else:
         from viz import visualise  # noqa: PLC0415
+
         visualise(args.glob, args.out)
 
 

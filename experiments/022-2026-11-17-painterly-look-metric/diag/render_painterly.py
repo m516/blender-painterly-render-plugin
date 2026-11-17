@@ -89,7 +89,9 @@ def settings_of(scene) -> dict:
         "emission_gain": float(s.emission_gain),
         "view_transform": scene.view_settings.view_transform,
         "shape": [cfg.RESOLUTION, cfg.RESOLUTION],
-        "environment": {name: os.environ.get(name) for name in os.environ if name.startswith("PP_")},
+        "environment": {
+            name: os.environ.get(name) for name in os.environ if name.startswith("PP_")
+        },
     }
 
 
