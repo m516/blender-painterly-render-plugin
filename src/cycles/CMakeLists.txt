@@ -164,9 +164,11 @@ foreach(unit shader_nodes svm)
             --vendored ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
             --unit ${unit}
             --output ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp
+            --depfile ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp.d
     DEPENDS ${PROJECT_SOURCE_DIR}/tools/gen_fragment_units.py
             ${CMAKE_CURRENT_SOURCE_DIR}/fragment_units.toml
             ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
+    DEPFILE ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp.d
     COMMENT "Generating Cycles fragment unit ${unit}.cpp"
     VERBATIM)
   list(APPEND PAINTERLY_FRAGMENT_UNIT_SOURCES ${PAINTERLY_FRAGMENT_UNITS_DIR}/${unit}.cpp)
@@ -195,9 +197,11 @@ add_custom_command(
           --vendored ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
           --unit time
           --output ${PAINTERLY_FRAGMENT_UNITS_DIR}/time.cpp
+          --depfile ${PAINTERLY_FRAGMENT_UNITS_DIR}/time.cpp.d
   DEPENDS ${PROJECT_SOURCE_DIR}/tools/gen_fragment_units.py
           ${CMAKE_CURRENT_SOURCE_DIR}/fragment_units.toml
           ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
+  DEPFILE ${PAINTERLY_FRAGMENT_UNITS_DIR}/time.cpp.d
   COMMENT "Generating Cycles fragment unit time.cpp"
   VERBATIM)
 target_sources(cycles_scene PRIVATE ${PAINTERLY_FRAGMENT_UNITS_DIR}/time.cpp)
@@ -218,9 +222,11 @@ add_custom_command(
           --vendored ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
           --unit transform
           --output ${PAINTERLY_FRAGMENT_UNITS_DIR}/transform.cpp
+          --depfile ${PAINTERLY_FRAGMENT_UNITS_DIR}/transform.cpp.d
   DEPENDS ${PROJECT_SOURCE_DIR}/tools/gen_fragment_units.py
           ${CMAKE_CURRENT_SOURCE_DIR}/fragment_units.toml
           ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
+  DEPFILE ${PAINTERLY_FRAGMENT_UNITS_DIR}/transform.cpp.d
   COMMENT "Generating Cycles fragment unit transform.cpp"
   VERBATIM)
 target_sources(cycles_scene PRIVATE ${PAINTERLY_FRAGMENT_UNITS_DIR}/transform.cpp)
@@ -235,9 +241,11 @@ add_custom_command(
           --vendored ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
           --unit tables
           --output ${PAINTERLY_FRAGMENT_UNITS_DIR}/tables.cpp
+          --depfile ${PAINTERLY_FRAGMENT_UNITS_DIR}/tables.cpp.d
   DEPENDS ${PROJECT_SOURCE_DIR}/tools/gen_fragment_units.py
           ${CMAKE_CURRENT_SOURCE_DIR}/fragment_units.toml
           ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
+  DEPFILE ${PAINTERLY_FRAGMENT_UNITS_DIR}/tables.cpp.d
   COMMENT "Generating Cycles fragment unit tables.cpp"
   VERBATIM)
 target_sources(cycles_scene PRIVATE ${PAINTERLY_FRAGMENT_UNITS_DIR}/tables.cpp)
