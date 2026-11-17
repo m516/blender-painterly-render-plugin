@@ -552,19 +552,6 @@ VOLUME_DEFERRED_MESSAGE = (
 )
 
 
-def _output_reach(tree: FlattenedTree) -> list[int]:
-    """The indices of the flat nodes that the Material Output depends on through any input."""
-    reached: set[int] = set()
-    pending = [link.from_node for link in tree.links if link.to_node == OUTPUT_NODE]
-    while pending:
-        index = pending.pop()
-        if index in reached:
-            continue
-        reached.add(index)
-        pending.extend(link.from_node for link in tree.links if link.to_node == index)
-    return sorted(reached)
-
-
 def deferred_closure_messages(tree: FlattenedTree, material_name: str) -> list[str]:
     """The warnings for the v2 closures of ``tree`` (hair, subsurface, volume), once per rule.
 
@@ -586,7 +573,7 @@ def deferred_closure_messages(tree: FlattenedTree, material_name: str) -> list[s
         The messages, empty when the graph uses none of these closures.
     """
     messages: list[str] = []
-    reach = _output_reach(tree)
+    reach = sorted(reached_nodes(tree))
     exports = all(flat_node.idname in NODE_TABLE for flat_node in tree.nodes)
 
     hair = next((index for index in reach if tree.nodes[index].idname in HAIR_IDNAMES), None)
