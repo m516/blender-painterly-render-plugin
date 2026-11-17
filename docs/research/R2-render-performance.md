@@ -149,3 +149,23 @@ Measured against section 1's tree (b841afc), 15 interleaved rounds, one render e
 The smallpaint gain is consistent with the profile: about 16 diffuse bounces per path at roughly 30 ns each is about 8
 percent of its 6206 ns per path. The cornell median is dominated by contention (its min is unchanged, and the
 profile predicts about 4 percent); the change is not shown to help cornell. Spreads are 52 to 96 percent.
+
+### 3. Bit reversal in five steps (`painterly_bitrev23`, sampler.h)
+
+The 23-step bit loop is replaced by the divide-and-conquer reversal of all 32 bits (swap adjacent bits, pairs, nibbles,
+bytes, half-words), followed by a shift by 32 - 23 = 9. It returns the same integer for every input (the bits above 23
+are dropped by the shift, as before). `test_sampler.cpp` checks `painterly_vdc` against smallpaint's Halton::next() for
+every K in [1, 2^23) (per the commit's comment), so the vdc value is checked, not only the sample.
+
+Measured against section 2's tree (dd2d7fd), 15 interleaved rounds, one render each per round, load average 25 to 27:
+
+| scene | before median (min) | after median (min) | median change | hash |
+|---|---|---|---|---|
+| smallpaint | 0.1851 s (0.1639) | 0.1666 s (0.1455) | -10% median, -11% min | 6f1b4286a5a2501e, equal in all 30 runs |
+| nodes | 0.7627 s (0.6805) | 0.7440 s (0.6525) | -2% median, -4% min | 20badef65ed83d32, equal in all 30 runs |
+| cornell | 0.0797 s (0.0691) | 0.0739 s (0.0645) | -7% median, -7% min | e5afad9cba98d593, equal in all 30 runs |
+
+Spreads are 26 to 58 percent. The gain is small in absolute terms (about 20 ns per call, one call per bounce and per
+pixel sample), and the nodes and cornell changes are within the spread.
+
+Figures in this note come from one shared machine; they are indicative, and the film hashes are the exact result.
