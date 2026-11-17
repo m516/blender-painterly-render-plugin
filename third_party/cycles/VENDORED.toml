@@ -6662,3 +6662,117 @@ anchor = "VertexColorNode::compile"
 params = "OSLCompiler"
 upstream_lines = [5194, 5220]
 sha256 = "711f5a1a970900cb83cb808944b7a195c6c0d09aa70e8019984379c284950f3f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/ToonBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "ToonBsdfNode"
+upstream_lines = [2508, 2526]
+sha256 = "5e5ff09020726fb64dd7ca68ec375ef4e641d24ca890a540aff1ca367ded3bf5"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/SheenBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "SheenBsdfNode"
+upstream_lines = [2552, 2569]
+sha256 = "83025acb6fe2d10bb6162a80fb74826c6585ec7f349dc85232872a2ee56076c3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/TranslucentBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "TranslucentBsdfNode"
+upstream_lines = [2895, 2906]
+sha256 = "1b6438295fde717706b6dfb45757d3050383344bc1e4814766a39af747ed1f9c"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ToonBsdfNode.ToonBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ToonBsdfNode::ToonBsdfNode"
+upstream_lines = [2528, 2531]
+sha256 = "89663877efca30f3585bb0a435e7564b1d000e66a851303011d4b743beebd123"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SheenBsdfNode.SheenBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SheenBsdfNode::SheenBsdfNode"
+upstream_lines = [2571, 2574]
+sha256 = "7dc21e8651a0e9eb6a0e5a577788cb0b74023229883b9d5bdc4a96756b14f5fb"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/TranslucentBsdfNode.TranslucentBsdfNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "TranslucentBsdfNode::TranslucentBsdfNode"
+upstream_lines = [2908, 2911]
+sha256 = "5b393dfc212471d1d8e47484a24cfc69eaf30b9272c70a3f13e032c7bfd9b391"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ToonBsdfNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ToonBsdfNode::compile"
+params = "SVMCompiler"
+upstream_lines = [2533, 2542]
+sha256 = "c47d4984064e913587b2de19956a7c83f1adaa1a8328fe1bdb046fff55369db3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SheenBsdfNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SheenBsdfNode::compile"
+params = "SVMCompiler"
+upstream_lines = [2576, 2584]
+sha256 = "316b6fb73d6744db614be3f48a1b140ad7a5f0be846ea2b54fde9ab91dd259cf"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/TranslucentBsdfNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "TranslucentBsdfNode::compile"
+params = "SVMCompiler"
+upstream_lines = [2913, 2919]
+sha256 = "a1e50147402e9c0574e751c29706d3fc8a3f59dfac6b353283340f11f7d0a0b3"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/ToonBsdfNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "ToonBsdfNode::compile"
+params = "OSLCompiler"
+upstream_lines = [2544, 2548]
+sha256 = "eb3a97d818aaadf8ff12b4b82e2060ef8f1723afc42601f2fa586516a361d1e4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/SheenBsdfNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "SheenBsdfNode::compile"
+params = "OSLCompiler"
+upstream_lines = [2586, 2590]
+sha256 = "015e8d40f4da3af7496233a2e2a4bb20ee6cc14df5daf592b16dfffeef1627c8"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/TranslucentBsdfNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "TranslucentBsdfNode::compile"
+params = "OSLCompiler"
+upstream_lines = [2921, 2924]
+sha256 = "86f1db9a71319336620a85614f563a7ebe47105d5ab145ee5bb10c3bb3cc6333"

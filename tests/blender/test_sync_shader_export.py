@@ -170,22 +170,22 @@ def test_the_world_output_is_the_graph_output(tmp_path) -> None:
 
 
 def test_an_unknown_node_raises_with_its_name(tmp_path) -> None:
-    """E5: a Sheen BSDF has no row in any batch, so the export names it and raises.
+    """E5: a Hair BSDF has no row in any batch, so the export names it and raises.
 
-    Batch 11 gives Principled a row, so Sheen stands in for it as the surface shader (its Opus
+    Batch 11 gives Principled a row, so Hair stands in for it as the surface shader (its Opus
     ruling, 2026-11-03, after the first run).
     """
     material = _material("e5 plane")
     tree = material.node_tree
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
-    sheen = _node(tree, "ShaderNodeBsdfSheen", "sheen")
+    sheen = _node(tree, "ShaderNodeBsdfHair", "sheen")
     tree.links.new(sheen.outputs["BSDF"], output.inputs["Surface"])
     loaded = _reload(tmp_path, material).materials[0].node_tree
     with pytest.raises(PainterlyUnknownNode) as error:
         _export(loaded)
-    assert str(error.value) == ("sheen: the node type ShaderNodeBsdfSheen is not in the node table")
+    assert str(error.value) == ("sheen: the node type ShaderNodeBsdfHair is not in the node table")
     assert error.value.node_name == "sheen"
-    assert error.value.idname == "ShaderNodeBsdfSheen"
+    assert error.value.idname == "ShaderNodeBsdfHair"
 
 
 def test_a_second_output_node_is_not_exported(tmp_path) -> None:
@@ -388,13 +388,13 @@ def test_an_unconnected_unknown_node_inside_a_group_is_dropped(tmp_path) -> None
 def test_a_reached_unknown_node_still_raises_beside_an_unreached_one(tmp_path) -> None:
     """E19: the Hair BSDF is created first, so a walk that ignored reachability would name it.
 
-    The Sheen BSDF feeds the surface, so the output reaches it and the export raises naming Sheen.
+    The Hair BSDF feeds the surface, so the output reaches it and the export raises naming Hair.
     """
     material = _material("e19 plane")
     tree = material.node_tree
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
     _node(tree, "ShaderNodeBsdfHair", "hair")
-    sheen = _node(tree, "ShaderNodeBsdfSheen", "sheen")
+    sheen = _node(tree, "ShaderNodeBsdfHair", "sheen")
     tree.links.new(sheen.outputs["BSDF"], output.inputs["Surface"])
     loaded = _reload(tmp_path, material).materials[0].node_tree
     with pytest.raises(PainterlyUnknownNode) as error:

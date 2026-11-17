@@ -259,24 +259,60 @@ int direct_sample(const ccl_private ShaderData *sd,
   }
 }
 
-/* The path scene of the path tests. Only Oren-Nayar is built here: a node material needs its
- * Cycles node type, and sheen_bsdf, toon_bsdf and translucent_bsdf have no NODE_DEFINE fragment in
- * third_party/cycles (only diffuse_bsdf is vendored), so their path scenes wait for those
- * fragments. A diffuse node with roughness, on a ghost sphere in front of an emitter plane, and a
- * black background. */
+/* One closure of a node material for the path tests (V1X-SHEENTOON: the node types are vendored,
+ * so each shaped closure can be built from its node, as a scene builds it). enum_input is the
+ * node's enum socket (distribution or component), or nullptr; roughness_input is the socket named
+ * "Roughness", which only diffuse_bsdf and sheen_bsdf have, or nullptr. */
+struct PathNode {
+  const char *type;
+  const char *enum_input;
+  const char *enum_value;
+  const char *roughness_input;
+  float roughness;
+};
+
+/* The seven closures of the path tests: the node, and whether its lobe is LOBE_DIFFUSE (one K
+ * draw) or LOBE_MIRROR (no draw: velvet and glossy toon). */
+struct PathCase {
+  const char *name;
+  PathNode node;
+  bool diffuse_kind;
+};
+constexpr PathNode OREN_NAYAR_NODE{"diffuse_bsdf", nullptr, nullptr, "Roughness", 0.5f};
+constexpr PathCase PATH_CASES[] = {
+    {"oren_nayar", OREN_NAYAR_NODE, true},
+    {"sheen.r0.3", {"sheen_bsdf", "distribution", "microfiber", "Roughness", 0.3f}, true},
+    {"sheen.r0.7", {"sheen_bsdf", "distribution", "microfiber", "Roughness", 0.7f}, true},
+    {"velvet", {"sheen_bsdf", "distribution", "ashikhmin", "Roughness", 0.5f}, false},
+    {"diffuse_toon", {"toon_bsdf", "component", "diffuse", nullptr, 0.0f}, true},
+    {"glossy_toon", {"toon_bsdf", "component", "glossy", nullptr, 0.0f}, false},
+    {"translucent", {"translucent_bsdf", nullptr, nullptr, nullptr, 0.0f}, true},
+};
+
+/* The path scene of the path tests: a node material of one closure on a ghost sphere in front of
+ * an emitter plane, and a black background. A node material needs its Cycles node type, which
+ * painterly_cycles_shader_node_types() builds from the vendored NODE_DEFINE fragments. */
 void build_path_scene(PainterlyScene &scene,
                       const int bounce,
                       const int spiral_frame,
-                      const int max_depth)
+                      const int max_depth,
+                      const PathNode &node = OREN_NAYAR_NODE)
 {
   painterly_cycles_shader_node_types();
   std::unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
-  const NodeType *type = NodeType::find(ustring("diffuse_bsdf"));
+  const NodeType *type = NodeType::find(ustring(node.type));
   REQUIRE(type != nullptr);
-  ShaderNode *node = graph->create_node(type);
-  node->input("Color")->set(make_float3(0.5f, 0.25f, 1.0f));
-  node->input("Roughness")->set(0.5f);
-  graph->connect(node->output("BSDF"), graph->output()->input("Surface"));
+  ShaderNode *shader_node = graph->create_node(type);
+  if (node.enum_input != nullptr) {
+    const SocketType *socket = shader_node->type->find_input(ustring(node.enum_input));
+    REQUIRE(socket != nullptr);
+    shader_node->set(*socket, ustring(node.enum_value));
+  }
+  if (node.roughness_input != nullptr) {
+    shader_node->input(node.roughness_input)->set(node.roughness);
+  }
+  shader_node->input("Color")->set(make_float3(0.5f, 0.25f, 1.0f));
+  graph->connect(shader_node->output("BSDF"), graph->output()->input("Surface"));
   const int shaped = scene.add_node_material(scene.add_shader(std::move(graph)));
   scene.add_sphere(SPHERE_CENTRE, SPHERE_RADIUS, shaped, SPHERE_GHOST, -1, nullptr);
   KernelPainterlyLobe black_lobe{};
@@ -295,8 +331,9 @@ void build_path_scene(PainterlyScene &scene,
 }
 
 /* Traces every pixel of every pass, with K at the chain start of its row (as trace_one_pixel
- * does). Calls visit(result, diffuse) after each pixel, where diffuse counts the VERTEX_DIFFUSE
- * vertices. */
+ * does). Calls visit(result, diffuse, tint) after each pixel, where diffuse counts the
+ * VERTEX_DIFFUSE vertices and tint the VERTEX_TINT ones (the mirror-kind vertex of a
+ * cycles-sampled glossy or velvet lobe). */
 template<typename Visit> void trace_image(PainterlyScene &scene, Visit visit)
 {
   PainterlyDeviceScene ds;
@@ -313,10 +350,12 @@ template<typename Visit> void trace_image(PainterlyScene &scene, Visit visit)
         const PainterlyPathResult result = painterly_trace_pixel(
             &kg, row, col, pass, &K, scratch.data());
         int diffuse = 0;
+        int tint = 0;
         for (const PainterlyPathVertex &v : scratch) {
           diffuse += v.kind == VERTEX_DIFFUSE ? 1 : 0;
+          tint += v.kind == VERTEX_TINT ? 1 : 0;
         }
-        visit(result, diffuse);
+        visit(result, diffuse, tint);
       }
     }
   }
@@ -418,45 +457,61 @@ TEST_CASE("shaped closures: each sampler's direction and colour, exact, front an
   }
 }
 
-TEST_CASE("shaped closures, K: one draw for each diffuse-kind lobe, the Oren-Nayar path")
+TEST_CASE(
+    "shaped closures, K: one draw for each diffuse-kind lobe, none for velvet and glossy toon")
 {
-  // Oren-Nayar is LOBE_DIFFUSE, so each sphere hit draws once; K advances as the draws recorded.
-  unique_ptr<PainterlyScene> scene = make_unique<PainterlyScene>();
-  build_path_scene(*scene, BOUNCE_CYCLES, SPIRAL_FRAME_SMALLPAINT, 1);
-  uint64_t draws = 0;
-  uint64_t diffuse_vertices = 0;
-  int sphere_hits = 0;
-  trace_image(*scene, [&](const PainterlyPathResult &result, int diffuse) {
-    draws += result.k_consumed;
-    diffuse_vertices += uint64_t(diffuse);
-    sphere_hits += diffuse;
-    CHECK(result.k_consumed == uint64_t(diffuse));
-  });
-  CHECK(draws == diffuse_vertices);
-  CHECK(sphere_hits > 0);
+  // Each sphere hit of a LOBE_DIFFUSE closure draws once, and K advances as the draws recorded.
+  // The LOBE_MIRROR closures (velvet, glossy toon) advance K by nothing: a draw in velvet would
+  // make k_consumed exceed the diffuse vertices, and the mutant that advances K for velvet fails
+  // here.
+  for (const PathCase &c : PATH_CASES) {
+    unique_ptr<PainterlyScene> scene = make_unique<PainterlyScene>();
+    build_path_scene(*scene, BOUNCE_CYCLES, SPIRAL_FRAME_SMALLPAINT, 1, c.node);
+    uint64_t draws = 0;
+    uint64_t diffuse_vertices = 0;
+    uint64_t tint_vertices = 0;
+    trace_image(*scene, [&](const PainterlyPathResult &result, int diffuse, int tint) {
+      draws += result.k_consumed;
+      diffuse_vertices += uint64_t(diffuse);
+      tint_vertices += uint64_t(tint);
+      CHECK(result.k_consumed == uint64_t(diffuse));
+    });
+    CHECK(draws == diffuse_vertices);
+    if (c.diffuse_kind) {
+      CHECK(diffuse_vertices > 0);
+      CHECK(tint_vertices == 0);
+    }
+    else {
+      CHECK(draws == 0);
+      CHECK(diffuse_vertices == 0);
+      CHECK(tint_vertices > 0);
+    }
+  }
 }
 
 TEST_CASE("shaped closures, k_consumed: equal in both bounce modes when each path has one bounce")
 {
   // With max_depth 1 every path has one non-transparent bounce in both modes (the second hit is
   // the last bounce and draws nothing), so the draws of each pixel are the same in both modes.
-  unique_ptr<PainterlyScene> cycles = make_unique<PainterlyScene>();
-  build_path_scene(*cycles, BOUNCE_CYCLES, SPIRAL_FRAME_SMALLPAINT, 1);
-  std::vector<uint64_t> cycles_draws;
-  trace_image(*cycles, [&](const PainterlyPathResult &result, int) {
-    cycles_draws.push_back(result.k_consumed);
-  });
+  for (const PathCase &c : PATH_CASES) {
+    unique_ptr<PainterlyScene> cycles = make_unique<PainterlyScene>();
+    build_path_scene(*cycles, BOUNCE_CYCLES, SPIRAL_FRAME_SMALLPAINT, 1, c.node);
+    std::vector<uint64_t> cycles_draws;
+    trace_image(*cycles, [&](const PainterlyPathResult &result, int, int) {
+      cycles_draws.push_back(result.k_consumed);
+    });
 
-  unique_ptr<PainterlyScene> smallpaint = make_unique<PainterlyScene>();
-  build_path_scene(*smallpaint, BOUNCE_SMALLPAINT, SPIRAL_FRAME_SMALLPAINT, 1);
-  size_t i = 0;
-  bool equal = true;
-  trace_image(*smallpaint, [&](const PainterlyPathResult &result, int) {
-    equal = equal && i < cycles_draws.size() && result.k_consumed == cycles_draws[i];
-    i++;
-  });
-  CHECK(equal);
-  CHECK(i == cycles_draws.size());
+    unique_ptr<PainterlyScene> smallpaint = make_unique<PainterlyScene>();
+    build_path_scene(*smallpaint, BOUNCE_SMALLPAINT, SPIRAL_FRAME_SMALLPAINT, 1, c.node);
+    size_t i = 0;
+    bool equal = true;
+    trace_image(*smallpaint, [&](const PainterlyPathResult &result, int, int) {
+      equal = equal && i < cycles_draws.size() && result.k_consumed == cycles_draws[i];
+      i++;
+    });
+    CHECK(equal);
+    CHECK(i == cycles_draws.size());
+  }
 }
 
 TEST_CASE("shaped closures: the cycles-mode radiance does not depend on the spiral frame")
@@ -473,11 +528,11 @@ TEST_CASE("shaped closures: the cycles-mode radiance does not depend on the spir
   build_path_scene(*smallpaint, BOUNCE_CYCLES, SPIRAL_FRAME_SMALLPAINT, 1);
   std::vector<double3> a;
   trace_image(*rotated,
-              [&](const PainterlyPathResult &result, int) { a.push_back(result.radiance); });
+              [&](const PainterlyPathResult &result, int, int) { a.push_back(result.radiance); });
   size_t i = 0;
   bool identical = true;
   int lit = 0;
-  trace_image(*smallpaint, [&](const PainterlyPathResult &result, int) {
+  trace_image(*smallpaint, [&](const PainterlyPathResult &result, int, int) {
     identical = identical && i < a.size() && result.radiance.x == a[i].x &&
                 result.radiance.y == a[i].y && result.radiance.z == a[i].z;
     lit += result.radiance.x > 0.0 ? 1 : 0;
@@ -494,7 +549,7 @@ TEST_CASE("shaped closures, bounce = smallpaint: bit-identical to the stored tab
   unique_ptr<PainterlyScene> scene = make_unique<PainterlyScene>();
   build_path_scene(*scene, BOUNCE_SMALLPAINT, SPIRAL_FRAME_SMALLPAINT, 4);
   Hash hash;
-  trace_image(*scene, [&](const PainterlyPathResult &result, int) {
+  trace_image(*scene, [&](const PainterlyPathResult &result, int, int) {
     hash.value(result.radiance.x);
     hash.value(result.radiance.y);
     hash.value(result.radiance.z);
