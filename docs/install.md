@@ -70,11 +70,18 @@ Use this without online access, or to install a specific release.
 1. Set **Render Engine** to **Painterly** (see the install steps above), then press **F12**.
 2. Painterly reads the scene in Blender's units by default: lights and emission are the ones you set in Blender. The
    **Units** setting in the render panel can switch to smallpaint's scale, where 255 is white and watts are emission.
-3. The **Smallpaint Reference Scene** checkbox in the Film panel renders smallpaint's built-in GUI scene in place of
-   your scene. The **Smallpaint Reference** preset in the render properties header's preset menu sets the same switch.
-   It needs a square image, so set **Resolution X** and **Y** to the same value in **Output Properties → Format**
-   first. Blender's default 1920 × 1080 is not square, and the render stops with that
-   message.
+3. The render properties header's preset menu has two smallpaint presets (SPEC §8):
+   - **Smallpaint Reference** renders a scene built from Blender objects, such as the one SPEC §9 describes, with
+     smallpaint's look. It sets the image chain to image, 50 passes, seed 0, smallpaint units, Scene Linear output,
+     the diffuse gain to 0.1, the camera spiral frame, and a 400 × 400 image at 100 %. It leaves the
+     **Smallpaint Reference Scene** checkbox off, so your objects and lights are the ones rendered.
+     Its spiral frame is the camera's, so for the reference look put the camera object at the origin, unrotated, and turn
+     on its **Smallpaint Camera** switch (Camera data properties → Painterly).
+   - **Smallpaint Reference Scene (built-in)** sets the **Smallpaint Reference Scene** checkbox in the Film panel. That
+     renders smallpaint's built-in GUI scene in place of your scene. It needs a square image, so set **Resolution X**
+     and **Y** to the same value in **Output Properties → Format** first. Blender's default 1920 × 1080 is not square,
+     and the render stops with that message. Its passes stay at the default.
+   Both presets set the view and display settings described below.
    The preset also sets **Output** to Scene Linear and the scene's **View Transform** to **Raw** (ruling R7, 2026-11-16).
    The displayed image then equals smallpaint's PPM, and a float result (EXR) keeps values above 1. Blender's other
    display settings would change the displayed bytes, so the preset pins them too:

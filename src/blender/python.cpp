@@ -1760,11 +1760,26 @@ void bind_module(nb::module_ &m)
           nb::arg("rec709_to_rgb"))
       .def(
           "set_camera_smallpaint",
-          [](PainterlyScene &self, const int width, const int height) {
-            self.set_camera_smallpaint(width, height);
+          [](PainterlyScene &self, const int width, const int height, nb::object camera_to_world) {
+            // SPEC §7: without a matrix the rays stay in smallpaint space. With one they follow
+            // the camera object, and the image must then be square (the smallpaint camera's
+            // w scales the row term, so a non-square image is not Blender's).
+            if (camera_to_world.is_none()) {
+              self.set_camera_smallpaint(width, height);
+              return;
+            }
+            const std::array<double, 12> world = affine_3x4_from_python(
+                camera_to_world, "Scene.set_camera_smallpaint: camera_to_world");
+            if (width != height) {
+              throw nb::value_error(
+                  "Scene.set_camera_smallpaint: the image must be square when camera_to_world "
+                  "is given");
+            }
+            self.set_camera_smallpaint(width, height, world.data());
           },
           nb::arg("width"),
-          nb::arg("height"))
+          nb::arg("height"),
+          nb::arg("camera_to_world") = nb::none())
       .def(
           "set_camera_perspective",
           [](PainterlyScene &self,

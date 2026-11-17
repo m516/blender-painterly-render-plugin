@@ -58,7 +58,9 @@ void painterly_camera_multiply_4x4(const double a[16], const double b[16], doubl
 
 }  // namespace
 
-void PainterlyCamera::set_smallpaint(const int new_width, const int new_height)
+void PainterlyCamera::set_smallpaint(const int new_width,
+                                     const int new_height,
+                                     const double *new_camera_to_world)
 {
   type = PAINTERLY_CAMERA_SMALLPAINT;
   width = new_width;
@@ -66,11 +68,21 @@ void PainterlyCamera::set_smallpaint(const int new_width, const int new_height)
   for (double &m : raster_to_camera) {
     m = 0.0;
   }
-  /* SPEC §1: M_s->cam has the columns (0,-1,0), (1,0,0), (0,0,1), so its transpose has the rows
-   * (0,-1,0), (1,0,0), (0,0,1). D19: the translation is 0. The transpose is derived from
-   * PAINTERLY_M_S_TO_CAM (camera.h), the matrix's single definition. */
-  for (int i = 0; i < 12; i++) {
-    camera_to_world[i] = PAINTERLY_M_S_TO_CAM_TRANSPOSE_3X4[size_t(i)];
+  if (new_camera_to_world != nullptr) {
+    /* SPEC §7: the rays follow the camera object, so camera_to_world is its world transform. */
+    for (int i = 0; i < 12; i++) {
+      camera_to_world[i] = new_camera_to_world[i];
+    }
+    smallpaint_follows_object = 1;
+  }
+  else {
+    /* SPEC §1: M_s->cam has the columns (0,-1,0), (1,0,0), (0,0,1), so its transpose has the rows
+     * (0,-1,0), (1,0,0), (0,0,1). D19: the translation is 0. The transpose is derived from
+     * PAINTERLY_M_S_TO_CAM (camera.h), the matrix's single definition. */
+    for (int i = 0; i < 12; i++) {
+      camera_to_world[i] = PAINTERLY_M_S_TO_CAM_TRANSPOSE_3X4[size_t(i)];
+    }
+    smallpaint_follows_object = 0;
   }
   clip_start = 0.0;
   clip_end = 1.0e30;
@@ -91,6 +103,7 @@ void PainterlyCamera::set_projective(const PainterlyCameraType new_type,
   fit = new_fit;
   clip_start = new_clip_start;
   clip_end = new_clip_end;
+  smallpaint_follows_object = 0;
   for (int i = 0; i < 16; i++) {
     raster_to_camera[i] = new_raster_to_camera[i];
   }
@@ -122,6 +135,7 @@ void PainterlyCamera::device_update(KernelPainterlyCamera &cam, const double jit
   }
   cam.clip_start = clip_start;
   cam.clip_end = clip_end;
+  cam.smallpaint_follows_object = smallpaint_follows_object;
 }
 
 void PainterlyCamera::device_update_cycles(KernelCamera &cam) const

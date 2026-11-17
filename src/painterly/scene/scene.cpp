@@ -375,10 +375,12 @@ void PainterlyScene::remove_object(const int object)
   painterly_live_object(objects, object, "PainterlyScene::remove_object").removed = true;
 }
 
-void PainterlyScene::set_camera_smallpaint(const int width, const int height)
+void PainterlyScene::set_camera_smallpaint(const int width,
+                                           const int height,
+                                           const double camera_to_world[12])
 {
   const std::unique_lock<std::mutex> lock = lock_scene();
-  camera.set_smallpaint(width, height);
+  camera.set_smallpaint(width, height, camera_to_world);
 }
 
 namespace {

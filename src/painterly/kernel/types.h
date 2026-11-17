@@ -138,6 +138,12 @@ struct KernelPainterlyCamera {
    * spiral_frame `camera` gives F = R(spiral_rotation). */
   double raster_to_camera[16];
   double camera_to_world[12];
+  /* PAINTERLY_CAMERA_SMALLPAINT only (SPEC §7). 0: rays in smallpaint space (the built-in
+   * reference scene; camera_to_world as described above). 1: the rays follow the camera object:
+   * camcr()'s normalised direction d_s becomes R(camera_to_world) . M_s->cam . d_s, from the
+   * translation of camera_to_world. An unrotated camera at the origin makes this the exact axis
+   * permutation of SPEC §1. */
+  int smallpaint_follows_object = 0;
   /* SPEC §7 (R8): the camera clip in scene units, measured along the view axis. Camera rays start
    * on the near plane clip_start and end at clip_end. The defaults (0, 1e30) clip nothing.
    * PAINTERLY_CAMERA_SMALLPAINT ignores them. */

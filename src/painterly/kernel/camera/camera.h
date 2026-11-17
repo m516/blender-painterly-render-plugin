@@ -56,7 +56,12 @@ ccl_device_inline double painterly_camera_jitter_axis(const uint seed,
 
 /* smallpaint's camcr(x, y) with x = row and y = col (smallpaint_painterly.cpp:171-179), then the
  * image-plane jitter of smallpaint_painterly.cpp:291-292, and d = normalize(cam - o) with o = 0
- * (:289, :293). KernelPainterlyCamera::jitter holds the jitter in image-plane units. */
+ * (:289, :293). KernelPainterlyCamera::jitter holds the jitter in image-plane units.
+ *
+ * SPEC §7: when smallpaint_follows_object is 1 the normalised d_s is mapped to the camera object's
+ * frame, d = R(camera_to_world) . M_s->cam . d_s, and the origin is the translation of
+ * camera_to_world. M_s->cam is written as its permutation (SPEC §1: (x, y, z) -> (y, -x, z)), not
+ * as a matrix product. The normalisation above is unchanged. */
 ccl_device_inline PainterlyRay painterly_camera_smallpaint_ray(const KernelPainterlyData &data,
                                                                const int row,
                                                                const int col,
@@ -87,7 +92,14 @@ ccl_device_inline PainterlyRay painterly_camera_smallpaint_ray(const KernelPaint
   }
   /* smallpaint's ray origin is Vec(0, 0, 0) (smallpaint_painterly.cpp:289). */
   const double3 origin = make_double3(0.0);
-  return PainterlyRay{origin, normalize(cam_point - origin)};
+  const double3 direction = normalize(cam_point - origin);
+  if (!cam.smallpaint_follows_object) {
+    return PainterlyRay{origin, direction};
+  }
+  /* SPEC §1: M_s->cam maps (x_s, y_s, z_s) to (y_s, -x_s, z_s), applied as that permutation. */
+  const double3 direction_cam = make_double3(direction.y, -direction.x, direction.z);
+  return PainterlyRay{painterly_transform_translation_3x4(cam.camera_to_world),
+                      painterly_transform_direction_3x4(cam.camera_to_world, direction_cam)};
 }
 
 /* Cycles' differential_scale (intern/cycles/scene/camera.cpp:492, 0.5 * (width / full_width +

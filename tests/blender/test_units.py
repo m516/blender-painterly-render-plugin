@@ -608,7 +608,7 @@ def test_the_shipped_preset_sets_smallpaint_units_from_blender(addon: ModuleType
     """
     settings.units = "blender"
     assert "painterly.units" in presets.PAINTERLY_OT_render_preset_add.preset_values
-    path = Path(presets.PRESET_PATH) / "presets" / presets.PRESET_SUBDIR / "smallpaint_reference.py"
+    path = Path(presets.PRESET_PATH) / "presets" / presets.PRESET_SUBDIR / "Smallpaint_Reference.py"
     exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), {"bpy": bpy})
 
     assert settings.units == "smallpaint"

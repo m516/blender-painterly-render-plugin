@@ -56,11 +56,17 @@ class PainterlyCamera {
   double camera_to_world[12] = {0.0};
   /* SPEC §7 (R8): the clip of a perspective or orthographic camera, in scene units. */
   double clip_start = 0.0, clip_end = 1.0e30;
+  /* PAINTERLY_CAMERA_SMALLPAINT only (SPEC §7): 1 when the rays follow the camera object, which
+   * set_smallpaint takes a camera_to_world for; 0 otherwise. Copied to KernelPainterlyCamera. */
+  int smallpaint_follows_object = 0;
 
-  /* The smallpaint camera (SPEC §7, smallpaint_painterly.cpp:171-179). camera_to_world is
-   * M_s->cam^T (SPEC §1) with translation 0; raster_to_camera stays zero, because the smallpaint
-   * ray is built from row, col and the image size alone. */
-  void set_smallpaint(int new_width, int new_height);
+  /* The smallpaint camera (SPEC §7, smallpaint_painterly.cpp:171-179). Without new_camera_to_world
+   * camera_to_world is M_s->cam^T (SPEC §1) with translation 0, and the rays stay in smallpaint
+   * space (smallpaint_follows_object 0). With it (a row-major 3x4 affine, the camera object's
+   * world transform) the rays follow the object (SPEC §7; smallpaint_follows_object 1).
+   * raster_to_camera stays zero, because the smallpaint ray is built from row, col and the image
+   * size alone. */
+  void set_smallpaint(int new_width, int new_height, const double *new_camera_to_world = nullptr);
   /* A perspective or orthographic camera: raster_to_camera is a row-major 4x4, camera_to_world a
    * row-major 3x4 affine (Blender's matrix_world). `fit` is the fitted image side of SPEC §7. */
   void set_projective(PainterlyCameraType new_type,
