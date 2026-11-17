@@ -147,6 +147,14 @@ class ImageHandle {
     return image_texture_id;
   }
 
+  /* Upstream's ImageHandle::clear() (scene/image.h), which SkyTextureNode::simplify_settings calls
+   * (scene/shader_nodes.cpp:942-975) when the sky's sun position changes. Empties the handle. */
+  void clear()
+  {
+    manager = nullptr;
+    image_texture_id = KERNEL_IMAGE_NONE;
+  }
+
   /* scene/image.cpp:185-188. */
   ImageManager *get_manager() const
   {

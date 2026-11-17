@@ -156,27 +156,28 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-seven idnames and seventy-six Cycles rows (V1X-N23 adds the Metallic BSDF; V1X-N25
-    adds Wireframe and Particle Info).
+    """Seventy-eight idnames and seventy-seven Cycles rows (V1X-N27 adds Sky Texture; V1X-N23 adds
+    the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
 
-    Before the N23 and N25 rows: seventy-four idnames and seventy-three Cycles rows
-    (V1X-VECTRANSFORM adds Vector Transform); seventy-two idnames and seventy-one Cycles rows
-    (V1X-SHEENTOON adds the Sheen, Toon and Translucent BSDFs); sixty-nine idnames and sixty-eight
-    Cycles rows (V1X-LIGHTPATH adds Light Path); B8's four, batch 1's four (N1), batch 5's two
-    (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image Texture), batch 11's six (N11:
-    the six BSDFs; Emission is B8's), batch 12's three (N12: Mix Shader, Add Shader and
-    Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14:
-    Gradient, Checker, Brick, Magic and Wave), batch 15's two (N15: Geometry and Environment
-    Texture), batch 16's nine (N16: Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation,
-    Separate and Combine Color, Separate and Combine XYZ), batch 17's four (V1X-N17: RGB to BW,
-    Vector Rotate, Wavelength, Blackbody), batch 20's two (V1X-N20: Attribute and UV Map),
-    V1X-ATTRS's Vertex Color, batch 18's four (V1X-N18: Fresnel, Layer Weight, Object Info and
-    Camera Data), batch 19's four (V1X-N19: Bump, Normal Map, Tangent and Displacement), batch
-    16b's three (N16b: Mix, Map Range and the legacy Mix RGB), batch 21's nine (V1X-N21: Float
-    Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture, Curves
-    Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), V1X-HOLDOUT's one (Holdout;
-    the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), and the Vector Curves row
-    (V1X-VECCURVES, batch 21's deviation 1).
+    Before the N27 row: seventy-seven idnames and seventy-six Cycles rows. Before the N23 and N25
+    rows: seventy-four idnames and seventy-three Cycles rows (V1X-VECTRANSFORM adds Vector
+    Transform); seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen,
+    Toon and Translucent BSDFs); sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
+    adds Light Path); B8's four, batch 1's four (N1), batch 5's two (N5), batch 6's one (N6,
+    Mapping), batch 10's one (N10, Image Texture), batch 11's six (N11: the six BSDFs; Emission is
+    B8's), batch 12's three (N12: Mix Shader, Add Shader and Background), batch 13's three
+    (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14: Gradient, Checker, Brick,
+    Magic and Wave), batch 15's two (N15: Geometry and Environment Texture), batch 16's nine (N16:
+    Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Color, Separate
+    and Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength, Blackbody),
+    batch 20's two (V1X-N20: Attribute and UV Map), V1X-ATTRS's Vertex Color, batch 18's four
+    (V1X-N18: Fresnel, Layer Weight, Object Info and Camera Data), batch 19's four (V1X-N19: Bump,
+    Normal Map, Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy
+    Mix RGB), batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial
+    Tiling, Light Falloff, Gabor Texture, Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's
+    one (Light Path), V1X-HOLDOUT's one (Holdout; the EEVEE-only nodes have no row, see
+    node_table.EEVEE_ONLY_NODES), and the Vector Curves row (V1X-VECCURVES, batch 21's deviation
+    1).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -260,6 +261,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeVectorTransform",
         "ShaderNodeWireframe",
         "ShaderNodeParticleInfo",
+        "ShaderNodeTexSky",
     }
     assert {row.cycles_type for row in NODE_TABLE.values()} == {
         "output",
@@ -338,6 +340,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "vector_transform",
         "wireframe",
         "particle_info",
+        "sky_texture",
     }
 
 

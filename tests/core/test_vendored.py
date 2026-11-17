@@ -299,3 +299,28 @@ def test_object_paths_with_a_root_and_at_the_repository_top(tree: Tree) -> None:
         vs.upstream_blob(tree.upstream, tree.checkout, "util")
     commit = tree.upstream.commit
     assert str(directory.value) == f"util is not a file in upstream cycles at {commit}"
+
+
+def test_a_second_upstream_shares_the_checkout_and_round_trips(tree: Tree) -> None:
+    """blender_sky (intern/sky) is a second root of the cycles checkout: same tag, same directory.
+
+    render_manifest then load_manifest keeps both upstream tables unchanged, and checkout_dir
+    maps the two upstreams with one tag to one checkout directory.
+    """
+    sky = vs.Upstream(
+        name="blender_sky",
+        repo=tree.upstream.repo,
+        commit=tree.upstream.commit,
+        root="intern/sky",
+        tag=tree.upstream.tag,
+    )
+    manifest = vs.Manifest({"cycles": tree.upstream, "blender_sky": sky}, [])
+    text = vs.render_manifest(manifest)
+    vs.MANIFEST.write_bytes(text.encode("utf-8"))
+    loaded = vs.load_manifest()
+    assert loaded.upstreams == manifest.upstreams
+    assert vs.render_manifest(loaded) == text
+    tagged = replace(tree.upstream, tag="v5.2.2")
+    sky_tagged = replace(sky, tag="v5.2.2")
+    assert vs.checkout_dir(sky_tagged) == vs.checkout_dir(tagged)
+    assert vs.checkout_dir(sky_tagged).name == "blender-v5.2.2"

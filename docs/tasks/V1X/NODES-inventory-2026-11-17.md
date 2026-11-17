@@ -79,7 +79,7 @@ are v2 deferrals inside rows.
 |---|---|---|
 | `ShaderNodeTexImage` | P | tiled and animated images warn when the export takes a frame (`export.py:306`, `:345`) |
 | `ShaderNodeTexEnvironment`, `TexNoise`, `TexWhiteNoise`, `TexVoronoi`, `TexGradient`, `TexChecker`, `TexBrick`, `TexMagic`, `TexWave`, `TexGabor` | P | Gabor, Radial Tiling and Light Falloff have golden gaps (`NODES-batch-21.md`) |
-| `ShaderNodeTexSky` | U | **cards 27** (Preetham, Hosek-Wilkie) and **28** (Nishita single and multiple scattering) |
+| `ShaderNodeTexSky` | U | **card 27 landed** (Preetham, Hosek-Wilkie; `NODES-batch-27-sky-analytic.md`); **card 28 remains** (Nishita single and multiple scattering) |
 | `ShaderNodeTexIES` | U | **card 29** |
 
 ## Converters, vectors and inputs

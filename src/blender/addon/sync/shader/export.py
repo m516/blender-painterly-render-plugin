@@ -37,6 +37,7 @@ from .node_table import (
     CYCLES_OUTPUT,
     DROPPED_NODES,
     NODE_TABLE,
+    SKY_BATCH_28_TYPES,
     UNPROVIDED_OUTPUTS,
     PainterlyUnknownNode,
     socket_name,
@@ -93,6 +94,18 @@ def _default_of(socket) -> object | None:
     return None
 
 
+SKY_TEXTURE_IDNAME: Final = "ShaderNodeTexSky"
+
+
+def _awaits_batch_28(flat_node) -> bool:
+    """Whether a flat node is a Sky Texture of a Nishita type, which card V1X-N28 exports.
+
+    Such a node is absent from the export, as an EEVEE-only node is (:func:`export_graph`), and
+    :func:`batch_28_sky_messages` warns about it.
+    """
+    return flat_node.idname == SKY_TEXTURE_IDNAME and flat_node.node.sky_type in SKY_BATCH_28_TYPES
+
+
 def _node_spec(flat_node, released: frozenset[str] = frozenset()) -> NodeSpec:
     """The ``(type, parameters, defaults)`` of one exported graph node (rule 4, step 6).
 
@@ -147,7 +160,8 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
     """
     released: dict[int, set[str]] = {}
     for link in tree.links:
-        if tree.nodes[link.from_node].idname in DROPPED_NODES:
+        source = tree.nodes[link.from_node]
+        if source.idname in DROPPED_NODES or _awaits_batch_28(source):
             released.setdefault(link.to_node, set()).add(link.to_socket)
 
     reached = reached_nodes(tree)
@@ -158,6 +172,8 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
             continue
         if flat_node.idname in DROPPED_NODES:
             continue  # Cycles does not sync it (node_table.DROPPED_NODES); its links go below.
+        if _awaits_batch_28(flat_node):
+            continue  # the Nishita sky (V1X-N27 step 5): absent, and its links go below.
         row = NODE_TABLE.get(flat_node.idname)
         if row is None:
             raise PainterlyUnknownNode(flat_node.name, flat_node.idname)
@@ -251,6 +267,29 @@ def eevee_only_messages(tree: FlattenedTree) -> list[str]:
         f"{DROPPED_NODES[flat_node.idname]}"
         for flat_node in tree.nodes
         if flat_node.idname in DROPPED_NODES
+    ]
+
+
+def batch_28_sky_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the Nishita Sky Textures of ``tree`` that the export leaves out (V1X-N27).
+
+    One message per reached node of a Nishita type
+    (:data:`~sync.shader.node_table.SKY_BATCH_28_TYPES`), in node order. The node is absent from the
+    export and its links are dropped, so the consumer keeps its socket default: the material or the
+    world takes the node-less constant fallback.
+
+    Args:
+        tree: the flattened tree of a material or a world.
+
+    Returns:
+        One message per such node that the output reaches, naming the node; empty when none.
+    """
+    reached = reached_nodes(tree)
+    return [
+        f"Painterly: the Sky Texture {flat_node.name!r} uses the Nishita sky, which needs batch 28 "
+        "(V1X-N28); the node is left out and its consumer keeps its default colour"
+        for index, flat_node in enumerate(tree.nodes)
+        if index in reached and _awaits_batch_28(flat_node)
     ]
 
 

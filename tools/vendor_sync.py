@@ -74,7 +74,8 @@ UNLISTED_FILES = frozenset({"VENDORED.toml", "README.md"})
 # Upstream checkouts live under .cache/ (git-ignored, CLAUDE.md rule 4).
 CHECKOUT_DIR = REPO_ROOT / ".cache" / "vendor"
 # Checkout directory prefix per upstream. Blender's repository is the upstream of Cycles.
-CHECKOUT_PREFIX = {"cycles": "blender", "sse2neon": "sse2neon"}
+# Blender's intern/sky: a second root of the same pinned checkout (Hosek-Wilkie, card V1X-N27).
+CHECKOUT_PREFIX = {"cycles": "blender", "blender_sky": "blender", "sse2neon": "sse2neon"}
 # A checkout directory is named by its tag, or else by the first SHORT_SHA_LEN hex digits of its
 # commit, as in the T3.1 card (.cache/vendor/blender-v5.2.2, .cache/vendor/sse2neon-227cc413).
 SHORT_SHA_LEN = 8

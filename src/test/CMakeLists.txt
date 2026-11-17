@@ -155,6 +155,9 @@ target_sources(painterly_tests PRIVATE test_cycles_svm_batch_24.cpp)
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_25.cpp)
 # V1X-N23: the Metallic BSDF (cycles_svm): its encoded closure, the F82 and physical conductor lobes.
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_23.cpp)
+# V1X-N27: the Sky Texture SVM case, Preetham and Hosek-Wilkie, through the compiler and svm_eval_nodes
+# (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_cycles_svm_batch_27.cpp)
 target_sources(painterly_tests PRIVATE test_light_path.cpp)
 # V1X-LIGHTPATHS: Filter Glossy (the closure blur and min_ray_pdf) and the Caustics values (cycles_svm, painterly_scene).
 target_sources(painterly_tests PRIVATE test_light_paths.cpp)

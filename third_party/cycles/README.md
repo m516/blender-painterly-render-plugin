@@ -6,9 +6,11 @@ The manifest is `VENDORED.toml`; the only tool that writes these files is `tools
 ## Licence and provenance
 
 - **Apache-2.0**: Blender v5.2.2 `intern/cycles` (tag `v5.2.2`, commit
-  `d13f752e3b9c4f8c261cda552b1021f8bcc0382c`). This covers the whole tree except `sse2neon/`.
+  `d13f752e3b9c4f8c261cda552b1021f8bcc0382c`). This covers the whole tree except `sse2neon/` and `sky/`.
 - **MIT**: `sse2neon/` from DLTcollab/sse2neon at commit `227cc413fb2d50b2a10073087be96b59d5364aea`.
   Its licence text is `sse2neon/LICENSE`, which T3.2 vendors.
+- **Apache-2.0**: `sky/` from Blender v5.2.2 `intern/sky` (the same tag and commit as above, the second
+  upstream `blender_sky`). It holds the Hosek-Wilkie sky model, flattened into one directory.
 
 ## Rules
 
