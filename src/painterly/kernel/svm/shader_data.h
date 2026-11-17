@@ -46,6 +46,52 @@ ccl_device_inline void painterly_svm_shader_data_clear(ccl_private ShaderData *s
   std::memset(static_cast<void *>(sd), 0, header_bytes);
 }
 
+/* The compact dP of a hit, Cycles' differential_transfer_compact (kernel/util/differential.h:
+ * ray_dP + ray_t * ray_dD) with ray_t the distance along the ray, as shader_setup_from_ray gives
+ * it (ray_length = t * |d|). Used for the ShaderData of the hit and, by the path, for the origin
+ * of the next ray, so a constant-material hit carries the same value. The ray is the one before
+ * the hit (painterly_svm_shader_setup). */
+ccl_device_inline float painterly_hit_dP(const PainterlyRay &ray,
+                                         const PainterlyIntersection &isect)
+{
+  return differential_transfer_compact(
+      ray.dP, make_float3(0.0f), ray.dD, float(isect.t * len(ray.d)));
+}
+
+/* The triangle derivatives of a hit, as Cycles' shader_setup_from_ray sets them for a triangle
+ * (kernel/geom/shader_data.h:206-213): dPdu and dPdv are the object-space edges v1 - v0 and
+ * v2 - v0 mapped to world space (painterly_embree_triangle_dPdudv). They are stored unflipped; the
+ * caller negates them with N and Ng inside the back-face block
+ * (kernel/geom/shader_data.h:116-126). Returns false when the BVH cannot give them, and the caller
+ * then skips the du/dv step. */
+ccl_device_inline bool painterly_triangle_dPdudv(PainterlyGlobals kg,
+                                                 const PainterlyIntersection &isect,
+                                                 ccl_private ShaderData *sd)
+{
+  double3 dPdu;
+  double3 dPdv;
+  if (!painterly_embree_triangle_dPdudv(kg->bvh, isect.index, isect.prim, &dPdu, &dPdv)) {
+    return false;
+  }
+#ifdef __DPDU__
+  sd->dPdu = make_float3(dPdu);
+  sd->dPdv = make_float3(dPdv);
+#endif
+  return true;
+}
+
+/* du and dv are the barycentric differentials of the compact dP (differential_dudv_compact,
+ * kernel/util/differential.h:158-167) with Ng as the tangent frame. Run after the back-face flip,
+ * as Cycles does (kernel/geom/shader_data.h:128-132). The SVM's attribute, texture coordinate and
+ * geometry nodes read them, so a Bump height evaluated at the offset points gets its offsets here.
+ */
+ccl_device_inline void painterly_triangle_dudv(ccl_private ShaderData *sd)
+{
+#if defined(__RAY_DIFFERENTIALS__) && defined(__DPDU__)
+  differential_dudv_compact(&sd->du, &sd->dv, sd->dPdu, sd->dPdv, sd->dP, sd->Ng);
+#endif
+}
+
 /* The ShaderData of one painterly hit, as surface_shader_eval() expects it before svm_eval_nodes()
  * (kernel/svm/collect.h:11-23): the shader and its flags, no closure yet, Cycles' closure budget,
  * no random number, no emission. The hit point, the incoming direction and the length of the ray
@@ -71,13 +117,12 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
   sd->closure_emission_background = zero_spectrum();
   sd->closure_transparent_extinction = zero_spectrum();
 
-  /* Painterly has no ray differentials and no motion blur (decision 6). */
+  /* No motion blur (decision 6). The differentials dP and dI are set below from the ray; du and dv
+   * stay zero: painterly has no UV derivatives yet. */
   sd->time = 0.0f;
   sd->ray_P = zero_float3();
   sd->ray_dP = 0.0f;
 #ifdef __RAY_DIFFERENTIALS__
-  sd->dP = 0.0f;
-  sd->dI = 0.0f;
   sd->du = differential_zero();
   sd->dv = differential_zero();
 #endif
@@ -93,6 +138,12 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
   sd->P = make_float3(P);
   sd->wi = make_float3(normalize(ray.d) * -1.0);
   sd->ray_length = float(isect.t * len(ray.d));
+#ifdef __RAY_DIFFERENTIALS__
+  /* Cycles' shader_setup_from_ray (kernel/geom/shader_data.h): the hit's compact dP and the
+   * incoming dI (differential_incoming_compact). */
+  sd->dP = painterly_hit_dP(ray, isect);
+  sd->dI = differential_incoming_compact(ray.dD);
+#endif
 
   if (isect.kind == HIT_TRIANGLE) {
     const KernelPainterlyMesh &mesh = kg->meshes[kg->objects[isect.index].mesh];
@@ -118,10 +169,18 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
     const double3 N = painterly_triangle_shading_normal(kg, isect, ray, false);
     sd->N = make_float3(N);
     sd->Ng = make_float3(normalize(isect.Ng));
+    const bool has_dPdudv = painterly_triangle_dPdudv(kg, isect, sd);
     if (dot(sd->Ng, sd->wi) < 0.0f) {
       sd->flag |= SD_BACKFACING;
       sd->Ng = -sd->Ng;
       sd->N = -sd->N;
+#ifdef __DPDU__
+      sd->dPdu = -sd->dPdu;
+      sd->dPdv = -sd->dPdv;
+#endif
+    }
+    if (has_dPdudv) {
+      painterly_triangle_dudv(sd);
     }
   }
   else {
@@ -135,6 +194,14 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
     const double3 N = painterly_analytic_normal(kg->analytic[isect.index], P);
     sd->N = make_float3(N);
     sd->Ng = make_float3(N);
+    /* Cycles' valid-reflection correction (bsdf_util.h:399-409) asserts dot(wi, Ng) >= 0
+     * (bsdf_util.h:327) and lifts a specular N towards Ng. An analytic primitive keeps its outward
+     * normal (SPEC §6, "Back faces"), so on an inside hit Ng faces away from wi and the correction
+     * cannot be defined: the SVM skips it (SD_USE_BUMP_MAP_CORRECTION) and the closures keep the N
+     * they were given. A triangle never gets here, because its Ng is flipped above. */
+    if (dot(sd->Ng, sd->wi) < 0.0f) {
+      sd->flag &= ~SD_USE_BUMP_MAP_CORRECTION;
+    }
   }
 }
 

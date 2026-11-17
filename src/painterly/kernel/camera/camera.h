@@ -14,6 +14,8 @@
 #include <cmath>
 #include <limits>
 
+#include "kernel/util/differential.h"
+
 #include "painterly/kernel/globals.h"
 #include "painterly/kernel/sample/sampler.h"
 #include "painterly/kernel/smallpaint.h"
@@ -88,26 +90,67 @@ ccl_device_inline PainterlyRay painterly_camera_smallpaint_ray(const KernelPaint
   return PainterlyRay{origin, normalize(cam_point - origin)};
 }
 
-/* Primary ray for pixel (row, col) of `pass` (SPEC §7). jittered = false gives the unjittered ray
- * that the object_id buffer uses (painterly_primary_object_id). Directions are unit length.
- *
- * SPEC §7 clip (R8): a perspective or orthographic ray starts on the near plane clip_start and
- * ends at clip_end. If t_max is not null it receives the ray's parametric limit along the unit
- * direction, measured from the (moved) origin: (clip_end - clip_start) * z_inv for perspective and
- * clip_end - clip_start for orthographic (z_inv = 1). The smallpaint camera has no clip, so its
- * limit is +infinity. Only the first intersection of a path uses the limit; later bounces do not.
+/* Cycles' differential_scale (intern/cycles/scene/camera.cpp:492, 0.5 * (width / full_width +
+ * height / full_height)). Painterly renders the full frame, so the two ratios are 1 and the scale
+ * is exactly 1. */
+constexpr float PAINTERLY_DIFFERENTIAL_SCALE = 1.0f;
+
+/* Compact ray differentials of the primary ray of pixel (row, col) (Cycles kernel/camera/camera.h:
+ * 100-121 for perspective, :150-166 for the stereo-free branch, :228 for orthographic). The steps
+ * dx and dy are the camera-space change of one raster pixel, as Cycles' camera.cpp:291-304
+ * computes them: transform_perspective of raster (1, 0) and (0, 1) minus the same at raster (0,
+ * 0). They are taken at the unjittered pixel, so the differentials do not depend on `jitter`.
+ *   Perspective: Dcenter = camera_to_world * Pcamera (unnormalized, at the pixel centre), and the
+ *     direction differences dD.dx = normalize(Dcenter + dx) - normalize(Dcenter) (likewise dy)
+ * give dD = 0.5 (|dD.dx| + |dD.dy|) * scale. dP = 0. Orthographic: the origin moves by the
+ * world-space steps, dP = 0.5 (|dP.dx| + |dP.dy|) * scale, and the direction is constant, dD = 0.
+ * The smallpaint camera has none, so it keeps the zero of PainterlyRay. */
+ccl_device_inline void painterly_camera_set_differentials(const KernelPainterlyCamera &cam,
+                                                          int row,
+                                                          int col,
+                                                          PainterlyRay *ray)
+{
+  if (cam.type != PAINTERLY_CAMERA_PERSPECTIVE && cam.type != PAINTERLY_CAMERA_ORTHOGRAPHIC) {
+    return;
+  }
+  const double3 origin_raster = painterly_camera_raster_to_camera(cam, 0.0, 0.0);
+  const double3 dx_cam = painterly_camera_raster_to_camera(cam, 1.0, 0.0) - origin_raster;
+  const double3 dy_cam = painterly_camera_raster_to_camera(cam, 0.0, 1.0) - origin_raster;
+  const double *camera_to_world = cam.camera_to_world;
+  const float3 dx_world = make_float3(painterly_transform_direction_3x4(camera_to_world, dx_cam));
+  const float3 dy_world = make_float3(painterly_transform_direction_3x4(camera_to_world, dy_cam));
+
+  if (cam.type == PAINTERLY_CAMERA_PERSPECTIVE) {
+    const double3 point_cam = painterly_camera_raster_to_camera(
+        cam, col + PAINTERLY_RASTER_PIXEL_CENTRE, row + PAINTERLY_RASTER_PIXEL_CENTRE);
+    const float3 Dcenter = make_float3(
+        painterly_transform_direction_3x4(camera_to_world, point_cam));
+    const float3 Dcenter_normalized = normalize(Dcenter);
+    differential3 dD;
+    dD.dx = normalize(Dcenter + dx_world) - Dcenter_normalized;
+    dD.dy = normalize(Dcenter + dy_world) - Dcenter_normalized;
+    ray->dP = 0.0f;
+    ray->dD = differential_make_compact(dD) * PAINTERLY_DIFFERENTIAL_SCALE;
+  }
+  else {
+    differential3 dP;
+    dP.dx = dx_world;
+    dP.dy = dy_world;
+    ray->dP = differential_make_compact(dP) * PAINTERLY_DIFFERENTIAL_SCALE;
+    ray->dD = 0.0f;
+  }
+}
+
+/* The primary ray of pixel (row, col) for the perspective and orthographic cameras, without its
+ * differentials (painterly_camera_set_differentials). The smallpaint camera is handled by
+ * painterly_camera_generate_ray. If t_max is not null it receives the ray's parametric limit along
+ * the unit direction (SPEC §7 clip, R8, see painterly_camera_generate_ray).
  */
-ccl_device_inline PainterlyRay painterly_camera_generate_ray(
-    PainterlyGlobals kg, int row, int col, int pass, bool jittered, double *t_max = nullptr)
+ccl_device_inline PainterlyRay painterly_camera_generate_ray_unset(
+    PainterlyGlobals kg, int row, int col, int pass, bool jittered, double *t_max)
 {
   const KernelPainterlyData &data = *kg->data;
   const KernelPainterlyCamera &cam = data.cam;
-  if (t_max != nullptr) {
-    *t_max = std::numeric_limits<double>::infinity();
-  }
-  if (cam.type == PAINTERLY_CAMERA_SMALLPAINT) {
-    return painterly_camera_smallpaint_ray(data, row, col, pass, jittered);
-  }
 
   /* Raster point (col + 0.5 + jx, row + 0.5 + jy). jx and jy are in raster pixels (SPEC §7), and
    * are zero when the ray is not jittered. */
@@ -159,6 +202,35 @@ ccl_device_inline PainterlyRay painterly_camera_generate_ray(
   return PainterlyRay{painterly_transform_direction_3x4(camera_to_world, origin_cam) +
                           painterly_transform_translation_3x4(camera_to_world),
                       normalize(painterly_transform_direction_3x4(camera_to_world, forward_cam))};
+}
+
+/* Primary ray for pixel (row, col) of `pass` (SPEC §7). jittered = false gives the unjittered ray
+ * that the object_id buffer uses (painterly_primary_object_id). Directions are unit length.
+ *
+ * SPEC §7 clip (R8): a perspective or orthographic ray starts on the near plane clip_start and
+ * ends at clip_end. If t_max is not null it receives the ray's parametric limit along the unit
+ * direction, measured from the (moved) origin: (clip_end - clip_start) * z_inv for perspective and
+ * clip_end - clip_start for orthographic (z_inv = 1). The smallpaint camera has no clip, so its
+ * limit is +infinity. The limit applies to the camera path: the camera ray and its transparent
+ * continuations, which keep the camera's origin-relative distance (integrator/path.h). A
+ * non-transparent bounce has no limit.
+ *
+ * The perspective and orthographic rays carry their compact differentials (painterly_camera_set_
+ * differentials). */
+ccl_device_inline PainterlyRay painterly_camera_generate_ray(
+    PainterlyGlobals kg, int row, int col, int pass, bool jittered, double *t_max = nullptr)
+{
+  const KernelPainterlyData &data = *kg->data;
+  const KernelPainterlyCamera &cam = data.cam;
+  if (t_max != nullptr) {
+    *t_max = std::numeric_limits<double>::infinity();
+  }
+  if (cam.type == PAINTERLY_CAMERA_SMALLPAINT) {
+    return painterly_camera_smallpaint_ray(data, row, col, pass, jittered);
+  }
+  PainterlyRay ray = painterly_camera_generate_ray_unset(kg, row, col, pass, jittered, t_max);
+  painterly_camera_set_differentials(cam, row, col, &ray);
+  return ray;
 }
 
 CCL_NAMESPACE_END

@@ -15,10 +15,11 @@ mean(Generated) * 0.5 + 0.5 lies in [0.5, 1], so the radiance lies in [0.125, 0.
 [0, 0.9921875] (B9's domain), and each channel varies with Strength. Every constant here is dyadic,
 so float32 holds it.
 
-Golden gaps (measured 2026-11-05 with ``make.sh blender-it``; band 2^-30 = 9.313e-10). These
-scenes are built here but not registered in ``golden_scenes.GOLDEN_SCENES`` and not tested, under
-the batch 13-15 rulings 2 and 4 (docs/tasks/V1X/NODES-batches-13-15.md); they are inputs for
-experiment 016. Cycles' own lever spread on them was not measured.
+Golden gaps under the default Cycles sample (measured 2026-11-05 with ``make.sh blender-it``; band
+2^-30 = 9.313e-10). Under the centred references of experiment 019 (2026-11-17, measured on this
+tree) the Normal Map, Tangent and World Displacement scenes meet the band (0 band units each),
+and they are registered in ``golden_scenes.GOLDEN_SCENES`` and tested by ``test_golden_centred.py``.
+The table above is the default-sample record; Bump remains a gap (156098 band units, centred).
 
 =====================================  ==================  ===========
 scene                                  max |P - C|          band units
@@ -31,7 +32,8 @@ normal_map_blender_object_scene        6.984919309616089e-09    7.50
 normal_map_directx_scene               6.984919309616089e-09    7.50
 normal_map_strength_scene              5.005858838558197e-09    5.38
 displacement_world_scene               1.1641532182693481e-09   1.25
-bump_scene                             0.6767632253468037   7.27e+08
+bump_scene                             2.0838342607021332e-08  22.38
+bump_sphere                            1.0080868378281593e-05  10824.25
 =====================================  ==================  ===========
 
 Re-measured 2026-11-17 (V1X-NORMALMAP, card step 2) with the same extension and render_golden.py:
@@ -39,9 +41,17 @@ the numbers above are unchanged for every row (the scenes read no UV tangent).
 
 The cause is not diagnosed. The seven Normal Map and Tangent scenes share :func:`_emit_vector`,
 and Normal Map in Object space normalizes nothing, yet misses by the same order; the two
-Displacement scenes do not use :func:`_emit_vector`, and only the World one misses. Bump has no
-golden scene: painterly has no ray differentials, so its Bump outputs its Normal input while
-Cycles' does not (docs/tasks/V1X/NODES-batch-19.md); :func:`bump_scene` is the measured gap.
+Displacement scenes do not use :func:`_emit_vector`, and only the World one misses.
+:func:`bump_scene` (Height = mean(Generated), a smooth height) was measured before V1X-BUMP at
+0.6767632253468037 (7.27e+08 band units), when painterly had no ray differentials and its Bump
+returned the unperturbed normal. With the compact differentials it misses by 2.0838342607021332e-08
+(22.38 band units) and is not registered; the cause is not diagnosed. :func:`bump_plane_scene`
+(Checker height) meets the band (V1X-BUMP). :func:`bump_sphere_scene` (Height = Generated, a smooth
+sphere of radius 1.5) misses the band at 1.0080868378281593e-05 (10824.25 band units) and is not
+registered. Its sphere alone (no bump link) misses at 4.0279701352119446e-08 (43.25 units), and the
+flat-shaded sphere with the bump at 6.750877946615219e-05, so the sphere's own shading disagrees
+with Cycles before the bump does; the cause is not diagnosed.
+
 The tangent-space scenes at the end of this module (V1X-NORMALMAP) read the mesh's UV tangents and
 meet the band: measured 2026-11-17 (``make.sh extension reference-blend`` and pytest of
 ``test_golden_batch_19.py``), max |P - C| = 4.656612873077393e-10 = 2^-31, 0.5 band units, for
@@ -51,6 +61,29 @@ the Generated-driven scenes above are not. The two mutation scenes (normal_map_m
 half has a tangent sign of -1, and normal_map_second_uv, whose Normal Map names the non-render map
 UVMap2) meet it too: the same measurement, max |P - C| = 4.656612873077393e-10 = 2^-31, 0.5 band
 units each. Each fails under its mutant (V1X-NORMALMAP, the commit message).
+normal_map_render_second_uv (the render map is the mesh's second UV map and the Normal Map names it)
+measured max |P - C| = 3.4924596548080444e-10, 0.375 band units, and meets the band; under the
+mutant that stops exporting the render map's named tangent it misses (max |P - C| = 3.66e-4).
+
+V1X-DISPBUMP golden gaps (measured 2026-11-17 with ``make.sh extension reference-blend`` and
+``render_golden.py``, the band 2^-30 = 9.313e-10, the rule's own mapping of Cycles' radiance).
+dispbump_flat (Scale 0) meets the band and is tested; the two scenes below miss it and are not
+registered or tested. Their builders stay, as inputs for experiment 016.
+
+=====================================  ====================  ===========  ==================
+scene                                  max |P - C|           band units   pixels over the band
+=====================================  ====================  ===========  ==================
+dispbump_plane_scene                   4.4706529378891e-08   47.75        2810 of 4096
+dispbump_sphere_scene                  2.0287465304136276e-05 21783.5     3195 of 4096
+dispbump_sphere_flat_scene (Scale 0)   4.4706529378891e-08   47.75        (control, not registered)
+=====================================  ====================  ===========  ==================
+
+dispbump_plane misses over the whole image (interior maximum 30.9 band units, edge maximum 47.75,
+mean 3.4): float32 noise of the finite-difference bump, of the order of one float32 ulp of the image
+values (about 0.3 to 0.7). dispbump_sphere misses by three orders of magnitude more, and its own
+control (dispbump_sphere_flat, no bump) misses by the same 47.75 units as the plane: the sphere's
+own shading differs from Cycles' by float noise, and the bump adds a difference of about 2e-5 on
+the sphere, which is not diagnosed here. Radiance stays inside the domain (maximum 0.68 and 0.64).
 
 This module needs ``bpy`` and runs inside Blender only. ``golden_scenes.py`` registers each builder
 lazily by path (``_batch_builder``).
@@ -62,6 +95,7 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import bmesh
 import bpy
 
 # _emit_vector's affine map of a [-1, 1] vector into [0.25, 0.75] per component.
@@ -403,4 +437,187 @@ def normal_map_second_uv_scene() -> bpy.types.Scene:
     nmap.uv_map = UV_MAP_SECOND
     nmap.inputs["Color"].default_value = NORMAL_MAP_COLOUR
     _emit_vector(tree, nmap.outputs["Normal"])
+    return scene
+
+
+def normal_map_render_second_uv_scene() -> bpy.types.Scene:
+    """Normal Map, tangent space, naming the render UV map, which is the mesh's second map.
+
+    The first map (UV_MAP, tangent +X) is not the render map; the second (UV_MAP_SECOND, tangent
+    -Y) is the active render layer, and the Normal Map names it in its uv_map. The core must read
+    the render map's named tangent (``UVMap2.tangent``), which the sync exports under its name as
+    well as the std ``uv_tangent``. A Normal Map that read the first map, or the std tangent of
+    another layer, would differ from Cycles.
+    """
+    scene, _, tree = _plane_tree()
+    mesh = scene.objects["GoldenPlane"].data
+    _set_uv(mesh, UV_MAP, [UV_CORNERS, UV_CORNERS])
+    _set_uv(mesh, UV_MAP_SECOND, [SECOND_UV_CORNERS, SECOND_UV_CORNERS])
+    mesh.uv_layers[UV_MAP].active_render = False
+    mesh.uv_layers[UV_MAP_SECOND].active_render = True
+    nmap = _node(tree, "ShaderNodeNormalMap", "nmap")
+    nmap.space = "TANGENT"
+    nmap.uv_map = UV_MAP_SECOND
+    nmap.inputs["Color"].default_value = NORMAL_MAP_COLOUR
+    _emit_vector(tree, nmap.outputs["Normal"])
+    return scene
+
+
+# bump_plane_scene's Checker Scale (Blender's default is 5): the checker cells are about 0.2 of the
+# plane wide, so every cell edge lies inside the image and its bump changes the normal.
+BUMP_PLANE_CHECKER_SCALE = 5.0
+
+
+def bump_plane_scene() -> bpy.types.Scene:
+    """Bump(Height = Checker(Generated), Strength 0.5, Distance 1) lit as a colour (V1X-BUMP).
+
+    The checker is a step function of the texture coordinate, so its bump is non-zero only at the
+    cell edges, where the offset samples of Cycles' refine_bump_nodes (SampleX, SampleY) differ
+    from the centre sample. Its Normal output is mapped by :func:`_emit_vector` like bump_scene's.
+    Painterly evaluates the same graph at the offset points from the compact differentials
+    (painterly/kernel/svm/shader_data.h), so the bump needs no closure normal of its own.
+    """
+    scene, _, tree = _plane_tree()
+    bump = _node(tree, "ShaderNodeBump", "bump")
+    bump.inputs["Strength"].default_value = BUMP_PLANE_STRENGTH
+    bump.inputs["Distance"].default_value = BUMP_DISTANCE
+    checker = _node(tree, "ShaderNodeTexChecker", "checker")
+    checker.inputs["Scale"].default_value = BUMP_PLANE_CHECKER_SCALE
+    coords = _emit_vector(tree, bump.outputs["Normal"])
+    tree.links.new(coords.outputs["Generated"], checker.inputs["Vector"])
+    tree.links.new(checker.outputs["Fac"], bump.inputs["Height"])
+    return scene
+
+
+# bump_plane_scene's Bump Strength (Blender's default is 1). Below 1, the normal is interpolated
+# towards the shading normal (sign of Cycles' linear interpolation, displace.h:112-122).
+BUMP_PLANE_STRENGTH = 0.5
+
+
+# The displacement-as-bump scenes of V1X-DISPBUMP (docs/tasks/V1X/DISPBUMP-displacement-as-bump.md,
+# step 6). The Height is a Noise Texture's Fac (a float, so no Vector-to-Float average), the
+# Displacement is in Object space, and the Surface is the Geometry Normal as a colour, so the image
+# is the bumped normal. Every constant is dyadic (float32 holds it).
+DISPBUMP_NOISE_SCALE = 4.0
+DISPBUMP_NOISE_DETAIL = 0.0
+DISPBUMP_NOISE_ROUGHNESS = 0.5
+DISPBUMP_MIDLEVEL = 0.5
+# dispbump_plane's Displacement Scale; dispbump_flat uses 0.0 (the control).
+DISPBUMP_SCALE = 0.125
+DISPBUMP_FLAT_SCALE = 0.0
+UV_SPHERE_SEGMENTS = 32
+UV_SPHERE_RINGS = 16
+UV_SPHERE_RADIUS = 1.0
+
+
+def _dispbump_tree(tree: bpy.types.NodeTree, material: bpy.types.Material, scale: float) -> None:
+    """Output Displacement <- Displacement(Height = Noise.Fac), and Surface <- the Geometry Normal
+    through :func:`_emit_vector` (Color = Normal * 0.25 + 0.5, Strength = mean(Generated) * 0.5 +
+    0.5, so the radiance varies in every channel even on the flat control). The method is BUMP."""
+    material.displacement_method = "BUMP"
+    geometry = _node(tree, "ShaderNodeNewGeometry", "geometry")
+    coords = _emit_vector(tree, geometry.outputs["Normal"])
+    output = tree.nodes["output"]
+    noise = _node(tree, "ShaderNodeTexNoise", "noise")
+    noise.noise_dimensions = "3D"
+    noise.inputs["Scale"].default_value = DISPBUMP_NOISE_SCALE
+    noise.inputs["Detail"].default_value = DISPBUMP_NOISE_DETAIL
+    noise.inputs["Roughness"].default_value = DISPBUMP_NOISE_ROUGHNESS
+    disp = _node(tree, "ShaderNodeDisplacement", "disp")
+    disp.space = "OBJECT"
+    disp.inputs["Midlevel"].default_value = DISPBUMP_MIDLEVEL
+    disp.inputs["Scale"].default_value = scale
+    tree.links.new(coords.outputs["Generated"], noise.inputs["Vector"])
+    tree.links.new(noise.outputs["Fac"], disp.inputs["Height"])
+    tree.links.new(disp.outputs["Displacement"], output.inputs["Displacement"])
+
+
+def dispbump_plane_scene() -> bpy.types.Scene:
+    """Noise height as a bump on the golden plane, shown as the bumped normal (V1X-DISPBUMP)."""
+    scene, material, tree = _plane_tree()
+    _dispbump_tree(tree, material, DISPBUMP_SCALE)
+    return scene
+
+
+def dispbump_flat_scene() -> bpy.types.Scene:
+    """The control: dispbump_plane with Scale 0, so the bump is zero and the image is the flat
+    normal in both engines."""
+    scene, material, tree = _plane_tree()
+    _dispbump_tree(tree, material, DISPBUMP_FLAT_SCALE)
+    return scene
+
+
+def golden_scenes_location() -> tuple[float, float, float]:
+    """golden_scenes.LOCATION, the plane's object location."""
+    return _golden_scenes().LOCATION
+
+
+def dispbump_sphere_scene(scale: float = DISPBUMP_SCALE) -> bpy.types.Scene:
+    """dispbump_plane's material on a smooth UV sphere of radius 1, 32 x 16, at the plane's
+    location. ``scale`` 0 is the sphere's control (no bump)."""
+    scene, material, tree = _plane_tree()
+    _dispbump_tree(tree, material, scale)
+    plane = scene.objects["GoldenPlane"]
+    bpy.data.objects.remove(plane, do_unlink=True)
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        segments=UV_SPHERE_SEGMENTS,
+        ring_count=UV_SPHERE_RINGS,
+        radius=UV_SPHERE_RADIUS,
+        location=golden_scenes_location(),
+    )
+    sphere = bpy.context.active_object
+    sphere.name = "GoldenSphere"
+    for polygon in sphere.data.polygons:
+        polygon.use_smooth = True
+    sphere.data.materials.append(material)
+    return scene
+
+
+def dispbump_sphere_flat_scene() -> bpy.types.Scene:
+    """The sphere control: dispbump_sphere with Scale 0 (no bump), to split the sphere's own
+    difference from the bump's."""
+    return dispbump_sphere_scene(DISPBUMP_FLAT_SCALE)
+
+
+# bump_sphere_scene's sphere: its radius covers the golden frame. The frame is ORTHO_SCALE = 2 wide,
+# so its corners lie 1.414 from the centre, inside the radius 1.5 silhouette, and the camera (above
+# LOCATION + CAMERA_OFFSET_Z) is above the sphere's top, LOCATION.z + 1.5. Every pixel therefore
+# sees the sphere, and the alpha is 1 as in the plane scenes.
+SPHERE_RADIUS = 1.5
+SPHERE_SEGMENTS = 64
+SPHERE_RINGS = 32
+
+
+def _replace_with_smooth_sphere(scene: bpy.types.Scene, material: bpy.types.Material) -> None:
+    """Swap the golden plane's mesh for a smooth UV sphere of SPHERE_RADIUS at its origin."""
+    obj = scene.objects["GoldenPlane"]
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(
+        bm, u_segments=SPHERE_SEGMENTS, v_segments=SPHERE_RINGS, radius=SPHERE_RADIUS
+    )
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new("GoldenSphere")
+    bm.to_mesh(mesh)
+    bm.free()
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    mesh.materials.append(material)
+    obj.data = mesh
+
+
+def bump_sphere_scene() -> bpy.types.Scene:
+    """Bump(Height = Generated, Distance 1) on a smooth sphere, lit as a colour (V1X-BUMP).
+
+    A golden gap, not registered: it misses the band (see the module docstring).
+
+    The smooth height is bump_scene's (Generated, whose bounding-box coordinates vary smoothly over
+    the sphere), so every normal is perturbed by a small gradient; the sphere replaces the plane so
+    that the closure normal is curved, not constant as on the plane.
+    """
+    scene, material, tree = _plane_tree()
+    _replace_with_smooth_sphere(scene, material)
+    bump = _node(tree, "ShaderNodeBump", "bump")
+    bump.inputs["Distance"].default_value = BUMP_DISTANCE
+    coords = _emit_vector(tree, bump.outputs["Normal"])
+    tree.links.new(coords.outputs["Generated"], bump.inputs["Height"])
     return scene

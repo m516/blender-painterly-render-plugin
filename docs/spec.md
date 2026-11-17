@@ -391,7 +391,12 @@ ray leaves the medium. Analytic primitives keep smallpaint's normals.
   (`intern/cycles/kernel/camera/camera.h:115-118`), transferred to each hit (`differential_transfer_compact`) and widened
   at each bounce as Cycles widens it (`bsdf_widen_dD`). `ShaderData::dP` is set from them, so the Bump node and the
   derivative outputs of the SVM behave as in Cycles. They do not depend on `jitter` or on K. Until this is implemented,
-  a material containing a Bump node warns once that bump has no effect.
+  a material containing a Bump node warns once that bump has no effect. A material whose Material Output Displacement is
+  linked is rendered as Cycles renders it under `displacement_method = 'BUMP'` (`ShaderGraph::bump_from_displacement`):
+  the displacement graph is evaluated at the hit and at two offsets of the ray differentials, its height is the dot
+  product with the shading normal (the Geometry node's Normal, `scene/shader_graph.cpp:1080-1084`), and the resulting
+  Bump normal becomes the shading normal of every closure whose Normal input is unlinked. Painterly has no true displacement before v2: `DISPLACEMENT` and `BOTH` render the
+  displacement as this bump, in world space (the fallback), and each warns once, naming the deferral.
 - Hair, subsurface scattering and true volumes are not rendered in v1.x (they are v2). Hair closures keep their lobe
   fallback, a BSSRDF becomes its diffuse limit, and volume closures are ignored (D6 gives a volume-only material its
   boundary); the sync warns once per material that uses one.
@@ -417,7 +422,7 @@ jx = rng_signed(seed, PURPOSE_JITTER_X, 0, row, col, pass) · jitter;  jy likewi
   `ray.o += clip_start · z_inv · ray.d` with `z_inv = 1 / |normalize(P_cam).z|`
   (`intern/cycles/kernel/camera/camera.h:166-169`), orthographic with the origin at camera depth `clip_start`
   (`camera.h:204-207`; `scene/camera.cpp:257`). The ray ends at depth `clip_end`: `t_max = (clip_end − clip_start) · z_inv`
-  (`camera.h:170`, orthographic `:234`, with `z_inv = 1`; `scene/camera.cpp:496`). The clip applies to camera rays only. Hit distances and `ray_length` are
+  (`camera.h:170`, orthographic `:234`, with `z_inv = 1`; `scene/camera.cpp:496`). The clip applies to the camera path, in both bounce modes: the camera ray and its transparent continuations, which keep the camera's origin and direction and so share its clip, measured from the camera (Cycles keeps the ray's `tmax` and moves only `tmin` past a transparent hit, `kernel/integrator/shade_surface.h:573-576`); after the first non-transparent bounce there is no limit. Hit distances and `ray_length` are
   measured from the near plane, so Light Falloff's Linear and Quadratic outputs and Light Path's Ray Length are
   Cycles' (the golden gap measured in node batch 21). Depth and Position passes are positions, unaffected. The
   smallpaint camera has no clip.

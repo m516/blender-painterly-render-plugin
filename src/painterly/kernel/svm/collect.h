@@ -31,6 +31,7 @@
  *   closure's Fresnel payload is a pointer into that object's closure array
  *   (kernel/closure/alloc.h:34-53). */
 
+#include "kernel/closure/bsdf.h"
 #include "kernel/closure/bsdf_microfacet.h"
 #include "kernel/closure/bsdf_util.h"
 #include "kernel/svm/types.h"
@@ -66,6 +67,11 @@ static_assert((painterly_svm_background_feature_mask & KERNEL_FEATURE_NODE_LIGHT
 struct PainterlySvmMaterial {
   /* One lobe per collected closure, in closure order (at most MAX_CLOSURE). */
   KernelPainterlyLobe lobes[MAX_CLOSURE];
+  /* roughness_squared[k] is the roughness squared of lobe k's closure, as Cycles'
+   * bsdf_get_specular_roughness_squared (kernel/closure/bsdf.h:29-43): 0 for a singular closure,
+   * alpha_x * alpha_y for a microfacet, 1 otherwise. It widens the ray differential of the next
+   * ray (painterly/kernel/integrator/path.h), and is 0 for the fallback lobe. */
+  double roughness_squared[MAX_CLOSURE];
   /* closure[k] is the index into ShaderData::closure of lobe k's ShaderClosure (SPEC §6,
    * "Cycles-sampled lobes"), so a lobe sampled by Cycles' own sampler finds its closure. -1 for
    * the fallback lobe, which has no closure. */
@@ -365,8 +371,10 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
       continue;
     }
 
-    material->closure[material->num_lobes] = i;
-    material->select_weight[material->num_lobes] = double(sc->sample_weight);
+    const int k = material->num_lobes;
+    material->closure[k] = i;
+    material->select_weight[k] = double(sc->sample_weight);
+    material->roughness_squared[k] = double(bsdf_get_specular_roughness_squared(sc));
     ccl_private KernelPainterlyLobe *lobe = &material->lobes[material->num_lobes++];
     lobe->kind = kind;
     lobe->ior = 0.0;
@@ -401,6 +409,7 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
     material->closure[0] = -1;
     material->select_weight[0] = 0.0;
     material->lobes[0].normal = make_double3(0.0);
+    material->roughness_squared[0] = 0.0;
     material->num_lobes = 1;
   }
 }

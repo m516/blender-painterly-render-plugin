@@ -77,6 +77,35 @@ ccl_device_inline bool painterly_lobe_has_normal(const double3 lobe_normal)
   return lobe_normal.x != 0.0 || lobe_normal.y != 0.0 || lobe_normal.z != 0.0;
 }
 
+/* Cycles' filter-glossy widening scale of the ray differentials:
+ * integrator.differential_widen_scale = min(1, filter_glossy)
+ * (intern/cycles/scene/integrator.cpp:270), with Blender's default Filter Glossy of 1.0
+ * (scene/integrator.cpp:121 is 0.0 only in the SOCKET default; Blender's scene default is 1.0).
+ * Painterly has no Filter Glossy socket, so the default is the value. */
+constexpr float PAINTERLY_DIFFERENTIAL_WIDEN_SCALE = 1.0f;
+
+/* Cycles' bsdf_widen_dD (kernel/closure/bsdf.h:77-87): a non-specular bounce widens the direction
+ * differential to at least scale * sqrt(roughness squared). A zero roughness leaves it as it is.
+ */
+ccl_device_inline float painterly_widen_dD(const float prev_dD, const float avg_roughness_squared)
+{
+  if (!(avg_roughness_squared > 0.0f)) {
+    return prev_dD;
+  }
+  return max(prev_dD, PAINTERLY_DIFFERENTIAL_WIDEN_SCALE * sqrtf(avg_roughness_squared));
+}
+
+/* Cycles' shade_surface.h:580-595: the next ray's dP is the hit's dP, and its dD is the incoming
+ * dD widened by the bounced lobe's roughness squared. The transparent continuation keeps the
+ * direction, so its roughness is 0 and only dP moves to the new origin (the hit). */
+ccl_device_inline void painterly_bounce_differentials(PainterlyRay *ray,
+                                                      const float hit_dP,
+                                                      const float lobe_roughness_squared)
+{
+  ray->dD = painterly_widen_dD(ray->dD, lobe_roughness_squared);
+  ray->dP = hit_dP;
+}
+
 /* One painterly path for pixel (row, col) of `pass`, continuing the sequence counter *K (SPEC §2,
  * §6). scratch holds at least painterly_scratch_vertices(p) vertices. In bounce = cycles the
  * non-transparent vertices, the one VERTEX_END included, number at most max_depth + 1: at most
@@ -96,6 +125,18 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
   const double3 black = make_double3(0.0);
   double camera_t_max = 0.0;
   PainterlyRay ray = painterly_camera_generate_ray(kg, row, col, pass, true, &camera_t_max);
+  /* The camera clip left on the camera path (SPEC §7, R8). It starts as camera_t_max and loses
+   * the distance of each hit on the camera path (ray.d is unit length, so the distance is t), so a
+   * transparent continuation keeps the clip measured from the camera. Cycles keeps the camera
+   * ray's origin and tmax and moves only tmin
+   * (intern/cycles/kernel/integrator/shade_surface.h:573-576). A non-transparent bounce leaves the
+   * camera path, and then the walk has no limit. */
+  double camera_t_left = camera_t_max;
+  /* True from the camera ray until the first non-transparent bounce (SPEC §7). It is set by the
+   * lobe that the path takes, not by depth, so it holds in both bounce modes: in bounce =
+   * smallpaint a transparent vertex counts against max_depth, so depth does not identify the
+   * camera path. */
+  bool on_camera_path = true;
   /* R2 (SPEC §6, "Path state"): the path state of the ray that makes each hit. It starts as the
    * camera ray and is updated after every sampled lobe (painterly_path_state_next). */
   PainterlyPathState path = painterly_path_state_camera();
@@ -129,8 +170,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       break;
     }
     PainterlyIntersection isect;
-    /* SPEC §7 clip: only the camera ray is limited to clip_end; later bounces have no limit. */
-    const double t_max = depth == 0 ? camera_t_max : std::numeric_limits<double>::infinity();
+    /* SPEC §7 clip: the camera path (the camera ray and its transparent continuations, which keep
+     * the camera's origin and direction) is limited to clip_end, measured from the camera; the
+     * first non-transparent bounce has no limit. on_camera_path tracks this in both bounce modes.
+     */
+    const double t_max = on_camera_path ? camera_t_left : std::numeric_limits<double>::infinity();
     if (!painterly_scene_intersect(kg, ray, &isect, t_max)) {
       /* A miss: the background, scaled by emission_gain (SPEC §6). */
       const double3 background = painterly_background_radiance(kg, ray.d, &sd, &path);
@@ -138,6 +182,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           VERTEX_END, painterly_emission_term(background, p.emission_gain), 0.0, black};
       break;
     }
+    /* The hit is at isect.t along ray.d from ray.o. If the path goes on along the camera ray, the
+     * distance travelled is used up of the clip (ray.d is unit length, camera/camera.h). */
+    camera_t_left -= isect.t;
 
     const bool triangle = isect.kind == HIT_TRIANGLE;
     const KernelPainterlyAnalytic *prim = triangle ? nullptr : &kg->analytic[isect.index];
@@ -154,6 +201,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
      * The SVM gets the ray as it was before the hit, because painterly_svm_shader_setup computes
      * P = ray.o + ray.d * t from it (Opus ruling 2). So ray.o becomes P only after the call. */
     const PainterlyHitMaterial hit = painterly_hit_material(kg, ray, isect, mat, &sd, &svm, &path);
+    /* The hit's compact dP (the ShaderData's dP for a node material, the same value otherwise),
+     * which the next ray takes as its origin spread. */
+    const float hit_dP = painterly_hit_dP(ray, isect);
     ray.o = P;
 
     /* Emission. A spot ghost sphere scales it by the cone falloff at its normal (SPEC §5). The
@@ -209,6 +259,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       }
       /* Straight continuation: ray.d is unchanged. depth is not incremented, so the next hit is
        * also a last bounce. */
+      painterly_bounce_differentials(&ray, hit_dP, 0.0f);
       scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, transparent_weight};
       transparent_depth++;
       continue;
@@ -222,6 +273,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     const PainterlyLobeChoice choice = painterly_choose_lobe(
         kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth, select_weights);
     const KernelPainterlyLobe lobe = choice.lobe;
+    /* The roughness squared of the chosen lobe's closure (collect.h), which widens the next ray's
+     * dD (painterly_bounce_differentials). */
+    const float lobe_roughness_squared = hit.roughness_squared != nullptr ?
+                                             float(hit.roughness_squared[choice.index]) :
+                                             0.0f;
     /* The lobe normal (SPEC §6, "Lobe normal"; both bounce modes). A constant material, an
      * analytic hit and a node closure at the SVM's default bounce about the hit normal N, as the
      * constant path does. A node closure that carries its own N (a Normal input, Bump or a Normal
@@ -254,6 +310,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         else {
           cost = painterly_diffuse_bounce(p, N_lobe, K, row, col, pass, depth, &ray);
         }
+        painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
         scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, cost, lobe.weight};
         break;
       }
@@ -274,6 +331,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           if (painterly_cycles_sampled_bounce(
                   kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color, &label))
           {
+            /* Cycles widens the sampled bounce's dD with the sampled closure's roughness squared
+             * (kernel/integrator/shade_surface.h:585-591). lobe_roughness_squared is that value,
+             * bsdf_get_specular_roughness_squared(sc), collected for this lobe (collect.h). The
+             * dP moves to the hit. */
+            painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
             scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
           }
           else {
@@ -284,6 +346,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         }
         else {
           painterly_mirror_bounce(N_lobe, &ray);
+          painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         }
         break;
@@ -334,6 +397,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           N_glass = lobe.normal;
         }
         if (painterly_glass_bounce(N_glass, lobe.ior, &ray)) {
+          painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
           scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         }
         else {
@@ -346,6 +410,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       case LOBE_TRANSPARENT:
         /* Straight continuation: ray.d is unchanged (SPEC §6). The budget is checked before the
          * lobe is selected, so this vertex is always within it. */
+        painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared);
         scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
         break;
       default:
@@ -360,6 +425,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     painterly_path_state_next(&path, path_kind);
     if (path_ends) {
       break;
+    }
+    /* A non-transparent lobe leaves the camera path (SPEC §7): the rest of the walk has no clip. A
+     * transparent lobe keeps the ray's origin and direction, so the path stays on it. */
+    if (lobe.kind != LOBE_TRANSPARENT) {
+      on_camera_path = false;
     }
     /* Count the vertex against its budget (SPEC §6): in cycles mode a transparent vertex counts
      * only as a transparent bounce, and every other vertex as a non-transparent one. */

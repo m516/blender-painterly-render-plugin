@@ -17,7 +17,6 @@ import pytest
 from mathutils import Matrix
 from painterly.sync import image as sync_image
 from painterly.sync.shader.export import (
-    BUMP_MESSAGE,
     _export_images,
     batch_19_messages,
     export_graph,
@@ -403,7 +402,7 @@ def test_a_reached_unknown_node_still_raises_beside_an_unreached_one(tmp_path) -
 
 
 def test_an_unreached_bump_gives_no_batch_19_warning(tmp_path) -> None:
-    """E20: the Bump warning is for a node the output reaches; an unlinked Bump gives none."""
+    """E20: an unlinked Bump gives none, and a reached Bump gives none either (V1X-BUMP)."""
     material = _material("e20 plane")
     tree = material.node_tree
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
@@ -415,6 +414,4 @@ def test_an_unreached_bump_gives_no_batch_19_warning(tmp_path) -> None:
     bump = tree.nodes["bump"]
     tree.links.new(bump.outputs["Normal"], principled.inputs["Normal"])
     loaded = _reload(tmp_path, material).materials[0].node_tree
-    assert batch_19_messages(flatten_tree(loaded), "e20 plane") == [
-        BUMP_MESSAGE.format(material="e20 plane", node="bump")
-    ]
+    assert batch_19_messages(flatten_tree(loaded), "e20 plane") == []

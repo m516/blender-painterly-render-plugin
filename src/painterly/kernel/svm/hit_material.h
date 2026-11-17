@@ -33,6 +33,9 @@ struct PainterlyHitMaterial {
   /* select_weights[k] is lobes[k]'s Cycles selection weight (collect.h), or nullptr for a constant
    * material, whose lobes select by their weights (SPEC §6). */
   const double *select_weights;
+  /* The roughness squared of each lobe (PainterlySvmMaterial::roughness_squared), or nullptr for a
+   * constant material, whose lobes have none: they widen by 0 (painterly/kernel/integrator). */
+  const double *roughness_squared;
 };
 
 /* B4 (BRIEF.md:161-168). For a constant material (material.cycles_shader < 0) this is
@@ -69,6 +72,7 @@ painterly_hit_material(PainterlyGlobals kg,
                                 material.num_lobes,
                                 material.emission,
                                 false,
+                                nullptr,
                                 nullptr};
   }
 
@@ -91,7 +95,8 @@ painterly_hit_material(PainterlyGlobals kg,
                               svm->num_lobes,
                               svm->emission,
                               svm->holdout && svm->no_lobe,
-                              svm->select_weight};
+                              svm->select_weight,
+                              svm->roughness_squared};
 }
 
 CCL_NAMESPACE_END

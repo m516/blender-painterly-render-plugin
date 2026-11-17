@@ -4,10 +4,12 @@ Material Output's Displacement evaluated as a bump.
 Each test renders one scene of ``golden_batch_19_scenes.py``, registered in
 ``golden_scenes.GOLDEN_SCENES`` under its name, with B9's ``render_golden.py``, and decides it with
 B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no zip from
-``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``. Bump has no
-golden test: painterly has no ray differentials (docs/tasks/V1X/NODES-batch-19.md). The Tangent
-radial, Normal Map (non-tangent spaces) and World-space Displacement scenes miss the band and are
-not tested here; their numbers are in ``golden_batch_19_scenes.py``'s "Golden gaps".
+``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``. Bump's
+golden scene ``bump_plane`` (V1X-BUMP) and the Displacement control ``dispbump_flat`` (Scale 0)
+are tested here; ``bump_scene`` (a smooth height), ``bump_sphere`` (a smooth sphere),
+``dispbump_plane`` and ``dispbump_sphere`` miss the band and are not. The Tangent radial, Normal
+Map (non-tangent spaces) and World-space Displacement scenes miss the band and are not tested
+here; their numbers are in ``golden_batch_19_scenes.py``'s "Golden gaps".
 """
 
 from __future__ import annotations
@@ -145,11 +147,12 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
     assert cycles.dtype == np.float32
     assert painterly.dtype == np.float32
 
-    # Non-degeneracy: Cycles' render varies in every colour channel, so a constant pair cannot pass
+    # Non-degeneracy: Cycles' render is not constant, so a constant pair cannot pass
     # (N1's rule, test_golden_batch_01.py).
-    for channel in range(COLOUR_CHANNELS):
-        distinct = np.unique(cycles[..., channel]).size
-        assert distinct > 1, f"{scene!r}: Cycles' render is constant in colour channel {channel}"
+    # Over the whole colour image, not per channel: centred references can make a channel constant
+    # (texcoord_generated's blue is 0.5 everywhere).
+    distinct = np.unique(cycles[..., :COLOUR_CHANNELS]).size
+    assert distinct > 1, f"{scene!r}: Cycles' render is constant in colour image"
 
     # The domain: the band decides only a scene whose Cycles radiance stays in [0, DOMAIN_MAX].
     radiance_max = float(cycles[..., :COLOUR_CHANNELS].max())
@@ -178,6 +181,9 @@ SCENES = (
     "tangent_uv_map",
     "normal_map_mirrored",
     "normal_map_second_uv",
+    "normal_map_render_second_uv",
+    "bump_plane",
+    "dispbump_flat",
 )
 
 

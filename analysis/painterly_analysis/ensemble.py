@@ -323,6 +323,72 @@ def compare_ensembles(
     )
 
 
+def paired_sign_flip_pvalues(
+    a: list[dict],
+    b: list[dict],
+    keys: Iterable[str],
+    alternative: str,
+    alpha: float = DEFAULT_ALPHA,
+) -> Comparison:
+    """Paired sign-flip test of ensemble ``a`` against ensemble ``b``, key by key.
+
+    Valid only when the renders pair up by their random numbers: ``a[i]`` and ``b[i]`` are renders
+    of the same seed, so they share their sampling noise (Painterly is deterministic per (seed,
+    pass)). The per-pair difference ``a[i][key] - b[i][key]`` then cancels that noise, which an
+    independent-ensemble comparison cannot do. Do not use it for independent renders, such as
+    Cycles' seeds against Painterly's: the pairing would be meaningless there.
+
+    For each key, the statistic is the mean of the n differences. Under the null that ``a`` and
+    ``b`` render alike, each difference is equally likely to have either sign. The p-value is the
+    share of the 2**n sign patterns whose mean is at least as extreme as the observed one, exact
+    for n <= SIGN_FLIP_EXACT_MAX_N (sign_flip_pvalue).
+
+    ``alternative`` sets the one-sided direction: ``"greater"`` tests mean(a - b) > 0 and
+    ``"less"`` tests mean(a - b) < 0. ``"two-sided"`` tests mean(a - b) != 0. Fix it before the
+    data are seen. Choosing the sign after seeing the data is not a valid test.
+
+    The p-values are Holm-corrected at family-wise level ``alpha``, as in compare_ensembles. Power
+    guard: the smallest attainable exact p is 1 / 2**n for a one-sided test (2 / 2**n two-sided),
+    and the Monte Carlo branch has 1 / (SIGN_FLIP_RESAMPLES + 1). If that minimum exceeds
+    ``alpha / len(keys)``, no key can be rejected, so the call raises ValueError.
+
+    A ValueError from any key is re-raised with the key name prefixed, as in compare_ensembles.
+    """
+    _check_alternative(alternative)
+    keys = list(keys)
+    if not keys:
+        raise ValueError("need at least one key")
+    if not a or not b:
+        raise ValueError("both ensembles need at least one run")
+    if len(a) != len(b):
+        raise ValueError(f"paired test needs equal ensembles, got {len(a)} and {len(b)} runs")
+    pvalues: dict[str, float] = {}
+    for key in keys:
+        diffs = [run_a[key] - run_b[key] for run_a, run_b in zip(a, b, strict=True)]
+        try:
+            pvalues[key] = sign_flip_pvalue(diffs, alternative)
+        except ValueError as e:
+            raise ValueError(f"{key}: {e}") from e
+    # Checked after the samples, so bad data is reported before the power of the design.
+    n = len(a)
+    if n <= SIGN_FLIP_EXACT_MAX_N:
+        min_attainable = (2 if alternative == "two-sided" else 1) / 2**n
+    else:
+        min_attainable = 1 / (SIGN_FLIP_RESAMPLES + 1)
+    threshold = alpha / len(keys)
+    if min_attainable > threshold:
+        raise ValueError(
+            f"{len(keys)} keys at alpha={alpha}: the smallest attainable sign-flip p "
+            f"{min_attainable:.3g} exceeds the first Holm threshold {threshold:.3g}, so no key "
+            "can be rejected"
+        )
+    return Comparison(
+        pvalues=pvalues,
+        rejected=holm(pvalues, alpha),
+        min_attainable_p=min_attainable,
+    )
+
+
 def decide(
     a: list[dict], reference: list[dict], keys: Iterable[str], alpha: float = DEFAULT_ALPHA
 ) -> Comparison:

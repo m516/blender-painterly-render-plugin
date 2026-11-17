@@ -335,6 +335,23 @@ std::unique_ptr<ShaderGraph> checker_graph()
   return surface_graph(std::move(graph), diffuse, "BSDF");
 }
 
+/* A GGX glass whose Normal input is a Combine XYZ node tilted from the sphere's normal, so the
+ * closure N differs from Ng and the valid-reflection correction is taken (bsdf_util.h:399-409). */
+std::unique_ptr<ShaderGraph> tilted_glass_graph()
+{
+  std::unique_ptr<ShaderGraph> graph = new_graph();
+  ShaderNode *tilt = create_node_by_name(*graph, "combine_xyz");
+  ShaderNode *glass = create_node_by_name(*graph, "glass_bsdf");
+  set_enum(glass, "distribution", "ggx");
+  glass->input("Color")->set(make_float3(0.5f, 0.25f, 1.0f));
+  glass->input("IOR")->set(1.45f);
+  tilt->input("X")->set(0.2f);
+  tilt->input("Y")->set(0.0f);
+  tilt->input("Z")->set(0.98f);
+  graph->connect(tilt->output("Vector"), glass->input("Normal"));
+  return surface_graph(std::move(graph), glass, "BSDF");
+}
+
 using GraphBuilder = std::unique_ptr<ShaderGraph> (*)();
 
 /* The render of the reference scene with object 2 on a constant material with `lobes` and
@@ -885,6 +902,42 @@ TEST_CASE("light path: a hit after a glass refraction sees Is Glossy Ray 1")
   REQUIRE(svm.num_lobes == 1);
   CHECK(svm.lobes[0].kind == LOBE_DIFFUSE);
   CHECK(same_vec(svm.lobes[0].weight, make_double3(0.25, 0.125, 0.0625)));
+}
+
+TEST_CASE(
+    "analytic primitives: an inside hit of a node glass keeps the closure normal it was given")
+{
+  /* An analytic sphere keeps its outward normal (SPEC §6, "Back faces"), so a ray leaving the
+   * sphere's centre hits it from inside: Ng is (0, 0, 1) and wi is (0, 0, -1), dot(Ng, wi) = -1.
+   * Cycles' ensure_valid_specular_reflection asserts dot(wi, Ng) >= 0 (bsdf_util.h:327); the
+   * test build is Release (NDEBUG), so the assertion is compiled out and this case checks the
+   * value: the glass closure should keep the N the Normal node gave. */
+  PainterlyScene scene;
+  const int node = scene.add_node_material(scene.add_shader(tilted_glass_graph()));
+  scene.add_sphere(make_double3(0.0), 1.0, node, SPHERE_EXACT, -1, nullptr);
+  scene.set_camera_smallpaint(WIDTH, HEIGHT);
+  PainterlyDeviceScene ds;
+  scene.device_update(ds);
+  const PainterlyGlobalsCPU kg = ds.globals();
+  const PainterlyRay ray{make_double3(0.0), make_double3(0.0, 0.0, 1.0)};
+  PainterlyIntersection isect;
+  REQUIRE(painterly_scene_intersect(&kg, ray, &isect));
+  REQUIRE(isect.kind == HIT_ANALYTIC);
+  ShaderData sd;
+  PainterlySvmMaterial svm{};
+  const PainterlyPathState camera = painterly_path_state_camera();
+  painterly_hit_material(&kg, ray, isect, kg.materials[node], &sd, &svm, &camera);
+  /* Premise: an inside hit, and no back face in Cycles' sense (analytic primitives never set it).
+   */
+  CHECK(dot(sd.Ng, sd.wi) < 0.0f);
+  CHECK((sd.flag & SD_BACKFACING) == 0);
+  REQUIRE(svm.num_lobes == 1);
+  CHECK(svm.lobes[0].kind == LOBE_GLASS);
+  /* The closure's N is stored in lobe.normal unless it equals the hit's normal (collect.h:364).
+   * It should be the authored N, normalised as the SVM normalises a Normal input. */
+  const double3 authored = normalize(make_double3(0.2, 0.0, 0.98));
+  const double3 diff = svm.lobes[0].normal - authored;
+  CHECK(dot(diff, diff) < 1e-10);
 }
 
 CCL_NAMESPACE_END

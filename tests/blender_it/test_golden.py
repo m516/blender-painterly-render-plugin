@@ -147,12 +147,11 @@ def test_texcoord_generated_meets_the_rule(tmp_path: Path) -> None:
     assert cycles.dtype == np.float32
     assert painterly.dtype == np.float32
 
-    # Non-degeneracy: Cycles' render varies in every colour channel, so a constant pair (say, zeros
-    # against zeros) cannot pass the rule. The experiment's reference_render measures 146, 113 and 2
-    # distinct values; the test requires more than one in each channel.
-    for channel in range(COLOUR_CHANNELS):
-        distinct = np.unique(cycles[..., channel]).size
-        assert distinct > 1, f"Cycles' render is constant in colour channel {channel}"
+    # Non-degeneracy: Cycles' render is not constant, so a constant pair (say, zeros against zeros)
+    # cannot pass the rule. Over the whole colour image, not per channel: with centred references a
+    # channel may be constant (texcoord_generated's blue is 0.5 everywhere).
+    distinct = np.unique(cycles[..., :COLOUR_CHANNELS]).size
+    assert distinct > 1, "Cycles' render is constant in colour image"
 
     # The decision: P against Cycles' C, mapped by the rule, with the band of the committed JSON.
     difference = rule.max_abs_difference(painterly, cycles)

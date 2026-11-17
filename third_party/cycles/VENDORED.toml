@@ -6662,3 +6662,68 @@ anchor = "VertexColorNode::compile"
 params = "OSLCompiler"
 upstream_lines = [5194, 5220]
 sha256 = "711f5a1a970900cb83cb808944b7a195c6c0d09aa70e8019984379c284950f3f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/VectorDisplacementNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "VectorDisplacementNode"
+upstream_lines = [8074, 8093]
+sha256 = "1d72085102d1e42f29c5d44d26b71389ac80893a4454523a5b4f85526853024f"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorDisplacementNode.VectorDisplacementNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorDisplacementNode::VectorDisplacementNode"
+upstream_lines = [8095, 8095]
+sha256 = "e13de5b4912563da27de72a7b206d630b753a68891a3c81d070f1fc7bbf43719"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorDisplacementNode.attributes"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorDisplacementNode::attributes"
+upstream_lines = [8106, 8122]
+sha256 = "6edfe8eb20478b5369d6255ec7dd1075dfd4ca28bd0feac8a01fb871367a39e4"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorDisplacementNode.constant_fold"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorDisplacementNode::constant_fold"
+upstream_lines = [8097, 8104]
+sha256 = "562478d9d939fd464c56e74f4c5b4cddf584bf8c147cc2a1c8fa561fed3ea245"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorDisplacementNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorDisplacementNode::compile"
+params = "SVMCompiler"
+upstream_lines = [8124, 8152]
+sha256 = "a5bee069aefb71950ca88f0e678a7b659046b5c1d9dca950154a46d5054fce17"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/VectorDisplacementNode.compile-OSLCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "VectorDisplacementNode::compile"
+params = "OSLCompiler"
+upstream_lines = [8154, 8172]
+sha256 = "d22a719107a93316ffcafcf9d8e38807a185e58d9992a9980a722b4c1ab23cfe"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_VECTOR_DISPLACEMENT"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_VECTOR_DISPLACEMENT"
+upstream_lines = [277, 280]
+sha256 = "9b60509c10af1547a3ee06969b0fa5e6bac2e18ad316824ce1e17c1392afcd5d"
