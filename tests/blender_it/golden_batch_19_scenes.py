@@ -32,6 +32,7 @@ normal_map_directx_scene               6.984919309616089e-09    7.50
 normal_map_strength_scene              5.005858838558197e-09    5.38
 displacement_world_scene               1.1641532182693481e-09   1.25
 bump_scene                             2.0838342607021332e-08  22.38
+bump_sphere                            1.0080868378281593e-05  10824.25
 =====================================  ==================  ===========
 
 The cause is not diagnosed. The seven Normal Map and Tangent scenes share :func:`_emit_vector`,
@@ -42,6 +43,12 @@ Displacement scenes do not use :func:`_emit_vector`, and only the World one miss
 returned the unperturbed normal. With the compact differentials it misses by 2.0838342607021332e-08
 (22.38 band units) and is not registered; the cause is not diagnosed. :func:`bump_plane_scene`
 (Checker height) meets the band (V1X-BUMP, :func:`bump_plane_scene`).
+(V1X-BUMP). :func:`bump_sphere_scene` (Height = Generated, a smooth sphere of radius 1.5) misses
+the band at 1.0080868378281593e-05 (10824.25 band units) and is not registered. Its sphere alone
+(no bump link) misses at 4.0279701352119446e-08 (43.25 units), and the flat-shaded sphere with the
+bump at 6.750877946615219e-05, so the sphere's own shading disagrees with Cycles before the bump
+does; the cause is not diagnosed.
+
 V1X-DISPBUMP golden gaps (measured 2026-11-17 with ``make.sh extension reference-blend`` and
 ``render_golden.py``, the band 2^-30 = 9.313e-10, the rule's own mapping of Cycles' radiance).
 dispbump_flat (Scale 0) meets the band and is tested; the two scenes below miss it and are not
@@ -72,6 +79,7 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 
+import bmesh
 import bpy
 
 # _emit_vector's affine map of a [-1, 1] vector into [0.25, 0.75] per component.
@@ -384,3 +392,47 @@ def dispbump_sphere_flat_scene() -> bpy.types.Scene:
     """The sphere control: dispbump_sphere with Scale 0 (no bump), to split the sphere's own
     difference from the bump's."""
     return dispbump_sphere_scene(DISPBUMP_FLAT_SCALE)
+
+
+# bump_sphere_scene's sphere: its radius covers the golden frame. The frame is ORTHO_SCALE = 2 wide,
+# so its corners lie 1.414 from the centre, inside the radius 1.5 silhouette, and the camera (above
+# LOCATION + CAMERA_OFFSET_Z) is above the sphere's top, LOCATION.z + 1.5. Every pixel therefore
+# sees the sphere, and the alpha is 1 as in the plane scenes.
+SPHERE_RADIUS = 1.5
+SPHERE_SEGMENTS = 64
+SPHERE_RINGS = 32
+
+
+def _replace_with_smooth_sphere(scene: bpy.types.Scene, material: bpy.types.Material) -> None:
+    """Swap the golden plane's mesh for a smooth UV sphere of SPHERE_RADIUS at its origin."""
+    obj = scene.objects["GoldenPlane"]
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(
+        bm, u_segments=SPHERE_SEGMENTS, v_segments=SPHERE_RINGS, radius=SPHERE_RADIUS
+    )
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    mesh = bpy.data.meshes.new("GoldenSphere")
+    bm.to_mesh(mesh)
+    bm.free()
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    mesh.materials.append(material)
+    obj.data = mesh
+
+
+def bump_sphere_scene() -> bpy.types.Scene:
+    """Bump(Height = Generated, Distance 1) on a smooth sphere, lit as a colour (V1X-BUMP).
+
+    A golden gap, not registered: it misses the band (see the module docstring).
+
+    The smooth height is bump_scene's (Generated, whose bounding-box coordinates vary smoothly over
+    the sphere), so every normal is perturbed by a small gradient; the sphere replaces the plane so
+    that the closure normal is curved, not constant as on the plane.
+    """
+    scene, material, tree = _plane_tree()
+    _replace_with_smooth_sphere(scene, material)
+    bump = _node(tree, "ShaderNodeBump", "bump")
+    bump.inputs["Distance"].default_value = BUMP_DISTANCE
+    coords = _emit_vector(tree, bump.outputs["Normal"])
+    tree.links.new(coords.outputs["Generated"], bump.inputs["Height"])
+    return scene
