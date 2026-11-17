@@ -21,6 +21,7 @@ enum PainterlyRngPurpose : uint {
   PURPOSE_U2 = 2,
   PURPOSE_CLOSURE = 3,
   PURPOSE_LANE_K0 = 4,
+  PURPOSE_BOUNCE_SHIFT = 5, /* SPEC §2, bounce = cycles only (SPEC §4). */
 };
 
 /* SPEC §3. */
@@ -28,6 +29,12 @@ enum PainterlyChain : int {
   CHAIN_IMAGE = 0, /* One chain over the whole render, continuous across passes (reference). */
   CHAIN_ROW = 1,   /* One chain per (row, pass). */
   CHAIN_LANE = 2,  /* One chain per (lane, pass); lanes are `lane_length` pixels of a row. */
+};
+
+/* SPEC §4, knob bounce: smallpaint's diffuse draw and weight, or the Cycles-consistent bounce. */
+enum PainterlyBounce : int {
+  BOUNCE_SMALLPAINT = 0, /* SPEC §4: the spiral direction and cost = d . N. */
+  BOUNCE_CYCLES = 1,     /* SPEC §4, Cycles-consistent bounce: full-sphere direction, cost = 1. */
 };
 
 /* SPEC §4. */
@@ -130,6 +137,7 @@ struct KernelPainterlyIntegrator {
   int chain;       /* PainterlyChain */
   int lane_length; /* >= 1, CHAIN_LANE only. */
   uint seed;
+  int bounce;                 /* PainterlyBounce (SPEC §4). */
   int u2_mode;                /* PainterlyU2Mode */
   int k0_phase_lock_bits;     /* q >= 0: K0 &= ~((1u << q) - 1). */
   double alpha;               /* SPEC §4 normalization blend. */

@@ -24,6 +24,11 @@ NODE_DEFINE(PainterlyIntegrator)
   u2_mode_values.insert("same", U2_SAME);
   u2_mode_values.insert("independent", U2_INDEPENDENT);
 
+  static NodeEnum bounce_values;
+  /* SPEC §4, Cycles-consistent bounce. */
+  bounce_values.insert("smallpaint", BOUNCE_SMALLPAINT);
+  bounce_values.insert("cycles", BOUNCE_CYCLES);
+
   static NodeEnum spiral_frame_values;
   /* SPEC §1. */
   spiral_frame_values.insert("camera", SPIRAL_FRAME_CAMERA);
@@ -48,6 +53,8 @@ NODE_DEFINE(PainterlyIntegrator)
   SOCKET_BOOLEAN(seed_per_frame, "Seed per Frame", false);
   /* Experiment 001: the reference preset's pass count. */
   SOCKET_INT(passes, "Passes", 1024);
+  /* SPEC §4: smallpaint's diffuse bounce is the default; cycles is the Cycles-consistent one. */
+  SOCKET_ENUM(bounce, "Bounce", bounce_values, BOUNCE_SMALLPAINT);
   /* SPEC §1: the Blender default frame is camera, fixed to the view. */
   SOCKET_ENUM(spiral_frame, "Spiral Frame", spiral_frame_values, SPIRAL_FRAME_CAMERA);
   /* SPEC §1: spiral_rotation defaults to (0, 0, 0). */
@@ -95,6 +102,7 @@ void PainterlyIntegrator::device_update(KernelPainterlyIntegrator &kp) const
   kp.chain = get_chain();
   kp.lane_length = get_lane_length();
   kp.seed = get_seed();
+  kp.bounce = get_bounce();
   kp.u2_mode = get_u2_mode();
   kp.k0_phase_lock_bits = get_k0_phase_lock_bits();
   kp.alpha = double(get_alpha());
@@ -166,6 +174,17 @@ const std::vector<PainterlySocketUIInfo> &painterly_integrator_ui_info()
        "Samples per pixel. The brush texture is a converged pattern: it emerges as passes "
        "accumulate, then stays in place",
        "Sampling"},
+      {"bounce",
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       "Bounce",
+       "Diffuse bounce of the paths. Smallpaint: smallpaint's spiral direction and weight, as in "
+       "the reference. Cycles: a direction uniform over the sphere with weight equal to the "
+       "albedo. Tested claim: per-surface mean brightness not distinguished from Cycles on "
+       "experiment 015's Cornell box (8 keys); SPEC §4",
+       "Brush"},
       {"spiral_frame",
        std::nullopt,
        std::nullopt,

@@ -55,6 +55,7 @@ class PainterlyIntegrator : public Node {
   NODE_SOCKET_API(uint, seed)
   NODE_SOCKET_API(bool, seed_per_frame)
   NODE_SOCKET_API(int, passes)
+  NODE_SOCKET_API(int, bounce)
   NODE_SOCKET_API(int, spiral_frame)
   NODE_SOCKET_API(float3, spiral_rotation)
   NODE_SOCKET_API(int, u2_mode)

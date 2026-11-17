@@ -11,6 +11,7 @@
  * smallpaint_painterly.cpp:189-239), so the results are bit-identical to the oracle. Never
  * "simplify" these expressions: a reordered sum or product changes the last bit. */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -62,6 +63,76 @@ ccl_device_inline double painterly_diffuse_bounce(const KernelPainterlyIntegrato
 
   ray->d = d;
   return dot(d, N);
+}
+
+/* SPEC §4, Cycles-consistent bounce: base(pixel), the pixel's index within its chain for the pass,
+ * times max_depth, plus the chain's K0. width and height are the image size, used by CHAIN_IMAGE
+ * only (its index runs over the whole image, SPEC §4). The lane index is col / lane_length and
+ * j0 = lane_length * lane index, as in SPEC §3; the row chain is lane 0 of its row. */
+ccl_device_inline uint64_t painterly_bounce_base(
+    const KernelPainterlyIntegrator &p, int width, int height, int row, int col, int pass)
+{
+  const uint64_t max_depth = uint64_t(p.max_depth);
+  if (p.chain == CHAIN_IMAGE) {
+    /* SPEC §4: ((pass * H + row) * W + col) * max_depth; the image chain has K0 = 0 (SPEC §3). */
+    return ((uint64_t(pass) * uint64_t(height) + uint64_t(row)) * uint64_t(width) +
+            uint64_t(col)) *
+           max_depth;
+  }
+  /* The row chain is lane 0, so its lane_in_row is 0 and j0 = 0 (lane_length only matters for
+   * CHAIN_LANE). */
+  const int lane_in_row = (p.chain == CHAIN_LANE) ? col / p.lane_length : 0;
+  const int j0 = lane_in_row * p.lane_length;
+  return painterly_chain_start(p, row, lane_in_row, pass) + uint64_t(col - j0) * max_depth;
+}
+
+/* The fractional part, x - floor(x), for x >= 0 (SPEC §4, frac()). */
+ccl_device_inline double painterly_frac(double x)
+{
+  return x - std::floor(x);
+}
+
+/* SPEC §4, Cycles-consistent bounce (bounce = cycles). base is painterly_bounce_base of the pixel.
+ * Advances *K by one, as smallpaint's draw does, but the draw index k_f = base + depth + 1 ignores
+ * *K, so the direction depends only on the pixel, the pass and the depth (a fixed stride). The two
+ * Cranley-Patterson shifts a_0, a_1 are rng_unit(seed, PURPOSE_BOUNCE_SHIFT, depth, dimension, 0,
+ * pass), so one value is shared by every pixel of the pass. The direction is uniform on the whole
+ * sphere, z = 2 u1 - 1, where 2 and 1 map [0, 1) affinely onto [-1, 1). The sphere is the
+ * definition of the uniform distribution on it, not a tuned shape. d = N + F s is not normalized
+ * (SPEC §4), and cost = 1, so the bounce's weight is the albedo. When d = 0, d is set to N and the
+ * cost is 0 (SPEC §4). */
+ccl_device_inline double painterly_cycles_bounce(const KernelPainterlyIntegrator &p,
+                                                 double3 N,
+                                                 uint64_t *K,
+                                                 uint64_t base,
+                                                 int pass,
+                                                 int depth,
+                                                 PainterlyRay *ray)
+{
+  *K += 1;
+  const uint64_t k_f = base + uint64_t(depth) + 1;
+  const double x = painterly_vdc(k_f);
+  const double a0 = painterly_rng_unit(
+      p.seed, PURPOSE_BOUNCE_SHIFT, uint(depth), 0u, 0u, uint(pass));
+  const double a1 = painterly_rng_unit(
+      p.seed, PURPOSE_BOUNCE_SHIFT, uint(depth), 1u, 0u, uint(pass));
+  const double u1 = painterly_frac(x + a0);
+  const double u2 = painterly_frac(x + a1);
+
+  /* Uniform on the sphere (SPEC §4): z = 2 u1 - 1, the azimuth 2 pi u2 with smallpaint's PI. */
+  const double z = 2.0 * u1 - 1.0;
+  const double r = std::sqrt(std::max(0.0, 1.0 - z * z));
+  const double phi = 2 * SMALLPAINT_PI * u2;
+  const double3 s = make_double3(std::cos(phi) * r, std::sin(phi) * r, z);
+
+  double3 d = N + transform_direction_3x3(p.spiral_frame, s);
+  /* Zero-length d (SPEC §4): the direction is N and the weight is 0, so no pow is evaluated. */
+  if (d.x == 0.0 && d.y == 0.0 && d.z == 0.0) {
+    ray->d = N;
+    return 0.0;
+  }
+  ray->d = d;
+  return 1.0;
 }
 
 /* smallpaint_painterly.cpp:214-220 (SPEC §6). d <- normalize(d - N (2 cost)), with cost = dot(d,
