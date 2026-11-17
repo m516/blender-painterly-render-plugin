@@ -701,23 +701,19 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
     ),
     ("ShaderNodeObjectInfo", "Color"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
-        "it reads zero"
+        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
     ),
     ("ShaderNodeObjectInfo", "Alpha"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
-        "it reads zero"
+        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
     ),
     ("ShaderNodeObjectInfo", "Object Index"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
-        "it reads zero"
+        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
     ),
     ("ShaderNodeObjectInfo", "Material Index"): (
-        "the core's shaders carry no pass index (Scene.add_shader); it reads zero"
+        "the core's shaders carry no pass index (Scene.add_shader)"
     ),
     ("ShaderNodeObjectInfo", "Random"): (
-        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
-        "it reads zero"
+        "the core's objects carry no colour, pass index or random id (Scene.add_object)"
     ),
     ("ShaderNodeCameraData", "View Vector"): (
         "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"

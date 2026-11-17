@@ -172,8 +172,12 @@ def test_the_geometry_row_is_the_vendored_node_definition() -> None:
 
 
 def test_the_geometry_outputs_are_provided_or_named_as_unprovided() -> None:
-    """The four unprovided outputs are the keys of UNPROVIDED_OUTPUTS, and no other output is."""
-    assert set(UNPROVIDED_OUTPUTS) == {("ShaderNodeNewGeometry", name) for name in UNPROVIDED}
+    """The four unprovided outputs are the Geometry keys of UNPROVIDED_OUTPUTS, and no other output is.
+
+    Other nodes' keys (V1X-N18's Object Info and Camera Data) are not this card's to check.
+    """
+    geometry_keys = {key for key in UNPROVIDED_OUTPUTS if key[0] == "ShaderNodeNewGeometry"}
+    assert geometry_keys == {("ShaderNodeNewGeometry", name) for name in UNPROVIDED}
     assert set(GEOMETRY_OUTPUTS) - set(UNPROVIDED) == set(PROVIDED_OUTPUTS)
     for name in UNPROVIDED:
         assert UNPROVIDED_OUTPUTS[("ShaderNodeNewGeometry", name)]

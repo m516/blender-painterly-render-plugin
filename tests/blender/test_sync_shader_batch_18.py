@@ -18,11 +18,7 @@ from pathlib import Path
 import bpy
 from painterly.sync.geometry import SyncStats
 from painterly.sync.material import MaterialTable
-from painterly.sync.shader.export import (
-    UNPROVIDED_OUTPUT_MESSAGE,
-    export_graph,
-    unprovided_output_messages,
-)
+from painterly.sync.shader.export import export_graph, unprovided_output_messages
 from painterly.sync.shader.flatten import flatten_tree
 from painterly.sync.shader.node_table import NODE_TABLE, UNPROVIDED_OUTPUTS
 
@@ -35,10 +31,29 @@ SOCKET_IN = re.compile(r'SOCKET_IN_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
 SOCKET_OUT = re.compile(r'SOCKET_OUT_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
 NODE_TYPE = re.compile(r'NodeType::add\("([a-z_]+)"')
 
-# The reasons of node_table.UNPROVIDED_OUTPUTS, written out (docs/tasks/V1X/NODES-batch-18.md).
+# The reasons of node_table.UNPROVIDED_OUTPUTS' N18 keys, written out (docs/tasks/V1X/NODES-batch-18.md).
 NO_OBJECT_DATA = "the core's objects carry no colour, pass index or random id (Scene.add_object)"
 NO_PASS_INDEX = "the core's shaders carry no pass index (Scene.add_shader)"
 FLIPPED_CAMERA_Z = "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
+# The N18 keys of UNPROVIDED_OUTPUTS: (idname, output identifier) -> reason (V1X-N15's flat contract).
+N18_IDNAMES = ("ShaderNodeObjectInfo", "ShaderNodeCameraData")
+N18_UNPROVIDED = {
+    ("ShaderNodeObjectInfo", "Color"): NO_OBJECT_DATA,
+    ("ShaderNodeObjectInfo", "Alpha"): NO_OBJECT_DATA,
+    ("ShaderNodeObjectInfo", "Object Index"): NO_OBJECT_DATA,
+    ("ShaderNodeObjectInfo", "Material Index"): NO_PASS_INDEX,
+    ("ShaderNodeObjectInfo", "Random"): NO_OBJECT_DATA,
+    ("ShaderNodeCameraData", "View Vector"): FLIPPED_CAMERA_Z,
+    ("ShaderNodeCameraData", "View Z Depth"): FLIPPED_CAMERA_Z,
+}
+
+
+def _message(output: str, idname: str, reason: str) -> str:
+    """The warning of V1X-N15's unprovided_output_messages for a node named "info" (export.py)."""
+    return (
+        f"Painterly: the output {output!r} of the node 'info' ({idname}) is not provided, so its "
+        f"link is dropped: {reason}"
+    )
 
 
 def _load_batch_module():
@@ -109,12 +124,8 @@ def test_the_partial_rows_leave_out_exactly_the_unprovided_outputs() -> None:
         ["Location", "Color", "Alpha", "Object Index", "Material Index", "Random"],
     )
     assert _row("ShaderNodeObjectInfo") == ("object_info", [], ["Location"])
-    assert dict(UNPROVIDED_OUTPUTS["ShaderNodeObjectInfo"]) == {
-        "Color": NO_OBJECT_DATA,
-        "Alpha": NO_OBJECT_DATA,
-        "Object Index": NO_OBJECT_DATA,
-        "Material Index": NO_PASS_INDEX,
-        "Random": NO_OBJECT_DATA,
+    assert {key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[0]} == {
+        key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[0]
     }
     assert _definition("CameraNode") == (
         "camera_info",
@@ -122,11 +133,10 @@ def test_the_partial_rows_leave_out_exactly_the_unprovided_outputs() -> None:
         ["View Vector", "View Z Depth", "View Distance"],
     )
     assert _row("ShaderNodeCameraData") == ("camera_info", [], ["View Distance"])
-    assert dict(UNPROVIDED_OUTPUTS["ShaderNodeCameraData"]) == {
-        "View Vector": FLIPPED_CAMERA_Z,
-        "View Z Depth": FLIPPED_CAMERA_Z,
+    assert {key: reason for key, reason in UNPROVIDED_OUTPUTS.items() if key[0] == N18_IDNAMES[1]} == {
+        key: reason for key, reason in N18_UNPROVIDED.items() if key[0] == N18_IDNAMES[1]
     }
-    assert set(UNPROVIDED_OUTPUTS) == {"ShaderNodeObjectInfo", "ShaderNodeCameraData"}
+    assert {key for key in UNPROVIDED_OUTPUTS if key[0] in N18_IDNAMES} == set(N18_UNPROVIDED)
 
 
 def test_the_fresnel_scene_exports_these_lists(tmp_path: Path) -> None:
@@ -223,19 +233,17 @@ def test_an_unprovided_output_drops_its_link_and_warns_once() -> None:
 
     Two links from one output give one message (once per material); a provided output gives none.
     """
-    for idname, reasons in UNPROVIDED_OUTPUTS.items():
-        for socket, reason in reasons.items():
-            flat = flatten_tree(_tree_with(idname, [socket, socket]))
-            _, links = export_graph(flat)
-            assert [link for link in links if link[0] == 0] == []
-            assert unprovided_output_messages(flat) == [
-                UNPROVIDED_OUTPUT_MESSAGE.format(output=socket, node="info", reason=reason)
-            ]
+    for (idname, socket), reason in N18_UNPROVIDED.items():
+        flat = flatten_tree(_tree_with(idname, [socket, socket]))
+        _, links = export_graph(flat)
+        assert [link for link in links if link[0] == 0] == []
+        assert unprovided_output_messages(flat) == [_message(socket, idname, reason)]
     flat = flatten_tree(_tree_with("ShaderNodeObjectInfo", ["Location"]))
     assert unprovided_output_messages(flat) == []
-    assert UNPROVIDED_OUTPUT_MESSAGE.format(output="Color", node="info", reason=NO_OBJECT_DATA) == (
-        "Painterly: the output 'Color' of the node 'info' is not supported (the core's objects "
-        "carry no colour, pass index or random id (Scene.add_object)); its link is dropped"
+    assert _message("Color", "ShaderNodeObjectInfo", NO_OBJECT_DATA) == (
+        "Painterly: the output 'Color' of the node 'info' (ShaderNodeObjectInfo) is not provided, "
+        "so its link is dropped: the core's objects carry no colour, pass index or random id "
+        "(Scene.add_object)"
     )
 
 
@@ -243,7 +251,7 @@ def test_two_unprovided_outputs_give_two_messages_in_link_order() -> None:
     """Camera Data's View Vector then View Z Depth: two messages, in the order of the links."""
     flat = flatten_tree(_tree_with("ShaderNodeCameraData", ["View Z Depth", "View Vector"]))
     assert unprovided_output_messages(flat) == [
-        UNPROVIDED_OUTPUT_MESSAGE.format(output=name, node="info", reason=FLIPPED_CAMERA_Z)
+        _message(name, "ShaderNodeCameraData", FLIPPED_CAMERA_Z)
         for name in ("View Z Depth", "View Vector")
     ]
 
@@ -271,6 +279,7 @@ def test_the_material_table_records_the_message_once_per_material() -> None:
     table = MaterialTable(scene, stats=stats)
     assert table.material_index_of(material) == table.material_index_of(material) == 0
     assert len(scene.shaders) == 1
+    # The sync appends the material's name to each message (material.py, V1X-N20's messages too).
     assert stats.warnings == [
-        UNPROVIDED_OUTPUT_MESSAGE.format(output="Random", node="info", reason=NO_OBJECT_DATA)
+        f"{_message('Random', 'ShaderNodeObjectInfo', NO_OBJECT_DATA)}; material {material.name!r}"
     ]
