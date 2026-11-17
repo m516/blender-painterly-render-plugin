@@ -87,4 +87,13 @@ bool painterly_embree_intersect_closest(const void *bvh,
                                         double tfar,
                                         PainterlyIntersection *isect);
 
+/* The world-space partial derivatives of a triangle's position with respect to its barycentrics:
+ * dPdu = A (v1 - v0) and dPdv = A (v2 - v0), with A the linear part of the object's
+ * object_to_world and the corners taken in index order (Cycles' triangle_dPdudv,
+ * kernel/geom/triangle.h:244-260, then object_dir_transform). object is the object index of a hit
+ * and prim the triangle within its mesh. Returns false, with both zero, when the indices name no
+ * triangle. */
+bool painterly_embree_triangle_dPdudv(
+    const void *bvh, int object, int prim, double3 *dPdu, double3 *dPdv);
+
 CCL_NAMESPACE_END

@@ -180,7 +180,8 @@ TEST_CASE("painterly svm shader data: a triangle hit carries the mesh's own data
   CHECK(sd.closure_transparent_extinction.y == 0.0f);
   CHECK(sd.closure_transparent_extinction.z == 0.0f);
 
-  /* No differentials and no motion blur (decision 6). */
+  /* No motion blur (decision 6). dP and dI are the transfer of a zero ray (V1X-BUMP), so zero
+   * here. */
   CHECK(sd.time == 0.0f);
   CHECK(sd.ray_dP == 0.0f);
   CHECK(sd.ray_P.x == 0.0f);

@@ -4,10 +4,10 @@ Material Output's Displacement evaluated as a bump.
 Each test renders one scene of ``golden_batch_19_scenes.py``, registered in
 ``golden_scenes.GOLDEN_SCENES`` under its name, with B9's ``render_golden.py``, and decides it with
 B9's ``golden_rule``. It skips exactly as ``test_golden.py`` does (``BLENDER`` unset, or no zip from
-``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``. Bump has no
-golden test: painterly has no ray differentials (docs/tasks/V1X/NODES-batch-19.md). The Tangent,
-Normal Map and World-space Displacement scenes miss the band and are not tested here; their numbers
-are in ``golden_batch_19_scenes.py``'s "Golden gaps".
+``make extension``). Nothing here is a tolerance: the band is ``golden_rule.BAND``. Bump's
+golden scene ``bump_plane`` (V1X-BUMP) is tested here; ``bump_scene`` (a smooth height) misses the
+band and is not. The Tangent, Normal Map and World-space Displacement scenes miss the band and are
+not tested here; their numbers are in ``golden_batch_19_scenes.py``'s "Golden gaps".
 """
 
 from __future__ import annotations
@@ -170,6 +170,7 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
 SCENES = (
     "displacement_object",
     "displacement_bump",
+    "bump_plane",
 )
 
 

@@ -82,10 +82,17 @@ struct PainterlyGlobalsCPU {
 
 using PainterlyGlobals = const PainterlyGlobalsCPU *;
 
-/* PainterlyRay with an unnormalized direction (SPEC §4): t is parametric along d. */
+/* PainterlyRay with an unnormalized direction (SPEC §4): t is parametric along d. dP and dD are
+ * Cycles' compact ray differentials (kernel/util/differential.h): dP is the radius of the origin
+ * spread and dD the angular spread of the direction, both in float as Cycles stores them. The
+ * camera sets them (painterly/kernel/camera/camera.h), a hit transfers them (shader_data.h), and a
+ * bounce widens dD (painterly/kernel/integrator/path.h). Zero for the smallpaint camera, which
+ * the reference never reads them for (SPEC §7). The defaults keep PainterlyRay{o, d} valid. */
 struct PainterlyRay {
   double3 o;
   double3 d;
+  float dP = 0.0f;
+  float dD = 0.0f;
 };
 
 enum PainterlyHitKind : int {

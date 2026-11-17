@@ -175,6 +175,9 @@ target_compile_definitions(painterly_tests PRIVATE ccl=painterly)
 # their constant equivalents, and the per-hit lobes against an independent SVM run (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_path.cpp)
 
+# V1X-BUMP: compact ray differentials (camera, hit transfer, bounce widening).
+target_sources(painterly_tests PRIVATE test_ray_differentials.cpp)
+
 # V1X-LOBENORMAL: each lobe carries its closure normal, and the bounce uses it (SPEC §6, "Lobe normal").
 target_sources(painterly_tests PRIVATE test_lobe_normal.cpp)
 

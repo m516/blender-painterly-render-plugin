@@ -431,4 +431,42 @@ bool painterly_embree_intersect_closest(const void *bvh,
   }
 }
 
+bool painterly_embree_triangle_dPdudv(
+    const void *bvh, int object, int prim, double3 *dPdu, double3 *dPdv)
+{
+  *dPdu = make_double3(0.0, 0.0, 0.0);
+  *dPdv = make_double3(0.0, 0.0, 0.0);
+  const PainterlyEmbreeScene *scene = static_cast<const PainterlyEmbreeScene *>(bvh);
+  if (!scene || object < 0 || size_t(object) >= scene->object_mesh.size() || prim < 0) {
+    return false;
+  }
+  const int mesh = scene->object_mesh[size_t(object)];
+  if (mesh < 0) {
+    return false;
+  }
+  const std::vector<uint32_t> &triangles = scene->mesh_triangles[size_t(mesh)];
+  const std::vector<float> &vertices = scene->mesh_vertices[size_t(mesh)];
+  const size_t first = size_t(prim) * PAINTERLY_TRIANGLE_CORNERS;
+  if (first + PAINTERLY_TRIANGLE_CORNERS > triangles.size()) {
+    return false;
+  }
+  double3 corner[3];
+  for (int c = 0; c < PAINTERLY_TRIANGLE_CORNERS; c++) {
+    const size_t v = size_t(triangles[first + size_t(c)]) * PAINTERLY_POINT_FLOATS;
+    if (v + PAINTERLY_POINT_FLOATS > vertices.size()) {
+      return false;
+    }
+    corner[c] = make_double3(static_cast<double>(vertices[v]),
+                             static_cast<double>(vertices[v + 1]),
+                             static_cast<double>(vertices[v + 2]));
+  }
+  /* Cycles' triangle_dPdudv (kernel/geom/triangle.h:244-260) gives the object-space edges, and
+   * shader_setup_from_ray maps them with object_dir_transform (shader_data.h:211-212), which is
+   * the linear part of object_to_world (no translation: a direction). */
+  const std::array<double, 12> &tfm = scene->object_to_world[size_t(object)];
+  *dPdu = painterly_transform_direction_3x4(tfm.data(), corner[1] - corner[0]);
+  *dPdv = painterly_transform_direction_3x4(tfm.data(), corner[2] - corner[0]);
+  return true;
+}
+
 CCL_NAMESPACE_END

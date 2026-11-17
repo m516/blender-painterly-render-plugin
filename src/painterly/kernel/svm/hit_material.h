@@ -24,6 +24,9 @@ struct PainterlyHitMaterial {
   const KernelPainterlyLobe *lobes;
   int num_lobes;    /* >= 1 */
   double3 emission; /* Before emission_gain (SPEC §6). */
+  /* The roughness squared of each lobe (PainterlySvmMaterial::roughness_squared), or nullptr for a
+   * constant material, whose lobes have none: they widen by 0 (painterly/kernel/integrator). */
+  const double *roughness_squared;
 };
 
 /* B4 (BRIEF.md:161-168). For a constant material (material.cycles_shader < 0) this is
@@ -53,7 +56,7 @@ painterly_hit_material(PainterlyGlobals kg,
 {
   if (material.cycles_shader < 0) {
     return PainterlyHitMaterial{
-        kg->lobes + material.lobe_offset, material.num_lobes, material.emission};
+        kg->lobes + material.lobe_offset, material.num_lobes, material.emission, nullptr};
   }
 
   /* No field of the previous hit carries over: every field before the closure array is zeroed,
@@ -63,7 +66,7 @@ painterly_hit_material(PainterlyGlobals kg,
   svm_eval_nodes<painterly_svm_surface_feature_mask, SHADER_TYPE_SURFACE>(
       kg->cycles, nullptr, sd, nullptr, PathRayVisibility(0), uint32_t(0));
   painterly_svm_collect(sd, svm);
-  return PainterlyHitMaterial{svm->lobes, svm->num_lobes, svm->emission};
+  return PainterlyHitMaterial{svm->lobes, svm->num_lobes, svm->emission, svm->roughness_squared};
 }
 
 CCL_NAMESPACE_END

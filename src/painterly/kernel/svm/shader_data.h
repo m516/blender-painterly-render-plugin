@@ -15,6 +15,7 @@
 #include "kernel/types.h"
 #include "kernel/util/differential.h"
 
+#include "painterly/bvh/embree.h"
 #include "painterly/kernel/geom/analytic.h"
 #include "painterly/kernel/geom/triangle.h"
 #include "painterly/kernel/globals.h"
@@ -45,6 +46,49 @@ ccl_device_inline void painterly_svm_shader_data_clear(ccl_private ShaderData *s
   std::memset(static_cast<void *>(sd), 0, header_bytes);
 }
 
+/* The compact dP of a hit, Cycles' differential_transfer_compact (kernel/util/differential.h:
+ * ray_dP + ray_t * ray_dD) with ray_t the distance along the ray, as shader_setup_from_ray gives
+ * it (ray_length = t * |d|). Used for the ShaderData of the hit and, by the path, for the origin
+ * of the next ray, so a constant-material hit carries the same value. The ray is the one before
+ * the hit (painterly_svm_shader_setup). */
+ccl_device_inline float painterly_hit_dP(const PainterlyRay &ray,
+                                         const PainterlyIntersection &isect)
+{
+  return differential_transfer_compact(
+      ray.dP, make_float3(0.0f), ray.dD, float(isect.t * len(ray.d)));
+}
+
+/* The triangle derivatives of a hit, as Cycles' shader_setup_from_ray sets them for a triangle
+ * (kernel/geom/shader_data.h:206-213, :128-132 and :230-241): dPdu and dPdv are the object-space
+ * edges v1 - v0 and v2 - v0 mapped to world space (painterly_embree_triangle_dPdudv), negated on a
+ * back face (dot(Ng, wi) < 0, the flip Cycles applies to Ng too; SD_BACKFACING itself stays clear,
+ * as the glass lobe needs). du and dv are the barycentric differentials of the compact dP
+ * (differential_dudv_compact, kernel/util/differential.h:158-167) with Ng as the tangent frame.
+ * The SVM's attribute, texture coordinate and geometry nodes read them, so a Bump height evaluated
+ * at the offset points gets its offsets from here. */
+ccl_device_inline void painterly_triangle_differentials(PainterlyGlobals kg,
+                                                        const PainterlyIntersection &isect,
+                                                        ccl_private ShaderData *sd)
+{
+  double3 dPdu;
+  double3 dPdv;
+  if (!painterly_embree_triangle_dPdudv(kg->bvh, isect.index, isect.prim, &dPdu, &dPdv)) {
+    return;
+  }
+  if (dot(sd->Ng, sd->wi) < 0.0f) {
+    dPdu = dPdu * -1.0;
+    dPdv = dPdv * -1.0;
+  }
+#ifdef __DPDU__
+  sd->dPdu = make_float3(dPdu);
+  sd->dPdv = make_float3(dPdv);
+#endif
+#ifdef __RAY_DIFFERENTIALS__
+  differential_dudv_compact(
+      &sd->du, &sd->dv, make_float3(dPdu), make_float3(dPdv), sd->dP, sd->Ng);
+#endif
+}
+
 /* The ShaderData of one painterly hit, as surface_shader_eval() expects it before svm_eval_nodes()
  * (kernel/svm/collect.h:11-23): the shader and its flags, no closure yet, Cycles' closure budget,
  * no random number, no emission. The hit point, the incoming direction and the length of the ray
@@ -70,13 +114,12 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
   sd->closure_emission_background = zero_spectrum();
   sd->closure_transparent_extinction = zero_spectrum();
 
-  /* Painterly has no ray differentials and no motion blur (decision 6). */
+  /* No motion blur (decision 6). The differentials dP and dI are set below from the ray; du and dv
+   * stay zero: painterly has no UV derivatives yet. */
   sd->time = 0.0f;
   sd->ray_P = zero_float3();
   sd->ray_dP = 0.0f;
 #ifdef __RAY_DIFFERENTIALS__
-  sd->dP = 0.0f;
-  sd->dI = 0.0f;
   sd->du = differential_zero();
   sd->dv = differential_zero();
 #endif
@@ -90,6 +133,12 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
   sd->P = make_float3(P);
   sd->wi = make_float3(normalize(ray.d) * -1.0);
   sd->ray_length = float(isect.t * len(ray.d));
+#ifdef __RAY_DIFFERENTIALS__
+  /* Cycles' shader_setup_from_ray (kernel/geom/shader_data.h): the hit's compact dP and the
+   * incoming dI (differential_incoming_compact). */
+  sd->dP = painterly_hit_dP(ray, isect);
+  sd->dI = differential_incoming_compact(ray.dD);
+#endif
 
   if (isect.kind == HIT_TRIANGLE) {
     const KernelPainterlyMesh &mesh = kg->meshes[kg->objects[isect.index].mesh];
@@ -107,6 +156,7 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
     const double3 N = painterly_triangle_shading_normal(kg, isect, ray, false);
     sd->N = make_float3(N);
     sd->Ng = make_float3(N);
+    painterly_triangle_differentials(kg, isect, sd);
   }
   else {
     /* Decision 6: an analytic sphere or plane has no Cycles object or primitive. */

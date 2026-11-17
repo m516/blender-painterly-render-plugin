@@ -367,10 +367,6 @@ def export_world(
 # The fallbacks of node batch 19 (docs/tasks/V1X/NODES-batch-19.md, "Feasibility, node by node").
 # Each names the material and, where one node is at fault, the node; each is a fact about what the
 # render shows, not a tunable.
-BUMP_MESSAGE = (
-    "Painterly: {material}: the Bump node {node!r} outputs its Normal input unchanged: painterly"
-    " has no ray differentials, so the bump is lost"
-)
 NORMAL_MAP_TANGENT_MESSAGE = (
     "Painterly: {material}: the Normal Map {node!r} in tangent space outputs the unperturbed"
     " normal: the mesh sync carries no UV tangents"
@@ -398,9 +394,10 @@ def batch_19_messages(
 ) -> list[str]:
     """The warnings of a material whose graph uses a batch-19 fallback, in node order.
 
-    One message per Bump node, per Normal Map in tangent space and per Tangent in UV Map mode
-    (their outputs differ from Cycles', docs/tasks/V1X/NODES-batch-19.md), then, when the Material
-    Output's Displacement is linked, one message for the dropped bump and one more when
+    One message per Normal Map in tangent space and per Tangent in UV Map mode (their outputs differ
+    from Cycles', docs/tasks/V1X/NODES-batch-19.md). A Bump node has no message: its height is
+    evaluated at the offset points from the compact ray differentials (V1X-BUMP, SPEC §6). When the
+    Material Output's Displacement is linked, one message for the dropped bump and one more when
     ``displacement_method`` is not ``BUMP``.
 
     Args:
@@ -414,9 +411,7 @@ def batch_19_messages(
     messages: list[str] = []
     for flat_node in tree.nodes:
         node = flat_node.node
-        if flat_node.idname == "ShaderNodeBump":
-            messages.append(BUMP_MESSAGE.format(material=material_name, node=flat_node.name))
-        elif flat_node.idname == "ShaderNodeNormalMap" and node.space == "TANGENT":
+        if flat_node.idname == "ShaderNodeNormalMap" and node.space == "TANGENT":
             messages.append(
                 NORMAL_MAP_TANGENT_MESSAGE.format(material=material_name, node=flat_node.name)
             )

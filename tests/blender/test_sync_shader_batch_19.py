@@ -18,7 +18,6 @@ from pathlib import Path
 import bpy
 import pytest
 from painterly.sync.shader.export import (
-    BUMP_MESSAGE,
     DISPLACEMENT_MESSAGE,
     DISPLACEMENT_METHOD_MESSAGE,
     NORMAL_MAP_TANGENT_MESSAGE,
@@ -259,10 +258,15 @@ def test_a_material_without_batch_19_fallbacks_has_no_message() -> None:
         assert batch_19_messages(flat, material.name) == []
 
 
+def test_a_bump_node_has_no_message() -> None:
+    """V1X-BUMP: Bump is evaluated through the compact ray differentials, so it warns nothing."""
+    material, flat = _flat_material("ShaderNodeBump")
+    assert batch_19_messages(flat, material.name) == []
+
+
 def test_each_node_fallback_has_its_message() -> None:
-    """Bump, Normal Map in tangent space and Tangent in UV Map mode each warn, naming the node."""
+    """Normal Map in tangent space and Tangent in UV Map mode each warn, naming the node."""
     cases = (
-        ("ShaderNodeBump", {}, BUMP_MESSAGE),
         ("ShaderNodeNormalMap", {"space": "TANGENT"}, NORMAL_MAP_TANGENT_MESSAGE),
         ("ShaderNodeTangent", {"direction_type": "UV_MAP"}, TANGENT_UV_MAP_MESSAGE),
     )

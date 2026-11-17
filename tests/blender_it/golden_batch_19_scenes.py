@@ -31,14 +31,17 @@ normal_map_blender_object_scene        6.984919309616089e-09    7.50
 normal_map_directx_scene               6.984919309616089e-09    7.50
 normal_map_strength_scene              5.005858838558197e-09    5.38
 displacement_world_scene               1.1641532182693481e-09   1.25
-bump_scene                             0.6767632253468037   7.27e+08
+bump_scene                             2.0838342607021332e-08  22.38
 =====================================  ==================  ===========
 
 The cause is not diagnosed. The seven Normal Map and Tangent scenes share :func:`_emit_vector`,
 and Normal Map in Object space normalizes nothing, yet misses by the same order; the two
-Displacement scenes do not use :func:`_emit_vector`, and only the World one misses. Bump has no
-golden scene: painterly has no ray differentials, so its Bump outputs its Normal input while
-Cycles' does not (docs/tasks/V1X/NODES-batch-19.md); :func:`bump_scene` is the measured gap.
+Displacement scenes do not use :func:`_emit_vector`, and only the World one misses.
+:func:`bump_scene` (Height = mean(Generated), a smooth height) was measured before V1X-BUMP at
+0.6767632253468037 (7.27e+08 band units), when painterly had no ray differentials and its Bump
+returned the unperturbed normal. With the compact differentials it misses by 2.0838342607021332e-08
+(22.38 band units) and is not registered; the cause is not diagnosed. :func:`bump_plane_scene`
+(Checker height) meets the band (V1X-BUMP, :func:`bump_plane_scene`).
 This module needs ``bpy`` and runs inside Blender only. ``golden_scenes.py`` registers each builder
 lazily by path (``_batch_builder``).
 """
@@ -245,3 +248,34 @@ def bump_scene() -> bpy.types.Scene:
     coords = _emit_vector(tree, bump.outputs["Normal"])
     tree.links.new(coords.outputs["Generated"], bump.inputs["Height"])
     return scene
+
+
+# bump_plane_scene's Checker Scale (Blender's default is 5): the checker cells are about 0.2 of the
+# plane wide, so every cell edge lies inside the image and its bump changes the normal.
+BUMP_PLANE_CHECKER_SCALE = 5.0
+
+
+def bump_plane_scene() -> bpy.types.Scene:
+    """Bump(Height = Checker(Generated), Strength 0.5, Distance 1) lit as a colour (V1X-BUMP).
+
+    The checker is a step function of the texture coordinate, so its bump is non-zero only at the
+    cell edges, where the offset samples of Cycles' refine_bump_nodes (SampleX, SampleY) differ
+    from the centre sample. Its Normal output is mapped by :func:`_emit_vector` like bump_scene's.
+    Painterly evaluates the same graph at the offset points from the compact differentials
+    (painterly/kernel/svm/shader_data.h), so the bump needs no closure normal of its own.
+    """
+    scene, _, tree = _plane_tree()
+    bump = _node(tree, "ShaderNodeBump", "bump")
+    bump.inputs["Strength"].default_value = BUMP_PLANE_STRENGTH
+    bump.inputs["Distance"].default_value = BUMP_DISTANCE
+    checker = _node(tree, "ShaderNodeTexChecker", "checker")
+    checker.inputs["Scale"].default_value = BUMP_PLANE_CHECKER_SCALE
+    coords = _emit_vector(tree, bump.outputs["Normal"])
+    tree.links.new(coords.outputs["Generated"], checker.inputs["Vector"])
+    tree.links.new(checker.outputs["Fac"], bump.inputs["Height"])
+    return scene
+
+
+# bump_plane_scene's Bump Strength (Blender's default is 1). Below 1, the normal is interpolated
+# towards the shading normal (sign of Cycles' linear interpolation, displace.h:112-122).
+BUMP_PLANE_STRENGTH = 0.5
