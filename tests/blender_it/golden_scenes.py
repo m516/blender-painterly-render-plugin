@@ -461,10 +461,18 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
         "golden_batch_19_scenes.py", "normal_map_render_second_uv_scene"
     ),
     "bump_plane": _batch_builder("golden_batch_19_scenes.py", "bump_plane_scene"),
+    # The Bump node on the smooth height (Generated), and the plain smooth sphere (its control).
+    # bump_sphere and dispbump_sphere miss the band (the gap table in golden_batch_19_scenes.py).
+    "bump_scene": _batch_builder("golden_batch_19_scenes.py", "bump_scene"),
+    "sphere_smooth": _batch_builder("golden_batch_19_scenes.py", "sphere_smooth_scene"),
     # V1X-DISPBUMP: a Displacement with Surface linked, as Cycles' bump (golden_batch_19_scenes.py).
-    # dispbump_plane and dispbump_sphere miss the band (the gap table there): only the control is
-    # registered.
+    # dispbump_plane meets the band on the landed base; its control (Scale 0) and the sphere's
+    # control do too. dispbump_sphere misses (the gap table there).
+    "dispbump_plane": _batch_builder("golden_batch_19_scenes.py", "dispbump_plane_scene"),
     "dispbump_flat": _batch_builder("golden_batch_19_scenes.py", "dispbump_flat_scene"),
+    "dispbump_sphere_flat": _batch_builder(
+        "golden_batch_19_scenes.py", "dispbump_sphere_flat_scene"
+    ),
     # Batch 16b (N16b): golden_batch_16b_scenes.py, loaded by path when its scene is called. The
     # DODGE, DIVIDE, SATURATION and VALUE colour mixes and the SMOOTHERSTEP vector Map Range are not
     # registered: they miss the band (V1X-N16b gaps table); their builders stay for EXP-016.
