@@ -46,6 +46,7 @@ class RecordingScene:
         corner_uvs=None,
         generated=None,
         attributes=None,
+        tri_smooth=None,
     ) -> int:
         self.meshes.append(
             {
