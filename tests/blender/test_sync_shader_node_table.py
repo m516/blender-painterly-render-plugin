@@ -72,6 +72,9 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
             ["Color", "Position", "Direction"],
             ["BSDF"],
         ),
+        # V1X-NODES batch 29: IESLightNode's Strength and Vector (scene/shader_nodes.cpp:1417-1419);
+        # Fac is the output.
+        "ShaderNodeTexIES": ("ies_light", ["Strength", "Vector"], ["Fac"]),
     }
     definitions = {
         "ShaderNodeOutputMaterial": "OutputNode",
@@ -80,6 +83,7 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         "ShaderNodeTexCoord": "TextureCoordinateNode",
         "ShaderNodeHoldout": "HoldoutNode",
         "ShaderNodeBsdfRayPortal": "RayPortalBsdfNode",
+        "ShaderNodeTexIES": "IESLightNode",
     }
     for idname, (cycles, inputs, outputs) in expected.items():
         kind, _, filtered, found_outputs = _definition(definitions[idname])
@@ -164,7 +168,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Eighty idnames and seventy-nine Cycles rows (V1X-NODES batch 31 adds Raycast). Before it,
+    """Eighty-one idnames and eighty Cycles rows (V1X-NODES batch 29 adds IES Texture). Before it,
+    eighty idnames and seventy-nine Cycles rows (V1X-NODES batch 31 adds Raycast). Before it,
     seventy-nine idnames and seventy-eight Cycles rows (V1X-NODES batch 33 adds the Ray Portal
     BSDF); before it, seventy-eight idnames and seventy-seven rows (V1X-N27 adds Sky Texture, which
     batch 28 completes; V1X-N23 adds the Metallic BSDF; V1X-N25 adds Wireframe and Particle Info).
@@ -232,6 +237,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeNewGeometry",
         "ShaderNodeTexEnvironment",
         "ShaderNodeTexSky",
+        "ShaderNodeTexIES",
         "ShaderNodeClamp",
         "ShaderNodeInvert",
         "ShaderNodeGamma",
@@ -313,6 +319,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "geometry",
         "environment_texture",
         "sky_texture",
+        "ies_light",
         "clamp",
         "invert",
         "gamma",

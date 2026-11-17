@@ -90,6 +90,12 @@ class Scene:
     # `Scene.add_image` index: the node samples that image. `pass_index` is the Material Index
     # output of Object Info (KernelShader.pass_id; Cycles' Shader::pass_id, scene/shader.cpp:79,
     # default 0). It is stored as a signed int, as Blender's Material.pass_index is.
+    # An `ies_light` node (`ShaderNodeTexIES`) takes its reserved parameter `ies_slot`, a
+    # `Scene.add_ies` index: the node reads that table (Cycles' IESLightNode::get_slot,
+    # scene/shader_nodes.cpp:1446-1458; the add-on resolves the slot before the graph is added).
+    # Cycles' own members `ies` and `filename` are not parameters here. Without `ies_slot` the node
+    # reads the invalid table, so its Fac is 100 times Strength (kernel/util/ies.h:65-66). An
+    # out-of-range index raises ValueError, a non-int TypeError.
     def add_shader(
         self,
         nodes: list[tuple[str, dict[str, object], dict[str, object]]],
@@ -160,6 +166,20 @@ class Scene:
         extension: ImageExtension = "clip",
         converted: npt.NDArray[np.float32] | None = None,
     ) -> int: ...
+    # --- IES light profiles (V1X-NODES batch 29; Cycles' LightManager::add_ies,
+    # scene/light.cpp:1551-1589) ---
+    # `text` is the raw bytes of an IES file (LM-63 text). Cycles reads the file as bytes
+    # (path_read_text) and hashes them, so the bytes are passed as they are. The core parses the
+    # text with the vendored IESFile (util/ies.cpp:20-28) and keeps the table in the device
+    # scene's ies_lights. Returns the slot, dense from 0 for each distinct text: equal bytes give
+    # the same slot (Cycles keys slots by a hash of the content, light.cpp:1556-1563), so two
+    # nodes that read one file share one table. An empty or unparsable text still takes a slot,
+    # and that slot is invalid (ies_is_valid is False). TypeError for a text that is not bytes.
+    # clear() removes every slot.
+    def add_ies(self, text: bytes) -> int: ...
+    # True when the slot's table parsed (the table of an empty or unparsable text is the
+    # invalid one). ValueError for an index that add_ies did not return.
+    def ies_is_valid(self, slot: int) -> bool: ...
     # The defaults of color, alpha, pass_index and random_id are Cycles' socket defaults
     # (scene/object.cpp:82-85). They are what Object Info reads (Color, Alpha, Object Index,
     # Random). `random_id` is Cycles' unsigned Random ID (a negative one raises ValueError);

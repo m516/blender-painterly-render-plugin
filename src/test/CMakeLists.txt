@@ -235,6 +235,13 @@ target_sources(painterly_tests PRIVATE test_svm_world.cpp)
 # PainterlyScene's device update (painterly_scene).
 target_sources(painterly_tests PRIVATE test_cycles_svm_batch_28.cpp test_svm_world_sky.cpp)
 
+# V1X-NODES batch 29 (IES Texture, binding revision 3): the IES slots of the core (shim/scene/light.cpp) and the IES
+# Texture node's SVM evaluation (NODE_IES, svm_node_ies) against kernel_ies_interp, exact, on the fixture
+# tests/data/ies/painterly_fixture.ies (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_scene_ies.cpp)
+set_source_files_properties(test_scene_ies.cpp PROPERTIES COMPILE_DEFINITIONS
+  "PAINTERLY_IES_FIXTURE=\"${PROJECT_SOURCE_DIR}/tests/data/ies/painterly_fixture.ies\"")
+
 # V1X-HOLDOUT (D7): a Holdout surface has no lobe and ends its path with its emission (painterly/kernel/svm,
 # painterly/kernel/integrator/path.h), against the reference geometry (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_holdout.cpp)

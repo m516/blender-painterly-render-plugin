@@ -394,6 +394,14 @@ class IESLightNode : public TextureNode {
   NODE_SOCKET_API(float, strength)
   NODE_SOCKET_API(float3, vector)
 
+  /* Modified by the Painterly project (V1X-NODES batch 29): the Scene.add_ies slot that this node
+   * reads. The binding sets it before the graph is added (src/cycles/shim/scene/light.h); Cycles
+   * sets it in get_slot(), which the Painterly shim defines. */
+  void set_ies_slot(int index)
+  {
+    slot = index;
+  }
+
  private:
   LightManager *light_manager;
   int slot;

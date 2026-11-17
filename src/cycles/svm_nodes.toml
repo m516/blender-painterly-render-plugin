@@ -45,6 +45,8 @@ includes = [
   "kernel/svm/image.h",
   # V1X-N27: the Sky Texture evaluator (kernel/svm/svm.h:452, NODE_TEX_SKY; all four sky types, batch 28 adds the Nishita tables).
   "kernel/svm/sky.h",
+  # V1X-NODES batch 29: the IES evaluator (kernel/svm/svm.h:54), with kernel/util/ies.h, which it includes.
+  "kernel/svm/ies.h",
   # V1X-N17: the Blackbody, Vector Rotate and Wavelength evaluators, in the order of kernel/svm/svm.h:38-78.
   "kernel/svm/blackbody.h",
   "kernel/svm/vector_rotate.h",
@@ -160,6 +162,8 @@ cases = [
   "NODE_TEX_ENVIRONMENT_DERIVATIVE",
   # V1X-N27: Sky Texture, Preetham and Hosek-Wilkie (kernel/svm/svm.h:452); the Nishita types are V1X-NODES batch 28.
   "NODE_TEX_SKY",
+  # V1X-NODES batch 29: IES Texture (kernel/svm/svm.h:487-489). The IESLightNode compile is vendored as a fragment.
+  "NODE_IES",
   # V1X-N17: Vector Rotate, Wavelength and Blackbody (kernel/svm/svm.h:542-556).
   "NODE_VECTOR_ROTATE",
   "NODE_WAVELENGTH",

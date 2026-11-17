@@ -80,6 +80,10 @@ class PainterlyDeviceScene {
   std::vector<KernelImageTexture> cycles_image_textures;
   std::vector<KernelImageInfo> cycles_image_info;
   std::vector<std::shared_ptr<const ImageManager::Storage>> cycles_image_pixels;
+  /* The IES table of Scene.add_ies (V1X-NODES batch 29): a copy of LightManager's device table
+   * (shim/scene/light.h), the offsets of the slots, the packed profiles and the invalid table. The
+   * kernel reads it as Cycles' dscene->ies_lights (kernel/data_arrays.h:84). */
+  std::vector<float> cycles_ies;
 
   /* The read-only view of this device scene for one render. Valid until the next device_update or
    * until this object is destroyed: it points into the vectors above. */

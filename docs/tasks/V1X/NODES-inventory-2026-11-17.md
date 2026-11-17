@@ -80,7 +80,7 @@ are v2 deferrals inside rows.
 | `ShaderNodeTexImage` | P | tiled and animated images warn when the export takes a frame (`export.py:306`, `:345`) |
 | `ShaderNodeTexEnvironment`, `TexNoise`, `TexWhiteNoise`, `TexVoronoi`, `TexGradient`, `TexChecker`, `TexBrick`, `TexMagic`, `TexWave`, `TexGabor` | P | Gabor, Radial Tiling and Light Falloff have golden gaps (`NODES-batch-21.md`) |
 | `ShaderNodeTexSky` | P (batch 28) | row, NODE_TEX_SKY and SkyTextureNode landed with **card 28**: single and multiple scattering are exported and tested (export, doctests, goldens); Preetham and Hosek-Wilkie export and compile through the same vendored compile, and **card 27** adds their doctests and goldens |
-| `ShaderNodeTexIES` | U | **card 29** |
+| `ShaderNodeTexIES` | P (batch 29) | row, NODE_TEX_IES and IESLightNode landed with **card 29** (EXTERNAL and INTERNAL profiles, shared slots, the invalid table; goldens `ies_plane_text` and `ies_plane_file` meet the band) |
 
 ## Converters, vectors and inputs
 
@@ -115,7 +115,7 @@ revision and SPEC text; a ruling first, so the table records it and does not inv
 | 26 | `NODES-batch-26-geometry-outputs.md` | Geometry's True Normal, Pointiness, Random Per Island | smoothflag, meshattr |
 | 27 | `NODES-batch-27-sky-analytic.md` | Sky Texture: Preetham, Hosek-Wilkie | nothing |
 | 28 | `NODES-batch-28-sky-nishita.md` | Sky Texture: single and multiple scattering | 27 |
-| 29 | `NODES-batch-29-ies.md` | IES Texture | steward: binding (an IES slot) |
+| 29 | `NODES-batch-29-ies.md` | IES Texture | steward: binding (an IES slot); landed |
 | 30 | `NODES-batch-30-ao-bevel.md` | Ambient Occlusion, Bevel | nothing (a probe first) |
 | 31 | `NODES-batch-31-raycast.md` | Raycast | 30 |
 | 32 | `NODES-batch-32-scene-time.md` | Scene Time | steward: binding (time and frame) |

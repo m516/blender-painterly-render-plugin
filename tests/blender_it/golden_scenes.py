@@ -591,6 +591,10 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
         "golden_batch_31_scenes.py", "raycast_hit_distance_scene"
     ),
     "raycast_is_hit": _batch_builder("golden_batch_31_scenes.py", "raycast_is_hit_scene"),
+    # V1X-NODES batch 29 (IES Texture): golden_batch_29_scenes.py, loaded by path when its scene is
+    # called.
+    "ies_plane_text": _batch_builder("golden_batch_29_scenes.py", "ies_plane_text_scene"),
+    "ies_plane_file": _batch_builder("golden_batch_29_scenes.py", "ies_plane_file_scene"),
     # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),

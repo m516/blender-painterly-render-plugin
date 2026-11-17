@@ -42,6 +42,7 @@
 #include "painterly/util/math_double3.h"
 #include "painterly/util/types_double3.h"
 #include "scene/image.h"
+#include "scene/light.h"
 #include "scene/shader_graph.h"
 #include "selftest.h"
 #include "util/transform.h"
@@ -943,6 +944,18 @@ float3 float3_socket_from_python(nb::handle value, const std::string &what)
 // UI name). Socket names follow T6.4's rule (docs/tasks/M6b/B2 and BRIEF.md:52-55).
 // ---------------------------------------------------------------------------------------------
 
+// Scene.add_ies's text (V1X-NODES batch 29): the raw bytes of an IES file, which Cycles reads and
+// hashes as bytes (path_read_text, light.cpp:1533-1548). A str is refused: it would be encoded
+// here.
+std::string ies_bytes_from_python(nb::handle value)
+{
+  if (!nb::isinstance<nb::bytes>(value)) {
+    throw nb::type_error("Scene.add_ies: text must be bytes");
+  }
+  const nb::bytes text = nb::cast<nb::bytes>(value);
+  return std::string(text.c_str(), text.size());
+}
+
 // The tuple shapes of the pyi's add_shader (src/blender/_painterly.pyi, class Scene).
 constexpr size_t kNodeTupleSize = 3;
 constexpr size_t kLinkTupleSize = 4;
@@ -954,6 +967,13 @@ constexpr long long kOutputNodeIndex = -1;
 // it is an unknown parameter on every node that is not an image slot (ImageTextureNode and
 // EnvironmentTextureNode, special_type SHADER_SPECIAL_TYPE_IMAGE_SLOT).
 constexpr const char *kImageParameter = "image";
+
+// The reserved parameter name of an IES light node (V1X-NODES batch 29; binding revision 3): an
+// int, a Scene.add_ies slot, which sets the node's profile. Like `image` it is not a socket, so it
+// is read before the socket lookup, and it is an unknown parameter on every other node (the lookup
+// refuses it there). The node's type name is the Cycles type of ShaderNodeTexIES (node_table.py).
+constexpr const char *kIesSlotParameter = "ies_slot";
+constexpr const char *kIesLightType = "ies_light";
 
 // util/transform.h:52-65: a Transform is three float4 rows, so make_transform takes twelve floats.
 constexpr size_t kTransformRows = 3;
@@ -1188,6 +1208,17 @@ std::unique_ptr<ShaderGraph> shader_graph_from_python(const PainterlyScene &scen
           throw nb::value_error((what + " parameter \"image\" is not an image index").c_str());
         }
         set_image_slot_handle(*node, scene.image_handle(int(index)));
+        continue;
+      }
+      if (key == kIesSlotParameter && type_name == kIesLightType) {
+        // The slot is checked by PainterlyScene::ies_is_valid, which throws std::invalid_argument
+        // (a ValueError) for a slot that add_ies did not return.
+        const long long slot = as_integer(value, what + " parameter \"ies_slot\"");
+        if (slot < 0 || slot > std::numeric_limits<int>::max()) {
+          throw nb::value_error((what + " parameter \"ies_slot\" is not an IES slot").c_str());
+        }
+        scene.ies_is_valid(int(slot));
+        set_ies_light_slot(*node, int(slot));
         continue;
       }
       const SocketType *socket = type->find_input(ustring(key));
@@ -1637,6 +1668,16 @@ void bind_module(nb::module_ &m)
           nb::arg("generated") = nb::none(),
           nb::arg("attributes") = nb::none(),
           nb::arg("tri_smooth") = nb::none())
+      .def(
+          "add_ies",
+          [](PainterlyScene &self, nb::object text) {
+            return self.add_ies(ies_bytes_from_python(text));
+          },
+          nb::arg("text"))
+      .def(
+          "ies_is_valid",
+          [](const PainterlyScene &self, const int slot) { return self.ies_is_valid(slot); },
+          nb::arg("slot"))
       .def(
           "add_image",
           [](PainterlyScene &self,

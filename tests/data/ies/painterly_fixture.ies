@@ -1,0 +1,12 @@
+IESNA:LM-63-1995
+[TEST] Painterly fixture for the IES Texture node (V1X-NODES batch 29), written by hand; not a manufacturer's file
+TILT=NONE
+1 1000 1 5 5 1 1 0 0 0
+1 1 100
+0 45 90 135 180
+0 90 180 270 360
+100 90 60 30 10
+110 95 65 32 11
+120 100 70 35 12
+110 95 65 32 11
+100 90 60 30 10

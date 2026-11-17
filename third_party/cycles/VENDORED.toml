@@ -841,8 +841,8 @@ upstream = "cycles"
 upstream_path = "scene/shader_nodes.h"
 dest = "scene/shader_nodes.h"
 upstream_sha256 = "3c07502d01a2abba3778626987018477b41d04ffac69e3e1b2b2e43e36864778"
-sha256 = "3c07502d01a2abba3778626987018477b41d04ffac69e3e1b2b2e43e36864778"
-patched = false
+sha256 = "0bc0f29bbdc9bdd48b9193eb08d8e27227560762920aad0da9e0ae07fd8f4e6c"
+patched = true
 
 [[file]]
 upstream = "cycles"
@@ -1642,6 +1642,38 @@ upstream_path = "kernel/svm/raycast.h"
 dest = "kernel/svm/raycast.h"
 upstream_sha256 = "e95767dd78495da4d6a7974d5d747e37719a4cfba0de0b1611f03b02095cb128"
 sha256 = "e95767dd78495da4d6a7974d5d747e37719a4cfba0de0b1611f03b02095cb128"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "util/ies.cpp"
+dest = "util/ies.cpp"
+upstream_sha256 = "4e8f4c8f0b70195920c0b2c32ee33fe0f9b0f2b8ae0d3a4a1fc3a6aded34a116"
+sha256 = "4e8f4c8f0b70195920c0b2c32ee33fe0f9b0f2b8ae0d3a4a1fc3a6aded34a116"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "util/ies.h"
+dest = "util/ies.h"
+upstream_sha256 = "4d55a07f508cab6bca2230bd89ee520da662082aaabc3f1fbb7989701fbe8ae1"
+sha256 = "4d55a07f508cab6bca2230bd89ee520da662082aaabc3f1fbb7989701fbe8ae1"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/util/ies.h"
+dest = "kernel/util/ies.h"
+upstream_sha256 = "13478279ea4c4175253649c959091fca91d93c18be89c798e899bcd4fd91d5d4"
+sha256 = "13478279ea4c4175253649c959091fca91d93c18be89c798e899bcd4fd91d5d4"
+patched = false
+
+[[file]]
+upstream = "cycles"
+upstream_path = "kernel/svm/ies.h"
+dest = "kernel/svm/ies.h"
+upstream_sha256 = "439a3c4a0ded0c07ffce1cd9179fb5490d3c42bee9469e900c523f1441de71f2"
+sha256 = "439a3c4a0ded0c07ffce1cd9179fb5490d3c42bee9469e900c523f1441de71f2"
 patched = false
 
 [[fragment]]
@@ -7363,3 +7395,40 @@ anchor = "RaycastNode::compile"
 params = "OSLCompiler"
 upstream_lines = [8328, 8392]
 sha256 = "9264f9ac9a1116a5f9b379727b7d910516636a30da94dfc77ddee71c0d727c15"
+
+[[fragment]]
+name = "kernel/svm/svm_h/svm_case/NODE_IES"
+upstream = "cycles"
+upstream_path = "kernel/svm/svm.h"
+kind = "svm_case"
+anchor = "NODE_IES"
+upstream_lines = [487, 489]
+sha256 = "8dd1a42f0f596e3e077926307d574dfa5c1c0a5dd696db52e2d64e1db99a94f0"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/node_define/IESLightNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "node_define"
+anchor = "IESLightNode"
+upstream_lines = [1406, 1421]
+sha256 = "4663b657106f3325a8dbfc4add1241c2867964c3bb8a61d0238e511fcc3737cd"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/IESLightNode.IESLightNode"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "IESLightNode::IESLightNode"
+upstream_lines = [1423, 1427]
+sha256 = "2a23e13c66cd50c52689d28a1eb0c55de2d6d2678e769ae155944203a43af073"
+
+[[fragment]]
+name = "scene/shader_nodes_cpp/member/IESLightNode.compile-SVMCompiler"
+upstream = "cycles"
+upstream_path = "scene/shader_nodes.cpp"
+kind = "member"
+anchor = "IESLightNode::compile"
+params = "SVMCompiler"
+upstream_lines = [1460, 1477]
+sha256 = "f4933a653d54ff2ce8b4acd0ad50081546f2e093b72719395fbe9238822e4ff2"
