@@ -727,3 +727,67 @@ def test_the_smallpaint_camera_builds_a_real_core_scene(camera_scene) -> None:
     core_scene = _painterly.Scene()
 
     sync.sync_camera(core_scene, _depsgraph(), camera_scene["settings"], SQUARE_SIDE, SQUARE_SIDE)
+
+
+# --- V1X-EXACT-05b: the smallpaint camera ignores the camera object's scale (SPEC §7) ----------
+
+# The scales the test puts on the camera object: a uniform power of two, and axes that differ.
+SCALES = ((2.0, 2.0, 2.0), (1.0, 3.0, 0.5))
+# A rotation with no axis-aligned column, so the normalisation is not trivially the identity.
+ROTATION_EULER = (0.3, -0.4, 0.5)
+# Blender's matrix_world is float32: each entry is R·S with at most three float32 products and one
+# rounding of the product, so each entry carries relative error at most 3·u with u = 2^-24. The
+# normalised columns of the scaled and unscaled cameras each carry that error, and the float64
+# normalisation adds gamma_f64 of its own, so their difference is at most 16·u, which is a bound
+# of the arithmetic (CLAUDE.md rule 2), not a tuned value.
+SMALLPAINT_ROTATION_ATOL = 16.0 * FLOAT32_UNIT_ROUNDOFF
+
+
+def _smallpaint_matrix(camera_scene, scale, rotation_euler, location) -> np.ndarray:
+    """The smallpaint matrix the sync passes for the fixture's camera with this transform."""
+    _smallpaint_camera_scene(camera_scene)
+    camera_object = camera_scene["object"]
+    camera_object.scale = scale
+    camera_object.rotation_euler = rotation_euler
+    camera_object.location = location
+    recorded = _RecordingScene()
+    sync.sync_camera(recorded, _depsgraph(), camera_scene["settings"], SQUARE_SIDE, SQUARE_SIDE)
+    assert recorded.smallpaint is not None
+    return recorded.smallpaint["camera_to_world"]
+
+
+def test_an_unscaled_unrotated_camera_at_the_origin_is_the_exact_identity(camera_scene) -> None:
+    """The origin, no rotation and no scale: the matrix is exactly the identity (SPEC §7)."""
+    matrix = _smallpaint_matrix(camera_scene, (1.0, 1.0, 1.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
+
+    assert np.array_equal(matrix, np.eye(4))
+
+
+@pytest.mark.parametrize("scale", SCALES)
+def test_a_scaled_axis_aligned_camera_passes_the_unscaled_rotation_exactly(
+    camera_scene, scale
+) -> None:
+    """With no rotation each scaled column is a multiple of an axis, and divides back exactly.
+
+    Each scaled column's length is the scale on its axis, a float32 value that is then divided
+    out in float64, so the rotation is exactly the identity; the translation is untouched.
+    """
+    location = (1.45, -0.75, 4.4)
+    matrix = _smallpaint_matrix(camera_scene, scale, (0.0, 0.0, 0.0), location)
+
+    assert np.array_equal(matrix[:3, :3], np.eye(3))
+    assert matrix[:3, 3].tolist() == [1.45, -0.75, 4.4]
+
+
+@pytest.mark.parametrize("scale", SCALES)
+def test_a_scaled_rotated_camera_passes_the_unscaled_rotation(camera_scene, scale) -> None:
+    """The scaled rotation equals the unscaled one to within SMALLPAINT_ROTATION_ATOL."""
+    location = (1.45, -0.75, 4.4)
+    unscaled = _smallpaint_matrix(camera_scene, (1.0, 1.0, 1.0), ROTATION_EULER, location)
+    scaled = _smallpaint_matrix(camera_scene, scale, ROTATION_EULER, location)
+
+    np.testing.assert_allclose(
+        scaled[:3, :3], unscaled[:3, :3], rtol=0.0, atol=SMALLPAINT_ROTATION_ATOL
+    )
+    assert scaled[:3, 3].tolist() == unscaled[:3, 3].tolist() == [1.45, -0.75, 4.4]
+    assert scaled[3].tolist() == [0.0, 0.0, 0.0, 1.0]
