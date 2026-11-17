@@ -24,10 +24,9 @@ Depth: Painterly's max depth D is Cycles' max_bounce D - 1 (SPEC §6, S6-1c;
 scene/integrator.cpp:222), so Painterly's max_depth 8 is Cycles' Max Bounces 7. Transmission
 bounces are 8, above 7, so they do not limit the paths. Clamp 0.
 
-Filter Glossy is 0: Painterly does not implement Cycles' adaptive roughness blur
-(`surface_shader.h:189-213`, `blur_glossy`), and SPEC §6 ("Back faces") records that departure.
-The Cycles side therefore runs the shared script with ``c.blur_glossy = 0.0`` inserted (see
-``CYCLES_GLASS_SCRIPT``).
+Filter Glossy is Cycles' default 1.0 on both sides (V1X-LIGHTPATHS): bounce = cycles blurs the
+closures as Cycles does (``surface_shader.h:185-213``, SPEC §6 "Filter Glossy and Caustics"), so the
+Cycles side runs the shared script unchanged.
 
 The helpers (installing the extension, the Blender profile, rendering both sides, the eroded mask)
 are those of test_cycles_glossy.py and test_cycles_select.py. The tests are slow and are marked
@@ -61,13 +60,8 @@ def _load_sibling(name: str) -> ModuleType:
 select = _load_sibling("test_cycles_select.py")
 glossy = _load_sibling("test_cycles_glossy.py")
 
-# The Cycles side with Filter Glossy off: the shared script (test_cycles_select.py) with one line
-# inserted before its clamp settings. The shared script and the other tests keep blur_glossy 1.0.
-_CYCLES_GLASS_MARKER = "    c.sample_clamp_direct"
-assert select.CYCLES_RENDER_SCRIPT.count(_CYCLES_GLASS_MARKER) == 1
-CYCLES_GLASS_SCRIPT = select.CYCLES_RENDER_SCRIPT.replace(
-    _CYCLES_GLASS_MARKER, "    c.blur_glossy = 0.0\n" + _CYCLES_GLASS_MARKER
-)
+# The Cycles side is the shared script: Filter Glossy stays at Cycles' default 1.0 (V1X-LIGHTPATHS).
+CYCLES_GLASS_SCRIPT = select.CYCLES_RENDER_SCRIPT
 
 # The family-wise level of the decision (alpha = 0.01, as the other statistical tests).
 ALPHA = 0.01
@@ -372,19 +366,6 @@ def _mask_of(base, env, cycles_script: Path, labels_blend: Path, labels_dir: Pat
         "mask render",
     )
     return glossy._sphere_mask(labels_dir)
-
-
-def test_cycles_glass_script_turns_filter_glossy_off() -> None:
-    """The Cycles side of this file sets blur_glossy 0 before the clamp, once (the replacement ran).
-
-    A later edit of the shared script must not silently drop the line: the decision depends on it
-    (the table of V1X-TRANSMISSION's card: the Cycles side at blur_glossy 1.0 is 0.92706 against
-    0.94049 at 0.0 for glass.r0.3).
-    """
-    lines = CYCLES_GLASS_SCRIPT.splitlines()
-    index = lines.index("    c.blur_glossy = 0.0")
-    assert CYCLES_GLASS_SCRIPT.count("c.blur_glossy") == 1
-    assert lines[index + 1].startswith(_CYCLES_GLASS_MARKER)
 
 
 @pytest.fixture(scope="module")

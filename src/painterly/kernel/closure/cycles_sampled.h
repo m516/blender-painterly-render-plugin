@@ -113,7 +113,8 @@ ccl_device_inline int painterly_sample_cycles_closure(KernelGlobals kg,
  * the lobe's selection probability (painterly_choose_lobe). Returns false when the sample has
  * pdf = 0 or eval = 0, or the sampler rejects it: the path then ends with the hit's emission
  * (SPEC §4). `label` receives the sampler's label (LABEL_TRANSMIT for a refraction, LABEL_REFLECT
- * for a reflection, as the path state needs it; LABEL_NONE on rejection). K is not touched: a
+ * for a reflection, as the path state needs it; LABEL_NONE on rejection). pdf_out, when not null,
+ * receives the sampler's pdf (V1X-LIGHTPATHS: min_ray_pdf). K is not touched: a
  * mirror or glass lobe does not advance it (SPEC §6). */
 ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                                                        const KernelPainterlyIntegrator &p,
@@ -125,7 +126,8 @@ ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                                                        const int depth,
                                                        PainterlyRay *ray,
                                                        double3 *color,
-                                                       int *label)
+                                                       int *label,
+                                                       float *pdf_out = nullptr)
 {
   const uint64_t k_f = base + uint64_t(depth) + 1;
   const float3 rand = painterly_cycles_rand(p, k_f, pass, depth);
@@ -144,6 +146,9 @@ ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                         double(sc->weight.y) / p_k * double(eval.y) / pdf_d,
                         double(sc->weight.z) / p_k * double(eval.z) / pdf_d);
   ray->d = make_double3(double(wo.x), double(wo.y), double(wo.z));
+  if (pdf_out != nullptr) {
+    *pdf_out = pdf;
+  }
   return true;
 }
 

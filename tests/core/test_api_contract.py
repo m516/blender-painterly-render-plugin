@@ -721,7 +721,7 @@ def test_integrator_sockets_are_complete() -> None:
     }
     groups = {"Sampling", "Brush", "Path", "Lights", "Film"}
     sockets = _painterly.integrator_sockets()
-    assert len(sockets) == 23
+    assert len(sockets) == 26
     names = [socket["name"] for socket in sockets]
     assert names == [
         "chain",
@@ -737,6 +737,9 @@ def test_integrator_sockets_are_complete() -> None:
         "alpha",
         "max_depth",
         "transparent_max_depth",
+        "filter_glossy",
+        "caustics_reflective",
+        "caustics_refractive",
         "diffuse_gain",
         "emission_gain",
         "continue_after_emitter",
@@ -788,6 +791,15 @@ def test_integrator_sockets_are_complete() -> None:
     assert by_name["max_depth"]["default"] == 20
     # SPEC §8: Cycles' transparent_max_bounces default (V1X-TRANSPDEPTH, ruling D5).
     assert by_name["transparent_max_depth"]["default"] == 8
+    # V1X-LIGHTPATHS: Cycles' Filter Glossy (blur_glossy 1.0) and Caustics toggles (true), as the
+    # scene's defaults give them (scene/integrator.cpp:119-121, properties.py).
+    assert by_name["filter_glossy"]["type"] == "float"
+    assert by_name["filter_glossy"]["default"] == 1.0
+    assert by_name["filter_glossy"]["min"] == 0.0 and by_name["filter_glossy"]["max"] == 10.0
+    assert by_name["caustics_reflective"]["type"] == "boolean"
+    assert by_name["caustics_reflective"]["default"] is True
+    assert by_name["caustics_refractive"]["type"] == "boolean"
+    assert by_name["caustics_refractive"]["default"] is True
     assert by_name["k0_phase_lock_bits"]["default"] == 0
     assert by_name["jitter"]["default"] == float(np.float32(1.0 / 1400.0))
 
@@ -821,6 +833,9 @@ def test_set_integrator_round_trips_every_socket() -> None:
         alpha=0.5,
         max_depth=1,
         transparent_max_depth=5,
+        filter_glossy=0.5,
+        caustics_reflective=False,
+        caustics_refractive=False,
         diffuse_gain=0.25,
         emission_gain=4.0,
         continue_after_emitter=False,
@@ -846,6 +861,9 @@ def test_set_integrator_round_trips_every_socket() -> None:
     assert values["alpha"] == 0.5
     assert values["max_depth"] == 1
     assert values["transparent_max_depth"] == 5
+    assert values["filter_glossy"] == 0.5
+    assert values["caustics_reflective"] is False
+    assert values["caustics_refractive"] is False
     assert values["diffuse_gain"] == 0.25
     assert values["emission_gain"] == 4.0
     assert values["continue_after_emitter"] is False

@@ -690,6 +690,12 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   else {
     shader_manager.reset_xyz_transforms();
   }
+  /* V1X-LIGHTPATHS: Filter Glossy and the Caustics toggles, the scene's Light Paths values, go
+   * into the vendored KernelIntegrator with the update (the manager writes them,
+   * shader_manager.h). */
+  shader_manager.set_light_path(integrator.get_filter_glossy(),
+                                integrator.get_caustics_reflective(),
+                                integrator.get_caustics_refractive());
   Progress progress;
   shader_manager.device_update(&cycles_->dscene, cycles_.get(), progress);
 

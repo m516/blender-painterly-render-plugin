@@ -190,7 +190,10 @@ void add_furnace_sphere(PainterlyScene &scene, const int material)
 
 /* The render of a furnace scene (its geometry added by the caller, a white background of radiance
  * 1): the integrator and the camera of the table, TABLE_PASSES passes on one thread. */
-PainterlyRenderBuffers render_furnace(PainterlyScene &scene, const int bounce, int *passes)
+PainterlyRenderBuffers render_furnace(PainterlyScene &scene,
+                                      const int bounce,
+                                      int *passes,
+                                      const float filter_glossy = 1.0f)
 {
   scene.set_background(make_double3(1.0));
   scene.set_camera_smallpaint(TABLE_WIDTH, TABLE_HEIGHT);
@@ -201,6 +204,9 @@ PainterlyRenderBuffers render_furnace(PainterlyScene &scene, const int bounce, i
   scene.integrator.set_emission_gain(1.0f);
   scene.integrator.set_ray_epsilon(1e-4f);
   scene.integrator.set_continue_after_emitter(true);
+  /* V1X-LIGHTPATHS: Cycles' Filter Glossy (1.0 is the default). A rough furnace takes it through
+   * its pdf (the blur of later bounces), so a case that pins the sampler's IOR sets it to 0. */
+  scene.integrator.set_filter_glossy(filter_glossy);
 
   PainterlyDeviceScene ds;
   scene.device_update(ds);
@@ -218,12 +224,15 @@ PainterlyRenderBuffers render_furnace(PainterlyScene &scene, const int bounce, i
 /* A white furnace of a glass cube: every path leaves the cube and reaches the background, so an
  * energy-conserving smooth glass gives 1 on every pixel. Inside the cube the paths meet total
  * internal reflections, which bounce = cycles must continue (SPEC §4, §6). */
-PainterlyRenderBuffers render_cube_furnace(const int bounce, const float roughness, int *passes)
+PainterlyRenderBuffers render_cube_furnace(const int bounce,
+                                           const float roughness,
+                                           int *passes,
+                                           const float filter_glossy = 1.0f)
 {
   PainterlyScene scene;
   const int glass = scene.add_node_material(scene.add_shader(node_glass(roughness)));
   add_furnace_cube(scene, glass);
-  return render_furnace(scene, bounce, passes);
+  return render_furnace(scene, bounce, passes, filter_glossy);
 }
 
 /* The same furnace with an analytic sphere (SPHERE_EXACT) instead of the cube. Its inside hits are
@@ -550,9 +559,11 @@ TEST_CASE("glass furnace, bounce = cycles: a rough glass cube's mean is pinned (
   // Rough glass is not energy-exact (single-scattering microfacets), and its value depends on the
   // IOR the sampler uses on a back face (the SVM's inverted 1/ior, V1X-BACKFACE). The mean is
   // pinned from this card's implementation: an independent reference is the Cycles sampler called
-  // in the cases above, and this case catches a change of the IOR the path hands it.
+  // in the cases above, and this case catches a change of the IOR the path hands it. Filter Glossy
+  // is 0 here, so the pin is of the sampler alone: the blur of the later bounces has its own
+  // checks (test_light_paths.cpp, tests/blender_it/test_cycles_light_paths.py).
   int passes = 0;
-  const PainterlyRenderBuffers buffers = render_cube_furnace(BOUNCE_CYCLES, 0.3f, &passes);
+  const PainterlyRenderBuffers buffers = render_cube_furnace(BOUNCE_CYCLES, 0.3f, &passes, 0.0f);
   REQUIRE(passes == TABLE_PASSES);
   double sum = 0.0;
   for (const double v : buffers.combined) {

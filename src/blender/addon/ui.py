@@ -173,6 +173,18 @@ class RENDER_PT_painterly_brush(PainterlyButtonsPanel, bpy.types.Panel):
         draw_property(layout, settings, "spiral_object")
 
 
+# V1X-LIGHTPATHS: the add-on writes these three core knobs from Cycles' Light Paths settings in
+# bounce = cycles (session.light_path_knobs), so the Path panel does not draw the copies. It draws
+# the Cycles properties they come from, below.
+HIDDEN_LIGHT_PATH_SOCKETS = ("filter_glossy", "caustics_reflective", "caustics_refractive")
+# The Cycles property of each hidden socket, with the label Cycles' Light Paths panel uses.
+CYCLES_LIGHT_PATH_PROPERTIES = (
+    ("blur_glossy", "Filter Glossy"),
+    ("caustics_reflective", "Reflective Caustics"),
+    ("caustics_refractive", "Refractive Caustics"),
+)
+
+
 class RENDER_PT_painterly_path(PainterlyButtonsPanel, bpy.types.Panel):
     """The path knobs: bounces, gains, epsilon and sidedness."""
 
@@ -183,7 +195,20 @@ class RENDER_PT_painterly_path(PainterlyButtonsPanel, bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
 
-        draw_socket_group(layout, context.scene.painterly, "Path")
+        settings = context.scene.painterly
+        for name in properties.SOCKET_GROUPS["Path"]:
+            if name not in HIDDEN_LIGHT_PATH_SOCKETS:
+                draw_property(layout, settings, name)
+        # Cycles' Light Paths values (scene.cycles): the settings Cycles shows in its own panel,
+        # which Painterly's engine hides. They act only in bounce = cycles, so they are greyed out
+        # otherwise, and in reference mode, which pins the defaults.
+        cycles = getattr(context.scene, "cycles", None)
+        if cycles is not None:
+            column = layout.column()
+            column.active = settings.bounce == "cycles" and not settings.reference_scene
+            for name, text in CYCLES_LIGHT_PATH_PROPERTIES:
+                if hasattr(cycles, name):
+                    column.prop(cycles, name, text=text)
 
 
 class RENDER_PT_painterly_lights(PainterlyButtonsPanel, bpy.types.Panel):

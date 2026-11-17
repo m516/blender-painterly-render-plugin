@@ -70,6 +70,14 @@ NODE_DEFINE(PainterlyIntegrator)
   /* SPEC §6, bounce = cycles: Cycles' transparent_max_bounces default (Blender
    * properties.py:784-789). */
   SOCKET_INT(transparent_max_depth, "Transparent Max Depth", 8);
+  /* SPEC §6, bounce = cycles: Blender's Filter Glossy default (properties.py, scene.cycles
+   * blur_glossy 1.0; the socket default is only the reflection default). The add-on writes it from
+   * scene.cycles in bounce = cycles (V1X-LIGHTPATHS). */
+  SOCKET_FLOAT(filter_glossy, "Filter Glossy", 1.0f);
+  /* SPEC §6, bounce = cycles: Cycles' Caustics toggles, true by default (scene/integrator.cpp:
+   * 119-120). The add-on writes them from scene.cycles in bounce = cycles. */
+  SOCKET_BOOLEAN(caustics_reflective, "Reflective Caustics", true);
+  SOCKET_BOOLEAN(caustics_refractive, "Refractive Caustics", true);
   /* Blender albedo semantics: albedos lie in 0…1, so the gain is 1.0. The reference uses 0.1 with
    * smallpaint `cl` colours of 0…12 (SPEC §4). */
   SOCKET_FLOAT(diffuse_gain, "Diffuse Gain", 1.0f);
@@ -260,6 +268,37 @@ const std::vector<PainterlySocketUIInfo> &painterly_integrator_ui_info()
        "Transparent bounces per path, counted apart from Max Depth in Cycles mode (SPEC §6). "
        "Cycles' default is 8. Smallpaint mode counts every bounce against Max Depth and ignores "
        "this",
+       "Path"},
+      {"filter_glossy",
+       0,
+       10,
+       std::nullopt,
+       std::nullopt,
+       "Filter Glossy",
+       "Cycles' Filter Glossy: after a blurry bounce, every later rough surface is made rougher, "
+       "so "
+       "caustics are blurred. 0 turns it off. Bounce = Cycles only; the add-on reads it from the "
+       "scene's Cycles Light Paths setting",
+       "Path"},
+      {"caustics_reflective",
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       "Reflective Caustics",
+       "Cycles' Reflective Caustics: off drops glossy reflections of paths that left a diffuse "
+       "surface. Bounce = Cycles only; the add-on reads it from the scene's Cycles Light Paths "
+       "setting",
+       "Path"},
+      {"caustics_refractive",
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       std::nullopt,
+       "Refractive Caustics",
+       "Cycles' Refractive Caustics: off drops refraction and glass of paths that left a diffuse "
+       "surface. Bounce = Cycles only; the add-on reads it from the scene's Cycles Light Paths "
+       "setting",
        "Path"},
       {"diffuse_gain",
        std::nullopt,
