@@ -40,6 +40,8 @@ Conventions:
 | steward-spec-6 | Opus applies S2-1 and S6-1 to S6-4 (SPEC §2 closure hash, §6 termination, selection, layering, lobe normal, path state, back faces, extras: D3, D5 to D8, D10, R1, R2, R3, R5) | cards | blocked | same file |
 | steward-spec-7 | Opus applies S7-1 and S7-2 (SPEC §7 camera clip and deferred film alpha: R8, D7) | cards | blocked | same file |
 | steward-spec-8 | Opus applies S8-1 (SPEC §8 `transparent_max_depth`: D5) | cards | blocked | same file |
+| steward-spec-6b | Opus applies S6-1b (SPEC §6 transparent termination on the next surface: D5, Cycles' rule) | cards | blocked | `docs/proposals/spec-transparent-termination.md` |
+| steward-spec-6c | Opus applies S6-1c (SPEC §6 `max_depth` ends a path as Cycles' `max_bounce` in `bounce = cycles`) | cards | blocked | `docs/proposals/spec-max-bounce.md` |
 | steward-binding | Opus applies binding revision 1 (`_painterly.pyi` and the `python.cpp` stubs: R10, R6, R8, Vector Curves) | cards | blocked | `docs/proposals/binding-revision-1.md` |
 | steward-binding-2 | Opus applies binding revision 2 (`_painterly.pyi` `add_mesh(tri_smooth=None)` and the `python.cpp` stub) | cards | blocked | `docs/proposals/binding-revision-2.md` |
 | lobenormal | R1: each lobe carries its closure's shading normal (both modes) | steward: SPEC §6 | blocked | `LOBENORMAL-lobe-shading-normal.md` |
@@ -59,6 +61,8 @@ Conventions:
 | transmission | D2: Cycles-sampled glass and refraction | glossy, steward: SPEC §4 | blocked | `CLOSURES-transmission.md` |
 | sheentoon | D4: Cycles-sampled sheen, velvet, toon, translucent, Oren-Nayar | glossy, steward: SPEC §4 | blocked | `CLOSURES-sheen-toon.md` |
 | transpdepth | D5: `transparent_max_depth` and the closure hash's vertex index | steward: SPEC §6, steward: SPEC §8 | blocked | `CLOSURES-transparent-depth.md` |
+| transpdepthc | D5: the transparent budget terminates on the next surface, as Cycles (replaces the -b rule) | steward: SPEC §6 transparent termination, transpdepthb | blocked | `CLOSURES-transparent-termination.md` |
+| maxbounce | `max_depth` ends a path as Cycles' `max_bounce` in `bounce = cycles` (last hit adds emission, passes transparent) | steward: SPEC §6 max bounce, transpdepthc | blocked | `CLOSURES-max-bounce.md` |
 | volumepass | D6: a volume-only material is a transparent boundary | steward: SPEC §6 | blocked | `CLOSURES-volume-passthrough.md` |
 | holdout | D7: Holdout renders black; EEVEE-only nodes dropped as Cycles drops them | steward: SPEC §6 | blocked | `CLOSURES-holdout.md` |
 | v2warn | D10, M2: hair, subsurface and volume closures warn once per material | steward: SPEC §6 | blocked | `CLOSURES-deferred-warnings.md` |

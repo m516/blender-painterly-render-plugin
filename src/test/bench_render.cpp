@@ -760,8 +760,8 @@ void run_profile(const std::string &name, const int size, const int passes)
   }
   const double overhead_ns = double(empty.ticks[PH_CAMERA]) / 1e6 * ns;
 
-  std::vector<PainterlyPathVertex> scratch(size_t(p.max_depth));
-  std::vector<PainterlyPathVertex> scratch_ref(size_t(p.max_depth));
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(p));
+  std::vector<PainterlyPathVertex> scratch_ref(painterly_scratch_vertices(p));
   ShaderData *sd = new ShaderData();
   PainterlySvmMaterial *svm = new PainterlySvmMaterial();
   Profile prof;
