@@ -319,11 +319,17 @@ says; Ray Length is the length of the segment that made the hit, measured from t
 ray, §7). Is Shadow Ray is always 0, because Painterly traces no shadow rays. Is Volume Scatter Ray and Ray Portal Depth
 are always 0.
 
-**Back faces (both modes).** The SVM sees Cycles' convention: on a triangle hit with `dot(Ng, wi) < 0`, `N` and `Ng`
-are negated and `SD_BACKFACING` is set (`kernel/geom/shader_data.h:116-121`). The lobes keep their convention: the
-bounce re-orients the lobe normal as "Triangles" says, and a glass lobe takes the authored IOR and normal (the
-collector undoes the SVM's back-face IOR inversion, `kernel/svm/closure.h:760`, `:816`). Analytic primitives keep
-smallpaint's normals and never set `SD_BACKFACING`.
+**Back faces (both modes).** The SVM sees Cycles' convention: on a hit with `dot(Ng, wi) < 0`, `N` and `Ng` are negated and
+`SD_BACKFACING` is set (`kernel/geom/shader_data.h:116-121`). A triangle's `Ng` is its geometric normal. An analytic
+primitive's `Ng` and `N` are its outward normal, so an analytic hit from inside (a ray inside a sphere) is a back face, as
+a triangle's is: the SVM sees `N` and `Ng` negated and `SD_BACKFACING` set, and a glass or refraction closure's IOR is
+inverted (`kernel/svm/closure.h:760`, `:816`). The lobes keep smallpaint's normals: the bounce re-orients the lobe normal as
+"Triangles" says, and a glass lobe takes the authored IOR and normal (the collector undoes the SVM's back-face IOR inversion).
+In `bounce = cycles` a closure of the cycles-sampled set is sampled with its closure's `N` exactly as the SVM left it
+(negated on a back face, and an authored Normal input unchanged), with no Painterly re-orientation, as Cycles' sampler reads it
+(`kernel/closure/bsdf.h:173-331`); a sample from the wrong side is rejected as Cycles rejects it. Cycles' Filter Glossy
+(`blur_glossy`, `kernel/integrator/surface_shader.h:189-213`) is not reproduced yet, so a statistical comparison against
+Cycles renders Cycles with `blur_glossy = 0`.
 
 **Triangles.** Triangle shading normals use interpolated corner normals, or the geometric normal. When the knob `two_sided` is true
 (the default; Blender surfaces are double-sided), the diffuse, mirror and transparent lobes use that normal flipped to face the
