@@ -131,3 +131,21 @@ figure. The per-hit profile (zeroing about 160 ns per node hit, reduced to about
 `nodes` than the wall-clock median shows; the difference is within this noise.
 
 Verification of this commit: see the commit message.
+
+### 2. Diffuse bounce: skip the normalization blend when alpha = 0 (`painterly_diffuse_bounce`)
+
+With the default `alpha` = 0 the blend d <- d * pow(|d|, -alpha) is d * 1, which is d bit for bit (pow(x, -0) = 1 for
+every x, C11 F.10.4.4; x * 1 = x for every double). The change skips the `pow` and `len` for alpha = 0
+(bounce.h, `p.alpha != 0.0`). The zero-length branch is unchanged for alpha > 0.
+
+Measured against section 1's tree (b841afc), 15 interleaved rounds, one render each per round, the load average 31 to 18:
+
+| scene | before median (min) | after median (min) | median change | hash |
+|---|---|---|---|---|
+| smallpaint | 0.4074 s (0.2765) | 0.3764 s (0.2425) | -8% median, -12% min | 6f1b4286a5a2501e, equal in all 30 runs |
+| nodes | 1.5168 s (1.2854) | 1.5467 s (1.2189) | +2% median, -5% min (noise) | 20badef65ed83d32, equal in all 30 runs |
+| cornell | 0.1529 s (0.1195) | 0.2221 s (0.1182) | +45% median, -1% min (noise) | e5afad9cba98d593, equal in all 30 runs |
+
+The smallpaint gain is consistent with the profile: about 16 diffuse bounces per path at roughly 30 ns each is about 8
+percent of its 6206 ns per path. The cornell median is dominated by contention (its min is unchanged, and the
+profile predicts about 4 percent); the change is not shown to help cornell. Spreads are 52 to 96 percent.
