@@ -21,7 +21,6 @@ import shutil
 import subprocess
 import sys
 import tomllib
-import zipfile
 from pathlib import Path
 from types import ModuleType
 
@@ -48,6 +47,7 @@ def _load_by_path(name: str, path: Path) -> ModuleType:
 repo_index = _load_by_path("repo_index", TOOL)
 release = _load_by_path("release", REPO_ROOT / "tools" / "release.py")
 build_extension = _load_by_path("build_extension", REPO_ROOT / "tools" / "build_extension.py")
+release_wheels = _load_by_path("release_wheels", Path(__file__).with_name("release_wheels.py"))
 fetch_blender = _load_by_path("fetch_blender", REPO_ROOT / "tools" / "fetch_blender.py")
 V = release.release_version(REPO_ROOT)
 ID = release.read_manifest(REPO_ROOT)["id"]
@@ -91,18 +91,17 @@ def embree_clone() -> Path:
 
 
 def write_synthetic_wheel(directory: Path, platform_name: str, version: str = V) -> Path:
-    """Write a synthetic abi3 wheel of one platform, T8.1's convention, and return its path.
+    """Write the synthetic wheel of one platform (`release_wheels.py`) and return its path.
 
-    At another version the name is `WHEELS`' with `-<V>-` replaced by `-<version>-`.
+    At another version the name is `WHEELS`' with `-<V>-` replaced by `-<version>-`. The linux-x64
+    wheel carries the built native module, as the release's does (`release.py` `_native_module`).
     """
-    directory.mkdir(parents=True, exist_ok=True)
     name = WHEELS[platform_name]
     if version != V:
         name = name.replace(f"-{V}-", f"-{version}-")
-    path = directory / name
-    with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr(f"painterly_core-{version}.dist-info/WHEEL", "Wheel-Version: 1.0\n")
-    return path
+    return release_wheels.write_synthetic_wheel(
+        directory / name, version, native=platform_name == "linux-x64"
+    )
 
 
 def ext(user: Path, *args: str, online: bool = False) -> subprocess.CompletedProcess:

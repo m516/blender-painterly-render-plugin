@@ -226,7 +226,9 @@ def test_make_extension_needs_no_demo_library_but_blender_it_does() -> None:
         return match.group(1).split()
 
     assert "demo-assets" not in prerequisites("extension")
-    assert "demo-assets" in prerequisites("blender-it")
+    # blender-it installs the zip with the library in it: blender-it-zip builds demo-assets first.
+    assert "demo-assets" in prerequisites("blender-it-zip")
+    assert "blender-it-zip" in prerequisites("blender-it")
 
 
 def test_stage_extension_refuses_two_wheels_of_one_platform(tmp_path: Path) -> None:

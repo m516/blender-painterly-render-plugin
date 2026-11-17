@@ -15,6 +15,7 @@ touches ``make extension``'s outputs: the test snapshots ``build/extension/zip_p
 """
 
 import hashlib
+import importlib.util
 import os
 import subprocess
 import sys
@@ -43,19 +44,23 @@ WINDOWS_TAGS = "win_amd64"
 STANDARD_TAG_SETS = (LINUX_TAGS, MACOS_TAGS, WINDOWS_TAGS)
 
 
-def _load_release_tool():
-    """`tools/release.py`, imported by path: `tools/` is not a package."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("release", RELEASE_TOOL)
-    assert spec is not None and spec.loader is not None, f"no module spec for {RELEASE_TOOL}"
+def _load_by_path(name: str, path: Path):
+    """Import a module by file path: `tools/` and this folder are not packages."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None, f"no module spec for {path}"
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
+def _load_release_tool():
+    """`tools/release.py`, imported by path."""
+    return _load_by_path("release", RELEASE_TOOL)
+
+
 release = _load_release_tool()
+release_wheels = _load_by_path("release_wheels", Path(__file__).with_name("release_wheels.py"))
 VERSION = release.release_version(REPO_ROOT)
 EMBREE_COMMIT = release.embree_commit(REPO_ROOT)
 EXTENSION_ID = release.read_manifest(REPO_ROOT)["id"]
@@ -92,43 +97,12 @@ def _require_blender() -> Path:
     return blender
 
 
-def _require_native_module() -> Path:
-    """The built ``_painterly`` module of ``PAINTERLY_BUILD_DIR`` (the Makefile exports it).
-
-    The demo library is built by Blender from the linux-x64 wheel's native module
-    (``tools/release.py`` ``_native_module``), so the synthetic linux-x64 wheel carries the real
-    one.
-    """
-    build = Path(os.environ.get("PAINTERLY_BUILD_DIR") or REPO_ROOT / "build" / "dev")
-    modules = [p for p in (build / "src" / "blender").glob("_painterly*") if p.is_file()]
-    if not modules:
-        pytest.fail(f"no _painterly module under {build}; run `make build`")
-    return modules[0]
-
-
 def write_synthetic_wheel(directory: Path, platform_tags: str) -> Path:
-    """Write a synthetic wheel for one platform tag set and return its path.
-
-    Blender's build never opens a wheel, so a zip with the one ``WHEEL`` member is packed exactly
-    like a real wheel. The linux-x64 wheel also carries the built native module, which the demo
-    library's build imports.
-    """
-    directory.mkdir(parents=True, exist_ok=True)
+    """Write the synthetic wheel of one platform tag set, from `release_wheels.py`."""
     name = f"painterly_core-{VERSION}-{PYTHON_TAG}-abi3-{platform_tags}.whl"
-    path = directory / name
-    info = f"painterly_core-{VERSION}.dist-info"
-    members = {f"{info}/WHEEL": b"Wheel-Version: 1.0\n"}
-    if platform_tags == LINUX_TAGS:
-        native = _require_native_module()
-        members[native.name] = native.read_bytes()
-    # Blender extracts a wheel only when its dist-info holds a RECORD (wheel_manager.py).
-    members[f"{info}/RECORD"] = b"".join(f"{member},,\n".encode() for member in members) + (
-        f"{info}/RECORD,,\n".encode()
+    return release_wheels.write_synthetic_wheel(
+        directory / name, VERSION, native=platform_tags == LINUX_TAGS
     )
-    with zipfile.ZipFile(path, "w") as archive:
-        for member, data in members.items():
-            archive.writestr(member, data)
-    return path
 
 
 def standard_wheels(directory: Path) -> list[Path]:

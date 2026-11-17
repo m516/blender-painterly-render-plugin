@@ -29,7 +29,7 @@ define PAINTERLY_STAGE_READONLY_SOURCES
 set -e; set --; for a in $(CMAKE_ARGS); do case "$$a" in -DFETCHCONTENT_SOURCE_DIR_*=*) n=$${a#-DFETCHCONTENT_SOURCE_DIR_}; n=$${n%%=*}; d=$${a#*=}; if [ -d "$$d" ] && [ ! -w "$$d" ]; then s="$(1)/_deps-src/$$n"; if [ ! -e "$$s" ]; then mkdir -p "$$(dirname "$$s")"; cp -a "$$d" "$$s"; chmod -R u+w "$$s"; fi; a="-DFETCHCONTENT_SOURCE_DIR_$$n=$$s"; fi;; esac; set -- "$$@" "$$a"; done
 endef
 
-.PHONY: bench env env-blender blender build demo-assets oracle wheel extension reference-blend blender-it test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
+.PHONY: bench env env-blender blender build demo-assets oracle wheel extension reference-blend blender-it blender-it-zip test-cpp test-py test test-slow test-blender lint format audit vendor-check check clean
 
 # `uv sync` is exact by default and removes every package outside the groups it is given, so `make env` would uninstall the blender group's bpy that `make env-blender` installed; `--inexact` is uv's "Do not remove extraneous packages present in the environment" (`uv sync --help`).
 env:
@@ -114,11 +114,17 @@ reference-blend: build
 	@test -x $(BLENDER) || $(MAKE) blender
 	$(BLENDER) -b --factory-startup --python-exit-code 1 --python tools/make_reference_scene.py -- $(BUILD_DIR) build/scenes/smallpaint_reference.blend
 
+# The zip that blender-it installs carries the demo library. demo-assets is an explicit prerequisite of this
+# target, so it finishes before the zip is packed under `make -j` too, and the recipe runs `extension` as a
+# sub-make; `extension` alone keeps no Blender requirement, so `make extension` packs no assets (EXACT-10).
+blender-it-zip: demo-assets
+	$(MAKE) extension
+
 # The end-to-end integration test of T4.4: install the zip into an isolated Blender profile, render the reference
 # scene through the installed extension, and compare with the oracle bit for bit. `build` provides the
 # smallpaint_oracle that the test runs. Without a zip (no wheel can be built) the test skips, so this target is green.
 # T5.4's parity test (tests/blender_it/test_reference_blend.py) needs the .blend, so reference-blend comes first.
-blender-it: extension demo-assets build reference-blend
+blender-it: blender-it-zip build reference-blend
 	$(VENV)/bin/python -m pytest tests/blender_it -m slow -q
 
 lint:
