@@ -15,7 +15,8 @@ three (V1X-N13: Noise, White Noise and Voronoi), batch 14's five (N14: Gradient,
 Magic and Wave), batch 15's two (N15: Geometry and Environment Texture), batch 16's nine (N16:
 Clamp, Invert, Gamma, Bright/Contrast, Hue/Saturation, Separate and Combine Color, Separate and
 Combine XYZ), batch 17's four (V1X-N17: RGB to BW, Vector Rotate, Wavelength and Blackbody) and
-batch 20's two (V1X-N20: Attribute and UV Map). A node outside them has no row and
+batch 20's two (V1X-N20: Attribute and UV Map) and batch 18's four (V1X-N18: Fresnel, Layer Weight,
+Object Info and Camera Data). A node outside them has no row and
 :func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are not rows: their Cycles class depends on the node's ``data_type`` (and Mix's
@@ -699,6 +700,31 @@ UNPROVIDED_OUTPUTS: Final[Mapping[tuple[str, str], str]] = {
         "ATTR_STD_RANDOM_PER_ISLAND is not in the object's attribute map: sync pushes only "
         "ATTR_STD_GENERATED and ATTR_STD_UV (src/painterly/scene/device_scene.cpp:296-312)"
     ),
+    ("ShaderNodeObjectInfo", "Color"): (
+        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
+        "it reads zero"
+    ),
+    ("ShaderNodeObjectInfo", "Alpha"): (
+        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
+        "it reads zero"
+    ),
+    ("ShaderNodeObjectInfo", "Object Index"): (
+        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
+        "it reads zero"
+    ),
+    ("ShaderNodeObjectInfo", "Material Index"): (
+        "the core's shaders carry no pass index (Scene.add_shader); it reads zero"
+    ),
+    ("ShaderNodeObjectInfo", "Random"): (
+        "the core's objects carry no colour, pass index or random id (Scene.add_object); "
+        "it reads zero"
+    ),
+    ("ShaderNodeCameraData", "View Vector"): (
+        "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
+    ),
+    ("ShaderNodeCameraData", "View Z Depth"): (
+        "the core's camera space has the opposite z to Cycles' (blender/camera.cpp:393)"
+    ),
 }
 
 # The prefix Cycles gives an Attribute node's name for each ``attribute_type``
@@ -1045,6 +1071,18 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeUVMap": NodeRow(
         "uvmap", ("from dupli",), ("UV",), _uv_map_parameters, _uv_map_hidden_inputs
     ),
+    # FresnelNode.inc:3-13. `Normal` is LINK_NORMAL | OSL_INTERNAL: unlinked, the SVM reads sd->N
+    # (fresnel.h, stack_load_float3_default). Blender lists IOR first; the row keeps Cycles' order.
+    # Blender's output identifier is `Fac` (its name is "Factor").
+    "ShaderNodeFresnel": NodeRow("fresnel", ("Normal", "IOR"), ("Fac",)),
+    # LayerWeightNode.inc:3-14. Both outputs; each compiles one NODE_LAYER_WEIGHT only when linked
+    # (LayerWeightNode.compile-SVMCompiler.inc).
+    "ShaderNodeLayerWeight": NodeRow("layer_weight", ("Normal", "Blend"), ("Fresnel", "Facing")),
+    # ObjectInfoNode.inc:3-13 has six outputs; the row names only Location, the one Painterly
+    # provides (UNPROVIDED_OUTPUTS below has the other five and why).
+    "ShaderNodeObjectInfo": NodeRow("object_info", (), ("Location",)),
+    # CameraNode.inc:3-9 has three outputs; the row names only View Distance (UNPROVIDED_OUTPUTS).
+    "ShaderNodeCameraData": NodeRow("camera_info", (), ("View Distance",)),
 }
 
 

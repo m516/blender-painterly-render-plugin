@@ -47,6 +47,10 @@ includes = [
   "kernel/svm/blackbody.h",
   "kernel/svm/vector_rotate.h",
   "kernel/svm/wavelength.h",
+  # V1X-N18: the Fresnel and Layer Weight evaluators, and Camera Data's (kernel/svm/svm.h:36-80). Object Info's
+  # svm_node_object_info is in kernel/svm/geometry.h, already above.
+  "kernel/svm/camera.h",
+  "kernel/svm/fresnel.h",
 ]
 cases = [
   "NODE_END",
@@ -125,6 +129,11 @@ cases = [
   "NODE_VECTOR_ROTATE",
   "NODE_WAVELENGTH",
   "NODE_BLACKBODY",
+  # V1X-N18: Fresnel, Layer Weight, Object Info and Camera Data (scene/shader_nodes.cpp:4660-4721, 6338-6431).
+  "NODE_FRESNEL",
+  "NODE_LAYER_WEIGHT",
+  "NODE_OBJECT_INFO",
+  "NODE_CAMERA",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).

@@ -354,6 +354,18 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "attribute_uv": _batch_builder("golden_batch_20_scenes.py", "attribute_uv_scene"),
     "attribute_generated": _batch_builder("golden_batch_20_scenes.py", "attribute_generated_scene"),
     "attribute_fac": _batch_builder("golden_batch_20_scenes.py", "attribute_fac_scene"),
+    # Batch 18 (V1X-N18): golden_batch_18_scenes.py, loaded by path when its scene is called.
+    "fresnel": _batch_builder("golden_batch_18_scenes.py", "fresnel_scene"),
+    "layer_weight_fresnel": _batch_builder(
+        "golden_batch_18_scenes.py", "layer_weight_fresnel_scene"
+    ),
+    "layer_weight_facing": _batch_builder("golden_batch_18_scenes.py", "layer_weight_facing_scene"),
+    "object_info_location": _batch_builder(
+        "golden_batch_18_scenes.py", "object_info_location_scene"
+    ),
+    "camera_view_distance": _batch_builder(
+        "golden_batch_18_scenes.py", "camera_view_distance_scene"
+    ),
 }
 # V1X-COLOUR: one scene per (image colour space, working space) of golden_colour_scenes.py, whose
 # module imports bpy only in its builder, so its table loads here without a cycle.
