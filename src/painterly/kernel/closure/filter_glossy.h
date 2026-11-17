@@ -17,7 +17,11 @@
 #include <limits>
 
 #include "kernel/closure/bsdf.h"
+#include "kernel/closure/bsdf_ashikhmin_shirley.h"
+#include "kernel/closure/bsdf_ashikhmin_velvet.h"
 #include "kernel/closure/bsdf_microfacet.h"
+#include "kernel/closure/bsdf_ray_portal.h"
+#include "kernel/closure/bsdf_toon.h"
 
 #include "painterly/kernel/globals.h"
 #include "painterly/util/math_double3.h"
@@ -71,8 +75,9 @@ ccl_device_inline void painterly_filter_glossy(ccl_private ShaderData *sd,
  * object terms do not change the pdf in Painterly: its objects carry no shadow terminator (the
  * offset is 0, so no shift applies), and bump_shadowing_term only scales the eval, never the pdf,
  * except when it is 0 (the closure then has no eval). A closure type the switch lacks (hair,
- * velvet, toon, ...) gets the Lambert pdf of its normal, the pdf of the diffuse bounce Painterly
- * draws: an approximation, recorded in SPEC §6. */
+ * hair, the two closures of the hair card, v2) gets the Lambert pdf of its normal, the pdf of the
+ * diffuse bounce Painterly draws: an approximation, recorded in SPEC §6. Hair is not in the
+ * cycles-sampled set and is not blurred (bsdf_blur, bsdf.h:666-697). */
 ccl_device float painterly_closure_pdf(KernelGlobals kg,
                                        const ccl_private ShaderData *sd,
                                        const ccl_private ShaderClosure *sc,
@@ -97,6 +102,18 @@ ccl_device float painterly_closure_pdf(KernelGlobals kg,
       break;
     case CLOSURE_BSDF_SHEEN_ID:
       bsdf_sheen_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_ASHIKHMIN_VELVET_ID:
+      bsdf_ashikhmin_velvet_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_DIFFUSE_TOON_ID:
+      bsdf_diffuse_toon_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_GLOSSY_TOON_ID:
+      bsdf_glossy_toon_eval(sc, sd->wi, wo, &pdf);
+      break;
+    case CLOSURE_BSDF_RAY_PORTAL_ID:
+      bsdf_ray_portal_eval(sc, sd->wi, wo, &pdf);
       break;
     case CLOSURE_BSDF_MICROFACET_GGX_ID:
     case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:

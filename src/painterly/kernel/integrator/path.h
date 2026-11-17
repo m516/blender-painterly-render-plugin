@@ -113,6 +113,14 @@ ccl_device_inline void painterly_bounce_differentials(
   ray->dP = hit_dP;
 }
 
+/* The state a path ends with (V1X-LIGHTPATHS; a test seam, the path's own values): min_ray_pdf
+ * (FLT_MAX until a non-transparent bounce) and the direction differential dD of the last ray. A
+ * caller that does not need them passes nullptr. */
+struct PainterlyPathProbe {
+  float min_ray_pdf;
+  float dD;
+};
+
 /* One painterly path for pixel (row, col) of `pass`, continuing the sequence counter *K (SPEC §2,
  * §6). scratch holds at least painterly_scratch_vertices(p) vertices. In bounce = cycles the
  * non-transparent vertices, the one VERTEX_END included, number at most max_depth + 1: at most
@@ -122,8 +130,13 @@ ccl_device_inline void painterly_bounce_differentials(
  * hits"). In bounce = smallpaint the loop breaks at depth >= max_depth before every intersection,
  * so it records at most max_depth non-transparent ones. Returns the radiance and the number of K
  * draws consumed, which equals the number of VERTEX_DIFFUSE vertices recorded. */
-ccl_device PainterlyPathResult painterly_trace_pixel(
-    PainterlyGlobals kg, int row, int col, int pass, uint64_t *K, PainterlyPathVertex *scratch)
+ccl_device PainterlyPathResult painterly_trace_pixel(PainterlyGlobals kg,
+                                                     int row,
+                                                     int col,
+                                                     int pass,
+                                                     uint64_t *K,
+                                                     PainterlyPathVertex *scratch,
+                                                     PainterlyPathProbe *probe = nullptr)
 {
   const KernelPainterlyIntegrator &p = kg->data->integrator;
   /* V1X-LIGHTPATHS: the widening scale of this scene, min(1, Filter Glossy) (Cycles'
@@ -413,6 +426,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
                                               &sampled_pdf))
           {
             sampled_by_cycles = true;
+            /* Cycles widens the sampled bounce's dD with the sampled closure's roughness squared,
+             * as after every sampled bounce (kernel/integrator/shade_surface.h:585-591): the
+             * glossy branch does the same. lobe_roughness_squared is bsdf_get_specular_roughness_
+             * squared(sc) for this lobe (collect.h). The dP moves to the hit. */
+            painterly_bounce_differentials(&ray, hit_dP, lobe_roughness_squared, widen_scale);
             scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
             /* The path state of the sampled ray (SPEC §6, "Path state"): a refraction is a
              * transmission, a reflection a mirror-type (singular or glossy) bounce, as Cycles'
@@ -506,6 +524,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
     else {
       depth++;
     }
+  }
+
+  if (probe != nullptr) {
+    probe->min_ray_pdf = path.min_ray_pdf;
+    probe->dD = ray.dD;
   }
 
   /* Backward evaluation (SPEC §6), last vertex first. Each operation matches smallpaint's order:
