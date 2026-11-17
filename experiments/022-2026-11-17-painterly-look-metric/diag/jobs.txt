@@ -1,0 +1,28 @@
+cornell C0 cycles row
+cornell S0 smallpaint row
+cornell A1_var_perdim cycles row PP_STRIDE=var
+cornell A2_var_none cycles row PP_STRIDE=var PP_SHIFT=none
+cornell A3_fixed_none cycles row PP_SHIFT=none
+cornell B1_fixed_shared cycles row PP_SHIFT=shared
+cornell B2_fixed_none_b3 cycles row PP_SHIFT=none PP_U2=b3
+cornell B3_fixed_none_hash cycles row PP_SHIFT=none PP_U2=hash
+cornell B4_fixed_perdim_b3 cycles row PP_U2=b3
+cornell B5_var_none_b3 cycles row PP_STRIDE=var PP_SHIFT=none PP_U2=b3
+cornell B6_var_none_hash cycles row PP_STRIDE=var PP_SHIFT=none PP_U2=hash
+cornell B7_var_shared cycles row PP_STRIDE=var PP_SHIFT=shared
+cornell F1_fixed_perdim_Foff cycles row PP_FRAME=off
+cornell F2_var_none_Foff cycles row PP_STRIDE=var PP_SHIFT=none PP_FRAME=off
+cornell F3_S0_smallpaint_K0zero smallpaint row PP_K0=zero
+cornell K1_fixed_perdim_image cycles image
+cornell K2_fixed_perdim_lane cycles lane
+cornell K3_fixed_perdim_K0zero cycles row PP_K0=zero
+cornell K4_var_none_K0zero cycles row PP_STRIDE=var PP_SHIFT=none PP_K0=zero
+cornell K5_var_none_image cycles image PP_STRIDE=var PP_SHIFT=none
+cornell K6_var_none_lane cycles lane PP_STRIDE=var PP_SHIFT=none
+cornell H_hash cycles row PP_SHIFT=hash
+glossy C0 cycles row
+glossy S0 smallpaint row
+glossy A1_var_perdim cycles row PP_STRIDE=var
+glossy A2_var_none cycles row PP_STRIDE=var PP_SHIFT=none
+glossy A3_fixed_none cycles row PP_SHIFT=none
+glossy H_hash cycles row PP_SHIFT=hash

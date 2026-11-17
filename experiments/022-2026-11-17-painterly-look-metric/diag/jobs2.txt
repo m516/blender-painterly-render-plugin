@@ -1,0 +1,6 @@
+cornell D16_fixed_perdim cycles row PP_MAXDEPTH=16
+cornell D19_fixed_perdim cycles row PP_MAXDEPTH=19
+cornell D21_fixed_perdim cycles row PP_MAXDEPTH=21
+cornell D32_fixed_perdim cycles row PP_MAXDEPTH=32
+cornell D20_fixed_perdim_b3_Foff cycles row PP_U2=b3 PP_FRAME=off
+cornell D20_var_perdim_b3 cycles row PP_STRIDE=var PP_U2=b3
