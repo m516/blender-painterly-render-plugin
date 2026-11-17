@@ -158,6 +158,11 @@ target_sources(painterly_tests PRIVATE test_shader_api.cpp)
 # fills for it, and the Texture Coordinate node evaluated on it (cycles_svm, cycles_scene).
 target_sources(painterly_tests PRIVATE test_svm_shader_data.cpp test_svm_tex_coord_hits.cpp)
 
+# V1X-BACKFACE: the SVM's back-face convention (SPEC §6 "Back faces"): the setup's flag and negated normals, Fresnel on a
+# back face, and the glass lobe's authored IOR (cycles_svm, cycles_scene).
+target_sources(painterly_tests PRIVATE test_backface.cpp)
+target_link_libraries(painterly_tests PRIVATE cycles_svm cycles_scene)
+
 # M8-FIX-CAMZ: the Cycles camera of the Texture Coordinate node (its z sign and Window), device_update_cycles.
 target_sources(painterly_tests PRIVATE test_camera_cycles.cpp)
 

@@ -102,11 +102,18 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
     sd->object_flag = cycles->object_flag.fetch(sd->object);
     sd->u = isect.u;
     sd->v = isect.v;
-    /* The authored normal, unflipped: SD_BACKFACING stays clear, so the glass lobe sees the IOR
-     * Cycles inverts on back faces (collect.h:17-23, SPEC §6). */
+    /* The SVM sees Cycles' back-face convention (SPEC §6, "Back faces"): N is the authored shading
+     * normal, unflipped, and Ng the geometric normal (BVH, world space). Cycles tests the
+     * geometric normal against wi and then negates both (kernel/geom/shader_data.h:116-121). A
+     * smooth mesh's shading normal can disagree with Ng near a silhouette, so Ng is not N here. */
     const double3 N = painterly_triangle_shading_normal(kg, isect, ray, false);
     sd->N = make_float3(N);
-    sd->Ng = make_float3(N);
+    sd->Ng = make_float3(normalize(isect.Ng));
+    if (dot(sd->Ng, sd->wi) < 0.0f) {
+      sd->flag |= SD_BACKFACING;
+      sd->Ng = -sd->Ng;
+      sd->N = -sd->N;
+    }
   }
   else {
     /* Decision 6: an analytic sphere or plane has no Cycles object or primitive. */
