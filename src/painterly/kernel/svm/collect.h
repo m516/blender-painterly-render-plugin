@@ -28,6 +28,7 @@
 #include "kernel/types.h"
 
 #include "painterly/kernel/types.h"
+#include "painterly/util/math_double3.h"
 
 CCL_NAMESPACE_BEGIN
 
@@ -151,6 +152,118 @@ ccl_device_inline double3 painterly_svm_lobe_weight(const Spectrum weight, const
                       double(weight.z) * double(color.z));
 }
 
+/* Exact component equality of two float3 values (no tolerance: the collector compares what the
+ * SVM stored). */
+ccl_device_inline bool painterly_svm_same_float3(const float3 a, const float3 b)
+{
+  return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+/* Cycles' ensure_valid_specular_reflection (kernel/closure/bsdf_util.h:322-395), copied line for
+ * line without its kernel_assert(Iz >= 0). The SVM applies that correction to a glass closure
+ * inside a sphere, where wi points into the surface (Iz < 0) and SD_BACKFACING is clear, so the
+ * candidate below must reproduce the SVM's value there, and the assertion cannot be called. */
+ccl_device float3 painterly_svm_ensure_valid_reflection(const float3 Ng, const float3 I, float3 N)
+{
+  const float3 R = 2 * dot(N, I) * N - I;
+
+  const float Iz = dot(I, Ng);
+
+  /* Reflection rays may always be at least as shallow as the incoming ray. */
+  const float threshold = min(0.9f * Iz, 0.01f);
+  if (dot(Ng, R) >= threshold) {
+    return N;
+  }
+
+  /* Form coordinate system with Ng as the Z axis and N inside the X-Z-plane.
+   * The X axis is found by normalizing the component of N that's orthogonal to Ng.
+   * The Y axis isn't actually needed.
+   */
+  const float3 X = safe_normalize_fallback(N - dot(N, Ng) * Ng, N);
+
+  /* Calculate N.z and N.x in the local coordinate system.
+   *
+   * The goal of this computation is to find a N' that is rotated towards Ng just enough
+   * to lift R' above the threshold (here called t), therefore dot(R', Ng) = t.
+   *
+   * According to the standard reflection equation,
+   * this means that we want dot(2*dot(N', I)*N' - I, Ng) = t.
+   *
+   * Since the Z axis of our local coordinate system is Ng, dot(x, Ng) is just x.z, so we get
+   * 2*dot(N', I)*N'.z - I.z = t.
+   *
+   * The rotation is simple to express in the coordinate system we formed -
+   * since N lies in the X-Z-plane, we know that N' will also lie in the X-Z-plane,
+   * so N'.y = 0 and therefore dot(N', I) = N'.x*I.x + N'.z*I.z .
+   *
+   * Furthermore, we want N' to be normalized, so N'.x = sqrt(1 - N'.z^2).
+   *
+   * With these simplifications, we get the equation
+   * 2*(sqrt(1 - N'.z^2)*I.x + N'.z*I.z)*N'.z - I.z = t,
+   * or
+   * 2*sqrt(1 - N'.z^2)*I.x*N'.z = t + I.z * (1 - 2*N'.z^2),
+   * after rearranging terms.
+   * Raise both sides to the power of two and substitute terms with
+   * a = I.x^2 + I.z^2,
+   * b = 2*(a + Iz*t),
+   * c = (Iz + t)^2,
+   * we obtain
+   * 4*a*N'.z^4 - 2*b*N'.z^2 + c = 0.
+   *
+   * The only unknown here is N'.z, so we can solve for that.
+   *
+   * The equation has four solutions in general, two can immediately be discarded because they're
+   * negative so N' would lie in the lower hemisphere; one solves
+   * 2*sqrt(1 - N'.z^2)*I.x*N'.z = -(t + I.z * (1 - 2*N'.z^2))
+   * instead of the original equation (before squaring both sides).
+   * Therefore only one root is valid.
+   */
+
+  const float Ix = dot(I, X);
+
+  const float a = sqr(Ix) + sqr(Iz);
+  const float b = 2.0f * (a + Iz * threshold);
+  const float c = sqr(threshold + Iz);
+
+  /* In order that the root formula solves 2*sqrt(1 - N'.z^2)*I.x*N'.z = t + I.z - 2*I.z*N'.z^2,
+   * Ix and (t + I.z * (1 - 2*N'.z^2)) must have the same sign (the rest terms are non-negative by
+   * definition). */
+  const float Nz2 = (Ix < 0) ? 0.25f * (b + safe_sqrtf(sqr(b) - 4.0f * a * c)) / a :
+                               0.25f * (b - safe_sqrtf(sqr(b) - 4.0f * a * c)) / a;
+
+  const float Nx = safe_sqrtf(1.0f - Nz2);
+  const float Nz = safe_sqrtf(Nz2);
+
+  return Nx * X + Nz * Ng;
+}
+
+/* Cycles' maybe_ensure_valid_specular_reflection (bsdf_util.h:399-409): the correction the SVM
+ * applies to a specular closure whose N it was given. */
+ccl_device_inline float3 painterly_svm_correct_normal(ccl_private ShaderData *sd, const float3 N)
+{
+  if ((sd->flag & SD_USE_BUMP_MAP_CORRECTION) == 0) {
+    return N;
+  }
+  if ((sd->type & PRIMITIVE_CURVE) || isequal(sd->Ng, N)) {
+    return N;
+  }
+  return painterly_svm_ensure_valid_reflection(sd->Ng, sd->wi, N);
+}
+
+/* SPEC §6, "Lobe normal": does the closure normal `N` of `sd` equal the hit's shading normal, i.e.
+ * is it what the SVM writes when no node changed N? The SVM's default input is sd->N, normalised
+ * with safe_normalize_fallback (kernel/svm/closure.h), and a specular closure then takes the
+ * valid-reflection correction, which the SVM applies whenever SD_USE_BUMP_MAP_CORRECTION is set
+ * (the default, scene/shader.cpp). The painterly constant path has no such correction and bounces
+ * about the hit normal, so a closure N that is one of these values carries no node's normal. */
+ccl_device_inline bool painterly_svm_is_default_normal(ccl_private ShaderData *sd, const float3 N)
+{
+  const float3 plain = safe_normalize_fallback(sd->N, sd->N);
+  return painterly_svm_same_float3(N, sd->N) || painterly_svm_same_float3(N, plain) ||
+         painterly_svm_same_float3(N, painterly_svm_correct_normal(sd, sd->N)) ||
+         painterly_svm_same_float3(N, painterly_svm_correct_normal(sd, plain));
+}
+
 /* Maps the closures of `sd` to `material` (see the policy above):
  * - each closure in sd->closure[0, num_closure), in order. CLOSURE_NONE_ID slots are skipped:
  *   Cycles leaves them when a setup moves the weight elsewhere or gives up
@@ -162,7 +275,7 @@ ccl_device_inline double3 painterly_svm_lobe_weight(const Spectrum weight, const
  * - if no closure gives a lobe, one LOBE_DIFFUSE lobe of weight 0: smallpaint's light is a
  *   diffuse sphere with cl = 0 whose path keeps bouncing (SPEC §6, "Emitters are surfaces"), and
  *   a painterly material has at least one lobe (KernelPainterlyMaterial::num_lobes). */
-ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict sd,
+ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
                                       ccl_private PainterlySvmMaterial *ccl_restrict material)
 {
   material->num_lobes = 0;
@@ -188,6 +301,10 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
     ccl_private KernelPainterlyLobe *lobe = &material->lobes[material->num_lobes++];
     lobe->kind = kind;
     lobe->ior = 0.0;
+    /* The closure's own N (SPEC §6, "Lobe normal"). A zero normal means the hit's shading normal
+     * (the constant path's N): a closure whose N the SVM left at its default carries none. */
+    lobe->normal = painterly_svm_is_default_normal(sd, sc->N) ? make_double3(0.0) :
+                                                                make_double3(sc->N);
     if (kind == LOBE_GLASS) {
       const ccl_private MicrofacetBsdf *bsdf = (const ccl_private MicrofacetBsdf *)sc;
       lobe->weight = painterly_svm_lobe_weight(sc->weight, painterly_svm_transmission_color(bsdf));
@@ -206,6 +323,7 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
     material->lobes[0].kind = LOBE_DIFFUSE;
     material->lobes[0].weight = make_double3(0.0);
     material->lobes[0].ior = 0.0;
+    material->lobes[0].normal = make_double3(0.0);
     material->num_lobes = 1;
   }
 }
