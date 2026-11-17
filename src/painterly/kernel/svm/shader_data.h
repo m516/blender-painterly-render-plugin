@@ -135,6 +135,14 @@ ccl_device void painterly_svm_shader_setup(PainterlyGlobals kg,
     const double3 N = painterly_analytic_normal(kg->analytic[isect.index], P);
     sd->N = make_float3(N);
     sd->Ng = make_float3(N);
+    /* Cycles' valid-reflection correction (bsdf_util.h:399-409) asserts dot(wi, Ng) >= 0
+     * (bsdf_util.h:327) and lifts a specular N towards Ng. An analytic primitive keeps its outward
+     * normal (SPEC §6, "Back faces"), so on an inside hit Ng faces away from wi and the correction
+     * cannot be defined: the SVM skips it (SD_USE_BUMP_MAP_CORRECTION) and the closures keep the N
+     * they were given. A triangle never gets here, because its Ng is flipped above. */
+    if (dot(sd->Ng, sd->wi) < 0.0f) {
+      sd->flag &= ~SD_USE_BUMP_MAP_CORRECTION;
+    }
   }
 }
 
