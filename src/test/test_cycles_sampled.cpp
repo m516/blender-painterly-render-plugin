@@ -193,9 +193,14 @@ TEST_CASE("cycles-sampled set: the glossy closures of the set and no other closu
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_ID));
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_BECKMANN_ID));
   CHECK(painterly_cycles_sampled(CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID));
-  // Outside the set: the diffuse family, glass, velvet and glossy toon keep their own cards.
+  // The glass and refraction closures are in the set from V1X-TRANSMISSION
+  // (test_cycles_glass.cpp).
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID));
+  CHECK(painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID));
+  // Outside the set: the diffuse family, velvet and glossy toon keep their own cards.
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_DIFFUSE_ID));
-  CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID));
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_ASHIKHMIN_VELVET_ID));
   CHECK(!painterly_cycles_sampled(CLOSURE_BSDF_GLOSSY_TOON_ID));
 }
@@ -290,8 +295,10 @@ TEST_CASE("cycles-sampled bounce: the vendored sampler with the cycles-mode draw
             ray.o = make_double3(0.0);
             ray.d = make_double3(0.0);
             double3 color = make_double3(0.0);
+            int got_label = LABEL_NONE;
             const bool ok = painterly_cycles_sampled_bounce(
-                e.globals.get(), p, &e.sd, sc, p_k, base, pass, depth, &ray, &color);
+                e.globals.get(), p, &e.sd, sc, p_k, base, pass, depth, &ray, &color, &got_label);
+            CHECK(got_label == label);
             const bool want_ok = label != LABEL_NONE && pdf != 0.0f &&
                                  (eval.x != 0.0f || eval.y != 0.0f || eval.z != 0.0f);
             CHECK(ok == want_ok);

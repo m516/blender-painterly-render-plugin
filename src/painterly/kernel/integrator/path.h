@@ -237,6 +237,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       }
     }
     bool path_ends = false;
+    /* The lobe kind that the path state sees (SPEC §6, "Path state"): the lobe's own, unless a
+     * cycles-sampled glass lobe reflects. */
+    int path_kind = lobe.kind;
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {
         /* Spiral diffuse (SPEC §4). This is the only vertex that draws from K. */
@@ -267,8 +270,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
           const uint64_t base = painterly_bounce_base(
               p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
           double3 color;
+          int label = LABEL_NONE;
           if (painterly_cycles_sampled_bounce(
-                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color))
+                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color, &label))
           {
             scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
           }
@@ -285,6 +289,42 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         break;
       }
       case LOBE_GLASS: {
+        /* bounce = cycles: a node glass or refraction closure of the cycles-sampled set (SPEC §4,
+         * "Cycles-sampled lobes") on a triangle is sampled by Cycles' own sampler on sd, with the
+         * cycles-mode draw. The sampler reads the closure's IOR as the SVM stored it, inverted on
+         * a back face (kernel/svm/closure.h:760, :816), so lobe.ior is not used. Refraction and
+         * reflection (a total internal reflection included) both continue the path, as Cycles'
+         * sampler gives them. K is not advanced. An analytic primitive keeps
+         * painterly_glass_bounce: it keeps smallpaint's outward normals and never sets
+         * SD_BACKFACING (SPEC §6, "Back faces"), so Cycles' sampler would reject every inside hit
+         * (cos_NI <= 0, the path ends: the 0 minimum of the analytic furnace in V1X-TRANSMISSION's
+         * report). Every other glass lobe keeps painterly_glass_bounce. */
+        const bool cycles_sampled = triangle && p.bounce == BOUNCE_CYCLES &&
+                                    hit.closures != nullptr &&
+                                    painterly_cycles_sampled(
+                                        sd.closure[hit.closures[choice.index]].type);
+        if (cycles_sampled) {
+          const ccl_private ShaderClosure *sc = &sd.closure[hit.closures[choice.index]];
+          const uint64_t base = painterly_bounce_base(
+              p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
+          double3 color;
+          int label = LABEL_NONE;
+          if (painterly_cycles_sampled_bounce(
+                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color, &label))
+          {
+            scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
+            /* The path state of the sampled ray (SPEC §6, "Path state"): a refraction is a
+             * transmission, a reflection a mirror-type (singular or glossy) bounce, as Cycles'
+             * label gives them. */
+            path_kind = (label & LABEL_TRANSMIT) ? LOBE_GLASS : LOBE_MIRROR;
+          }
+          else {
+            /* pdf = 0 or eval = 0 (SPEC §4): the path ends with the hit's emission. */
+            scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+            path_ends = true;
+          }
+          break;
+        }
         /* The glass lobe always gets the unflipped normal, as authored (SPEC §6, "Back faces").
          * A node closure that carries its own N gives that N as the node wrote it: the SVM does
          * not negate an authored Normal input on a back face, only the default N it starts from
@@ -317,7 +357,7 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         break;
     }
     /* The state of the next hit's ray: the lobe that was sampled (SPEC §6, "Path state"). */
-    painterly_path_state_next(&path, lobe.kind);
+    painterly_path_state_next(&path, path_kind);
     if (path_ends) {
       break;
     }

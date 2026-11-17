@@ -29,14 +29,20 @@ constexpr float PAINTERLY_FLOAT_BELOW_ONE = 0x1.fffffep-1f;
 /* The closure types of the cycles-sampled set that this card implements (SPEC §4, "Cycles-sampled
  * lobes"): the glossy family of the Glossy BSDF, Principled's specular, metallic and coat layers
  * (GGX, with multiscatter GGX as its energy_scale variant, which the SVM stores as GGX), Beckmann
- * and Ashikhmin-Shirley. Other closures keep their mirror until their card (glossy toon, velvet,
- * sheen, hair). Glass, refraction and the diffuse family have their own cards. */
+ * and Ashikhmin-Shirley. V1X-TRANSMISSION adds the microfacet glass and refraction closures (GGX
+ * and Beckmann; multiscatter glass is stored as GGX glass). Other closures keep their mirror, or
+ * their current lobe, until their card (glossy toon, velvet, sheen, hair). The diffuse family has
+ * its own card. */
 ccl_device_inline bool painterly_cycles_sampled(const ClosureType type)
 {
   switch (type) {
     case CLOSURE_BSDF_MICROFACET_GGX_ID:
     case CLOSURE_BSDF_MICROFACET_BECKMANN_ID:
     case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID:
       return true;
     default:
       return false;
@@ -85,6 +91,14 @@ ccl_device_inline int painterly_sample_cycles_closure(KernelGlobals kg,
     case CLOSURE_BSDF_MICROFACET_BECKMANN_ID:
       return bsdf_microfacet_beckmann_sample(
           kg, sc, sd->Ng, sd->wi, rand, eval, wo, pdf, &sampled_roughness, &eta);
+    case CLOSURE_BSDF_MICROFACET_GGX_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_GGX_REFRACTION_ID:
+      return bsdf_microfacet_ggx_sample(
+          kg, sc, sd->Ng, sd->wi, rand, eval, wo, pdf, &sampled_roughness, &eta);
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_GLASS_ID:
+    case CLOSURE_BSDF_MICROFACET_BECKMANN_REFRACTION_ID:
+      return bsdf_microfacet_beckmann_sample(
+          kg, sc, sd->Ng, sd->wi, rand, eval, wo, pdf, &sampled_roughness, &eta);
     case CLOSURE_BSDF_ASHIKHMIN_SHIRLEY_ID:
       return bsdf_ashikhmin_shirley_sample(
           sc, sd->Ng, sd->wi, make_float2(rand), eval, wo, pdf, &sampled_roughness);
@@ -98,7 +112,9 @@ ccl_device_inline int painterly_sample_cycles_closure(KernelGlobals kg,
  * colour (sc->weight / p_k) * eval / pdf per channel, in double from the float results. p_k is
  * the lobe's selection probability (painterly_choose_lobe). Returns false when the sample has
  * pdf = 0 or eval = 0, or the sampler rejects it: the path then ends with the hit's emission
- * (SPEC §4). K is not touched: a mirror lobe does not advance it (SPEC §6). */
+ * (SPEC §4). `label` receives the sampler's label (LABEL_TRANSMIT for a refraction, LABEL_REFLECT
+ * for a reflection, as the path state needs it; LABEL_NONE on rejection). K is not touched: a
+ * mirror or glass lobe does not advance it (SPEC §6). */
 ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                                                        const KernelPainterlyIntegrator &p,
                                                        const ccl_private ShaderData *sd,
@@ -108,15 +124,17 @@ ccl_device_inline bool painterly_cycles_sampled_bounce(KernelGlobals kg,
                                                        const int pass,
                                                        const int depth,
                                                        PainterlyRay *ray,
-                                                       double3 *color)
+                                                       double3 *color,
+                                                       int *label)
 {
   const uint64_t k_f = base + uint64_t(depth) + 1;
   const float3 rand = painterly_cycles_rand(p, k_f, pass, depth);
   Spectrum eval;
   float3 wo;
   float pdf;
-  const int label = painterly_sample_cycles_closure(kg, sd, sc, rand, &eval, &wo, &pdf);
-  if (label == LABEL_NONE || pdf == 0.0f || (eval.x == 0.0f && eval.y == 0.0f && eval.z == 0.0f)) {
+  *label = painterly_sample_cycles_closure(kg, sd, sc, rand, &eval, &wo, &pdf);
+  if (*label == LABEL_NONE || pdf == 0.0f || (eval.x == 0.0f && eval.y == 0.0f && eval.z == 0.0f))
+  {
     return false;
   }
 
