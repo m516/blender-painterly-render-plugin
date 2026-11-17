@@ -13,8 +13,10 @@ Usage::
 The six assets of a release, written into ``--out-dir``:
 
 - ``painterly-<version>-linux_x64.zip``, ``-macos_arm64.zip``, ``-windows_x64.zip``: one extension
-  zip per platform, each with exactly that platform's wheel, built by Blender with
-  ``--split-platforms`` (``tools/build_extension.py``);
+  zip per platform, each with exactly that platform's wheel and the demo asset library under
+  ``assets/``, built by Blender with ``--split-platforms`` (``tools/build_extension.py``); the
+  library is built once by ``tools/make_demo_assets.py`` in Blender (``build_demo_assets``) and
+  appended to every zip;
 - ``painterly-<version>-source.tar.gz``: ``git archive`` of the tagged commit, prefix
   ``painterly-<version>/``, so it holds every tracked file byte for byte;
 - ``embree-<commit>-source.tar.gz``: the tree of the Embree commit that
@@ -45,7 +47,9 @@ import gzip
 import hashlib
 import importlib.util
 import io
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -88,6 +92,15 @@ SYMLINK_MODE = "120000"
 # The gzip header's mtime: a fixed 0 makes the tarball's bytes a function of its content.
 GZIP_MTIME_S = 0
 WHEELS_DIR = "wheels"
+# The demo asset library (V1X-EXACT-10, EXACT-12): make_demo_assets.py writes these two files, and
+# every zip carries them under assets/, the folder src/blender/addon/assets.py registers.
+DEMO_ASSET_NAMES: tuple[str, ...] = ("painterly_demo_scenes.blend", "blender_assets.cats.txt")
+MAKE_DEMO_ASSETS = Path(__file__).resolve().parent / "make_demo_assets.py"
+# Under work_dir: the isolated Blender profile of the demo build, the CMake-style build directory
+# its add-on loads _painterly from, and the output directory of make_demo_assets.py.
+DEMO_PROFILE_DIR = "demo-blender-user"
+DEMO_BUILD_DIR = "demo-build"
+DEMO_OUT_DIR = "demo-assets"
 
 # The tag forms of a release and of a dry run (this card). [0-9], not \d: \d also matches non-ASCII
 # digits.
@@ -599,10 +612,108 @@ def _zip_member_names(archive: zipfile.ZipFile) -> list[str]:
     return [name for name in archive.namelist() if not name.endswith("/")]
 
 
+def _native_module(wheel: Path, dest: Path) -> None:
+    """Extract the ``_painterly`` module of ``wheel`` into ``dest``.
+
+    ``make_demo_assets.py`` loads the add-on from the source tree with the native module of the
+    CMake build directory it is given (``register_add_on``). A release has no such directory, so
+    the module comes from the linux-x64 wheel, the file the zip ships (CMake installs the module at
+    the wheel's top level, src/blender/CMakeLists.txt).
+
+    Raises:
+        ReleaseError: if the wheel holds no ``_painterly`` module, or more than one.
+    """
+    with zipfile.ZipFile(wheel) as archive:
+        modules = [
+            name for name in archive.namelist() if "/" not in name and name.startswith("_painterly")
+        ]
+        if len(modules) != 1:
+            raise ReleaseError(
+                f"{wheel.name} holds the native modules {modules}, not one _painterly"
+            )
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / modules[0]).write_bytes(archive.read(modules[0]))
+
+
+def _run_blender(argv: list[str], env: dict[str, str], what: str) -> None:
+    """Run one Blender command; a non-zero status raises with its output."""
+    proc = subprocess.run(argv, env=env, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise ReleaseError(
+            f"{what} exited with status {proc.returncode}\n{proc.stdout}\n{proc.stderr}"
+        )
+
+
+def build_demo_assets(blender: Path, linux_zip: Path, linux_wheel: Path, work_dir: Path) -> Path:
+    """Build the demo asset library with ``blender``; return the directory of its two files.
+
+    The linux-x64 zip is installed into a fresh Blender profile, as ``tests/blender_it`` installs
+    it, and ``tools/make_demo_assets.py`` then runs in background mode (``blender -b``) with that
+    wheel's native module. The profile and the outputs live under ``work_dir``, which is replaced.
+
+    Raises:
+        ReleaseError: if a Blender command fails, or the output is not exactly the two files.
+    """
+    for stale in (DEMO_PROFILE_DIR, DEMO_BUILD_DIR, DEMO_OUT_DIR):
+        if (work_dir / stale).exists():
+            shutil.rmtree(work_dir / stale)
+    profile = work_dir / DEMO_PROFILE_DIR
+    env = {**os.environ, "BLENDER_USER_RESOURCES": str(profile)}
+    _run_blender(
+        [
+            str(blender),
+            "--command",
+            "extension",
+            "install-file",
+            "-r",
+            "user_default",
+            "-e",
+            str(linux_zip),
+        ],
+        env,
+        "`blender --command extension install-file`",
+    )
+    build_dir = work_dir / DEMO_BUILD_DIR
+    _native_module(linux_wheel, build_dir / "src" / "blender")
+    out_dir = work_dir / DEMO_OUT_DIR
+    _run_blender(
+        [
+            str(blender),
+            "-b",
+            "--factory-startup",
+            "--python-exit-code",
+            "1",
+            "--python",
+            str(MAKE_DEMO_ASSETS),
+            "--",
+            str(build_dir),
+            str(out_dir),
+        ],
+        env,
+        "tools/make_demo_assets.py",
+    )
+    names = sorted(entry.name for entry in out_dir.iterdir()) if out_dir.is_dir() else []
+    if names != sorted(DEMO_ASSET_NAMES):
+        raise ReleaseError(f"{out_dir} holds {names}, not {sorted(DEMO_ASSET_NAMES)}")
+    return out_dir
+
+
+def add_demo_assets(zip_path: Path, assets_dir: Path) -> None:
+    """Append the two demo asset files to one extension zip, under ``assets/``."""
+    with zipfile.ZipFile(zip_path, "a", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in DEMO_ASSET_NAMES:
+            archive.write(assets_dir / name, arcname=f"{build_extension.ASSETS_DIR_NAME}/{name}")
+
+
 def verify_extension_zip(
-    zip_path: Path, platform: str, wheels: dict[str, Path], root: Path, blender: Path
+    zip_path: Path,
+    platform: str,
+    wheels: dict[str, Path],
+    root: Path,
+    blender: Path,
+    assets_dir: Path,
 ) -> None:
-    """Check one extension zip byte for byte against its wheel set and the add-on.
+    """Check one extension zip byte for byte against its wheel set, the add-on and the library.
 
     The checks, each raising on its first failure:
 
@@ -611,6 +722,7 @@ def verify_extension_zip(
     3. ``wheels/`` holds exactly this platform's wheel, byte-equal to the file;
     4. ``LICENSE``, ``THIRD_PARTY_NOTICES.md`` and every file of ``LICENSES/`` are present, each
        byte-equal to the repository's copy;
+    4b. ``assets/`` holds both demo asset files, each byte-equal to its copy in ``assets_dir``;
     5. every other member is an add-on file with equal bytes, and ``__init__.py`` is there (a
        subset check: ``paths_exclude_pattern`` may leave add-on files out, never add foreign ones);
     6. ``blender --command extension validate`` exits 0. A zip without its wheel validates, which
@@ -680,8 +792,17 @@ def verify_extension_zip(
             if archive.read(member) != (root / member).read_bytes():
                 raise ReleaseError(f"{zip_path.name}: {member} differs from {root / member}")
 
+        asset_members = [f"{build_extension.ASSETS_DIR_NAME}/{name}" for name in DEMO_ASSET_NAMES]
+        for name, member in zip(DEMO_ASSET_NAMES, asset_members, strict=True):
+            if member not in names:
+                raise ReleaseError(f"{zip_path.name}: no {member}")
+            if archive.read(member) != (assets_dir / name).read_bytes():
+                raise ReleaseError(f"{zip_path.name}: {member} differs from {assets_dir / name}")
+
         for member in names:
             if member in licence_members or member in (MANIFEST_NAME, wheel_member):
+                continue
+            if member in asset_members:
                 continue
             source_file = addon_dir / member
             if not source_file.is_file():
@@ -817,6 +938,8 @@ def package(
     out_dir.mkdir(parents=True)
 
     staging_dir = work_dir / "extension" / extension_id
+    # The zips are built without the demo library: the library is built by a Blender that reads the
+    # linux-x64 zip, so it is appended to every zip once that zip exists (add_demo_assets).
     zips = build_extension.build_extension(
         blender,
         [wheels[platform] for platform in RELEASE_PLATFORMS],
@@ -824,6 +947,7 @@ def package(
         out_dir,
         addon_dir=root / ADDON_DIR,
         root=root,
+        assets_dir=None,
     )
     expected_zips = [
         out_dir / build_extension.extension_zip_name(extension_id, version, platform)
@@ -835,9 +959,14 @@ def package(
             f"{[str(zip_path) for zip_path in expected_zips]}"
         )
 
+    linux_zip = dict(zip(RELEASE_PLATFORMS, zips, strict=True))["linux-x64"]
+    assets_dir = build_demo_assets(blender, linux_zip, wheels["linux-x64"], work_dir)
+    for zip_path in zips:
+        add_demo_assets(zip_path, assets_dir)
+
     member_sets = []
     for platform, zip_path in zip(RELEASE_PLATFORMS, zips, strict=True):
-        verify_extension_zip(zip_path, platform, wheels, root, blender)
+        verify_extension_zip(zip_path, platform, wheels, root, blender, assets_dir)
         with zipfile.ZipFile(zip_path) as archive:
             member_sets.append(
                 {

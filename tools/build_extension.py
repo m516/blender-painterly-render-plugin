@@ -273,7 +273,7 @@ def stage_extension(
     *,
     addon_dir: Path = ADDON_DIR,
     root: Path = REPO_ROOT,
-    assets_dir: Path = ASSETS_BUILD_DIR,
+    assets_dir: Path | None = ASSETS_BUILD_DIR,
 ) -> list[str]:
     """Stage the add-on, the licence texts and one wheel per platform into ``staging_dir``.
 
@@ -288,7 +288,8 @@ def stage_extension(
         root: the repository root that holds ``LICENSE``, ``THIRD_PARTY_NOTICES.md`` and
             ``LICENSES/``.
         assets_dir: the demo asset library that ``make demo-assets`` built; it is staged as
-            ``assets/`` when it exists, and the zip has no assets otherwise.
+            ``assets/`` when it exists, and the zip has no assets otherwise. ``None`` stages no
+            assets whatever ``build/assets`` holds (the release appends them after the build).
 
     Returns:
         The platforms, sorted. The wheels are listed in that same order.
@@ -320,7 +321,7 @@ def stage_extension(
     for licence in sorted(entry for entry in licence_dir.iterdir() if entry.is_file()):
         _stage_licence(licence, staging_dir / LICENCE_DIR / licence.name)
 
-    if assets_dir.is_dir():
+    if assets_dir is not None and assets_dir.is_dir():
         shutil.copytree(assets_dir, staging_dir / ASSETS_DIR_NAME)
 
     wheels_dir = staging_dir / WHEEL_DIR_NAME
@@ -343,6 +344,7 @@ def build_extension(
     *,
     addon_dir: Path = ADDON_DIR,
     root: Path = REPO_ROOT,
+    assets_dir: Path | None = ASSETS_BUILD_DIR,
 ) -> list[Path]:
     """Stage the extension, build one zip per platform, and return their paths.
 
@@ -357,6 +359,7 @@ def build_extension(
         output_dir: where Blender writes the zips; it is created if missing.
         addon_dir: the add-on package, ``src/blender/addon/`` by default.
         root: the repository root of the licence texts.
+        assets_dir: the demo asset library to stage as ``assets/``, see ``stage_extension``.
 
     Returns:
         The zips, in platform order.
@@ -365,7 +368,9 @@ def build_extension(
         ValueError: see ``stage_extension``.
         FileNotFoundError: if Blender wrote no zip for one of the platforms.
     """
-    platforms = stage_extension(wheels, staging_dir, addon_dir=addon_dir, root=root)
+    platforms = stage_extension(
+        wheels, staging_dir, addon_dir=addon_dir, root=root, assets_dir=assets_dir
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [

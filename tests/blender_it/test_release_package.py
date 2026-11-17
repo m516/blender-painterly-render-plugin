@@ -92,17 +92,42 @@ def _require_blender() -> Path:
     return blender
 
 
+def _require_native_module() -> Path:
+    """The built ``_painterly`` module of ``PAINTERLY_BUILD_DIR`` (the Makefile exports it).
+
+    The demo library is built by Blender from the linux-x64 wheel's native module
+    (``tools/release.py`` ``_native_module``), so the synthetic linux-x64 wheel carries the real
+    one.
+    """
+    build = Path(os.environ.get("PAINTERLY_BUILD_DIR") or REPO_ROOT / "build" / "dev")
+    modules = [p for p in (build / "src" / "blender").glob("_painterly*") if p.is_file()]
+    if not modules:
+        pytest.fail(f"no _painterly module under {build}; run `make build`")
+    return modules[0]
+
+
 def write_synthetic_wheel(directory: Path, platform_tags: str) -> Path:
     """Write a synthetic wheel for one platform tag set and return its path.
 
     Blender's build never opens a wheel, so a zip with the one ``WHEEL`` member is packed exactly
-    like a real wheel.
+    like a real wheel. The linux-x64 wheel also carries the built native module, which the demo
+    library's build imports.
     """
     directory.mkdir(parents=True, exist_ok=True)
     name = f"painterly_core-{VERSION}-{PYTHON_TAG}-abi3-{platform_tags}.whl"
     path = directory / name
+    info = f"painterly_core-{VERSION}.dist-info"
+    members = {f"{info}/WHEEL": b"Wheel-Version: 1.0\n"}
+    if platform_tags == LINUX_TAGS:
+        native = _require_native_module()
+        members[native.name] = native.read_bytes()
+    # Blender extracts a wheel only when its dist-info holds a RECORD (wheel_manager.py).
+    members[f"{info}/RECORD"] = b"".join(f"{member},,\n".encode() for member in members) + (
+        f"{info}/RECORD,,\n".encode()
+    )
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr(f"painterly_core-{VERSION}.dist-info/WHEEL", "Wheel-Version: 1.0\n")
+        for member, data in members.items():
+            archive.writestr(member, data)
     return path
 
 

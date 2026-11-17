@@ -10,11 +10,14 @@ Every comparison is exact: a byte differs or it does not.
 import hashlib
 import importlib.util
 import io
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
@@ -72,7 +75,7 @@ def write_synthetic_wheel(directory: Path, name: str) -> Path:
 
 
 def standard_wheels(directory: Path, version: str = VERSION) -> list[Path]:
-    """The three standard synthetic wheels, in `RELEASE_PLATFORMS` order."""
+    """The three standard synthetic wheels, in `release.RELEASE_PLATFORMS` order."""
     return [
         write_synthetic_wheel(directory, standard_wheel_name(version, tags))
         for tags in STANDARD_TAG_SETS
@@ -761,6 +764,265 @@ def test_package_refuses_a_dirty_tree_before_it_writes_anything(tmp_path: Path) 
     assert proc.stderr.startswith("release: "), proc.stderr
     assert "the working tree is dirty" in proc.stderr
     assert not out_dir.exists()
+
+
+# --- The demo asset library in every zip (V1X-EXACT-12) ---
+# No Blender runs here: `subprocess.run` is replaced by a fake that succeeds, and that writes the
+# two demo files when make_demo_assets.py is "run". tests/blender_it/test_release_package.py runs
+# the real Blender.
+
+DEMO_ASSET_BYTES = {
+    "painterly_demo_scenes.blend": b"demo scenes\n",
+    "blender_assets.cats.txt": b"catalog\n",
+}
+
+
+def _demo_assets(directory: Path) -> Path:
+    """A directory holding the two demo asset files, as make_demo_assets.py writes them."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, data in DEMO_ASSET_BYTES.items():
+        (directory / name).write_bytes(data)
+    return directory
+
+
+def _native_wheels(directory: Path) -> dict[str, Path]:
+    """The three standard wheels, each with a ``_painterly`` module at its top level (CMake's
+    install), keyed by platform. ``_native_module`` extracts that module."""
+    directory.mkdir(parents=True, exist_ok=True)
+    wheels: dict[str, Path] = {}
+    for platform, tags in zip(release.RELEASE_PLATFORMS, STANDARD_TAG_SETS, strict=True):
+        path = directory / standard_wheel_name(VERSION, tags)
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(f"painterly_core-{VERSION}.dist-info/WHEEL", "Wheel-Version: 1.0\n")
+            archive.writestr("_painterly.abi3.so", b"native module\n")
+        wheels[platform] = path
+    return wheels
+
+
+def _extension_zip(
+    path: Path, platform: str, wheels: dict[str, Path], assets: dict[str, bytes] | None
+) -> Path:
+    """An extension zip that passes every check of ``verify_extension_zip`` except the ones on
+    the demo library: ``assets`` names the files to put under ``assets/``, or none when ``None``.
+
+    The manifest is the source manifest with the wheel and platform keys, plus the generated
+    table of Blender's ``--split-platforms`` build, exactly as ``build_extension`` writes it.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        manifest = Path(scratch) / release.MANIFEST_NAME
+        shutil.copyfile(REPO_ROOT / release.ADDON_DIR / release.MANIFEST_NAME, manifest)
+        release.build_extension._write_manifest_platforms(
+            manifest,
+            list(release.RELEASE_PLATFORMS),
+            [wheels[p].name for p in release.RELEASE_PLATFORMS],
+        )
+        text = manifest.read_text(encoding="utf-8") + (
+            "\n[build.generated]\n"
+            f"platforms = [{json.dumps(platform)}]\n"
+            f"wheels = [{json.dumps('./' + release.WHEELS_DIR + '/' + wheels[platform].name)}]\n"
+        )
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(release.MANIFEST_NAME, text)
+        wheel = wheels[platform]
+        archive.writestr(f"{release.WHEELS_DIR}/{wheel.name}", wheel.read_bytes())
+        for name in release.LICENCE_FILES:
+            archive.writestr(name, (REPO_ROOT / name).read_bytes())
+        for licence in sorted((REPO_ROOT / release.LICENCE_DIR).iterdir()):
+            if licence.is_file():
+                archive.writestr(f"{release.LICENCE_DIR}/{licence.name}", licence.read_bytes())
+        addon_init = REPO_ROOT / release.ADDON_DIR / "__init__.py"
+        archive.writestr("__init__.py", addon_init.read_bytes())
+        for name, data in (assets or {}).items():
+            archive.writestr(f"assets/{name}", data)
+    return path
+
+
+@pytest.fixture
+def fake_blender(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Every run of a command whose program ends in ``blender`` succeeds, without Blender.
+
+    The make_demo_assets.py run writes the two demo files into its output directory (its last
+    argument), and checks that the native module of the linux-x64 wheel is where the build
+    directory (the argument after ``--``) says. Returns the argument lists of those runs.
+    """
+    calls: list[list[str]] = []
+    real_run = subprocess.run
+
+    def run(argv, *args, **kwargs):
+        if not str(argv[0]).endswith("blender"):
+            return real_run(argv, *args, **kwargs)
+        calls.append([str(arg) for arg in argv])
+        if str(release.MAKE_DEMO_ASSETS) in calls[-1]:
+            build_dir = Path(argv[argv.index("--") + 1])
+            assert (build_dir / "src" / "blender" / "_painterly.abi3.so").is_file()
+            _demo_assets(Path(argv[-1]))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return calls
+
+
+def test_native_module_refuses_a_wheel_without_the_module(tmp_path: Path) -> None:
+    wheel = tmp_path / "painterly_core-0.0.1-cp312-abi3-win_amd64.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("painterly_core/__init__.py", "")
+    with pytest.raises(release.ReleaseError, match="not one _painterly"):
+        release._native_module(wheel, tmp_path / "build")
+
+
+def test_verify_extension_zip_accepts_a_zip_with_the_demo_library(
+    tmp_path: Path, fake_blender: list[list[str]]
+) -> None:
+    wheels = _native_wheels(tmp_path / "wheelhouse")
+    zip_path = _extension_zip(tmp_path / "ext.zip", "linux-x64", wheels, assets=DEMO_ASSET_BYTES)
+    release.verify_extension_zip(
+        zip_path,
+        "linux-x64",
+        wheels,
+        REPO_ROOT,
+        tmp_path / "blender",
+        _demo_assets(tmp_path / "demo"),
+    )
+    assert fake_blender[-1][1:] == ["--command", "extension", "validate", str(zip_path)]
+
+
+@pytest.mark.parametrize("name", sorted(DEMO_ASSET_BYTES))
+def test_verify_extension_zip_refuses_a_zip_without_a_demo_asset(
+    tmp_path: Path, fake_blender: list[list[str]], name: str
+) -> None:
+    wheels = _native_wheels(tmp_path / "wheelhouse")
+    kept = {key: data for key, data in DEMO_ASSET_BYTES.items() if key != name}
+    zip_path = _extension_zip(tmp_path / "ext.zip", "linux-x64", wheels, assets=kept)
+    with pytest.raises(release.ReleaseError, match=f"no assets/{re.escape(name)}"):
+        release.verify_extension_zip(
+            zip_path,
+            "linux-x64",
+            wheels,
+            REPO_ROOT,
+            tmp_path / "blender",
+            _demo_assets(tmp_path / "demo"),
+        )
+
+
+def test_verify_extension_zip_refuses_a_changed_demo_asset(
+    tmp_path: Path, fake_blender: list[list[str]]
+) -> None:
+    wheels = _native_wheels(tmp_path / "wheelhouse")
+    changed = {**DEMO_ASSET_BYTES, "blender_assets.cats.txt": b"changed\n"}
+    zip_path = _extension_zip(tmp_path / "ext.zip", "linux-x64", wheels, assets=changed)
+    with pytest.raises(release.ReleaseError, match="assets/blender_assets.cats.txt differs"):
+        release.verify_extension_zip(
+            zip_path,
+            "linux-x64",
+            wheels,
+            REPO_ROOT,
+            tmp_path / "blender",
+            _demo_assets(tmp_path / "demo"),
+        )
+
+
+def test_package_ships_the_demo_library_in_every_zip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_blender: list[list[str]]
+) -> None:
+    """`package` builds the library with the given Blender, and each of the three zips lists the
+    two demo files under assets/. The other steps are stubbed: they need git and an Embree clone.
+    """
+    blender = tmp_path / "blender"
+    blender.write_bytes(b"blender\n")
+    wheelhouse = tmp_path / "wheelhouse"
+    wheels = _native_wheels(wheelhouse)
+    out_dir = tmp_path / "release"
+    work_dir = tmp_path / "work"
+
+    def fake_build_extension(blender_arg, wheel_list, staging_dir, output_dir, **kwargs):
+        # The zips are built before the library exists, so they carry none.
+        assert kwargs["assets_dir"] is None
+        assert blender_arg == blender
+        output_dir.mkdir(parents=True, exist_ok=True)
+        zips = []
+        for platform in release.RELEASE_PLATFORMS:
+            name = release.build_extension.extension_zip_name(EXTENSION_ID, VERSION, platform)
+            zips.append(_extension_zip(output_dir / name, platform, wheels, assets=None))
+        return zips
+
+    def fake_source_tarball(root, out):
+        path = out / release.source_tarball_name(EXTENSION_ID, VERSION)
+        path.write_bytes(b"source\n")
+        return path
+
+    def fake_embree_tarball(embree_repo, commit, out):
+        path = out / release.embree_source_tarball_name(commit)
+        path.write_bytes(b"embree\n")
+        return path
+
+    monkeypatch.setattr(release, "check_clean_tree", lambda root: [])
+    monkeypatch.setattr(release.build_extension, "build_extension", fake_build_extension)
+    monkeypatch.setattr(release, "write_source_tarball", fake_source_tarball)
+    monkeypatch.setattr(release, "verify_source_tarball", lambda tarball, root: None)
+    monkeypatch.setattr(release, "write_embree_source_tarball", fake_embree_tarball)
+    monkeypatch.setattr(release, "verify_embree_source_tarball", lambda *args: None)
+
+    paths = release.package(
+        REPO_ROOT,
+        blender,
+        wheelhouse,
+        out_dir,
+        tmp_path / "notes.md",
+        work_dir,
+        tmp_path / "embree",
+    )
+    assert paths == [
+        out_dir / name for name in release.release_asset_names(EXTENSION_ID, VERSION, EMBREE_COMMIT)
+    ]
+
+    # The library is built once, by the given Blender: the linux-x64 zip is installed into an
+    # isolated profile, then make_demo_assets.py runs in background mode.
+    linux_zip = out_dir / release.build_extension.extension_zip_name(
+        EXTENSION_ID, VERSION, "linux-x64"
+    )
+    install, make = fake_blender[0], fake_blender[1]
+    assert install == [
+        str(blender),
+        "--command",
+        "extension",
+        "install-file",
+        "-r",
+        "user_default",
+        "-e",
+        str(linux_zip),
+    ]
+    assert make[:2] == [str(blender), "-b"]
+    assert make[make.index("--python") + 1] == str(release.MAKE_DEMO_ASSETS)
+    assert make[-2:] == [str(work_dir / "demo-build"), str(work_dir / "demo-assets")]
+    assert sum(1 for call in fake_blender if str(release.MAKE_DEMO_ASSETS) in call) == 1
+    assert all(call[0] == str(blender) for call in fake_blender)
+
+    for platform in release.RELEASE_PLATFORMS:
+        name = release.build_extension.extension_zip_name(EXTENSION_ID, VERSION, platform)
+        with zipfile.ZipFile(out_dir / name) as archive:
+            assets = sorted(n for n in archive.namelist() if n.startswith("assets/"))
+            assert assets == [f"assets/{name}" for name in sorted(DEMO_ASSET_BYTES)], name
+            for asset, data in DEMO_ASSET_BYTES.items():
+                assert archive.read(f"assets/{asset}") == data, name
+
+
+def test_build_demo_assets_refuses_a_run_that_writes_no_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(argv, *args, **kwargs):
+        calls.append([str(arg) for arg in argv])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    wheels = _native_wheels(tmp_path / "wheelhouse")
+    zip_path = _extension_zip(tmp_path / "ext.zip", "linux-x64", wheels, assets=None)
+    with pytest.raises(release.ReleaseError, match=r"holds \[\], not"):
+        release.build_demo_assets(
+            tmp_path / "blender", zip_path, wheels["linux-x64"], tmp_path / "work"
+        )
+    assert len(calls) == 2
 
 
 # --- The licence notices of what ships (REL.1 LICENCES-3, -4, -6, -8) ---
