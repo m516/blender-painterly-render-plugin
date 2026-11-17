@@ -1,5 +1,9 @@
 """The reference scene authored in Blender, rendered through the extension, against the oracle.
 
+The exact test of the Painterly test render built through Blender's interface (V1X-EXACT-08) is
+``test_exact_reference_blend.py``: bit identity at 400 px and 50 passes, and the 18-seed ensemble.
+This file is the statistical look test of the earlier checkbox-free ``.blend``, kept as it was.
+
 ``make blender-it`` builds the extension zip and the reference ``.blend`` (``make reference-blend``,
 ``tools/make_reference_scene.py``). The two tests below install the zip in an isolated Blender
 profile, then open the ``.blend`` with ``run_reference_blend.py``:
