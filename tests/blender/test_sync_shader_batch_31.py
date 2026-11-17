@@ -1,16 +1,18 @@
 # SPDX-FileCopyrightText: 2026 The Painterly Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Node batch 31 (V1X-NODES batch 31): the Raycast row and its attribute-output warning, on bpy
-5.2.2.
+"""Node batch 31 (V1X-NODES batch 31): the Raycast row, its attribute-output warning and the golden
+scenes' exports, on bpy 5.2.2.
 
 The row is checked against its vendored node definition (read from ``third_party/`` and never
 written) and against Blender's own sockets, the getter against a node with a non-default setting,
-and a node with a sample attribute item against its export and its warning. Every expected value
+a node with a sample attribute item against its export and its warning, and each golden scene of
+``tests/blender_it/golden_batch_31_scenes.py`` against its exported lists. Every expected value
 is a literal compared with exact equality; no tolerance appears.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import re
 from pathlib import Path
 
@@ -21,11 +23,17 @@ from painterly.sync.geometry import SyncStats
 from painterly.sync.material import MaterialTable
 from painterly.sync.shader.export import export_graph
 from painterly.sync.shader.flatten import flatten_tree
-from painterly.sync.shader.node_table import NODE_TABLE, _raycast_parameters, socket_name
+from painterly.sync.shader.node_table import (
+    NODE_TABLE,
+    RAMP_SAMPLES,
+    _raycast_parameters,
+    socket_name,
+)
 
 # tests/blender/<this file> -> the repository root.
 REPO = Path(__file__).resolve().parents[2]
 NODE_DEFINE = REPO / "third_party/cycles/fragments/scene/shader_nodes_cpp/node_define"
+BATCH_MODULE = REPO / "tests/blender_it/golden_batch_31_scenes.py"
 
 SOCKET_IN = re.compile(r'SOCKET_IN_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
 SOCKET_OUT = re.compile(r'SOCKET_OUT_[A-Z0-9_]+\(\s*\w+\s*,\s*"([^"]+)"')
@@ -173,3 +181,92 @@ def test_a_raycast_without_an_attribute_item_warns_nothing() -> None:
     stats = SyncStats()
     MaterialTable(RecordingScene(), stats=stats).material_index_of(material)
     assert stats.warnings == []
+
+
+def _load_batch_module():
+    """``golden_batch_31_scenes.py`` loaded by path, as the golden test loads its scenes."""
+    spec = importlib.util.spec_from_file_location("golden_batch_31_scenes", BATCH_MODULE)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _export(tmp_path: Path, name: str) -> tuple[list, list]:
+    """The exported (nodes, links) of the golden scene ``name``, after a .blend round trip."""
+    scene = getattr(_load_batch_module(), name)()
+    material = scene.objects["GoldenPlane"].data.materials[0]
+    path = tmp_path / "fixture.blend"
+    bpy.data.libraries.write(str(path), {material})
+    with bpy.data.libraries.load(str(path)) as (source, target):
+        target.materials = source.materials
+    return export_graph(flatten_tree(target.materials[0].node_tree))
+
+
+def _without_ramp(nodes: list) -> list:
+    """The nodes with the Color Ramp's parameters checked and replaced by its two end stops.
+
+    The ramp's 257 samples are N5's (``test_sync_shader_batch_05.py``); here only its stops matter.
+    """
+    out = []
+    for node_type, parameters, inputs in nodes:
+        if node_type == "rgb_ramp":
+            assert parameters["interpolate"] is True
+            assert len(parameters["ramp"]) == RAMP_SAMPLES
+            assert parameters["ramp_alpha"] == (1.0,) * RAMP_SAMPLES
+            parameters = {"ends": (parameters["ramp"][0], parameters["ramp"][-1])}
+        out.append((node_type, parameters, inputs))
+    return out
+
+
+# The Raycast and the Combine XYZ that points it down, the first two nodes of both scenes: Position
+# unlinked (the shading point), Length 5, Direction linked from (0, 0, -1).
+_RAYCAST_DOWN = [
+    ("raycast", {"only_local": False}, {"Position": (0.0, 0.0, 0.0), "Length": 5.0}),
+    ("combine_xyz", {}, {"X": 0.0, "Y": 0.0, "Z": -1.0}),
+]
+
+
+def test_the_raycast_hit_distance_scene_exports_these_lists(tmp_path: Path) -> None:
+    """raycast_hit_distance_scene: 0.5 * Hit Distance into the ramp, Is Hit into the Mix's Fac."""
+    nodes, links = _export(tmp_path, "raycast_hit_distance_scene")
+    assert (_without_ramp(nodes), links) == (
+        [
+            *_RAYCAST_DOWN,
+            ("math", {"math_type": "multiply", "use_clamp": False}, {"Value2": 0.5}),
+            ("rgb_ramp", {"ends": ((0.125, 0.75, 0.875), (0.875, 0.25, 0.125))}, {}),
+            ("mix", {"mix_type": "mix", "use_clamp": False}, {"Color1": (0.25, 0.5, 0.75)}),
+            ("emission", {}, {"Strength": 1.0}),
+        ],
+        [
+            (1, "Vector", 0, "Direction"),
+            (0, "Hit Distance", 2, "Value1"),
+            (2, "Value", 3, "Fac"),
+            (0, "Is Hit", 4, "Fac"),
+            (3, "Color", 4, "Color2"),
+            (5, "Emission", -1, "Surface"),
+            (4, "Color", 5, "Color"),
+        ],
+    )
+
+
+def test_the_raycast_is_hit_scene_exports_these_lists(tmp_path: Path) -> None:
+    """raycast_is_hit_scene: Is Hit as the Mix's Fac between the two constant colours."""
+    nodes, links = _export(tmp_path, "raycast_is_hit_scene")
+    assert (nodes, links) == (
+        [
+            *_RAYCAST_DOWN,
+            (
+                "mix",
+                {"mix_type": "mix", "use_clamp": False},
+                {"Color1": (0.25, 0.5, 0.75), "Color2": (0.75, 0.25, 0.5)},
+            ),
+            ("emission", {}, {"Strength": 1.0}),
+        ],
+        [
+            (1, "Vector", 0, "Direction"),
+            (0, "Is Hit", 2, "Fac"),
+            (3, "Emission", -1, "Surface"),
+            (2, "Color", 3, "Color"),
+        ],
+    )
