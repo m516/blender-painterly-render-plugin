@@ -147,3 +147,11 @@ glass and mirror branches are unchanged except where listed.
     seed and does not depend on `--threads`. The chain is a model of the original's schedule, not a measurement of it.
     `meta.json` records `dyn_cost` only for this chain. The other chains are unchanged: `sum.npy`, `k_consumed.npy` and
     `image.ppm` for `image` and `omp-restart:8` at 64 passes, seed 0, are byte-identical to the build before this item.
+25. **--dyn-noise (experiment 026).** An option of the omp-dynamic chain only, default `0`, which is 024-025's behaviour.
+    `--dyn-noise E` (E >= 0) multiplies each row's cost by `1 + E*u`, rounded to an integer, where
+    `u = rng_unit(seed, PURPOSE_DYN_NOISE, 0, row, 0, pass)` in [0, 1). `PURPOSE_DYN_NOISE` = 5, added to
+    `smallpaint_oracle_hash.h` (the other purposes are unchanged). `--dyn-noise uniform` gives each row after the first
+    T a thread t = floor(T * u) from the same hash, and that thread's K continues. The schedule and the image are
+    deterministic for a seed. `meta.json` records `dyn_noise` for this chain. The default is unchanged: `sum.npy`,
+    `k_consumed.npy` and `image.ppm` for `omp-dynamic:8` (vertices) and `image` at 64 passes, seed 0, are byte-identical
+    to the build before this item.

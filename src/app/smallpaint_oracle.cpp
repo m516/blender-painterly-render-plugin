@@ -447,6 +447,7 @@ struct Options {
 	double ray_epsilon = DEFAULT_RAY_EPSILON;
 	int max_depth = DEFAULT_MAX_DEPTH;
 	string dyn_cost = "vertices"; // --dyn-cost: row cost of omp-dynamic (vertices|k); other chains ignore it
+	string dyn_noise = "0";       // --dyn-noise: omp-dynamic only. 0 (default), E >= 0 (cost multiplied by 1 + E*u) or uniform
 	int threads = 1;
 	string out;
 	int base2 = 2; // base of hal2: 3 with --u2 base3, otherwise 2 (SPEC §3, §4)
@@ -519,6 +520,10 @@ void run_chain(const Options& o, const Scene& scene, Film& film, const pl& param
 		// the row has been rendered, so the schedule is simulated in row order. The result depends only on the seed.
 		const int threads_v = o.chain_param;
 		const bool cost_is_k = o.dyn_cost == "k";
+		// --dyn-noise (experiment 026): E > 0 multiplies each row's cost by (1 + E*u), u = rng_unit(seed, DYN_NOISE, 0,
+		// row, 0, pass). uniform gives each row after the first T a thread drawn from the same hash (t = floor(T*u)).
+		const bool uniform = o.dyn_noise == "uniform";
+		const double noise_e = uniform ? 0.0 : strtod(o.dyn_noise.c_str(), nullptr);
 		run_units(1, 1, params, [&](int, pl& p) {
 			vector<Halton> hal(threads_v), hal2(threads_v);
 			vector<uint64_t> finish(threads_v);
@@ -530,7 +535,9 @@ void run_chain(const Options& o, const Scene& scene, Film& film, const pl& param
 				}
 				for (int i = 0; i < n; ++i) {
 					int t = i;
-					if (i >= threads_v) {
+					if (uniform && i >= threads_v) {
+						t = min((int)(rng_unit(o.seed, PURPOSE_DYN_NOISE, 0, (uint32_t)i, 0, (uint32_t)s) * threads_v), threads_v - 1);
+					} else if (i >= threads_v) {
 						t = 0;
 						for (int u = 1; u < threads_v; ++u)
 							if (finish[u] < finish[t]) t = u;
@@ -539,7 +546,11 @@ void run_chain(const Options& o, const Scene& scene, Film& film, const pl& param
 					const uint64_t k_before = hal[t].index;
 					const uint64_t segments_before = g_traced_segments;
 					for (int j = 0; j < n; ++j) take_sample(scene, p, hal[t], hal2[t], film, o.seed, i, j, s);
-					const uint64_t cost = cost_is_k ? hal[t].index - k_before : g_traced_segments - segments_before;
+					uint64_t cost = cost_is_k ? hal[t].index - k_before : g_traced_segments - segments_before;
+					if (noise_e > 0) {
+						const double u = rng_unit(o.seed, PURPOSE_DYN_NOISE, 0, (uint32_t)i, 0, (uint32_t)s);
+						cost = (uint64_t)llround((double)cost * (1.0 + noise_e * u));
+					}
 					finish[t] = start + cost;
 				}
 			}
@@ -633,6 +644,7 @@ bool write_meta(const filesystem::path& path, const Options& o, const double wal
 	fprintf(f, "  \"ray_epsilon\": %.17g,\n", o.ray_epsilon);
 	fprintf(f, "  \"max_depth\": %d,\n", o.max_depth);
 	if (o.chain == ChainKind::omp_dynamic) fprintf(f, "  \"dyn_cost\": \"%s\",\n", o.dyn_cost.c_str());
+	if (o.chain == ChainKind::omp_dynamic) fprintf(f, "  \"dyn_noise\": \"%s\",\n", o.dyn_noise.c_str());
 	fprintf(f, "  \"threads\": %d,\n", o.threads);
 	fprintf(f, "  \"wall_seconds\": %.6f,\n", wall_seconds);
 	fprintf(f, "  \"total_k_consumed\": %llu\n", (unsigned long long)total_k);
@@ -659,6 +671,9 @@ const char* const usage_format =
 	"  --dyn-cost vertices|k               omp-dynamic row cost (default vertices): vertices = ray segments\n"
 	"                                      traced by the row's paths, camera ray included; k = diffuse draws\n"
 	"                                      consumed by the row. Other chains ignore it.\n"
+	"  --dyn-noise 0|E|uniform             omp-dynamic only (default 0): a row's cost times (1 + E*u), u in [0, 1)\n"
+	"                                      from a seeded hash of (row, pass); uniform = after the first T rows, a\n"
+	"                                      uniformly random thread per row (same hash), K continuing on that thread.\n"
 	"  --halton incremental|exact          (default incremental)\n"
 	"  --ghost all|lights|none             (default all)\n"
 	"  --alpha X                           (default 0)\n"
@@ -732,6 +747,7 @@ int oracle_main(int argc, char** argv) {
 			flag == "--u2" || flag == "--continue-after-emitter" || flag == "--jitter" ||
 			flag == "--diffuse-gain" || flag == "--emission-gain" || flag == "--ray-epsilon" ||
 			flag == "--max-depth" || flag == "--threads" || flag == "--dyn-cost" ||
+			flag == "--dyn-noise" ||
 			flag == "--out";
 		if (!known) return usage_error("unknown option '" + flag + "'");
 		if (a + 1 >= argc) return usage_error("missing value for " + flag);
@@ -796,6 +812,10 @@ int oracle_main(int argc, char** argv) {
 		} else if (flag == "--dyn-cost") {
 			if (val != "vertices" && val != "k") return usage_error(bad);
 			o.dyn_cost = val;
+		} else if (flag == "--dyn-noise") {
+			double e = 0;
+			if (val != "uniform" && (!parse_double_arg(val, e) || e < 0)) return usage_error(bad);
+			o.dyn_noise = val;
 		} else if (flag == "--out") {
 			o.out = val;
 		}
