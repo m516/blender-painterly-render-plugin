@@ -63,6 +63,13 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         # V1X-HOLDOUT: no linkable input (both mix weights are SVM_INTERNAL); the output is the
         # closure.
         "ShaderNodeHoldout": ("holdout", [], ["Holdout"]),
+        # V1X-NODES batch 33: Color, and Position and Direction (LINK_POSITION and a value); the
+        # output is the closure.
+        "ShaderNodeBsdfRayPortal": (
+            "ray_portal_bsdf",
+            ["Color", "Position", "Direction"],
+            ["BSDF"],
+        ),
     }
     definitions = {
         "ShaderNodeOutputMaterial": "OutputNode",
@@ -70,6 +77,7 @@ def test_the_rows_are_the_vendored_node_definitions() -> None:
         "ShaderNodeEmission": "EmissionNode",
         "ShaderNodeTexCoord": "TextureCoordinateNode",
         "ShaderNodeHoldout": "HoldoutNode",
+        "ShaderNodeBsdfRayPortal": "RayPortalBsdfNode",
     }
     for idname, (cycles, inputs, outputs) in expected.items():
         kind, _, filtered, found_outputs = _definition(definitions[idname])
@@ -154,7 +162,8 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen, Toon and
+    """Seventy-four idnames and seventy-three Cycles rows (batch 33 adds the Ray Portal BSDF; before
+    it, seventy-two idnames and seventy-one Cycles rows; V1X-SHEENTOON adds the Sheen, Toon and
     Translucent BSDFs). Before them, sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
     adds Light Path): B8's four,
     batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image
@@ -169,8 +178,9 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
     batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB), and batch 21's nine (V1X-N21:
     Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor Texture,
     Curves Info, Point Info, Volume Info), V1X-LIGHTPATH's one (Light Path), V1X-HOLDOUT's one
-    (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), and the Vector
-    Curves row (V1X-VECCURVES, batch 21's deviation 1).
+    (Holdout; the EEVEE-only nodes have no row, see node_table.EEVEE_ONLY_NODES), the Vector
+    Curves row (V1X-VECCURVES, batch 21's deviation 1), and batch 33's one (V1X-NODES: Ray Portal
+    BSDF, seventy-four idnames).
 
     The two output nodes share one row (B8 step 12); every other row is one idname. Mix's and Map
     Range's ``cycles_type`` is the class of Blender's default settings (``mix_float``,
@@ -182,6 +192,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeEmission",
         "ShaderNodeTexCoord",
         "ShaderNodeHoldout",
+        "ShaderNodeBsdfRayPortal",
         "ShaderNodeValue",
         "ShaderNodeRGB",
         "ShaderNodeMath",
@@ -255,6 +266,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "output",
         "emission",
         "holdout",
+        "ray_portal_bsdf",
         "texture_coordinate",
         "value",
         "color",

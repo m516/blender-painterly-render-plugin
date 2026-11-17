@@ -1317,6 +1317,14 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # unavailable (bpy 5.2.2 probe, V1X-HOLDOUT), and Cycles' SurfaceMixWeight is SVM_INTERNAL, so
     # the row names none. The output is the closure ``Holdout``.
     "ShaderNodeHoldout": NodeRow("holdout", (), ("Holdout",)),
+    # RayPortalBsdfNode (scene/shader_nodes.cpp:2957-2970, vendored by V1X-NODES batch 33). Color is
+    # the closure weight; Position (LINK_POSITION) is the restart point, which Cycles takes as the
+    # hit point when unlinked (SVM stack_load_float3_default); Direction is the restart direction,
+    # and zero means -wi. SurfaceMixWeight is SVM_INTERNAL and Blender's Weight is unavailable (bpy
+    # 5.2.2 probe), so the row names neither. The output is the closure ``BSDF``.
+    "ShaderNodeBsdfRayPortal": NodeRow(
+        "ray_portal_bsdf", ("Color", "Position", "Direction"), ("BSDF",)
+    ),
     # BackgroundNode.inc:3-9. `SurfaceMixWeight` is SVM_INTERNAL (:7) and Blender's own `Weight`
     # input is unavailable (N12 step 1's probe), so the row names neither; the output is
     # `Background`.
@@ -1535,8 +1543,8 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # in
     # Cycles' order. All fifteen are exact under the path state a node graph sees (SPEC §6, R2;
     # V1X-LIGHTPATH):
-    # Is Shadow Ray and Is Volume Scatter Ray are 0, and Portal Depth is 0 (Painterly has no
-    # portals).
+    # Is Shadow Ray and Is Volume Scatter Ray are 0. Portal Depth counts the Ray Portal restarts of
+    # the path (V1X-NODES batch 33; path_state.h).
     "ShaderNodeLightPath": NodeRow(
         "light_path",
         (),

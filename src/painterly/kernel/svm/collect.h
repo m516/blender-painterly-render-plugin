@@ -106,7 +106,10 @@ struct PainterlySvmMaterial {
  * - Other transmission (thin-glass transmission, hair transmission) and transparent ->
  *   LOBE_TRANSPARENT: they continue without bending the ray.
  * - The glossy family (CLOSURE_IS_BSDF_GLOSSY) -> LOBE_MIRROR.
- * - Ray portal, holdout and volume closures -> no lobe (dropped). */
+ * - Ray portal -> LOBE_RAY_PORTAL: the ray restarts at the closure's position along its direction
+ *   (path.h), as Cycles' integrate_surface_ray_portal does
+ * (kernel/integrator/shade_surface.h:158).
+ * - Holdout and volume closures -> no lobe (dropped). */
 ccl_device_inline bool painterly_svm_lobe_kind(const ClosureType type, ccl_private int *kind)
 {
   if (CLOSURE_IS_BSDF_DIFFUSE(type) || CLOSURE_IS_BSSRDF(type)) {
@@ -123,6 +126,10 @@ ccl_device_inline bool painterly_svm_lobe_kind(const ClosureType type, ccl_priva
   }
   if (CLOSURE_IS_BSDF_GLOSSY(type)) {
     *kind = LOBE_MIRROR;
+    return true;
+  }
+  if (CLOSURE_IS_RAY_PORTAL(type)) {
+    *kind = LOBE_RAY_PORTAL;
     return true;
   }
   return false;

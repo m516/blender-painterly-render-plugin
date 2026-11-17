@@ -46,6 +46,7 @@ struct PainterlyPathState {
   int glossy_bounce;       /* Glossy Depth: glossy and singular reflections. */
   int transmission_bounce; /* Transmission Depth. */
   int transparent_bounce;  /* Transparent Depth. */
+  int portal_bounce;       /* Portal Depth: the Ray Portal restarts on the path (SPEC §6). */
   /* Cycles' min_ray_pdf (kernel/integrator/path_state.h:62, shade_surface.h:609-613): the smallest
    * pdf of the bounces so far, which Filter Glossy turns into the blur (V1X-LIGHTPATHS). FLT_MAX
    * at the camera ray. Only bounce = cycles updates it (path.h); the Light Path node does not read
@@ -67,6 +68,7 @@ ccl_device_inline PainterlyPathState painterly_path_state_camera()
   state.glossy_bounce = 0;
   state.transmission_bounce = 0;
   state.transparent_bounce = 0;
+  state.portal_bounce = 0;
   state.min_ray_pdf = std::numeric_limits<float>::max();
   return state;
 }
@@ -90,6 +92,15 @@ ccl_device_inline void painterly_path_state_next(ccl_private PainterlyPathState 
   if (lobe == LOBE_TRANSPARENT) {
     state->flag |= PATH_RAY_TRANSPARENT;
     state->transparent_bounce++;
+    return;
+  }
+  if (lobe == LOBE_RAY_PORTAL) {
+    /* Cycles' path_state_next for a LABEL_RAY_PORTAL with SD_RAY_PORTAL (path_state.h:118-141):
+     * TRANSPARENT, MIS_SKIP, and one transparent and one portal bounce. Visibility and the other
+     * flags keep the previous ray's values. */
+    state->flag |= PATH_RAY_TRANSPARENT | PATH_RAY_MIS_SKIP;
+    state->transparent_bounce++;
+    state->portal_bounce++;
     return;
   }
 
@@ -133,7 +144,8 @@ ccl_device_inline void painterly_path_state_next(ccl_private PainterlyPathState 
 /* The integrator_state_* accessors of kernel/integrator/state_util.h (:645-720), for the state of
  * a ray. The path_flag argument is ignored, as Cycles' accessors ignore it. A null pointer is a
  * typed nullptr (a pointer, so it deduces the pointer overload): it gives depth 0, as the
- * nullptr_t overloads below do. Portal depth is zero: Painterly has no ray portals (SPEC §6). */
+ * nullptr_t overloads below do. Portal Depth counts the Ray Portal restarts of the path (SPEC §6).
+ */
 ccl_device_inline int integrator_state_bounce(const PainterlyPathState *state, const uint32_t)
 {
   return state ? state->bounce : 0;
@@ -164,10 +176,10 @@ ccl_device_inline int integrator_state_transparent_bounce(const PainterlyPathSta
 }
 
 ccl_device_inline int integrator_state_portal_bounce(KernelGlobals,
-                                                     const PainterlyPathState *,
+                                                     const PainterlyPathState *state,
                                                      const uint32_t)
 {
-  return 0;
+  return state ? state->portal_bounce : 0;
 }
 
 /* No path: every depth is zero, as the evaluations before the path state gave them. */

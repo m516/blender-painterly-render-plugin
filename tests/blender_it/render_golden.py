@@ -329,7 +329,14 @@ def use_centred_sampling(scene) -> None:
 # replaces those keys for that scene only. The glossy scene is camera -> mirror -> World, and a
 # path records its World hit only while depth < max_depth (kernel/integrator/path.h), so the
 # World is reached at depth 1 only with max_depth 2; at 1 the reference's band is missed by black.
-SCENE_KNOB_OVERRIDES: dict[str, dict[str, object]] = {"light_path_glossy": {"max_depth": 2}}
+SCENE_KNOB_OVERRIDES: dict[str, dict[str, object]] = {
+    "light_path_glossy": {"max_depth": 2},
+    # Batch 33 (V1X-NODES, Ray Portal BSDF). In bounce = smallpaint a restart is a vertex and counts
+    # against max_depth, so the wall behind the portal needs a second bounce; in bounce = cycles the
+    # restart is a transparent vertex, and max_depth 1 reaches the wall.
+    "ray_portal": {"max_depth": 2},
+    "ray_portal_cycles": {"bounce": "cycles"},
+}
 
 
 def painterly_knobs(name: str) -> dict[str, object]:
