@@ -4,11 +4,12 @@
 
 Run with the project venv, plain Python, from anywhere:  measure023.py [--out results.json]
 
-Reads the renders under test-builds/look-6a1a221 (diag/out/cornell/<variant>/seed-NN.npy for Cornell, 64 passes
-unless named _256; showcase023/<scene>__<variant>__sNN__pPASSES.npy for the showcase scenes; showcase/ for 022's
-smallpaint, current-cycles and Cycles renders). Uses 022's diagnose.py (masks, keys), judge.py (verdict) and
-look_metric.py (statistics) unchanged, and adds the deviation-from-Cycles form of the look (``dev_stats``).
+Reads the renders under test-builds/look-6a1a221: diag/out/cornell/<variant>/seed-NN.npy (Cornell,
+64 passes unless named _256), showcase023/<scene>__<variant>__sNN__pPASSES.npy, and showcase/
+(022: smallpaint, current cycles, Cycles). Uses 022's diagnose.py, judge.py and look_metric.py
+unchanged, and adds the deviation-from-Cycles form of the look (``dev_stats``).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,10 +47,12 @@ def cycles_files():
 
 
 def rms(a, b):
-    return float(np.sqrt(np.mean((a[..., :3].astype(np.float64) - b[..., :3].astype(np.float64)) ** 2)))
+    return float(
+        np.sqrt(np.mean((a[..., :3].astype(np.float64) - b[..., :3].astype(np.float64)) ** 2))
+    )
 
 
-# ---- deviation form: r_i = I_i - mean(Cycles), normalised and clipped as look_metric.residuals ----------------
+# ---- deviation form: r_i = I_i - mean(Cycles), normalised and clipped as look_metric ----
 def dev_fields(paths, cm):
     stack = lm.load_stack(paths)
     raw = stack - cm[None]
@@ -75,8 +78,8 @@ def dev_stats(paths, cm, geo):
 
 
 def dev_point(paths, cm, geo):
-    """Statistics of one image: the mean of the candidate minus the Cycles mean, normalised by the candidate's own
-    per-render deviation scale (the reference point the brief asks for: smallpaint's mean image minus Cycles)."""
+    """Statistics of one image: the mean of the candidate minus the Cycles mean, normalised by its
+    own per-render deviation scale (the reference point: smallpaint's mean image minus Cycles)."""
     r, scale, mask = dev_fields(paths, cm)
     mean_img = lm.load_stack(paths).mean(0)
     rm = np.clip((mean_img - cm) / np.where(scale > 0, scale, 1.0), -lm.CLIP, lm.CLIP)
@@ -87,7 +90,9 @@ def dev_point(paths, cm, geo):
 
 def verdict_summary(v):
     return {
-        "stroke_like": v["stroke_like"], "row_locked": v["row_locked"], "row_locked_bound": v["row_locked_bound"],
+        "stroke_like": v["stroke_like"],
+        "row_locked": v["row_locked"],
+        "row_locked_bound": v["row_locked_bound"],
         "n_inside": sum(v["stats"][k]["inside"] for k in jd.FINGERPRINT),
         "inside": {k: v["stats"][k]["inside"] for k in jd.FINGERPRINT},
         "candidate_mean": {k: v["stats"][k]["candidate_mean"] for k in jd.FINGERPRINT},
@@ -102,9 +107,16 @@ def bias(vfiles, cfiles, M):
     ratios = {k: float(np.mean([x[k] for x in vk]) / np.mean([x[k] for x in ck])) for k in dg.KEYS}
     sd = {k: float(np.std([x[k] for x in vk], ddof=1)) for k in dg.KEYS}
     return {
-        "n": len(vfiles), "ratio": ratios, "ratio_min": min(ratios.values()), "ratio_max": max(ratios.values()),
-        "p": cmp_.pvalues, "min_p": min(cmp_.pvalues.values()), "rejected": cmp_.rejected,
-        "n_rejected": int(sum(cmp_.rejected.values())), "min_attainable_p": cmp_.min_attainable_p, "sd_key": sd,
+        "n": len(vfiles),
+        "ratio": ratios,
+        "ratio_min": min(ratios.values()),
+        "ratio_max": max(ratios.values()),
+        "p": cmp_.pvalues,
+        "min_p": min(cmp_.pvalues.values()),
+        "rejected": cmp_.rejected,
+        "n_rejected": int(sum(cmp_.rejected.values())),
+        "min_attainable_p": cmp_.min_attainable_p,
+        "sd_key": sd,
     }
 
 
@@ -112,13 +124,19 @@ def showcase_bias(vfiles, cfiles):
     """Whole-image mean per channel (linear), 3 keys, against the Cycles ensemble."""
     cm = [np.load(f)[..., :3].mean((0, 1)).astype(np.float64) for f in cfiles]
     vm = [np.load(f)[..., :3].mean((0, 1)).astype(np.float64) for f in vfiles]
-    ck = [dict(zip(CHANNELS, x)) for x in cm]
-    vk = [dict(zip(CHANNELS, x)) for x in vm]
+    ck = [dict(zip(CHANNELS, x, strict=True)) for x in cm]
+    vk = [dict(zip(CHANNELS, x, strict=True)) for x in vm]
     cmp_ = ensemble.compare_ensembles(vk, ck, list(CHANNELS))
     ratios = {c: float(np.mean([x[c] for x in vk]) / np.mean([x[c] for x in ck])) for c in CHANNELS}
-    return {"n": len(vfiles), "ncycles": len(cfiles), "ratio": ratios, "p": cmp_.pvalues,
-            "rejected": cmp_.rejected, "n_rejected": int(sum(cmp_.rejected.values())),
-            "min_attainable_p": cmp_.min_attainable_p}
+    return {
+        "n": len(vfiles),
+        "ncycles": len(cfiles),
+        "ratio": ratios,
+        "p": cmp_.pvalues,
+        "rejected": cmp_.rejected,
+        "n_rejected": int(sum(cmp_.rejected.values())),
+        "min_attainable_p": cmp_.min_attainable_p,
+    }
 
 
 def main():
@@ -137,9 +155,13 @@ def main():
     # (b) seed-variance inflation per key: SD over seeds / SD of P0
     p0 = res["cornell"]["P0"]["sd_key"]
     res["cornell_seed_sd_ratio_to_P0"] = {
-        v: {k: res["cornell"][v]["sd_key"][k] / p0[k] for k in dg.KEYS} for v in ("P1", "P2", "P3", "C0", "M1")}
+        v: {k: res["cornell"][v]["sd_key"][k] / p0[k] for k in dg.KEYS}
+        for v in ("P1", "P2", "P3", "C0", "M1")
+    }
     res["cornell_seed_sd_ratio_to_P0_median"] = {
-        v: float(np.median(list(res["cornell_seed_sd_ratio_to_P0"][v].values()))) for v in ("P1", "P2", "P3", "C0", "M1")}
+        v: float(np.median(list(res["cornell_seed_sd_ratio_to_P0"][v].values())))
+        for v in ("P1", "P2", "P3", "C0", "M1")
+    }
 
     # (c) persistence (Cornell, seeds 1 and 2)
     pers = {}
@@ -148,16 +170,24 @@ def main():
         for s in (1, 2):
             i64 = np.load(DIAG / "out" / "cornell" / v64 / f"seed-{s:02d}.npy")
             i256 = np.load(DIAG / "out" / "cornell" / v256 / f"seed-{s:02d}.npy")
-            d[f"seed{s}"] = {"rms_64_vs_256": rms(i64, i256),
-                             "rms_256_vs_cycles_mean": rms(i256, cyc_mean),
-                             "rms_64_vs_cycles_mean": rms(i64, cyc_mean)}
-        d["rms_256_seed1_vs_seed2"] = rms(np.load(DIAG / "out" / "cornell" / v256 / "seed-01.npy"),
-                                          np.load(DIAG / "out" / "cornell" / v256 / "seed-02.npy"))
-        d["rms_64_seed1_vs_seed2"] = rms(np.load(DIAG / "out" / "cornell" / v64 / "seed-01.npy"),
-                                         np.load(DIAG / "out" / "cornell" / v64 / "seed-02.npy"))
+            d[f"seed{s}"] = {
+                "rms_64_vs_256": rms(i64, i256),
+                "rms_256_vs_cycles_mean": rms(i256, cyc_mean),
+                "rms_64_vs_cycles_mean": rms(i64, cyc_mean),
+            }
+        d["rms_256_seed1_vs_seed2"] = rms(
+            np.load(DIAG / "out" / "cornell" / v256 / "seed-01.npy"),
+            np.load(DIAG / "out" / "cornell" / v256 / "seed-02.npy"),
+        )
+        d["rms_64_seed1_vs_seed2"] = rms(
+            np.load(DIAG / "out" / "cornell" / v64 / "seed-01.npy"),
+            np.load(DIAG / "out" / "cornell" / v64 / "seed-02.npy"),
+        )
         pers[name] = d
     res["persistence"]["cornell"] = pers
-    res["persistence"]["cycles_ensemble_note"] = "Cycles mean = mean of 8 Cycles renders (64 samples); its own noise is part of the RMS to it."
+    res["persistence"]["cycles_ensemble_note"] = (
+        "Cycles mean = mean of 8 Cycles renders (64 samples); its own noise is part of the RMS."
+    )
 
     # (d) look, Cornell: seed residual (022) and deviation from Cycles (this experiment)
     geo_c = lm.geometry_image(cyc)
@@ -165,7 +195,11 @@ def main():
     ref_c = lm.ensemble_stats(cornell_p["S0"], geo_c)
     cm_c = geo_c  # the Cycles mean luminance (geometry_image = mean of the luminance stack)
     ref_dev_c = dev_stats(cornell_p["S0"], cm_c, geo_c)
-    res["look"]["cornell"] = {"S0_mask_fraction": ref_c["mask_fraction"], "residual": {}, "deviation": {}}
+    res["look"]["cornell"] = {
+        "S0_mask_fraction": ref_c["mask_fraction"],
+        "residual": {},
+        "deviation": {},
+    }
     for v in ("P0", "P2", "P3", "C0", "P1", "M1"):
         st = lm.ensemble_stats(cornell_p[v], geo_c)
         res["look"]["cornell"]["residual"][v] = verdict_summary(jd.verdict(ref_c, st, grain_c))
@@ -174,24 +208,30 @@ def main():
         res["look"]["cornell"]["deviation"][v] = verdict_summary(jd.verdict(ref_dev_c, dv, grain_c))
         res["look"]["cornell"]["deviation"][v]["aniso_mean"] = float(np.nanmean(dv["aniso"]))
         res["look"]["cornell"]["deviation"][v]["mask_fraction"] = dv["mask_fraction"]
-    res["look"]["cornell"]["deviation"]["S0_mean_image_point"] = dev_point(cornell_p["S0"], cm_c, geo_c)
+    res["look"]["cornell"]["deviation"]["S0_mean_image_point"] = dev_point(
+        cornell_p["S0"], cm_c, geo_c
+    )
 
-    # Showcase scenes: 022's smallpaint (12 seeds) and Cycles (12 seeds) and current-cycles (022, seeds 1-8); P0, P2 (023)
+    # Showcase: 022's smallpaint and Cycles (12 seeds each), current cycles (022, seeds 1-8)
     for sc in SCENES:
         s12 = files(SH22, f"{sc}__painterly-smallpaint__s*.npy")
         c12 = files(SH22, f"{sc}__cycles__s*.npy")
         cur8 = files(SH22, f"{sc}__painterly-cycles__s0[1-8].npy")
         p0_8 = files(SH23, f"{sc}__P0__s0[1-8]__p64.npy")
         p2_8 = files(SH23, f"{sc}__P2__s0[1-8]__p64.npy")
-        p2_256 = files(SH23, f"{sc}__P2__s0[1-2]__p256.npy")
-        assert len(s12) == 12 and len(c12) == 12 and len(cur8) == 8, (sc, len(s12), len(c12), len(cur8))
+        assert len(s12) == 12 and len(c12) == 12 and len(cur8) == 8, (
+            sc,
+            len(s12),
+            len(c12),
+            len(cur8),
+        )
         assert len(p0_8) == 8 and len(p2_8) == 8, (sc, len(p0_8), len(p2_8))
         res["showcase"][sc] = {
             "smallpaint_vs_cycles": showcase_bias(s12, c12),
             "current_cycles_022_vs_cycles": showcase_bias(cur8, c12),
             "P0_vs_cycles": showcase_bias(p0_8, c12),
             "P2_vs_cycles": showcase_bias(p2_8, c12),
-            "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (power guard, min attainable p 0.011 > 0.01/3)",
+            "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (min p 0.011)",
         }
         geo = lm.geometry_image(c12)
         grain = lm.ensemble_stats(c12, geo)
@@ -210,10 +250,13 @@ def main():
         res["look"][sc] = look
         print("showcase", sc, "done", flush=True)
 
-    res["look"]["note"] = ("P3 is not rendered on the showcase scenes (brief iii lists P0 and P2 only). Residual form: 022's "
-                           "judge.verdict against smallpaint (S0 for Cornell with 8 seeds; smallpaint 12 seeds on showcase) "
-                           "with Cycles as geometry and grain. Deviation form: r_i = I_i - mean(Cycles), normalised and "
-                           "clipped as look_metric.residuals, the same reference and grain.")
+    res["look"]["note"] = (
+        "P3 is not rendered on the showcase scenes (brief iii lists P0 and P2 only). "
+        "Residual form: 022's judge.verdict against smallpaint (S0 for Cornell, 8 seeds; "
+        "smallpaint 12 seeds on the showcase) with Cycles as geometry and grain. "
+        "Deviation form: r_i = I_i - mean(Cycles), normalised and clipped as in look_metric, "
+        "the same reference and grain."
+    )
     a.out.write_text(json.dumps(res, indent=1, default=float) + "\n")
     print("wrote", a.out)
 

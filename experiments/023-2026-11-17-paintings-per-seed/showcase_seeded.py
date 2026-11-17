@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Painterly Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""[Experiment 022 copy: adds --seed and a linear .npy next to the PNG; otherwise the showcase-6a1a221 driver.]
-[Experiment 023 copy: SHOWCASE_ZIP_PATH_FILE names the zip path file (default: the worktree build), so the diag-src build installs.]
+"""[Experiment 022 copy: adds --seed and a linear .npy beside the PNG; else the showcase driver.]
+[Experiment 023 copy: SHOWCASE_ZIP_PATH_FILE names the zip path file (default: the worktree build).]
 Render one showcase scene in one mode to an 8-bit sRGB PNG.
 
 Run with the project venv, plain Python, from anywhere::
@@ -18,8 +18,8 @@ built extension zip (build/extension/zip_path.txt of the worktree) into a throwa
 profile, as tests/blender_it/test_cycles_glossy.py:_install does, and then the same file runs inside
 Blender (``--python <this file> -- --worker ...``) to build the scene, set the engine and render.
 
-- ``reference`` opens build/scenes/smallpaint_reference.blend (of the worktree) unchanged, apart from
-  the render size, the Painterly pass count and the view transform, which all modes share.
+- ``reference`` opens build/scenes/smallpaint_reference.blend (of the worktree) unchanged, apart
+  from the render size, the Painterly pass count and the view transform, which all modes share.
 - The other three scenes are built here with emissive mesh quads as the only lights (no point or
   spot lights) and a dim uniform world.
 
@@ -49,9 +49,13 @@ import numpy as np
 REPO = Path("/scratch/code/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin")
 WORKTREE = REPO / ".tmp/haiku/wt/t-showcase"
 BLENDER = REPO / ".cache/blender/blender-5.2.2-linux-x64/blender"
-SHOWCASE_DIR = Path("/scratch/code/little-puzzles/43-blender-smallpaint/test-builds/showcase-6a1a221")
+SHOWCASE_DIR = Path(
+    "/scratch/code/little-puzzles/43-blender-smallpaint/test-builds/showcase-6a1a221"
+)
 REFERENCE_BLEND = WORKTREE / "build/scenes/smallpaint_reference.blend"
-ZIP_PATH_FILE = Path(os.environ.get("SHOWCASE_ZIP_PATH_FILE") or (WORKTREE / "build/extension/zip_path.txt"))  # experiment 023: diag-src zip
+ZIP_PATH_FILE = Path(
+    os.environ.get("SHOWCASE_ZIP_PATH_FILE") or (WORKTREE / "build/extension/zip_path.txt")
+)  # experiment 023: diag-src zip
 EXTENSION = "bl_ext.user_default.painterly"
 
 SCENES = ("reference", "materials", "textures", "suzanne")
@@ -97,7 +101,9 @@ def png_stats(path: Path) -> dict:
         elif kind == b"IEND":
             break
     if bit_depth != 8 or interlace != 0 or colour not in (2, 6):
-        raise ValueError(f"unsupported PNG: depth {bit_depth}, colour {colour}, interlace {interlace}")
+        raise ValueError(
+            f"unsupported PNG: depth {bit_depth}, colour {colour}, interlace {interlace}"
+        )
     bpp = 3 if colour == 2 else 4
     stride = width * bpp
     raw = zlib.decompress(b"".join(idat))
@@ -175,7 +181,9 @@ def drive(argv: list[str]) -> None:
     ap.add_argument("--height", type=int, default=DEFAULT_HEIGHT)
     ap.add_argument("--passes", type=int, default=DEFAULT_PASSES, help="Painterly passes")
     ap.add_argument("--samples", type=int, default=DEFAULT_SAMPLES, help="Cycles samples")
-    ap.add_argument("--seed", type=int, default=1, help="Painterly and Cycles seed (experiment 022)")
+    ap.add_argument(
+        "--seed", type=int, default=1, help="Painterly and Cycles seed (experiment 022)"
+    )
     args = ap.parse_args(argv)
 
     out = (args.out or SHOWCASE_DIR / f"{args.scene}__{args.mode}.png").resolve()
@@ -189,14 +197,30 @@ def drive(argv: list[str]) -> None:
         env = dict(os.environ)
         env["BLENDER_USER_RESOURCES"] = str(profile)
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = str(work)
-        base = [str(BLENDER), "-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1"]
+        base = [
+            str(BLENDER),
+            "-b",
+            "--factory-startup",
+            "--disable-autoexec",
+            "--python-exit-code",
+            "1",
+        ]
 
         if args.mode != "cycles":
             zip_path = Path(ZIP_PATH_FILE.read_text(encoding="utf-8").strip())
             if not zip_path.is_file():
                 raise SystemExit(f"showcase: no extension zip at {zip_path}")
             _run(
-                base + ["--command", "extension", "install-file", "-r", "user_default", "-e", str(zip_path)],
+                base
+                + [
+                    "--command",
+                    "extension",
+                    "install-file",
+                    "-r",
+                    "user_default",
+                    "-e",
+                    str(zip_path),
+                ],
                 env,
                 "extension install",
                 INSTALL_TIMEOUT_S,
@@ -305,7 +329,7 @@ def _camera(scene, location, target) -> None:
 
 
 def _quad(name: str, centre, size, material, target=None) -> None:
-    """A flat quad of ``size`` (x, y) units. Its +Z normal faces ``target`` when given (emitters)."""
+    """A flat quad of ``size`` (x, y) units. Its +Z normal faces ``target`` if given (emitters)."""
     bpy.ops.mesh.primitive_plane_add(size=1.0, location=centre)
     obj = bpy.context.active_object
     obj.name = name
@@ -385,8 +409,14 @@ def _displaced(name: str):
     return mat
 
 
-def _nodes_in_order(names_and_materials, spacing: float, y: float = 0.0, z: float = 0.9,
-                    radius: float = 0.85, centre_index: float | None = None):
+def _nodes_in_order(
+    names_and_materials,
+    spacing: float,
+    y: float = 0.0,
+    z: float = 0.9,
+    radius: float = 0.85,
+    centre_index: float | None = None,
+):
     """Spheres in a row along X, the row centred on the origin."""
     count = len(names_and_materials)
     middle = (count - 1) / 2.0 if centre_index is None else centre_index
@@ -425,9 +455,12 @@ def _build_materials() -> None:
         return node.outputs["BSDF"]
 
     row = [
-        ("metal", _principled("metal", {"Base Color": (0.95, 0.93, 0.88, 1.0), "Metallic": 1.0, "Roughness": 0.3})),
-        ("glass", _principled("glass", {"Base Color": WHITE, "Roughness": 0.0, "Transmission Weight": 1.0, "IOR": 1.45})),
-        ("plastic", _principled("plastic", {"Base Color": (0.7, 0.1, 0.1, 1.0), "Metallic": 0.0, "Roughness": 0.4})),
+        ("metal", _principled("metal", {"Base Color": (0.95, 0.93, 0.88, 1.0), "Metallic": 1.0,
+                                        "Roughness": 0.3})),
+        ("glass", _principled("glass", {"Base Color": WHITE, "Roughness": 0.0,
+                                        "Transmission Weight": 1.0, "IOR": 1.45})),
+        ("plastic", _principled("plastic", {"Base Color": (0.7, 0.1, 0.1, 1.0), "Metallic": 0.0,
+                                            "Roughness": 0.4})),
         ("sheen", _shader("sheen", sheen)),
         ("toon", _shader("toon", toon)),
         ("bump", bump_mat),
@@ -560,7 +593,7 @@ def worker(argv: list[str]) -> None:
     bpy.ops.render.render()
     wall = time.perf_counter() - started
     bpy.data.images["Render Result"].save_render(filepath=str(args.out), scene=scene)
-    # Experiment 022: the linear Combined pass as float32 (H, W, 4), bottom row first, next to the PNG.
+    # Experiment 022: the linear Combined pass as float32 (H, W, 4), bottom row first, beside PNG.
     import numpy as np
 
     result = bpy.data.images["Render Result"]
@@ -575,8 +608,7 @@ def worker(argv: list[str]) -> None:
     np.save(args.out.with_suffix(".npy"), flat.reshape(img.size[1], img.size[0], img.channels))
     exr.unlink()
     print(
-        f"showcase: render {args.scene} {args.mode} {args.width}x{args.height} "
-        f"wall {wall:.2f} s",
+        f"showcase: render {args.scene} {args.mode} {args.width}x{args.height} wall {wall:.2f} s",
         flush=True,
     )
 

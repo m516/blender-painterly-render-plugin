@@ -423,7 +423,7 @@
     "n_rejected": 3,
     "min_attainable_p": 9.99990000099999e-06
    },
-   "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (power guard, min attainable p 0.011 > 0.01/3)"
+   "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (min p 0.011)"
   },
   "suzanne": {
    "smallpaint_vs_cycles": {
@@ -510,7 +510,7 @@
     "n_rejected": 3,
     "min_attainable_p": 9.99990000099999e-06
    },
-   "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (power guard, min attainable p 0.011 > 0.01/3)"
+   "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (min p 0.011)"
   },
   "reference": {
    "smallpaint_vs_cycles": {
@@ -597,7 +597,7 @@
     "n_rejected": 3,
     "min_attainable_p": 9.99990000099999e-06
    },
-   "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (power guard, min attainable p 0.011 > 0.01/3)"
+   "P2_256_vs_cycles_n2": "not tested: 2 vs 12 renders cannot reject (min p 0.011)"
   }
  },
  "persistence": {
@@ -631,7 +631,7 @@
     "rms_64_seed1_vs_seed2": 0.5033740054496744
    }
   },
-  "cycles_ensemble_note": "Cycles mean = mean of 8 Cycles renders (64 samples); its own noise is part of the RMS to it."
+  "cycles_ensemble_note": "Cycles mean = mean of 8 Cycles renders (64 samples); its own noise is part of the RMS."
  },
  "look": {
   "cornell": {
@@ -2538,7 +2538,7 @@
     }
    }
   },
-  "note": "P3 is not rendered on the showcase scenes (brief iii lists P0 and P2 only). Residual form: 022's judge.verdict against smallpaint (S0 for Cornell with 8 seeds; smallpaint 12 seeds on showcase) with Cycles as geometry and grain. Deviation form: r_i = I_i - mean(Cycles), normalised and clipped as look_metric.residuals, the same reference and grain."
+  "note": "P3 is not rendered on the showcase scenes (brief iii lists P0 and P2 only). Residual form: 022's judge.verdict against smallpaint (S0 for Cornell, 8 seeds; smallpaint 12 seeds on the showcase) with Cycles as geometry and grain. Deviation form: r_i = I_i - mean(Cycles), normalised and clipped as in look_metric, the same reference and grain."
  },
  "cornell_seed_sd_ratio_to_P0": {
   "P1": {
