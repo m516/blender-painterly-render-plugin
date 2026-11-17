@@ -572,6 +572,8 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
     "normal_object_to_camera": _batch_builder(
         "golden_batch_24_scenes.py", "normal_object_to_camera_scene"
     ),
+    # Batch 25 (V1X-N25): golden_batch_25_scenes.py, loaded by path when its scene is called.
+    "wireframe_size": _batch_builder("golden_batch_25_scenes.py", "wireframe_size_scene"),
     # M8-FIX-CAMZ: golden_camz_scenes.py, the Texture Coordinate Camera and Window outputs.
     "texture_coordinate_camera": _batch_builder("golden_camz_scenes.py", "camera_scene"),
     "texture_coordinate_window": _batch_builder("golden_camz_scenes.py", "window_scene"),

@@ -67,6 +67,9 @@ includes = [
   "kernel/svm/radial_tiling.h",
   # V1X-VECTRANSFORM: Vector Transform's evaluator (kernel/svm/svm.h:73-74, after vector_rotate.h).
   "kernel/svm/vector_transform.h",
+  # V1X-N25: the Wireframe evaluator (kernel/svm/svm.h:80, the last of its includes). Particle Info reads
+  # kernel/svm/geometry.h, already above.
+  "kernel/svm/wireframe.h",
 ]
 cases = [
   "NODE_END",
@@ -181,6 +184,10 @@ cases = [
   "NODE_LIGHT_PATH",
   # V1X-VECTRANSFORM: Vector Transform (kernel/svm/svm.h:545-547); VectorTransformNode::compile emits it.
   "NODE_VECTOR_TRANSFORM",
+  # V1X-N25: Wireframe (kernel/svm/svm.h:547-550) and Particle Info (:402-405). Particle Info reads the
+  # particles array, which holds one zeroed entry (the dummy particle, scene/particles.cpp:49-57).
+  "NODE_WIREFRAME",
+  "NODE_PARTICLE_INFO",
 ]
 
 # The node types that the vendored compiler can emit and that svm_eval_nodes() has no case for (TQ.4 F2, F14).
