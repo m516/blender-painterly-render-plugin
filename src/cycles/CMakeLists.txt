@@ -113,8 +113,9 @@ target_link_libraries(cycles_shim_markers PRIVATE cycles_kernel cycles_graph)
 
 # T6.3: Cycles' SVM interpreter. tools/gen_svm_switch.py (T6.2) assembles svm_eval_nodes() from the verbatim fragments
 # that src/cycles/svm_nodes.toml lists, into the build tree. cycles_svm is header-only: a consumer includes
-# "svm_eval_nodes.h" and gets the kernel definition set through cycles_kernel. Every fragment change rewrites its sha256
-# in VENDORED.toml, so these DEPENDS cover the fragments too.
+# "svm_eval_nodes.h" and gets the kernel definition set through cycles_kernel. DEPENDS lists the script, the manifest and
+# VENDORED.toml. The fragment .inc files the switch reads are not listed there: --depfile writes every input the
+# generator read, and DEPFILE makes CMake and Ninja rebuild the switch when any of them changes.
 find_package(Python 3.12 REQUIRED COMPONENTS Interpreter)
 set(PAINTERLY_SVM_GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 add_custom_command(
@@ -123,9 +124,11 @@ add_custom_command(
           --manifest ${CMAKE_CURRENT_SOURCE_DIR}/svm_nodes.toml
           --vendored ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
           --output ${PAINTERLY_SVM_GENERATED_DIR}/svm_eval_nodes.h
+          --depfile ${PAINTERLY_SVM_GENERATED_DIR}/svm_eval_nodes.h.d
   DEPENDS ${PROJECT_SOURCE_DIR}/tools/gen_svm_switch.py
           ${CMAKE_CURRENT_SOURCE_DIR}/svm_nodes.toml
           ${PROJECT_SOURCE_DIR}/third_party/cycles/VENDORED.toml
+  DEPFILE ${PAINTERLY_SVM_GENERATED_DIR}/svm_eval_nodes.h.d
   COMMENT "Generating svm_eval_nodes.h with tools/gen_svm_switch.py"
   VERBATIM)
 add_custom_target(cycles_svm_generate DEPENDS ${PAINTERLY_SVM_GENERATED_DIR}/svm_eval_nodes.h)
