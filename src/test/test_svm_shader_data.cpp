@@ -323,6 +323,14 @@ TEST_CASE("painterly svm shader data: the device scene fills Cycles' arrays")
   CHECK(cycles.attributes_map.width == 8);
   CHECK(cycles.attributes_float2.width == 3);
   CHECK(cycles.attributes_float3.width == 3);
+  /* The particles array holds the dummy particle, one zeroed entry, and every object's
+   * particle_index is 0 (V1X-N25: the Particle Info node reads entry 0 for every object;
+   * scene/particles.cpp:49-57). */
+  CHECK(cycles.particles.width == 1);
+  CHECK(cycles.particles.data[0].index == 0);
+  CHECK(cycles.particles.data[0].age == 0.0f);
+  CHECK(cycles.objects.data[0].particle_index == 0);
+  CHECK(cycles.objects.data[1].particle_index == 0);
 
   /* The objects: the vertex block of each mesh and the attribute map of each mesh. The quad starts
    * at vertex 0 with the first map pair; the triangle starts at vertex 4 (after the quad's four),

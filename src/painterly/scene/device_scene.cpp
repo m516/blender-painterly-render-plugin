@@ -125,6 +125,8 @@ void PainterlyDeviceScene::bind_globals()
   cycles_.objects.width = int(cycles_objects.size());
   cycles_.object_flag.data = array_or_null(cycles_object_flag);
   cycles_.object_flag.width = int(cycles_object_flag.size());
+  cycles_.particles.data = array_or_null(cycles_particles);
+  cycles_.particles.width = int(cycles_particles.size());
   cycles_.tri_vindex.data = array_or_null(cycles_tri_vindex);
   cycles_.tri_vindex.width = int(cycles_tri_vindex.size());
   cycles_.tri_verts.data = array_or_null(cycles_tri_verts);
@@ -193,6 +195,8 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::vector<AttributeMap> new_cycles_attributes_map;
   std::vector<KernelObject> new_cycles_objects;
   std::vector<uint> new_cycles_object_flag;
+  /* The dummy particle (scene/particles.cpp:49-57): the one entry the Particle Info node reads. */
+  std::vector<KernelParticle> new_cycles_particles{KernelParticle{}};
   KernelCamera new_cycles_cam{};
   /* Per mesh: its first attribute-map entry and its first vertex in new_cycles_tri_verts. */
   std::vector<uint32_t> new_mesh_map_offsets;
@@ -712,6 +716,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   ds.suns = std::move(new_suns);
   ds.cycles_objects = std::move(new_cycles_objects);
   ds.cycles_object_flag = std::move(new_cycles_object_flag);
+  ds.cycles_particles = std::move(new_cycles_particles);
   ds.cycles_tri_vindex = std::move(new_cycles_tri_vindex);
   ds.cycles_tri_verts = std::move(new_cycles_tri_verts);
   ds.cycles_attributes_map = std::move(new_cycles_attributes_map);
