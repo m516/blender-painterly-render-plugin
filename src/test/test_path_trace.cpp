@@ -134,6 +134,48 @@ TEST_CASE(
   }
 }
 
+// The smallpaint_gui chain runs its passes in parallel windows (path_trace.cpp). Its sums must not
+// depend on the worker count: 16 passes on up to 16 workers give windows of different sizes, and
+// the virtual thread count of 8 with noise 4 makes the row schedule (and so the K of each pixel)
+// depend on the pass.
+TEST_CASE("painterly lane scheduler: smallpaint_gui sums are byte-identical for 1 and N workers")
+{
+  constexpr int GUI_PASSES = 16;
+  constexpr int GUI_VIRTUAL_THREADS = 8;
+  constexpr double GUI_TIMING_NOISE = 4.0;
+  Fixture scene(CHAIN_SMALLPAINT_GUI, NO_LANE_LENGTH);
+  scene.data.integrator.gui_threads = GUI_VIRTUAL_THREADS;
+  scene.data.integrator.gui_timing_noise = GUI_TIMING_NOISE;
+
+  const auto render = [&](const int threads, const std::vector<std::pair<int, int>> &batches) {
+    PainterlyThreadPool pool(threads);
+    PainterlyRenderBuffers buffers;
+    buffers.reset(Fixture::WIDTH, Fixture::HEIGHT);
+    PainterlyPathTrace trace(scene.globals, buffers, pool);
+    const std::atomic<bool> never_cancelled{false};
+    for (const auto &[begin, end] : batches) {
+      CHECK(trace.render_passes(begin, end, never_cancelled));
+    }
+    CHECK(buffers.passes_done == GUI_PASSES);
+    return buffers;
+  };
+
+  const PainterlyRenderBuffers reference = render(1, {{0, GUI_PASSES}});
+  uint64_t draws = 0;
+  for (const uint64_t k : reference.k_consumed) {
+    draws += k;
+  }
+  CHECK(draws > 0);
+  CHECK(std::any_of(
+      reference.combined.begin(), reference.combined.end(), [](double v) { return v != 0.0; }));
+
+  for (const int threads : {2, 7, 16}) {
+    INFO("workers=", threads);
+    CHECK(bit_identical(reference, render(threads, {{0, GUI_PASSES}})));
+    CHECK(bit_identical(reference, render(threads, {{0, 5}, {5, 11}, {11, GUI_PASSES}})));
+  }
+}
+
 TEST_CASE("painterly thread pool: every index runs once, on a worker below num_threads")
 {
   CHECK(PainterlyThreadPool(0).num_threads() >= 1);

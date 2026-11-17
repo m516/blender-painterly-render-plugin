@@ -255,52 +255,108 @@ bool PainterlyPathTrace::render_gui_passes(const int pass_begin,
   /* Port of the oracle's omp-dynamic chain (src/app/smallpaint_oracle.cpp, ChainKind::omp_dynamic,
    * with --dyn-cost k and --dyn-noise E) for the schedule of SPEC §3. Each pass is simulated as
    * the 2017 build's `schedule(dynamic)` region: T virtual threads, each with its own K and clock,
-   * all starting at 0. Passes are independent, since every pass restarts K at 0. They run in
-   * increasing order here, so that every pixel adds its passes in the order of SPEC §7. */
+   * all starting at 0. Passes are independent, since every pass restarts K at 0 (SPEC §3), so a
+   * window of passes is traced in parallel, one pass per worker. Each pass writes its own
+   * per-pixel results, and the window is then added to the film in increasing pass order (SPEC
+   * §7), so every pixel sums its passes in the same order as the serial render. The output does
+   * not depend on the number of workers (test_path_trace.cpp). */
+  const KernelPainterlyIntegrator &p = kg_->data->integrator;
+  const int width = buffers_.width;
+  const int height = buffers_.height;
+  const size_t pixels = size_t(width) * size_t(height);
+  /* The window holds one pass per worker. Its memory is window * pixels *
+   * sizeof(PainterlyPathResult) (32 bytes per pixel), which bounds how far the tracing runs ahead
+   * of the fold. */
+  const int window = pool_.num_threads();
+  if (gui_pass_results_.size() < size_t(window)) {
+    gui_pass_results_.resize(size_t(window));
+  }
+
+  for (int window_begin = pass_begin; window_begin < pass_end; window_begin += window) {
+    const int window_end = std::min(window_begin + window, pass_end);
+    const int count = window_end - window_begin;
+    for (int i = 0; i < count; i++) {
+      std::vector<PainterlyPathResult> &results = gui_pass_results_[size_t(i)];
+      if (results.size() != pixels) {
+        results.resize(pixels);
+      }
+    }
+
+    std::atomic<bool> interrupted{false};
+    pool_.parallel_for(count, [&](int64_t i, int worker) {
+      trace_gui_pass(window_begin + int(i),
+                     gui_pass_results_[size_t(i)],
+                     scratch_[size_t(worker)].data(),
+                     cancel,
+                     interrupted);
+    });
+    if (interrupted.load() || cancel.load()) {
+      return false;
+    }
+
+    /* The fold in pass order: every pixel adds its contribution of pass window_begin first, then
+     * the next pass, as the serial render does (SPEC §7). Passes of one window never share a pixel
+     * slot, so this order is the only one that keeps the sums bit-identical. */
+    for (int i = 0; i < count; i++) {
+      const std::vector<PainterlyPathResult> &results = gui_pass_results_[size_t(i)];
+      for (int row = 0; row < height; row++) {
+        for (int col = 0; col < width; col++) {
+          accumulate_pixel(buffers_, row, col, results[size_t(row) * size_t(width) + size_t(col)]);
+        }
+      }
+    }
+  }
+  return true;
+}
+
+bool PainterlyPathTrace::trace_gui_pass(const int pass,
+                                        std::vector<PainterlyPathResult> &results,
+                                        PainterlyPathVertex *scratch,
+                                        const std::atomic<bool> &cancel,
+                                        std::atomic<bool> &interrupted)
+{
   const KernelPainterlyIntegrator &p = kg_->data->integrator;
   const int width = buffers_.width;
   const int height = buffers_.height;
   const int threads = p.gui_threads;
-  PainterlyPathVertex *scratch = scratch_[0].data();
-  std::vector<uint64_t> virtual_K(static_cast<size_t>(threads));
-  std::vector<uint64_t> virtual_finish(static_cast<size_t>(threads));
+  std::vector<uint64_t> virtual_K(static_cast<size_t>(threads), uint64_t(0));
+  std::vector<uint64_t> virtual_finish(static_cast<size_t>(threads), uint64_t(0));
 
-  for (int pass = pass_begin; pass < pass_end; pass++) {
-    /* Every thread starts the pass with K = 0 and clock 0 (the firstprivate copy of hal, hal2). */
-    std::fill(virtual_K.begin(), virtual_K.end(), uint64_t(0));
-    std::fill(virtual_finish.begin(), virtual_finish.end(), uint64_t(0));
-    for (int row = 0; row < height; row++) {
-      if (cancel.load()) {
-        return false;
-      }
-      /* Rows 0 .. T-1 go to threads 0 .. T-1 at time 0. A later row goes to the thread whose
-       * current row finishes first, the lowest id on a tie (strict `<`, so the first minimum). */
-      int t = row;
-      if (row >= threads) {
-        t = 0;
-        for (int u = 1; u < threads; u++) {
-          if (virtual_finish[size_t(u)] < virtual_finish[size_t(t)]) {
-            t = u;
-          }
+  /* Every virtual thread starts the pass with K = 0 and clock 0 (the firstprivate copy of hal,
+   * hal2). */
+  for (int row = 0; row < height; row++) {
+    if (cancel.load()) {
+      interrupted.store(true);
+    }
+    if (interrupted.load()) {
+      return false;
+    }
+    /* Rows 0 .. T-1 go to threads 0 .. T-1 at time 0. A later row goes to the thread whose
+     * current row finishes first, the lowest id on a tie (strict `<`, so the first minimum). */
+    int t = row;
+    if (row >= threads) {
+      t = 0;
+      for (int u = 1; u < threads; u++) {
+        if (virtual_finish[size_t(u)] < virtual_finish[size_t(t)]) {
+          t = u;
         }
       }
-      const uint64_t start = virtual_finish[size_t(t)];
-      const uint64_t K_before = virtual_K[size_t(t)];
-      uint64_t K = K_before;
-      for (int col = 0; col < width; col++) {
-        const PainterlyPathResult result = painterly_trace_pixel(kg_, row, col, pass, &K, scratch);
-        accumulate_pixel(buffers_, row, col, result);
-      }
-      virtual_K[size_t(t)] = K;
-      /* The row's cost is its consumed draws, k_row = K - K_before (the oracle's hal.index delta),
-       * times 1 + E * u with u = rng_unit(seed, PURPOSE_GUI_TIMING, 0, row, 0, pass) (SPEC §2,
-       * §3). llround is the oracle's rounding, so the two schedules agree on every row. */
-      const uint64_t k_row = K - K_before;
-      const double u = painterly_rng_unit(
-          p.seed, PURPOSE_GUI_TIMING, 0, uint(row), 0u, uint(pass));
-      const uint64_t cost = uint64_t(std::llround(double(k_row) * (1.0 + p.gui_timing_noise * u)));
-      virtual_finish[size_t(t)] = start + cost;
     }
+    const uint64_t start = virtual_finish[size_t(t)];
+    const uint64_t K_before = virtual_K[size_t(t)];
+    uint64_t K = K_before;
+    for (int col = 0; col < width; col++) {
+      results[size_t(row) * size_t(width) + size_t(col)] = painterly_trace_pixel(
+          kg_, row, col, pass, &K, scratch);
+    }
+    virtual_K[size_t(t)] = K;
+    /* The row's cost is its consumed draws, k_row = K - K_before (the oracle's hal.index delta),
+     * times 1 + E * u with u = rng_unit(seed, PURPOSE_GUI_TIMING, 0, row, 0, pass) (SPEC §2,
+     * §3). llround is the oracle's rounding, so the two schedules agree on every row. */
+    const uint64_t k_row = K - K_before;
+    const double u = painterly_rng_unit(p.seed, PURPOSE_GUI_TIMING, 0, uint(row), 0u, uint(pass));
+    const uint64_t cost = uint64_t(std::llround(double(k_row) * (1.0 + p.gui_timing_noise * u)));
+    virtual_finish[size_t(t)] = start + cost;
   }
   return true;
 }
