@@ -24,6 +24,7 @@ if "bpy" in locals():
         "presets",
         "passes",
         "assets",
+        "build_check",
     ):
         if _name in locals():
             importlib.reload(locals()[_name])
@@ -78,8 +79,19 @@ classes = (PainterlyRender,)
 
 
 def register() -> None:
-    """Register the render engine and its properties, UI, operators, presets and version handler."""
+    """Register the render engine and its properties, UI, operators, presets and version handler.
+
+    A native module that does not match this add-on registers only the stale-module notice of
+    :mod:`build_check`, so no engine path runs against it.
+    """
     from bpy.utils import register_class
+
+    from . import build_check
+
+    mismatch = engine.native_mismatch()
+    if mismatch is not None:
+        build_check.register_stale(*mismatch)
+        return
 
     from . import assets, operators, presets, properties, ui
 
@@ -100,7 +112,10 @@ def unregister() -> None:
     """Undo :func:`register`, in the reverse order."""
     from bpy.utils import unregister_class
 
-    from . import assets, operators, presets, properties, ui
+    from . import assets, build_check, operators, presets, properties, ui
+
+    if build_check.unregister_stale():
+        return
 
     for cls in classes:
         unregister_class(cls)

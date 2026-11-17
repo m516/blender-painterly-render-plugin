@@ -174,6 +174,40 @@ def _read_toml(path: Path) -> dict:
         raise ReleaseError(f"{path}: invalid TOML: {error}") from error
 
 
+def _pyproject_version(path: Path, pyproject: dict) -> str:
+    """The release version pyproject declares.
+
+    A static ``[project] version`` is the release version. The wheel's version is dynamic
+    (tools/wheel_version.py: development builds get their own), and then the release version is the
+    ``base`` of the ``wheel_version`` entry of ``[[tool.dynamic-metadata]]``.
+
+    Raises:
+        ReleaseError: if neither is declared.
+    """
+    project = pyproject.get("project")
+    if not isinstance(project, dict):
+        raise ReleaseError(f"{path}: no [project] table")
+    if "version" in project.get("dynamic", []):
+        entries = pyproject.get("tool", {}).get("dynamic-metadata", [])
+        bases = [
+            entry["base"]
+            for entry in entries
+            if isinstance(entry, dict)
+            and isinstance(entry.get("provider"), dict)
+            and entry["provider"].get("module") == "wheel_version"
+            and isinstance(entry.get("base"), str)
+        ]
+        if len(bases) != 1 or not bases[0]:
+            raise ReleaseError(
+                f"{path}: [project] version is dynamic, but no [[tool.dynamic-metadata]] entry "
+                "for module wheel_version has base = 'X.Y.Z'"
+            )
+        return bases[0]
+    if "version" not in project:
+        raise ReleaseError(f"{path}: no '[project] version' key")
+    return str(project["version"])
+
+
 def source_versions(root: Path) -> dict[str, str]:
     """The version each of the three ``VERSION_SOURCES`` states, keyed in that order.
 
@@ -181,7 +215,7 @@ def source_versions(root: Path) -> dict[str, str]:
         root: the repository root.
 
     Returns:
-        The manifest's ``version``, pyproject's ``[project] version`` and the first
+        The manifest's ``version``, pyproject's release version and the first
         ``project(painterly VERSION X.Y.Z`` line of ``CMakeLists.txt``.
 
     Raises:
@@ -197,11 +231,7 @@ def source_versions(root: Path) -> dict[str, str]:
     versions[VERSION_SOURCES[0]] = str(manifest["version"])
 
     pyproject_path = root / VERSION_SOURCES[1]
-    pyproject = _read_toml(pyproject_path)
-    project = pyproject.get("project")
-    if not isinstance(project, dict) or "version" not in project:
-        raise ReleaseError(f"{pyproject_path}: no '[project] version' key")
-    versions[VERSION_SOURCES[1]] = str(project["version"])
+    versions[VERSION_SOURCES[1]] = _pyproject_version(pyproject_path, _read_toml(pyproject_path))
 
     cmake_path = root / VERSION_SOURCES[2]
     cmake_text = cmake_path.read_text(encoding="utf-8")

@@ -12,9 +12,6 @@ changes, so the render tests that share the default scene are unaffected.
 
 from __future__ import annotations
 
-import subprocess
-import sys
-import tomllib
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -28,40 +25,6 @@ from painterly import engine, operators, presets, properties, ui
 # names for a registered ``RGBA``/``COLOR`` pass, which the test also reads from the same node on a
 # ``BLENDER_EEVEE`` scene, so the expected names come from Blender rather than from our code.
 RENDER_LAYER_OUTPUTS = ("Image", "Alpha")
-
-# The two versions the version check names, for the child process of the F23 test. The wrong
-# version is a literal that no manifest declares; the right one is read from the manifest below.
-CHILD_WRONG_VERSION = "0.0.0"
-
-# The child process of the F23 test: load the add-on package exactly as
-# ``tests/blender/conftest.py`` does, with a native module whose version differs from the
-# manifest's and which has no ``integrator_sockets``, then load the package and register it. It
-# prints the ImportError's message.
-CHILD_SCRIPT = """
-import importlib.util
-import sys
-
-module_dir, addon_dir, wrong_version = sys.argv[1], sys.argv[2], sys.argv[3]
-sys.path.insert(0, module_dir)
-
-import _painterly
-
-_painterly.version_info = lambda: {"version": wrong_version}
-del _painterly.integrator_sockets
-
-spec = importlib.util.spec_from_file_location(
-    "painterly", addon_dir + "/__init__.py", submodule_search_locations=[addon_dir]
-)
-module = importlib.util.module_from_spec(spec)
-sys.modules["painterly"] = module
-try:
-    spec.loader.exec_module(module)
-    module.register()
-except ImportError as exc:
-    print(exc)
-else:
-    raise SystemExit("the add-on loaded a native module of another version")
-"""
 
 
 def setting_names() -> list[str]:
@@ -769,47 +732,6 @@ def test_the_add_preset_operator_round_trips_every_setting(
 
     for name, value in snapshot.items():
         assert property_value(settings, name) == value, name
-
-
-# --------------------------------------------------------------------------------------------
-# TQ.5 F23: the version check runs when ``engine`` is imported.
-# --------------------------------------------------------------------------------------------
-
-
-def test_a_mismatched_native_module_fails_at_import_with_both_versions(
-    addon: ModuleType, tmp_path: Path
-) -> None:
-    """Loading the package with a native module of another version raises ImportError, naming both.
-
-    The child loads the package as ``tests/blender/conftest.py`` does, with
-    ``_painterly.version_info`` patched and ``integrator_sockets`` deleted from the module, which
-    is what a stale module looks like.
-    """
-    manifest = Path(properties.__file__).with_name("blender_manifest.toml")
-    with manifest.open("rb") as handle:
-        declared = tomllib.load(handle)["version"]
-    assert declared != CHILD_WRONG_VERSION
-
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-c",
-            CHILD_SCRIPT,
-            str(Path(_painterly.__file__).parent),
-            str(Path(addon.__file__).parent),
-            CHILD_WRONG_VERSION,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert CHILD_WRONG_VERSION in result.stdout
-    assert declared in result.stdout
-    assert "ImportError" not in result.stdout
 
 
 def test_init_calls_the_same_version_check(
