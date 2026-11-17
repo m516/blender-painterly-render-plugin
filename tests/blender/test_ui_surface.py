@@ -560,6 +560,13 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     settings.alpha = 0.5
     settings.lane_length = 4
     settings.passes = 7
+    view = bpy.context.scene.view_settings
+    view.view_transform = "AgX"
+    view.look = "AgX - Punchy"
+    view.exposure = 0.5
+    view.gamma = 2.0
+    view.use_curve_mapping = True
+    bpy.context.scene.render.dither_intensity = 1.0
     try:
         assert bpy.ops.script.execute_preset(
             filepath=str(preset_file()), menu_idname="PAINTERLY_PT_render_presets"
@@ -575,9 +582,16 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
         "output_mode",
     }
     assert settings.units == "smallpaint"
-    # R7: the preset's output is scene-linear, shown with Blender's Raw view transform.
+    # R7: the preset's output is scene-linear, shown with Blender's Raw view transform, and the
+    # display settings that keep the Raw view's bytes are pinned (the preset's own comments).
     assert settings.output_mode == "scene_linear"
-    assert bpy.context.scene.view_settings.view_transform == "Raw"
+    view = bpy.context.scene.view_settings
+    assert view.view_transform == "Raw"
+    assert view.look == "None"
+    assert view.exposure == 0.0
+    assert view.gamma == 1.0
+    assert view.use_curve_mapping is False
+    assert bpy.context.scene.render.dither_intensity == 0.0
 
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
     for name in stored:

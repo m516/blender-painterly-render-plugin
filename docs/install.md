@@ -76,9 +76,18 @@ Use this without online access, or to install a specific release.
    first. Blender's default 1920 × 1080 is not square, and the render stops with that
    message.
    The preset also sets **Output** to Scene Linear and the scene's **View Transform** to **Raw** (ruling R7, 2026-11-16).
-   The displayed image then equals smallpaint's PPM, and a float result (EXR) keeps values above 1. The preset does not
-   change the display device, exposure, gamma, look, curves, white balance or dither: the displayed bytes match smallpaint's
-   only while those are at their defaults for Raw (display device sRGB, exposure 0, gamma 1, dither 0).
+   The displayed image then equals smallpaint's PPM, and a float result (EXR) keeps values above 1. Blender's other
+   display settings would change the displayed bytes, so the preset pins them too:
+   - **Look** to **None** (`view_settings.look`): a look would be applied on top of the view. Blender 5.2.2 names the
+     no-look value `None`.
+   - **Exposure** to 0 (`view_settings.exposure`): any other value scales the displayed values, and smallpaint's bytes
+     are the unscaled ones.
+   - **Gamma** to 1 (`view_settings.gamma`): any other value raises the displayed values to a power.
+   - **Use Curves** off (`view_settings.use_curve_mapping`): the view's curves would reshape the displayed values.
+   - **Dither** to 0 (`render.dither_intensity`): Blender's default of 1.0 adds noise to the 8-bit output, so the bytes
+     would not be smallpaint's.
+   The preset does not set the display device (sRGB by default) or White Balance. Those keep the scene's values, so
+   check them if the screen and the PPM still differ.
 4. Painterly tells you about a problem in two places. A render that cannot start, such as a missing camera or a
    non-square reference render, stops with an error report pop-up in Blender. A node or world shader that
    Painterly does not support yet renders with a fallback and prints a warning to the system console: start Blender
