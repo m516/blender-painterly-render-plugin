@@ -89,6 +89,8 @@ def test_the_input_socket_ladder_is_cycles_own() -> None:
         ("ShaderNodeMath", "Value", ("Value", "Value1")),
         ("ShaderNodeMath", "Value_001", ("Value_001", "Value2")),
         ("ShaderNodeMath", "Value_002", ("Value_002", "Value3")),
+        ("ShaderNodeMix", "A_Color", ("A_Color", "A", "A1")),
+        ("ShaderNodeMix", "Factor_Float", ("Factor_Float", "Factor", "Factor1")),
         ("ShaderNodeTexImage", "Vector", ("Vector", "Vector1")),
         ("ShaderNodeOutputMaterial", "Surface", ("Surface", "Surface1")),
     ]
@@ -100,6 +102,9 @@ def test_the_output_socket_ladder_is_cycles_own() -> None:
     """The output ladder of shader.cpp:1283-1323, measured on bpy 5.2.2 (B8 step 3)."""
     ladders = [
         ("ShaderNodeMixShader", "Shader", ("Shader", "Closure")),
+        ("ShaderNodeMix", "Result_Color", ("Result_Color", "Result")),
+        ("ShaderNodeMix", "Result_Float", ("Result_Float", "Result")),
+        ("ShaderNodeMix", "Result_Vector", ("Result_Vector", "Result")),
         ("FunctionNodeInputVector", "Vector", ("Vector", "Color")),
         ("ShaderNodeMath", "Value", ("Value",)),
     ]
