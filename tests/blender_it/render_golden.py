@@ -191,6 +191,8 @@ def cycles_facts(scene, golden, name: str) -> dict[str, object]:
         "cycles_filter_width": float(cycles.filter_width),
         "cycles_filter_width_hard_min": float(hard_min),
         "cycles_view_transform": scene.view_settings.view_transform,
+        # The file's working colour space (Blender 5's per-file setting, V1X-COLOUR).
+        "working_space": bpy.data.colorspace.working_space,
         "ortho_scale": scene.camera.data.ortho_scale,
     }
 
@@ -238,6 +240,7 @@ def main(argv: list[str]) -> int:
     enable_extension()
     scene = bpy.context.scene
     meta["images_after_reopen"] = image_snapshot()
+    meta["working_space_after_reopen"] = bpy.data.colorspace.working_space
     painterly_configure(scene)
     scene.render.filepath = str(out_dir / f"{name}-painterly-still")
     painterly = render_pixels(out_dir, "painterly", scene, golden.SIZE)
