@@ -171,6 +171,7 @@ SCENES = (
     "displacement_object",
     "displacement_bump",
     "bump_plane",
+    "dispbump_flat",
 )
 
 

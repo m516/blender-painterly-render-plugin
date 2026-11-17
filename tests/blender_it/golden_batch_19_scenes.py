@@ -42,6 +42,26 @@ Displacement scenes do not use :func:`_emit_vector`, and only the World one miss
 returned the unperturbed normal. With the compact differentials it misses by 2.0838342607021332e-08
 (22.38 band units) and is not registered; the cause is not diagnosed. :func:`bump_plane_scene`
 (Checker height) meets the band (V1X-BUMP, :func:`bump_plane_scene`).
+V1X-DISPBUMP golden gaps (measured 2026-11-17 with ``make.sh extension reference-blend`` and
+``render_golden.py``, the band 2^-30 = 9.313e-10, the rule's own mapping of Cycles' radiance).
+dispbump_flat (Scale 0) meets the band and is tested; the two scenes below miss it and are not
+registered or tested. Their builders stay, as inputs for experiment 016.
+
+=====================================  ====================  ===========  ==================
+scene                                  max |P - C|           band units   pixels over the band
+=====================================  ====================  ===========  ==================
+dispbump_plane_scene                   4.4706529378891e-08   47.75        2810 of 4096
+dispbump_sphere_scene                  2.0287465304136276e-05 21783.5     3195 of 4096
+dispbump_sphere_flat_scene (Scale 0)   4.4706529378891e-08   47.75        (control, not registered)
+=====================================  ====================  ===========  ==================
+
+dispbump_plane misses over the whole image (interior maximum 30.9 band units, edge maximum 47.75,
+mean 3.4): float32 noise of the finite-difference bump, of the order of one float32 ulp of the image
+values (about 0.3 to 0.7). dispbump_sphere misses by three orders of magnitude more, and its own
+control (dispbump_sphere_flat, no bump) misses by the same 47.75 units as the plane: the sphere's
+own shading differs from Cycles' by float noise, and the bump adds a difference of about 2e-5 on
+the sphere, which is not diagnosed here. Radiance stays inside the domain (maximum 0.68 and 0.64).
+
 This module needs ``bpy`` and runs inside Blender only. ``golden_scenes.py`` registers each builder
 lazily by path (``_batch_builder``).
 """
@@ -279,3 +299,88 @@ def bump_plane_scene() -> bpy.types.Scene:
 # bump_plane_scene's Bump Strength (Blender's default is 1). Below 1, the normal is interpolated
 # towards the shading normal (sign of Cycles' linear interpolation, displace.h:112-122).
 BUMP_PLANE_STRENGTH = 0.5
+
+
+# The displacement-as-bump scenes of V1X-DISPBUMP (docs/tasks/V1X/DISPBUMP-displacement-as-bump.md,
+# step 6). The Height is a Noise Texture's Fac (a float, so no Vector-to-Float average), the
+# Displacement is in Object space, and the Surface is the Geometry Normal as a colour, so the image
+# is the bumped normal. Every constant is dyadic (float32 holds it).
+DISPBUMP_NOISE_SCALE = 4.0
+DISPBUMP_NOISE_DETAIL = 0.0
+DISPBUMP_NOISE_ROUGHNESS = 0.5
+DISPBUMP_MIDLEVEL = 0.5
+# dispbump_plane's Displacement Scale; dispbump_flat uses 0.0 (the control).
+DISPBUMP_SCALE = 0.125
+DISPBUMP_FLAT_SCALE = 0.0
+UV_SPHERE_SEGMENTS = 32
+UV_SPHERE_RINGS = 16
+UV_SPHERE_RADIUS = 1.0
+
+
+def _dispbump_tree(tree: bpy.types.NodeTree, material: bpy.types.Material, scale: float) -> None:
+    """Output Displacement <- Displacement(Height = Noise.Fac), and Surface <- the Geometry Normal
+    through :func:`_emit_vector` (Color = Normal * 0.25 + 0.5, Strength = mean(Generated) * 0.5 +
+    0.5, so the radiance varies in every channel even on the flat control). The method is BUMP."""
+    material.displacement_method = "BUMP"
+    geometry = _node(tree, "ShaderNodeNewGeometry", "geometry")
+    coords = _emit_vector(tree, geometry.outputs["Normal"])
+    output = tree.nodes["output"]
+    noise = _node(tree, "ShaderNodeTexNoise", "noise")
+    noise.noise_dimensions = "3D"
+    noise.inputs["Scale"].default_value = DISPBUMP_NOISE_SCALE
+    noise.inputs["Detail"].default_value = DISPBUMP_NOISE_DETAIL
+    noise.inputs["Roughness"].default_value = DISPBUMP_NOISE_ROUGHNESS
+    disp = _node(tree, "ShaderNodeDisplacement", "disp")
+    disp.space = "OBJECT"
+    disp.inputs["Midlevel"].default_value = DISPBUMP_MIDLEVEL
+    disp.inputs["Scale"].default_value = scale
+    tree.links.new(coords.outputs["Generated"], noise.inputs["Vector"])
+    tree.links.new(noise.outputs["Fac"], disp.inputs["Height"])
+    tree.links.new(disp.outputs["Displacement"], output.inputs["Displacement"])
+
+
+def dispbump_plane_scene() -> bpy.types.Scene:
+    """Noise height as a bump on the golden plane, shown as the bumped normal (V1X-DISPBUMP)."""
+    scene, material, tree = _plane_tree()
+    _dispbump_tree(tree, material, DISPBUMP_SCALE)
+    return scene
+
+
+def dispbump_flat_scene() -> bpy.types.Scene:
+    """The control: dispbump_plane with Scale 0, so the bump is zero and the image is the flat
+    normal in both engines."""
+    scene, material, tree = _plane_tree()
+    _dispbump_tree(tree, material, DISPBUMP_FLAT_SCALE)
+    return scene
+
+
+def golden_scenes_location() -> tuple[float, float, float]:
+    """golden_scenes.LOCATION, the plane's object location."""
+    return _golden_scenes().LOCATION
+
+
+def dispbump_sphere_scene(scale: float = DISPBUMP_SCALE) -> bpy.types.Scene:
+    """dispbump_plane's material on a smooth UV sphere of radius 1, 32 x 16, at the plane's
+    location. ``scale`` 0 is the sphere's control (no bump)."""
+    scene, material, tree = _plane_tree()
+    _dispbump_tree(tree, material, scale)
+    plane = scene.objects["GoldenPlane"]
+    bpy.data.objects.remove(plane, do_unlink=True)
+    bpy.ops.mesh.primitive_uv_sphere_add(
+        segments=UV_SPHERE_SEGMENTS,
+        ring_count=UV_SPHERE_RINGS,
+        radius=UV_SPHERE_RADIUS,
+        location=golden_scenes_location(),
+    )
+    sphere = bpy.context.active_object
+    sphere.name = "GoldenSphere"
+    for polygon in sphere.data.polygons:
+        polygon.use_smooth = True
+    sphere.data.materials.append(material)
+    return scene
+
+
+def dispbump_sphere_flat_scene() -> bpy.types.Scene:
+    """The sphere control: dispbump_sphere with Scale 0 (no bump), to split the sphere's own
+    difference from the bump's."""
+    return dispbump_sphere_scene(DISPBUMP_FLAT_SCALE)
