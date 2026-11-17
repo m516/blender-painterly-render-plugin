@@ -14,6 +14,8 @@
 #include "cycles/shader_node_registry.h"
 #include "painterly/kernel/closure/bounce.h"
 #include "painterly/kernel/closure/cycles_sampled.h"
+#include "painterly/kernel/closure/lobe.h"
+#include "painterly/kernel/globals.h"
 #include "painterly/kernel/sample/sampler.h"
 #include "painterly/kernel/svm/collect.h"
 #include "painterly/scene/svm/shader_manager.h"
@@ -101,6 +103,22 @@ void add_bsdf_shader(Scene &scene,
   if (ior > 0.0f) {
     node->input("IOR")->set(ior);
   }
+  graph->connect(node->output("BSDF"), graph->output()->input("Surface"));
+  add_shader(scene, std::move(graph));
+}
+
+/* A Principled BSDF (GGX, Metallic 0, Roughness 0.3, white Base Color) with the given Specular
+ * Tint. Specular IOR Level keeps its default 0.5, so eta != 1 and the specular lobe exists
+ * (kernel/svm/closure.h:428-437). */
+void add_principled_shader(Scene &scene, const float3 specular_tint)
+{
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *node = create_node_by_name(*graph, "principled_bsdf");
+  set_enum(node, "distribution", "ggx");
+  node->input("Base Color")->set(make_float3(1.0f, 1.0f, 1.0f));
+  node->input("Metallic")->set(0.0f);
+  node->input("Roughness")->set(0.3f);
+  node->input("Specular Tint")->set(specular_tint);
   graph->connect(node->output("BSDF"), graph->output()->input("Surface"));
   add_shader(scene, std::move(graph));
 }
@@ -336,6 +354,92 @@ TEST_CASE("cycles-sampled bounce, dimension 2: a GGX glass choice reads u3 from 
     }
   }
   CHECK(choice_depends_on_z > 0);
+}
+
+TEST_CASE(
+    "cycles selection: a Principled with black Specular Tint keeps its GGX lobe selectable "
+    "(V1X-GLOSSY-FIXES, SPEC §6)")
+{
+  const unique_ptr<Scene> scene = make_scene();
+  add_principled_shader(*scene, make_float3(0.0f, 0.0f, 0.0f));
+  compile(*scene);
+  Evaluation e;
+  evaluate(*scene, 0, false, e);
+
+  int k = -1;
+  for (int i = 0; i < e.material.num_lobes; i++) {
+    const int c = e.material.closure[i];
+    if (c >= 0 && painterly_cycles_sampled(e.sd.closure[c].type)) {
+      k = i;
+    }
+  }
+  REQUIRE(k >= 0);
+  const KernelPainterlyLobe glossy = e.material.lobes[k];
+  CHECK(glossy.kind == LOBE_MIRROR);
+  // The lobe weight carries f0 times the reflection tint, which is zero here: the old selection
+  // by this weight gave the lobe probability 0.
+  CHECK(glossy.weight.x == 0.0);
+  CHECK(glossy.weight.y == 0.0);
+  CHECK(glossy.weight.z == 0.0);
+  // Cycles' selection weight, the closure's sample_weight (SPEC §6), is positive, and it is the
+  // value the SVM left in the closure.
+  const ccl_private ShaderClosure *sc = &e.sd.closure[e.material.closure[k]];
+  CHECK(e.material.select_weight[k] == double(sc->sample_weight));
+  CHECK(e.material.select_weight[k] > 0.0);
+
+  PainterlyGlobalsCPU kg{};
+  KernelPainterlyData data{};
+  data.integrator.bounce = BOUNCE_CYCLES;
+  data.integrator.seed = 12345u;
+  kg.data = &data;
+
+  // bounce = cycles with the closure weights: p_k = s_k / sum_j s_j in lobe order, and the
+  // returned weight is w_k / p_k, bit for bit (both are the same double operations). The glossy
+  // lobe has p = sample_weight / total, about 1e-4 here (its albedo estimate at normal incidence
+  // is small), so the 512 x 512 pixels of the choice give it about 27 draws.
+  double total = 0.0;
+  for (int j = 0; j < e.material.num_lobes; j++) {
+    total = total + e.material.select_weight[j];
+  }
+  int glossy_draws = 0;
+  bool p_exact = true;
+  bool weight_exact = true;
+  for (int row = 0; row < 512; row++) {
+    for (int col = 0; col < 512; col++) {
+      const PainterlyLobeChoice c = painterly_choose_lobe(
+          &kg, e.material.lobes, e.material.num_lobes, row, col, 0, 0, e.material.select_weight);
+      p_exact = p_exact && c.index >= 0 && c.index < e.material.num_lobes &&
+                c.p == e.material.select_weight[c.index] / total;
+      weight_exact = weight_exact && c.lobe.weight.x == e.material.lobes[c.index].weight.x / c.p &&
+                     c.lobe.weight.y == e.material.lobes[c.index].weight.y / c.p &&
+                     c.lobe.weight.z == e.material.lobes[c.index].weight.z / c.p;
+      glossy_draws += c.index == k ? 1 : 0;
+    }
+  }
+  CHECK(p_exact);
+  CHECK(weight_exact);
+  CHECK(glossy_draws > 0);
+
+  // Without the selection weights (smallpaint's arithmetic, or a constant material), the lobe of
+  // weight 0 has s = 0 and is never chosen, and p is the lobe-weight probability, bit for bit.
+  double total_w = 0.0;
+  for (int j = 0; j < e.material.num_lobes; j++) {
+    total_w = total_w + painterly_select_weight(BOUNCE_CYCLES, e.material.lobes[j].weight);
+  }
+  bool never_glossy = true;
+  bool p_w_exact = true;
+  for (int row = 0; row < 512; row++) {
+    for (int col = 0; col < 512; col++) {
+      const PainterlyLobeChoice c = painterly_choose_lobe(
+          &kg, e.material.lobes, e.material.num_lobes, row, col, 0, 0, nullptr);
+      never_glossy = never_glossy && c.index != k;
+      p_w_exact = p_w_exact &&
+                  c.p == painterly_select_weight(BOUNCE_CYCLES, e.material.lobes[c.index].weight) /
+                             total_w;
+    }
+  }
+  CHECK(never_glossy);
+  CHECK(p_w_exact);
 }
 
 CCL_NAMESPACE_END

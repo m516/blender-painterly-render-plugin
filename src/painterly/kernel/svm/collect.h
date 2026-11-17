@@ -70,6 +70,11 @@ struct PainterlySvmMaterial {
    * "Cycles-sampled lobes"), so a lobe sampled by Cycles' own sampler finds its closure. -1 for
    * the fallback lobe, which has no closure. */
   int closure[MAX_CLOSURE];
+  /* select_weight[k] is the closure's sample_weight (Cycles' closure selection weight, SPEC §6,
+   * "Lobe selection") as the SVM left it after the setup, in double: the channel mean of the
+   * non-negative weight times the albedo estimate of a microfacet setup. bounce = cycles selects
+   * a node lobe by it, so p_k is Cycles' own. 0 for the fallback lobe. */
+  double select_weight[MAX_CLOSURE];
   int num_lobes; /* >= 1 */
   /* ShaderData::closure_emission_background if SD_EMISSION is set, else zero. */
   double3 emission;
@@ -361,6 +366,7 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
     }
 
     material->closure[material->num_lobes] = i;
+    material->select_weight[material->num_lobes] = double(sc->sample_weight);
     ccl_private KernelPainterlyLobe *lobe = &material->lobes[material->num_lobes++];
     lobe->kind = kind;
     lobe->ior = 0.0;
@@ -393,6 +399,7 @@ ccl_device void painterly_svm_collect(ccl_private ShaderData *ccl_restrict sd,
     material->lobes[0].weight = make_double3(0.0);
     material->lobes[0].ior = 0.0;
     material->closure[0] = -1;
+    material->select_weight[0] = 0.0;
     material->lobes[0].normal = make_double3(0.0);
     material->num_lobes = 1;
   }

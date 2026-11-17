@@ -46,6 +46,21 @@ ccl_device_inline double painterly_select_weight(const int bounce, const double3
   return (bounce == BOUNCE_CYCLES) ? painterly_lobe_sample_weight(w) : painterly_luminance(w);
 }
 
+/* The selection weight of lobe k (SPEC §6, "Lobe selection"). With `select_weights` (the node
+ * material's per-closure sample weights, collect.h) and bounce = cycles, it is the closure's
+ * sample_weight, as Cycles selects closures; otherwise it is painterly_select_weight of the lobe's
+ * weight, bit for bit the v1.0 and constant-material arithmetic. */
+ccl_device_inline double painterly_lobe_select_weight(const int bounce,
+                                                      const KernelPainterlyLobe &lobe,
+                                                      const double *select_weights,
+                                                      const int k)
+{
+  if (select_weights != nullptr && bounce == BOUNCE_CYCLES) {
+    return select_weights[k];
+  }
+  return painterly_select_weight(bounce, lobe.weight);
+}
+
 /* The outcome of one lobe selection (SPEC §6): the chosen lobe with its weight already divided
  * by p, the index of the lobe in the hit's list, and the selection probability p_k. */
 struct PainterlyLobeChoice {
@@ -62,14 +77,17 @@ struct PainterlyLobeChoice {
  * material's (kg->lobes + lobe_offset) or a node material's, from the SVM at the hit
  * (painterly/kernel/integrator/path.h). kg is read for the seed and for the bounce knob.
  * `depth` is the vertex index of the hit: the non-transparent depth plus the transparent depth in
- * bounce = cycles (SPEC §6), which is the non-transparent depth in smallpaint mode. */
+ * bounce = cycles (SPEC §6), which is the non-transparent depth in smallpaint mode.
+ * `select_weights` (default nullptr) gives the node material's closure sample weights, used as
+ * s_k in bounce = cycles only (painterly_lobe_select_weight). */
 ccl_device_inline PainterlyLobeChoice painterly_choose_lobe(PainterlyGlobals kg,
                                                             const KernelPainterlyLobe *lobes,
                                                             const int num_lobes,
                                                             int row,
                                                             int col,
                                                             int pass,
-                                                            int depth)
+                                                            int depth,
+                                                            const double *select_weights = nullptr)
 {
   if (num_lobes == 1) {
     return PainterlyLobeChoice{lobes[0], 0, 1.0};
@@ -80,7 +98,7 @@ ccl_device_inline PainterlyLobeChoice painterly_choose_lobe(PainterlyGlobals kg,
   const int bounce = kg->data->integrator.bounce;
   double total = 0.0;
   for (int k = 0; k < num_lobes; k++) {
-    total = total + painterly_select_weight(bounce, lobes[k].weight);
+    total = total + painterly_lobe_select_weight(bounce, lobes[k], select_weights, k);
   }
 
   const uint seed = kg->data->integrator.seed;
@@ -103,7 +121,7 @@ ccl_device_inline PainterlyLobeChoice painterly_choose_lobe(PainterlyGlobals kg,
     int k = num_lobes - 1;
     double cumulative = 0.0;
     for (int i = 0; i < num_lobes; i++) {
-      cumulative = cumulative + painterly_select_weight(bounce, lobes[i].weight);
+      cumulative = cumulative + painterly_lobe_select_weight(bounce, lobes[i], select_weights, i);
       if (x < cumulative) {
         k = i;
         break;
@@ -111,7 +129,7 @@ ccl_device_inline PainterlyLobeChoice painterly_choose_lobe(PainterlyGlobals kg,
     }
     index = k;
     chosen = lobes[k];
-    p = painterly_select_weight(bounce, chosen.weight) / total;
+    p = painterly_lobe_select_weight(bounce, chosen, select_weights, k) / total;
   }
 
   chosen.weight = chosen.weight / p;

@@ -216,8 +216,11 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
 
     /* The closure hash takes the vertex index: depth + transparent_depth (SPEC §2, §6). In
      * smallpaint mode transparent_depth is 0, so it is depth. */
+    /* bounce = cycles selects a node material's lobes by the closures' sample weights (SPEC §6,
+     * "Lobe selection"); smallpaint and constant materials select by their lobe weights. */
+    const double *select_weights = p.bounce == BOUNCE_CYCLES ? hit.select_weights : nullptr;
     const PainterlyLobeChoice choice = painterly_choose_lobe(
-        kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth);
+        kg, hit.lobes, hit.num_lobes, row, col, pass, depth + transparent_depth, select_weights);
     const KernelPainterlyLobe lobe = choice.lobe;
     /* The lobe normal (SPEC §6, "Lobe normal"; both bounce modes). A constant material, an
      * analytic hit and a node closure at the SVM's default bounce about the hit normal N, as the

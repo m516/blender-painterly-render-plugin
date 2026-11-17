@@ -2,40 +2,48 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The statistical test of the Cycles-sampled glossy lobes in ``bounce = cycles`` (V1X-GLOSSY).
 
-The scene is a furnace of eight spheres under a uniform white world of strength 1, one sphere per
-material, in a 4 by 2 grid that an orthographic camera sees whole. Each sphere is white, so a
-perfectly energy-conserving closure gives 1 on its own sphere. The materials:
+The scene of each material is a single furnace sphere under a uniform white world of strength 1,
+seen whole by an orthographic camera (its own scene, furnace-<key>.blend). The sphere is white, so a
+perfectly energy-conserving closure gives 1 on its own sphere. The nine materials:
 
 - Glossy BSDF GGX at roughness 0.1, 0.3 and 0.7; multiscatter GGX at 0.7; Beckmann at 0.3;
   Ashikhmin-Shirley at 0.3;
-- Principled BSDF metallic 1 at roughness 0.5, and Principled dielectric (metallic 0) at 0.5.
+- Principled BSDF metallic 1 at roughness 0.5, and Principled dielectric (metallic 0) at 0.5;
+- Principled BSDF metallic 0 at roughness 0.3 with Specular Tint black (f0 = 0, so the specular lobe
+  reflects nothing under its tint; its Cycles selection weight is positive, V1X-GLOSSY-FIXES).
 
-Every render has max depth 2 (Painterly) and one bounce (Cycles' Max Bounces 1): one reflection,
-then the world. The spheres are five units apart, so a reflection that hits a neighbour ends there
-in both renderers, which keeps the two paths comparable.
+Why one sphere per scene: an earlier version put the eight spheres in a 4 by 2 grid, five units
+apart.
+Painterly ends a reflection that hits a neighbour with that sphere's emission (0), while Cycles lets
+the neighbour's vertex be lit by the world (shade_surface.h:319-325), so the neighbours' solid angle
+biased the comparison. That grid, run unchanged at Painterly's max depth 2 (Cycles' Max Bounces 1,
+SPEC §6 S6-1c), rejected five of its eight keys for bounce = cycles (p = 1.55e-4 each at 8 seeds;
+ratios of means 1.0006, 1.0008, 1.0025, 1.0012 and 1.0016).
 
 The decision compares, per material, the ensemble of per-seed means of the sphere's eroded mask
-(the mean of the RGB channels over the mask; one key per sphere) between
+(the mean of the RGB channels over the mask) between
 
-- Painterly with ``bounce = cycles`` (8 seeds, 256 passes),
-- Painterly with ``bounce = smallpaint`` (8 seeds, 256 passes), and
-- Cycles (8 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian),
+- Painterly with ``bounce = cycles`` (16 seeds, 256 passes),
+- Painterly with ``bounce = smallpaint`` (16 seeds, 256 passes), and
+- Cycles (16 seeds, 512 samples, Clamp 0, default filter width 1.5 Gaussian, Max Bounces 1),
 
-by ``painterly_analysis.ensemble.compare_ensembles`` at alpha 0.01, Holm-corrected over the eight
-keys. The test asserts that no key is rejected for ``bounce = cycles``, and that ``bounce =
-smallpaint`` is rejected on at least one key (the test then shows the scene detects the tinted
-mirror of the old specular lobe).
+by ``painterly_analysis.ensemble.decide`` at alpha 0.01 (a sign-flip test of each side's values
+about the Cycles ensemble mean, Holm-corrected over the nine keys; the validity condition is stated
+in ``ensemble.decide`` and measured in test_cycles_select.py). The test asserts that no key is
+rejected for ``bounce = cycles``, and that ``bounce = smallpaint`` is rejected on at least one key
+(so the scene detects the tinted mirror of the old specular lobe).
 
-The report (not asserted, D9): the lag-profile S(l) of the GGX roughness 0.3 sphere in ``bounce =
-cycles`` against an iid control, from 16 renders at 64 passes, split into two groups of 8.
+The report (not asserted, D9): the lag profile S(l) of the GGX roughness 0.3 sphere in ``bounce =
+cycles`` against Cycles' own renders of the same scene (the control: Cycles is the null, D9), from
+16 renders at 64 passes and 16 renders at 64 samples, split into two groups of 8 each.
 
 The scene, the samples and the settings are fixed here; the resolution is a scene parameter, not a
-tuned value. The mask of each sphere is the Cycles render of an emission-only copy of the grid,
+tuned value. The mask of each sphere is the Cycles render of an emission-only copy of its scene,
 eroded by three iterations of the 4-neighbour cross (experiment 015's erosion, as in
 test_cycles_select.py).
 
-The test is slow, so it is marked ``slow``. It skips as the other Blender tests do (``BLENDER``
-unset, or no zip from ``make extension``). Run it alone with
+The tests are slow, so they are marked ``slow``. They skip as the other Blender tests do
+(``BLENDER`` unset, or no zip from ``make extension``). Run them alone with
 ``pytest -m slow tests/blender_it/test_cycles_glossy.py``.
 """
 
@@ -69,8 +77,8 @@ select = _load_select_module()
 
 # The family-wise level of the decision (alpha = 0.01, as the other statistical tests).
 ALPHA = 0.01
-# Renders per ensemble, on each side: seeds 1 to 8.
-ENSEMBLE_SIZE = 8
+# Renders per ensemble, on each side: seeds 1 to 16 (see test_cycles_select.py).
+ENSEMBLE_SIZE = 16
 # Scene parameter: the square render size. Not tuned.
 RESOLUTION = 200
 # Painterly's and Cycles' sample counts (the card's 256 passes and 512 samples).
@@ -78,7 +86,8 @@ PAINTERLY_PASSES = 256
 CYCLES_SAMPLES = 512
 PAINTERLY_THREADS = 8
 PAINTERLY_CHAIN = "row"
-# The furnace's depth: Painterly's max depth 2 matches Cycles' one bounce (module docstring).
+# The furnace's depth: Painterly's max depth D is Cycles' max_bounce D - 1 (SPEC §6, S6-1c), so
+# Cycles' Max Bounces 1 is Painterly's max depth 2.
 PAINTERLY_MAX_DEPTH = 2
 PAINTERLY_SPIRAL_FRAME = "camera"
 PAINTERLY_UNITS = "blender"
@@ -91,17 +100,18 @@ MASK_FILTER_WIDTH = 0.01
 MASK_MAX_BOUNCES = 0
 MASK_SEED = 1
 MASK_ERODE_ITERATIONS = 3
-# The lag profile (D9, report only): 16 renders at 64 passes, in two groups of 8, lags 1 to 16.
+# The sphere's view: an orthographic camera whose width is GRID_VIEW Blender units, so the unit
+# sphere of radius 1 covers half the frame (100 px at RESOLUTION 200). Not tuned.
+GRID_VIEW = 4.0
+# The lag profile (D9, report only): 16 renders at 64 passes and 16 Cycles renders at 64 samples,
+# in two groups of 8, lags 1 to 16.
 LAG_RENDERS = 16
 LAG_PASSES = 64
+LAG_CYCLES_SAMPLES = 64
 LAG_LAGS = (1, 2, 4, 8, 16)
-# The grid of spheres: the orthographic view width in Blender units, and the spacing.
-GRID_VIEW = 20.0
-GRID_SPACING = 5.0
-GRID_COLUMNS = 4
-GRID_ROWS = 2
+LAG_KEY = "ggx.r0.3"
 
-# (key, Blender material kind, parameters). Each sphere is one key.
+# (key, Blender material kind, parameters). Each material is one scene and one key.
 MATERIALS = (
     ("ggx.r0.1", "glossy", {"distribution": "ggx", "roughness": 0.1}),
     ("ggx.r0.3", "glossy", {"distribution": "ggx", "roughness": 0.3}),
@@ -111,12 +121,18 @@ MATERIALS = (
     ("ashikhmin.r0.3", "glossy", {"distribution": "ashikhmin_shirley", "roughness": 0.3}),
     ("principled.metal.r0.5", "principled", {"metallic": 1.0, "roughness": 0.5}),
     ("principled.dielectric.r0.5", "principled", {"metallic": 0.0, "roughness": 0.5}),
+    (
+        "principled.tint0.r0.3",
+        "principled",
+        {"metallic": 0.0, "roughness": 0.3, "specular_tint": 0.0},
+    ),
 )
 
-# The embedded Blender script that builds the grid: furnace.blend (lit by a white world) and
-# labels.blend (the emission-only mask copy). Materials are as MATERIALS lists them.
-GRID_SCRIPT = '''\
-"""Build the grid of furnace spheres: furnace.blend (white world) and labels.blend (mask)."""
+# The embedded Blender script that builds one sphere's scene: furnace-<key>.blend (lit by a white
+# world) and labels-<key>.blend (the emission-only mask copy). It takes one material, as MATERIALS
+# lists it.
+SPHERE_SCRIPT = '''\
+"""Build one furnace sphere: furnace-<key>.blend (white world) and labels-<key>.blend (mask)."""
 
 import sys
 from pathlib import Path
@@ -126,15 +142,14 @@ import bpy
 
 out_dir = Path(sys.argv[sys.argv.index("--") + 1])
 resolution = int(sys.argv[sys.argv.index("--") + 2])
-materials = eval(sys.argv[sys.argv.index("--") + 3])
+material = eval(sys.argv[sys.argv.index("--") + 3])
 grid_view = float(sys.argv[sys.argv.index("--") + 4])
-spacing = float(sys.argv[sys.argv.index("--") + 5])
-columns = int(sys.argv[sys.argv.index("--") + 6])
 out_dir.mkdir(parents=True, exist_ok=True)
 
 SPHERE_RADIUS = 1.0
 CAMERA_DISTANCE = 10.0
 WHITE = (1.0, 1.0, 1.0, 1.0)
+name, kind, params = material
 
 
 def empty_scene():
@@ -173,13 +188,16 @@ def glossy_material(name, distribution, roughness):
     return mat
 
 
-def principled_material(name, metallic, roughness):
+def principled_material(name, metallic, roughness, specular_tint):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = WHITE
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
+    if specular_tint is not None:
+        tint = (specular_tint, specular_tint, specular_tint, 1.0)
+        bsdf.inputs["Specular Tint"].default_value = tint
     return mat
 
 
@@ -197,29 +215,25 @@ def emission_material(name):
     return mat
 
 
-def add_grid(scene, make_material):
-    for index, (name, kind, params) in enumerate(materials):
-        col = index % columns
-        row = index // columns
-        x = (col - (columns - 1) / 2.0) * spacing
-        z = ((len(materials) // columns) - 1) / 2.0 * spacing - row * spacing
-        bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=32, radius=SPHERE_RADIUS)
-        mesh = bpy.data.meshes.new(f"sphere-{name}")
-        bm.to_mesh(mesh)
-        bm.free()
-        for poly in mesh.polygons:
-            poly.use_smooth = True
-        mesh.materials.append(make_material(name, kind, params))
-        obj = bpy.data.objects.new(f"sphere-{name}", mesh)
-        obj.location = (x, 0.0, z)
-        scene.collection.objects.link(obj)
-
-
 def sphere_material(name, kind, params):
     if kind == "glossy":
         return glossy_material(name, params["distribution"], params["roughness"])
-    return principled_material(name, params["metallic"], params["roughness"])
+    return principled_material(
+        name, params["metallic"], params["roughness"], params.get("specular_tint")
+    )
+
+
+def add_sphere(scene, mat):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=64, v_segments=32, radius=SPHERE_RADIUS)
+    mesh = bpy.data.meshes.new(f"sphere-{name}")
+    bm.to_mesh(mesh)
+    bm.free()
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.materials.append(mat)
+    obj = bpy.data.objects.new(f"sphere-{name}", mesh)
+    scene.collection.objects.link(obj)
 
 
 scene = empty_scene()
@@ -230,52 +244,49 @@ background.inputs["Color"].default_value = WHITE
 background.inputs["Strength"].default_value = 1.0
 scene.world = world
 add_camera(scene)
-add_grid(scene, sphere_material)
-bpy.ops.wm.save_as_mainfile(filepath=str(out_dir / "furnace.blend"), check_existing=False)
+add_sphere(scene, sphere_material(name, kind, params))
+bpy.ops.wm.save_as_mainfile(filepath=str(out_dir / f"furnace-{name}.blend"), check_existing=False)
 
 scene = empty_scene()
 scene.world = None
 add_camera(scene)
-add_grid(scene, lambda name, kind, params: emission_material(name))
-bpy.ops.wm.save_as_mainfile(filepath=str(out_dir / "labels.blend"), check_existing=False)
-print("make_grid: wrote", out_dir / "furnace.blend", out_dir / "labels.blend", flush=True)
+add_sphere(scene, emission_material(name))
+bpy.ops.wm.save_as_mainfile(filepath=str(out_dir / f"labels-{name}.blend"), check_existing=False)
+print("make_sphere: wrote", name, flush=True)
 '''
 
 
-def _grid_masks(labels_dir: Path) -> dict[str, np.ndarray]:
-    """The eroded mask of every sphere: its cell of the emission-only render, cut at one half.
+def _sphere_mask(labels_dir: Path) -> np.ndarray:
+    """The eroded mask of the sphere: the lit region of its emission-only render, eroded.
 
-    The grid's cells are equal rectangles: ``GRID_COLUMNS`` columns, and ``len(MATERIALS) //
-    GRID_COLUMNS`` rows. Each cell holds exactly one sphere, so the cell is the sphere's region.
+    The emission copy has no world, so the lit region is the sphere alone (the whole frame).
     """
     lit = np.load(labels_dir / f"seed-{MASK_SEED:02d}.npy")[..., 0] > 0.5
-    height, width = lit.shape
-    rows = len(MATERIALS) // GRID_COLUMNS
-    masks: dict[str, np.ndarray] = {}
-    for index, (key, _kind, _params) in enumerate(MATERIALS):
-        col = index % GRID_COLUMNS
-        row = index // GRID_COLUMNS
-        cell = np.zeros_like(lit)
-        r0, r1 = row * height // rows, (row + 1) * height // rows
-        c0, c1 = col * width // GRID_COLUMNS, (col + 1) * width // GRID_COLUMNS
-        cell[r0:r1, c0:c1] = True
-        mask = lit & cell
-        for _ in range(MASK_ERODE_ITERATIONS):
-            mask = select._erode(mask)
-        if not mask.any():
-            raise AssertionError(f"the eroded mask of {key} is empty")
-        masks[key] = mask
-    return masks
+    mask = lit
+    for _ in range(MASK_ERODE_ITERATIONS):
+        mask = select._erode(mask)
+    if not mask.any():
+        raise AssertionError("the eroded sphere mask is empty")
+    return mask
 
 
-def _keys_of(directory: Path, masks: dict[str, np.ndarray]) -> list[dict[str, float]]:
-    """The keys of every render in ``directory``: the mean of the RGB channels over each mask."""
+def _keys_of(directory: Path, key: str, mask: np.ndarray) -> list[dict[str, float]]:
+    """One key per render in ``directory``: the mean of the RGB channels over the mask."""
     keys = []
     for path in sorted(directory.glob("seed-*.npy"))[:ENSEMBLE_SIZE]:
         rgb = np.load(path)[..., :3].astype(np.float64)
-        keys.append({key: float(np.mean(rgb[mask])) for key, mask in masks.items()})
+        keys.append({key: float(np.mean(rgb[mask]))})
     assert len(keys) == ENSEMBLE_SIZE, f"{directory}: {len(keys)} renders, not {ENSEMBLE_SIZE}"
     return keys
+
+
+def _merge(per_key: list[list[dict[str, float]]]) -> list[dict[str, float]]:
+    """Join the per-key ensembles seed by seed: seed i of every key in one dict."""
+    merged: list[dict[str, float]] = [{} for _ in range(ENSEMBLE_SIZE)]
+    for ensemble_of_key in per_key:
+        for i, run in enumerate(ensemble_of_key):
+            merged[i].update(run)
+    return merged
 
 
 def _render_painterly(base, env, script, blend, out_dir, seeds, passes, bounce, what):
@@ -313,13 +324,49 @@ def _render_painterly(base, env, script, blend, out_dir, seeds, passes, bounce, 
     )
 
 
-@pytest.mark.slow
-def test_cycles_glossy_matches_cycles_on_a_furnace_grid(tmp_path: Path) -> None:
-    """``bounce = cycles`` with Cycles-sampled glossy lobes matches Cycles on every glossy material.
+def _render_cycles(base, env, script, blend, out_dir, seeds, samples, what):
+    select._run(
+        base
+        + [
+            "--python",
+            str(script),
+            "--",
+            "--blend",
+            str(blend),
+            "--out-dir",
+            str(out_dir),
+            "--seeds",
+            seeds,
+            "--samples",
+            str(samples),
+            "--filter-width",
+            str(CYCLES_FILTER_WIDTH),
+            "--filter-type",
+            CYCLES_FILTER_TYPE,
+            "--max-bounces",
+            str(CYCLES_MAX_BOUNCES),
+            "--clamp",
+            str(CYCLES_CLAMP),
+            "--resolution",
+            str(RESOLUTION),
+        ],
+        env,
+        what,
+    )
 
-    Asserts that no key is rejected for ``bounce = cycles``, and that ``bounce = smallpaint`` is
-    rejected on at least one key. Prints the runtimes and every key's ratio of means.
-    """
+
+def _install(base, env, zip_path: Path) -> None:
+    """Install the extension into the test's own Blender profile."""
+    select._run(
+        base
+        + ["--command", "extension", "install-file", "-r", "user_default", "-e", str(zip_path)],
+        env,
+        "extension install-file",
+    )
+
+
+def _blender_env(tmp_path: Path):
+    """The Blender command prefix and environment: one isolated user profile per test."""
     blender = select._require_blender()
     zip_path = select._require_zip()
     env = dict(os.environ)
@@ -334,24 +381,11 @@ def test_cycles_glossy_matches_cycles_on_a_furnace_grid(tmp_path: Path) -> None:
         "--python-exit-code",
         "1",
     ]
-    select._run(
-        base
-        + [
-            "--command",
-            "extension",
-            "install-file",
-            "-r",
-            "user_default",
-            "-e",
-            str(zip_path),
-        ],
-        env,
-        "extension install-file",
-    )
+    return base, env, zip_path
 
-    scene_script = tmp_path / "make_grid.py"
-    scene_script.write_text(GRID_SCRIPT, encoding="utf-8")
-    scenes = tmp_path / "scenes"
+
+def _make_sphere(base, env, scene_script: Path, scenes: Path, material) -> tuple[Path, Path]:
+    key = material[0]
     select._run(
         base
         + [
@@ -360,23 +394,16 @@ def test_cycles_glossy_matches_cycles_on_a_furnace_grid(tmp_path: Path) -> None:
             "--",
             str(scenes),
             str(RESOLUTION),
-            repr(tuple((name, kind, params) for name, kind, params in MATERIALS)),
+            repr(material),
             str(GRID_VIEW),
-            str(GRID_SPACING),
-            str(GRID_COLUMNS),
         ],
         env,
-        "make_grid.py",
+        f"make_sphere {key}",
     )
-    furnace_blend = scenes / "furnace.blend"
-    labels_blend = scenes / "labels.blend"
+    return scenes / f"furnace-{key}.blend", scenes / f"labels-{key}.blend"
 
-    cycles_script = tmp_path / "render_cycles_select.py"
-    cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
-    painterly_script = tmp_path / "render_painterly_select.py"
-    painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
 
-    labels_dir = tmp_path / "labels"
+def _mask_of(base, env, cycles_script: Path, labels_blend: Path, labels_dir: Path) -> np.ndarray:
     select._run(
         base
         + [
@@ -405,91 +432,108 @@ def test_cycles_glossy_matches_cycles_on_a_furnace_grid(tmp_path: Path) -> None:
         env,
         "mask render",
     )
-    masks = _grid_masks(labels_dir)
+    return _sphere_mask(labels_dir)
 
-    cycles_dir = tmp_path / "cycles"
-    started = time.perf_counter()
-    select._run(
-        base
-        + [
-            "--python",
-            str(cycles_script),
-            "--",
-            "--blend",
-            str(furnace_blend),
-            "--out-dir",
-            str(cycles_dir),
-            "--seeds",
+
+@pytest.mark.slow
+def test_cycles_glossy_matches_cycles_on_furnace_spheres(tmp_path: Path) -> None:
+    """``bounce = cycles`` with Cycles-sampled glossy lobes matches Cycles on every glossy material.
+
+    Asserts that no key is rejected for ``bounce = cycles``, and that ``bounce = smallpaint`` is
+    rejected on at least one key. Prints the runtimes and every key's ratio of means and p-values.
+    """
+    base, env, zip_path = _blender_env(tmp_path)
+    _install(base, env, zip_path)
+
+    scene_script = tmp_path / "make_sphere.py"
+    scene_script.write_text(SPHERE_SCRIPT, encoding="utf-8")
+    cycles_script = tmp_path / "render_cycles_select.py"
+    cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
+    painterly_script = tmp_path / "render_painterly_select.py"
+    painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
+    scenes = tmp_path / "scenes"
+
+    cycles_per_key: list[list[dict[str, float]]] = []
+    painterly_per_key: list[list[dict[str, float]]] = []
+    smallpaint_per_key: list[list[dict[str, float]]] = []
+    keys = [material[0] for material in MATERIALS]
+    seconds = {"cycles": 0.0, "painterly_cycles": 0.0, "painterly_smallpaint": 0.0}
+    for material in MATERIALS:
+        key = material[0]
+        furnace_blend, labels_blend = _make_sphere(base, env, scene_script, scenes, material)
+        mask = _mask_of(base, env, cycles_script, labels_blend, tmp_path / f"labels-{key}")
+
+        cycles_dir = tmp_path / f"cycles-{key}"
+        started = time.perf_counter()
+        _render_cycles(
+            base,
+            env,
+            cycles_script,
+            furnace_blend,
+            cycles_dir,
             select._seeds(ENSEMBLE_SIZE),
-            "--samples",
-            str(CYCLES_SAMPLES),
-            "--filter-width",
-            str(CYCLES_FILTER_WIDTH),
-            "--filter-type",
-            CYCLES_FILTER_TYPE,
-            "--max-bounces",
-            str(CYCLES_MAX_BOUNCES),
-            "--clamp",
-            str(CYCLES_CLAMP),
-            "--resolution",
-            str(RESOLUTION),
-        ],
-        env,
-        "Cycles renders",
-    )
-    cycles_seconds = time.perf_counter() - started
-    cycles_keys = _keys_of(cycles_dir, masks)
+            CYCLES_SAMPLES,
+            f"Cycles renders ({key})",
+        )
+        seconds["cycles"] += time.perf_counter() - started
+        cycles_per_key.append(_keys_of(cycles_dir, key, mask))
 
-    started = time.perf_counter()
-    cycles_side = tmp_path / "painterly-cycles"
-    _render_painterly(
-        base,
-        env,
-        painterly_script,
-        furnace_blend,
-        cycles_side,
-        select._seeds(ENSEMBLE_SIZE),
-        PAINTERLY_PASSES,
-        "cycles",
-        "Painterly renders (bounce = cycles)",
-    )
-    painterly_seconds = time.perf_counter() - started
-    painterly_keys = _keys_of(cycles_side, masks)
+        cycles_side = tmp_path / f"painterly-cycles-{key}"
+        started = time.perf_counter()
+        _render_painterly(
+            base,
+            env,
+            painterly_script,
+            furnace_blend,
+            cycles_side,
+            select._seeds(ENSEMBLE_SIZE),
+            PAINTERLY_PASSES,
+            "cycles",
+            f"Painterly renders (bounce = cycles, {key})",
+        )
+        seconds["painterly_cycles"] += time.perf_counter() - started
+        painterly_per_key.append(_keys_of(cycles_side, key, mask))
 
-    smallpaint_side = tmp_path / "painterly-smallpaint"
-    _render_painterly(
-        base,
-        env,
-        painterly_script,
-        furnace_blend,
-        smallpaint_side,
-        select._seeds(ENSEMBLE_SIZE),
-        PAINTERLY_PASSES,
-        "smallpaint",
-        "Painterly renders (bounce = smallpaint)",
-    )
-    smallpaint_keys = _keys_of(smallpaint_side, masks)
+        smallpaint_side = tmp_path / f"painterly-smallpaint-{key}"
+        started = time.perf_counter()
+        _render_painterly(
+            base,
+            env,
+            painterly_script,
+            furnace_blend,
+            smallpaint_side,
+            select._seeds(ENSEMBLE_SIZE),
+            PAINTERLY_PASSES,
+            "smallpaint",
+            f"Painterly renders (bounce = smallpaint, {key})",
+        )
+        seconds["painterly_smallpaint"] += time.perf_counter() - started
+        smallpaint_per_key.append(_keys_of(smallpaint_side, key, mask))
 
-    keys = [key for key, _kind, _params in MATERIALS]
-    comparison = ensemble.compare_ensembles(painterly_keys, cycles_keys, keys, alpha=ALPHA)
-    smallpaint_comparison = ensemble.compare_ensembles(
-        smallpaint_keys, cycles_keys, keys, alpha=ALPHA
-    )
+    cycles_keys = _merge(cycles_per_key)
+    painterly_keys = _merge(painterly_per_key)
+    smallpaint_keys = _merge(smallpaint_per_key)
+
+    comparison = ensemble.decide(painterly_keys, cycles_keys, keys, alpha=ALPHA)
+    smallpaint_comparison = ensemble.decide(smallpaint_keys, cycles_keys, keys, alpha=ALPHA)
 
     ratios = {}
+    variance_ratios = {}
     for key in keys:
-        p_mean = float(np.mean([k[key] for k in painterly_keys]))
-        c_mean = float(np.mean([k[key] for k in cycles_keys]))
-        ratios[key] = p_mean / c_mean
+        p_values = np.array([k[key] for k in painterly_keys])
+        c_values = np.array([k[key] for k in cycles_keys])
+        ratios[key] = float(np.mean(p_values) / np.mean(c_values))
+        variance_ratios[key] = float(np.var(p_values, ddof=1) / np.var(c_values, ddof=1))
     report = {
         "resolution": RESOLUTION,
-        "cycles_seconds": round(cycles_seconds, 1),
-        "painterly_seconds": round(painterly_seconds, 1),
+        "renders_per_side": ENSEMBLE_SIZE,
+        "seconds": {name: round(value, 1) for name, value in seconds.items()},
         "min_attainable_p": comparison.min_attainable_p,
         "bounce_cycles": {
             "rejected": comparison.rejected,
             "pvalues": comparison.pvalues,
             "ratio_of_means": ratios,
+            "variance_ratio_painterly_over_cycles": variance_ratios,
         },
         "bounce_smallpaint": {
             "rejected": smallpaint_comparison.rejected,
@@ -506,90 +550,40 @@ def test_cycles_glossy_matches_cycles_on_a_furnace_grid(tmp_path: Path) -> None:
     )
 
 
+def _pair_counts(mask: np.ndarray, lag: int) -> tuple[int, int]:
+    """The number of pixel pairs (p, p + lag) inside the mask, along each axis (rows, columns)."""
+    along_columns = int(np.count_nonzero(mask[:, lag:] & mask[:, :-lag]))
+    along_rows = int(np.count_nonzero(mask[lag:, :] & mask[:-lag, :]))
+    return along_rows, along_columns
+
+
 @pytest.mark.slow
 def test_cycles_glossy_lag_profile_report(tmp_path: Path) -> None:
     """Report only (D9, no assertion): the lag profile of the GGX roughness 0.3 sphere.
 
     S(l) is the noise-corrected lag-l autocorrelation (metrics.noise_corrected_lag) of two group
-    means of 8 renders each at 64 passes, ``bounce = cycles``, and of an iid control with the same
-    mask and shape. The test prints both profiles.
+    means of 8 renders each, for Painterly with ``bounce = cycles`` (64 passes) and for Cycles' own
+    renders of the same scene (64 samples, the null of D9). Both use the same eroded mask, the same
+    high-pass of the green channel and the same lags. The test prints both profiles.
     """
-    blender = select._require_blender()
-    zip_path = select._require_zip()
-    env = dict(os.environ)
-    user_resources = tmp_path / "blender-user"
-    user_resources.mkdir()
-    env["BLENDER_USER_RESOURCES"] = str(user_resources)
-    base = [
-        str(blender),
-        "-b",
-        "--factory-startup",
-        "--disable-autoexec",
-        "--python-exit-code",
-        "1",
-    ]
-    select._run(
-        base
-        + ["--command", "extension", "install-file", "-r", "user_default", "-e", str(zip_path)],
-        env,
-        "extension install-file",
-    )
-    scene_script = tmp_path / "make_grid.py"
-    scene_script.write_text(GRID_SCRIPT, encoding="utf-8")
-    scenes = tmp_path / "scenes"
-    select._run(
-        base
-        + [
-            "--python",
-            str(scene_script),
-            "--",
-            str(scenes),
-            str(RESOLUTION),
-            repr(tuple((name, kind, params) for name, kind, params in MATERIALS)),
-            str(GRID_VIEW),
-            str(GRID_SPACING),
-            str(GRID_COLUMNS),
-        ],
-        env,
-        "make_grid.py",
-    )
-    furnace_blend = scenes / "furnace.blend"
-    labels_blend = scenes / "labels.blend"
-    painterly_script = tmp_path / "render_painterly_select.py"
-    painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
+    base, env, zip_path = _blender_env(tmp_path)
+    _install(base, env, zip_path)
+
+    scene_script = tmp_path / "make_sphere.py"
+    scene_script.write_text(SPHERE_SCRIPT, encoding="utf-8")
     cycles_script = tmp_path / "render_cycles_select.py"
     cycles_script.write_text(select.CYCLES_RENDER_SCRIPT, encoding="utf-8")
+    painterly_script = tmp_path / "render_painterly_select.py"
+    painterly_script.write_text(select.PAINTERLY_RENDER_SCRIPT, encoding="utf-8")
 
-    labels_dir = tmp_path / "labels"
-    select._run(
-        base
-        + [
-            "--python",
-            str(cycles_script),
-            "--",
-            "--blend",
-            str(labels_blend),
-            "--out-dir",
-            str(labels_dir),
-            "--seeds",
-            str(MASK_SEED),
-            "--samples",
-            str(MASK_SAMPLES),
-            "--filter-width",
-            str(MASK_FILTER_WIDTH),
-            "--filter-type",
-            CYCLES_FILTER_TYPE,
-            "--max-bounces",
-            str(MASK_MAX_BOUNCES),
-            "--clamp",
-            str(CYCLES_CLAMP),
-            "--resolution",
-            str(RESOLUTION),
-        ],
-        env,
-        "mask render",
-    )
-    mask = _grid_masks(labels_dir)["ggx.r0.3"]
+    material = next(m for m in MATERIALS if m[0] == LAG_KEY)
+    scenes = tmp_path / "scenes"
+    furnace_blend, labels_blend = _make_sphere(base, env, scene_script, scenes, material)
+    mask = _mask_of(base, env, cycles_script, labels_blend, tmp_path / "labels")
+    pairs = {lag: _pair_counts(mask, lag) for lag in LAG_LAGS}
+    for lag, (rows, columns) in pairs.items():
+        if rows == 0 or columns == 0:
+            raise AssertionError(f"lag {lag}: no pixel pairs inside the mask: {(rows, columns)}")
 
     renders = tmp_path / "lag-renders"
     _render_painterly(
@@ -603,15 +597,44 @@ def test_cycles_glossy_lag_profile_report(tmp_path: Path) -> None:
         "cycles",
         "lag renders (bounce = cycles)",
     )
-    images = [
-        np.load(path)[..., :3].astype(np.float64) for path in sorted(renders.glob("seed-*.npy"))
-    ]
-    assert len(images) == LAG_RENDERS, f"{len(images)} renders, not {LAG_RENDERS}"
-    group_a = np.mean(images[: LAG_RENDERS // 2], axis=0)
-    group_b = np.mean(images[LAG_RENDERS // 2 :], axis=0)
-    rng = np.random.default_rng(0)
-    control_a = rng.standard_normal(group_a.shape)
-    control_b = rng.standard_normal(group_b.shape)
+    control = tmp_path / "lag-cycles"
+    select._run(
+        base
+        + [
+            "--python",
+            str(cycles_script),
+            "--",
+            "--blend",
+            str(furnace_blend),
+            "--out-dir",
+            str(control),
+            "--seeds",
+            select._seeds(LAG_RENDERS),
+            "--samples",
+            str(LAG_CYCLES_SAMPLES),
+            "--filter-width",
+            str(CYCLES_FILTER_WIDTH),
+            "--filter-type",
+            CYCLES_FILTER_TYPE,
+            "--max-bounces",
+            str(CYCLES_MAX_BOUNCES),
+            "--clamp",
+            str(CYCLES_CLAMP),
+            "--resolution",
+            str(RESOLUTION),
+        ],
+        env,
+        "lag control renders (Cycles)",
+    )
+
+    def groups(directory: Path) -> tuple[np.ndarray, np.ndarray]:
+        images = [
+            np.load(path)[..., :3].astype(np.float64)
+            for path in sorted(directory.glob("seed-*.npy"))
+        ]
+        assert len(images) == LAG_RENDERS, f"{directory}: {len(images)} renders, not {LAG_RENDERS}"
+        half = LAG_RENDERS // 2
+        return np.mean(images[:half], axis=0), np.mean(images[half:], axis=0)
 
     def profile(a: np.ndarray, b: np.ndarray) -> dict[str, float]:
         hp_a = np.asarray(metrics.highpass(a[..., 1]))
@@ -625,10 +648,14 @@ def test_cycles_glossy_lag_profile_report(tmp_path: Path) -> None:
             out[str(lag)] = value
         return out
 
+    painterly_a, painterly_b = groups(renders)
+    cycles_a, cycles_b = groups(control)
     report = {
         "renders": LAG_RENDERS,
-        "passes": LAG_PASSES,
-        "S_cycles": profile(group_a, group_b),
-        "S_iid_control": profile(control_a, control_b),
+        "painterly_passes": LAG_PASSES,
+        "cycles_samples": LAG_CYCLES_SAMPLES,
+        "pixel_pairs_rows_columns": {str(lag): list(pair) for lag, pair in pairs.items()},
+        "S_painterly_cycles_bounce": profile(painterly_a, painterly_b),
+        "S_cycles_control": profile(cycles_a, cycles_b),
     }
     print("test_cycles_glossy lag profile:", json.dumps(report, indent=2, sort_keys=True))

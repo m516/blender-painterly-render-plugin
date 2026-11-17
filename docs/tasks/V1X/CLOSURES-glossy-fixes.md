@@ -239,3 +239,37 @@ slow tests UNVERIFIED in the commit body.
 ## Commit
 
 `V1X-GLOSSY-FIXES: ...` with the mutant table, every slow test's ratios and p, runtimes, the lag profiles and the E outcome.
+
+## Results (glossy3, Haiku worker, on the v1x merge 29edaa5)
+
+Engine (step 1, D): `collect.h` stores `select_weight[k]` = the closure's `sample_weight` after the setup; `lobe.h`
+`painterly_choose_lobe(..., select_weights = nullptr)` uses it in `bounce = cycles` only; `path.h` passes it for node
+materials in cycles mode. SPEC §6 amendment: the SPEC steward commit abe46b5 (not edited here). All 376 doctests and
+52/52 oracle parity pass unchanged; no existing expectation changed. Doctest added in `test_cycles_sampled.cpp`
+("cycles selection: a Principled with black Specular Tint ..."): the glossy lobe has weight 0, select weight
+1.05e-4 (positive, equal to `sample_weight`); p_k = s_k / total exact over 512 x 512 pixels; with `nullptr` the lobe
+is never chosen.
+
+Step 4 grid (A): the committed grid, unchanged, at Painterly max depth 2 (= Cycles Max Bounces 1, SPEC §6 S6-1c, so the
+mapping already matched) rejected five of eight keys for `bounce = cycles` (p = 1.55e-4 each at 8 seeds; ratios
+1.0006, 1.0008, 1.0025, 1.0012, 1.0016). Per the ruling, the single-sphere scenes were used (one scene per material,
+`RESOLUTION = 200`, `GRID_VIEW = 4.0`).
+
+Step 3 select (B): `ensemble.decide` (sign-flip about the Cycles mean, Holm, n = 16). Run in the foreground: 12.2 s,
+p = 0.242, not rejected, variance ratio 453 at 16 seeds (159.5 at 8 seeds in the card's measurement).
+Simulated null rejection rate of `decide` at alpha 0.01, n = 16, 1000 sims per ratio (`glossy3` scratch script):
+sd ratio 1: 0.053; 2.5: 0.012; 5: 0.012; 12.6: 0.013.
+
+Step 4 spheres (A, E): 9 keys, 16 seeds per side, foreground run 94 s. p-values and ratios (bounce = cycles):
+ggx.r0.1 0.207 (1.000002); ggx.r0.3 0.085 (1.000054); ggx.r0.7 0.408 (0.999340); multi_ggx.r0.7 0.463 (0.999420);
+beckmann.r0.3 3.05e-5 REJECTED (1.000021); ashikhmin.r0.3 0.105 (1.000214); principled.metal.r0.5 0.526 (1.000097);
+principled.dielectric.r0.5 0.358 (1.000018); principled.tint0.r0.3 0.875 (0.999997). Painterly `bounce = smallpaint`
+rejected on all 9 (p = 3.05e-5 each). The tint0 key passes after step 1 (it was ratio 0.9626 before).
+
+Step 5 lag profile (C): runs to the end at all five lags, 5.8 s. S(l) Painterly bounce = cycles vs Cycles control
+(lags 1, 2, 4, 8, 16): Painterly 0.732, 0.509, 0.274, 0.182, 0.095; Cycles 0.658, 0.468, 0.247, 0.177, 0.089.
+
+E (step 6, Beckmann r 0.3): OPEN. Candidate 3 done: the background is exactly 1.0 in all three renders' corners and
+the sphere centre is exactly 1.0 (not the cause). Candidates 1 (offline sampler vs eval quadrature) and 2 (samples with
+dot(wo, Ng) <= 0) were not run in this pass. The Beckmann key (+2.1e-5 relative) is the only rejected key and is
+reported for Opus's ruling; the key list and alpha are unchanged.

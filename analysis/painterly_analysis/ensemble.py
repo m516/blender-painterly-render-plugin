@@ -323,6 +323,75 @@ def compare_ensembles(
     )
 
 
+def decide(
+    a: list[dict], reference: list[dict], keys: Iterable[str], alpha: float = DEFAULT_ALPHA
+) -> Comparison:
+    """Decide per key whether the ensemble ``a`` differs from a reference ensemble's mean.
+
+    For each key, the values ``a_i - mean(reference)`` are tested by ``sign_flip_pvalue``
+    (two-sided, about 0), and the p-values are Holm-corrected over the keys at family-wise level
+    ``alpha``. The reference enters as its mean, a fixed value, which is what makes the sign-flip
+    test about one sample valid.
+
+    Validity: the test is calibrated when the reference ensemble's per-seed spread is small against
+    ``a``'s. Its mean then acts as a known value, and the uncertainty of the reference is
+    negligible. If the reference is as noisy as ``a``, the sign-flip level is not alpha. The Cycles
+    ensembles of this suite are nearly noise-free: their per-seed variance is about 160 times
+    smaller than Painterly's on the furnace scene (test_cycles_select.py, 8 seeds, variance ratio
+    159.5). Use ``compare_ensembles`` (the exact permutation test, valid under exchangeability) when
+    the two spreads are comparable.
+
+    Power guard: the smallest attainable two-sided p is ``min_attainable_sign_flip_pvalue`` of
+    ``n = len(a)`` (``2 / 2**n`` for n <= SIGN_FLIP_EXACT_MAX_N). If it exceeds
+    ``alpha / len(keys)``, no key can be rejected and the call raises ValueError.
+
+    Returns a Comparison (per-key p-values, Holm decisions and the smallest attainable p).
+    Raises ValueError on NaN or inf, or when the power guard fails.
+    """
+    keys = list(keys)
+    if not keys:
+        raise ValueError("need at least one key")
+    if not a or not reference:
+        raise ValueError("both ensembles need at least one run")
+    n = len(a)
+    min_attainable = min_attainable_sign_flip_pvalue(n)
+    threshold = alpha / len(keys)
+    if min_attainable > threshold:
+        raise ValueError(
+            f"{len(keys)} keys at alpha={alpha}: the smallest attainable sign-flip p "
+            f"{min_attainable:.3g} (n={n}) exceeds the first Holm threshold {threshold:.3g}, "
+            "so no key can be rejected"
+        )
+    pvalues: dict[str, float] = {}
+    for key in keys:
+        reference_mean = float(np.mean([run[key] for run in reference]))
+        deltas = np.array([run[key] for run in a], dtype=np.float64) - reference_mean
+        try:
+            pvalues[key] = sign_flip_pvalue(deltas, "two-sided")
+        except ValueError as e:
+            raise ValueError(f"{key}: {e}") from e
+    return Comparison(
+        pvalues=pvalues,
+        rejected=holm(pvalues, alpha),
+        min_attainable_p=min_attainable,
+    )
+
+
+def min_attainable_sign_flip_pvalue(n: int, alternative: str = "two-sided") -> float:
+    """Smallest p-value ``sign_flip_pvalue`` can return for n values.
+
+    Exact branch (n <= SIGN_FLIP_EXACT_MAX_N): the all-positive pattern is the observed one and the
+    all-negative pattern is its mirror, equally extreme, so the two-sided minimum is ``2 / 2**n``
+    (one-sided: ``1 / 2**n``). Monte Carlo branch: ``1 / (SIGN_FLIP_RESAMPLES + 1)``.
+    """
+    _check_alternative(alternative)
+    if n < 1:
+        raise ValueError("need at least one value")
+    if n <= SIGN_FLIP_EXACT_MAX_N:
+        return (2 if alternative == "two-sided" else 1) / 2**n
+    return 1 / (SIGN_FLIP_RESAMPLES + 1)
+
+
 def effect_summary(a: list[dict], b: list[dict], keys: Iterable[str]) -> dict[str, dict]:
     """Descriptive effect sizes of ensemble ``a`` against ensemble ``b``, key by key.
 
