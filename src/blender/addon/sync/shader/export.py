@@ -24,6 +24,7 @@ others. Nothing here reads a socket that is not in a row: an unknown node raises
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING, Final
 
 from ..image import TILED_SOURCE, export_image
@@ -163,17 +164,18 @@ def export_graph(tree: FlattenedTree) -> tuple[list[NodeSpec], list[LinkSpec]]:
 def _export_images(
     scene_core: Scene,
     nodes: list[NodeSpec],
-    images: dict[tuple[bpy.types.Image, str, str], int],
+    images: dict[ImageKey, int],
 ) -> list[NodeSpec]:
     """Swap each node's ``image`` parameter for the index of its image in the core (N10 rulings).
 
     The image is added with :func:`~sync.image.export_image` the first time ``images`` sees it, so
-    one dict added to by a whole sync adds each image once.
+    one dict added to by a whole sync adds each image once. A sequence's frame is part of the key
+    (N10b): two nodes that read two frames of one sequence hold two core images.
 
     Args:
         scene_core: the ``_painterly.Scene`` the images are added to.
         nodes: the nodes of :func:`export_graph`; an image node's ``image`` is a
-            ``bpy.types.Image``.
+            ``bpy.types.Image``, and its ``image_frame_file`` (a sequence's frame) is removed here.
         images: the indices of the images already added in this sync, updated in place.
 
     Returns:
@@ -186,15 +188,20 @@ def _export_images(
             # The core keeps interpolation and extension with the image (ImageParams), so a node
             # shares an entry only with a node that samples the image the same way.
             extension = parameters.get("extension", NO_EXTENSION_MEMBER)
-            key = (image, parameters["interpolation"], extension)
+            frame = parameters.get("image_frame_file")
+            key = (image, parameters["interpolation"], extension, frame)
             if key not in images:
                 images[key] = export_image(
                     scene_core,
                     image,
                     interpolation=parameters["interpolation"],
                     extension=extension,
+                    frame_file=frame,
                 )
-            parameters = {**parameters, "image": images[key]}
+            parameters = {
+                name: value for name, value in parameters.items() if name != "image_frame_file"
+            }
+            parameters["image"] = images[key]
         exported.append((cycles_type, parameters, defaults))
     return exported
 
@@ -229,13 +236,62 @@ def unprovided_output_messages(tree: FlattenedTree) -> list[str]:
     return messages
 
 
+# The key of an image in a sync's images dict: (image, interpolation, extension, frame file). The
+# frame file is the sequence frame a node reads (N10b), or None for a still image or a movie.
+ImageKey = tuple[object, str, str, "str | None"]
+
+# The messages of an animated image that the core takes at the frame Blender holds now (N10b): a
+# movie has no per-frame file, and a sequence's frame file may be missing. The core holds one frame
+# per image, so the export is then the current frame, and the message says so.
+ANIMATED_MOVIE_MESSAGE = (
+    "Painterly: the image {name!r} is an animated movie: its pixels are the frame Blender holds"
+    " now, not the frame of the scene (the core holds one frame of an image)"
+)
+ANIMATED_MISSING_FRAME_MESSAGE = (
+    "Painterly: the image {name!r} has no file for its frame {path!r}: its pixels are the frame"
+    " Blender holds now, not the frame of the scene"
+)
+
+
+def animated_image_messages(tree: FlattenedTree) -> list[str]:
+    """The warnings for the animated images of ``tree`` that the export takes at the current frame.
+
+    One message per image, in node order, when the image is an animated movie (no per-frame file),
+    or a sequence whose frame file does not exist. A material or a world warns once per image, so
+    once per material: the caller records them once per material. The messages are the
+    ``animated`` and ``image_frame_file`` of :func:`~sync.shader.node_table` rows.
+
+    Args:
+        tree: the flattened tree of a material or a world.
+
+    Returns:
+        The messages, each beginning ``Painterly: the image``.
+    """
+    messages: list[str] = []
+    nodes, _ = export_graph(tree)
+    for _, parameters, _ in nodes:
+        image = parameters.get("image")
+        if image is None:
+            continue
+        frame = parameters.get("image_frame_file")
+        if frame is not None and not os.path.isfile(frame):
+            message = ANIMATED_MISSING_FRAME_MESSAGE.format(name=image.name, path=frame)
+        elif frame is None and parameters.get("animated"):
+            message = ANIMATED_MOVIE_MESSAGE.format(name=image.name)
+        else:
+            continue
+        if message not in messages:
+            messages.append(message)
+    return messages
+
+
 # The message of a tiled image: only its first tile is exported (ADDON-4).
 TILED_MESSAGE = "Painterly: the image {name!r} is tiled (UDIM); only its first tile is exported"
 
 
 def tiled_image_messages(
     tree: FlattenedTree,
-    images: dict[tuple[bpy.types.Image, str, str], int] | None = None,
+    images: dict[ImageKey, int] | None = None,
 ) -> list[str]:
     """The warnings for the tiled images of ``tree`` that ``images`` does not hold yet (ADDON-4).
 
@@ -260,7 +316,7 @@ def tiled_image_messages(
         if image is None or image.source != TILED_SOURCE or image in seen:
             continue
         seen.add(image)
-        if not any(added == image for added, _, _ in known):
+        if not any(added[0] == image for added in known):
             messages.append(TILED_MESSAGE.format(name=image.name))
     return messages
 
@@ -334,8 +390,8 @@ def export_material(
         scene_core: the ``_painterly.Scene`` the shader, its images and the material are added to.
         tree: the flat graph of the material's node tree.
         images: the images added so far in this sync, as
-            ``{(image, interpolation, extension): index}``, updated in place. A new dict when
-            ``None``: the image is then added, and only this material shares it.
+            ``{(image, interpolation, extension, frame file): index}``, updated in place. A new
+            dict when ``None``: the image is then added, and only this material shares it.
 
     Returns:
         The index ``Scene.add_node_material`` returns.
@@ -356,8 +412,8 @@ def export_world(
         scene_core: the ``_painterly.Scene`` the images and the background are set on.
         tree: the flat graph of the world's node tree.
         images: the images added so far in this sync, as
-            ``{(image, interpolation, extension): index}``, updated in place. A new dict when
-            ``None``.
+            ``{(image, interpolation, extension, frame file): index}``, updated in place. A new dict
+            when ``None``.
     """
     nodes, links = export_graph(tree)
     nodes = _export_images(scene_core, nodes, {} if images is None else images)
