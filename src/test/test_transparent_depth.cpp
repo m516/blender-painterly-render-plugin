@@ -32,6 +32,9 @@ using Fixture = SmallpaintSceneFixture;
 
 // The tint of one sheet (SPEC §6, transparent: straight continuation, tinted).
 constexpr double SHEET_TINT = 0.8;
+// The kind of a scratch vertex that no hit has written (not a VERTEX_* kind), so that a vertex the
+// walk did not record is told apart from a recorded VERTEX_END.
+constexpr int UNRECORDED = -1;
 // The emission of the wall, before emission_gain.
 constexpr double WALL_EMISSION = 1.0;
 // The pixel of the image that the single-pixel checks read (any pixel works: every ray of the
@@ -139,7 +142,7 @@ double3 trace(const SheetStackScene &scene,
   const KernelPainterlyIntegrator &p = scene.data.integrator;
   std::vector<PainterlyPathVertex> scratch(size_t(p.max_depth) + size_t(p.transparent_max_depth));
   for (PainterlyPathVertex &v : scratch) {
-    v.kind = VERTEX_END;
+    v.kind = UNRECORDED;
   }
   uint64_t K = 0;
   const PainterlyPathResult result = painterly_trace_pixel(
@@ -175,10 +178,10 @@ TEST_CASE("transparent depth: cycles counts transparent vertices apart from max_
   CHECK(every_pixel_equals(reached, expected_wall_radiance(3)));
   CHECK(expected_wall_radiance(3).x != 0.0);
 
-  // The same stack with transparent budget 3: after three crossings the budget is spent, so the
-  // walk returns 0 before intersecting the wall.
-  const SheetStackScene blocked(fixture.data, 3, BOUNCE_CYCLES, 2, 3, false);
-  CHECK(every_pixel_equals(blocked, make_double3(0.0)));
+  // The same stack with transparent budget 3: the third crossing uses the budget's last bounce,
+  // and the wall is the next hit, which is not transparent, so it is intersected.
+  const SheetStackScene exact(fixture.data, 3, BOUNCE_CYCLES, 2, 3, false);
+  CHECK(every_pixel_equals(exact, expected_wall_radiance(3)));
 
   // max_depth 1 with three sheets: the transparent crossings do not use max_depth, so the wall
   // (the first non-transparent hit) is reached.
@@ -186,21 +189,70 @@ TEST_CASE("transparent depth: cycles counts transparent vertices apart from max_
   CHECK(every_pixel_equals(depth_one, expected_wall_radiance(3)));
 }
 
-TEST_CASE("transparent depth: cycles ends the path exactly when the transparent budget is spent")
+TEST_CASE(
+    "transparent depth: cycles ends the path at the transparent continuation past the budget")
 {
   Fixture fixture(CHAIN_IMAGE, 1);
-  // Four sheets and budget 3: the fourth sheet is not intersected.
+  // Four sheets and budget 3: the fourth sheet is intersected, and its continuation would be the
+  // fourth transparent bounce, so the path ends at that sheet. Its emission is 0, so the radiance
+  // is 0, and the scratch records the sheet's VERTEX_END as the fourth vertex (not before the
+  // intersection, where nothing is recorded).
   const SheetStackScene four_blocked(fixture.data, 4, BOUNCE_CYCLES, 1, 3, false);
   CHECK(every_pixel_equals(four_blocked, make_double3(0.0)));
+  std::vector<PainterlyPathVertex> four_scratch;
+  CHECK(trace(four_blocked, ROW, COL, &four_scratch).x == 0.0);
+  CHECK(four_scratch[0].kind == int(VERTEX_TINT));
+  CHECK(four_scratch[1].kind == int(VERTEX_TINT));
+  CHECK(four_scratch[2].kind == int(VERTEX_TINT));
+  CHECK(four_scratch[3].kind == int(VERTEX_END));
 
-  // Seven sheets and the default budget 8: the wall is the eighth surface and 7 < 8, so it is
-  // reached.
+  // Seven sheets and the default budget 8: the wall is the eighth surface, reached.
   const SheetStackScene seven(fixture.data, 7, BOUNCE_CYCLES, 1, 8, false);
   CHECK(every_pixel_equals(seven, expected_wall_radiance(7)));
 
-  // Eight sheets and the default budget 8: after eight crossings the budget is spent.
+  // Eight sheets and the default budget 8: all eight crossings are within the budget, so the wall
+  // is reached.
   const SheetStackScene eight(fixture.data, 8, BOUNCE_CYCLES, 1, 8, false);
-  CHECK(every_pixel_equals(eight, make_double3(0.0)));
+  CHECK(every_pixel_equals(eight, expected_wall_radiance(8)));
+
+  // Nine sheets and the default budget 8: the ninth sheet's continuation is the ninth transparent
+  // bounce, so the path ends there. The eight transparent vertices and that VERTEX_END fill the
+  // scratch exactly (max_depth 1 + transparent_max_depth 8 = 9).
+  const SheetStackScene nine(fixture.data, 9, BOUNCE_CYCLES, 1, 8, false);
+  CHECK(every_pixel_equals(nine, make_double3(0.0)));
+  std::vector<PainterlyPathVertex> nine_scratch;
+  CHECK(trace(nine, ROW, COL, &nine_scratch).x == 0.0);
+  for (int i = 0; i < 8; i++) {
+    CHECK(nine_scratch[size_t(i)].kind == int(VERTEX_TINT));
+  }
+  CHECK(nine_scratch[8].kind == int(VERTEX_END));
+}
+
+TEST_CASE(
+    "transparent depth: a zero transparent budget still shades an opaque wall in front of the "
+    "camera")
+{
+  Fixture fixture(CHAIN_IMAGE, 1);
+  // No sheets: the wall is the first hit. The budget is not spent by any transparent bounce, so
+  // the walk intersects the wall and adds its emission, 0.0 + 1 * 2 = 2 (SPEC §6).
+  const SheetStackScene wall_only(fixture.data, 0, BOUNCE_CYCLES, 1, 0, false);
+  CHECK(every_pixel_equals(wall_only, expected_wall_radiance(0)));
+  CHECK(expected_wall_radiance(0).x == 2.0);
+}
+
+TEST_CASE(
+    "transparent depth: a zero transparent budget ends the path at a sheet in front of the wall")
+{
+  Fixture fixture(CHAIN_IMAGE, 1);
+  // One sheet and budget 0: the sheet is intersected, and its continuation would be the first
+  // transparent bounce, which exceeds the budget. The path ends at the sheet with the sheet's
+  // emission (0), so the wall behind it contributes nothing.
+  const SheetStackScene one_sheet(fixture.data, 1, BOUNCE_CYCLES, 4, 0, false);
+  CHECK(every_pixel_equals(one_sheet, make_double3(0.0)));
+  std::vector<PainterlyPathVertex> scratch;
+  CHECK(trace(one_sheet, ROW, COL, &scratch).x == 0.0);
+  CHECK(scratch[0].kind == int(VERTEX_END));
+  CHECK(scratch[1].kind == UNRECORDED);
 }
 
 TEST_CASE(
@@ -270,10 +322,11 @@ TEST_CASE(
     "transparent depth: PainterlyPathTrace sizes the scratch max_depth + transparent_max_depth")
 {
   // path_trace.cpp allocates the scratch that painterly_trace_pixel fills (SPEC §6). In bounce =
-  // cycles a path records up to max_depth + transparent_max_depth - 1 vertices: here seven
-  // transparent vertices and the wall's end vertex with max_depth 1, more than max_depth holds.
+  // cycles a path records up to max_depth + transparent_max_depth vertices: here, with max_depth 1
+  // and budget 8, eight transparent vertices and the VERTEX_END at the ninth sheet, which is more
+  // than max_depth holds.
   Fixture fixture(CHAIN_IMAGE, 1);
-  const SheetStackScene scene(fixture.data, 7, BOUNCE_CYCLES, 1, 8, false);
+  const SheetStackScene scene(fixture.data, 9, BOUNCE_CYCLES, 1, 8, false);
   // Two workers, so that more than one scratch exists.
   PainterlyThreadPool pool(2);
   PainterlyRenderBuffers buffers;
