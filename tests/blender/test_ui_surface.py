@@ -566,6 +566,8 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     view.exposure = 0.5
     view.gamma = 2.0
     view.use_curve_mapping = True
+    view.use_white_balance = True
+    bpy.context.scene.display_settings.display_device = "Display P3"
     bpy.context.scene.render.dither_intensity = 1.0
     try:
         assert bpy.ops.script.execute_preset(
@@ -591,6 +593,8 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     assert view.exposure == 0.0
     assert view.gamma == 1.0
     assert view.use_curve_mapping is False
+    assert view.use_white_balance is False
+    assert bpy.context.scene.display_settings.display_device == "sRGB"
     assert bpy.context.scene.render.dither_intensity == 0.0
 
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
