@@ -202,19 +202,6 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
   std::unique_ptr<PainterlyEmbreeScene, decltype(&painterly_embree_scene_free)> new_bvh(
       nullptr, painterly_embree_scene_free);
 
-  /* The image arrays of the host scene's manager (T6.8:836-838), copied here (CORE-1): the
-   * manager's vectors may move on the next add_image, and its storage is freed by clear(), so the
-   * device scene keeps its own copies and shares the pixel storage. */
-  const ImageManager &images = *cycles_->image_manager;
-  const auto &manager_textures = images.get_image_textures();
-  const auto &manager_info = images.get_image_info();
-  const auto &manager_pixels = images.get_image_storage();
-  std::vector<KernelImageTexture> new_image_textures(manager_textures.begin(),
-                                                     manager_textures.end());
-  std::vector<KernelImageInfo> new_image_info(manager_info.begin(), manager_info.end());
-  std::vector<std::shared_ptr<const ImageManager::Storage>> new_image_pixels(
-      manager_pixels.begin(), manager_pixels.end());
-
   /* --- Materials: flatten the lobes (SPEC §6). --- */
   for (const PainterlyMaterial &material : materials) {
     material.validate();
@@ -698,6 +685,21 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
                                 integrator.get_caustics_refractive());
   Progress progress;
   shader_manager.device_update(&cycles_->dscene, cycles_.get(), progress);
+
+  /* The image arrays of the host scene's manager (T6.8:836-838), copied here (CORE-1): the
+   * manager's vectors may move on the next add_image, and its storage is freed by clear(), so the
+   * device scene keeps its own copies and shares the pixel storage. They are copied after the
+   * shader manager's update because a node's compile() may add an image: SkyTextureNode::compile
+   * adds its sky texture (scene/shader_nodes.cpp:1003-1018; V1X-NODES batch 28). */
+  const ImageManager &images = *cycles_->image_manager;
+  const auto &manager_textures = images.get_image_textures();
+  const auto &manager_info = images.get_image_info();
+  const auto &manager_pixels = images.get_image_storage();
+  std::vector<KernelImageTexture> new_image_textures(manager_textures.begin(),
+                                                     manager_textures.end());
+  std::vector<KernelImageInfo> new_image_info(manager_info.begin(), manager_info.end());
+  std::vector<std::shared_ptr<const ImageManager::Storage>> new_image_pixels(
+      manager_pixels.begin(), manager_pixels.end());
 
   /* --- Commit. Nothing below throws: a vector move assignment is noexcept, set_bvh only swaps
    * pointers and bind_globals only stores pointers and sizes. --- */
