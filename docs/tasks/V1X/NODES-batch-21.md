@@ -29,7 +29,8 @@ Light Path (batch 18 defers it).
 - Float Curve, Vector Curves, Mix (Legacy), Normal, Radial Tiling and Gabor read only the SVM stack and their node data.
 - Light Falloff reads `sd->ray_length` (`light_path.h:116-137`), which `painterly_svm_shader_setup` sets to
   `isect.t * len(ray.d)` (`src/painterly/kernel/svm/shader_data.h:66`); Cycles sets it to `isect->t` with a unit
-  direction. On a camera ray the two agree up to float32 round-off, so its golden scene is a real test.
+  direction. (Written before the run, this predicted agreement up to float32 round-off; the measurement found that
+  Cycles measures from the near clip plane: "Golden gaps".)
 - Curves Info and Point Info: `__HAIR__` and `__POINTCLOUD__` are defined (`third_party/cycles/kernel/features.h:129`,
   `:142`). On a triangle `sd->type` has no `PRIMITIVE_CURVE`/`PRIMITIVE_POINT` bit, so Is Strand is 0, and Thickness,
   Tangent Normal, Position and Radius go through `curve_thickness`, `curve_tangent_normal`, `point_position` and
@@ -98,7 +99,110 @@ it, with a comment naming the caller (batch 16's standing ruling).
   in the module. Gabor is a hash-driven texture: if it misses the band it is recorded as a gap (rulings 1-2).
 - **Mutations**: per row with a getter, a getter mutant and (Mix, Gabor) an enum mutant; per row a socket-name mutant.
 
+## Results (2026-11-05)
+
+### Deviations from the steps above
+
+1. **Vector Curves has no row.** Its fragments are vendored (`VectorCurvesNode` node define, constructor,
+   `constant_fold`, both `compile`s), but `VectorCurvesNode.inc:5` declares `curves` as `SOCKET_VECTOR_ARRAY`, and the
+   binding accepts only FLOAT_ARRAY and COLOR_ARRAY (`src/blender/python.cpp:821-857`), as the CONTRACT
+   `src/blender/_painterly.pyi:66-70` says ("the two array parameter types"). Accepting it is a contract change, so it
+   stops here. **Proposed amendment** (for Opus): `_painterly.pyi:66-70` gains "and a sequence of 3-sequences for
+   VECTOR_ARRAY (VectorCurvesNode.inc:5)", and `set_array_parameter_from_python` (`python.cpp:824`) treats
+   VECTOR_ARRAY as it treats COLOR_ARRAY (both are `array<packed_float3>`, `graph/node_type.h`). The row would then be
+   `NodeRow("vector_curves", ("Fac", "Vector"), ("Vector",), getter)`, the getter sampling curves 0-2 at 257 positions
+   over the three curves' range, without the combined curve (`blender/util.h:218-281` with `rgb_curve = false`).
+2. **Nine rows**, not ten; the three Info nodes are tested by export and doctest only (constant outputs).
+3. The colour of every golden scene comes from a Color Ramp (N5's row) of Generated, not from Generated itself: the
+   plane's Generated z is constant, so a colour from Generated would not vary in blue.
+4. Doctests reach the six new cases; NODE_FLOAT_CURVE and NODE_MIX were already reached
+   (`src/test/test_cycles_svm_stack_nodes.cpp:233`, `:320`). Light Falloff and the Info cases need `sd->ray_length`
+   and `sd->type`, which `painterly_svm_test_run` leaves at zero, so the test file has its own three-line runner that
+   sets them (`run_with`); `cycles_svm_test_support.h` is unchanged.
+
+### Golden scenes (64 px, B9's rule, BAND = 2^-30 = 9.31e-10 in output space)
+
+Measured with `tests/blender_it/test_golden_batch_21.py`'s `render()` (Blender 5.2.2, this branch's extension).
+
+| scene | max abs(P - C) | band units | Cycles max radiance | distinct R / G / B | result |
+|---|---|---|---|---|---|
+| `float_curve` | 8.731e-10 | 0.938 | 0.78125 | 184 / 202 / 202 | pass, committed |
+| `mix_legacy_multiply` | 9.313e-10 | 1.000 | 0.649007 | 4082 / 4046 / 227 | pass, committed |
+| `mix_legacy_hue` | 8.149e-10 | 0.875 | 0.652832 | 1191 / 1199 / 1606 | pass, committed |
+| `normal` | 9.313e-10 | 1.000 | 0.696995 | 4095 / 4096 / 4095 | pass, committed |
+| `mix_legacy_overlay` | 1.863e-09 | 2.000 | 0.816854 | 4046 / 4047 / 222 | **gap** |
+| `mix_legacy_add_clamp` | 1.164e-09 | 1.250 | 0.875 | 414 / 574 / 158 | **gap** |
+| `radial_tiling` | 1.397e-09 | 1.500 | 0.530265 | 4095 / 4096 / 336 | **gap** |
+| `gabor_2d` | 1.141e-08 | 12.25 | 0.716427 | 4094 / 4096 / 4096 | **gap** |
+| `gabor_3d` | 1.304e-08 | 14.00 | 0.688801 | 4093 / 4094 / 4095 | **gap** |
+| `light_falloff_linear` | 4.572e-05 | 49088 | 0.629517 | 202 / 189 / 181 | **gap** (cause found) |
+| `light_falloff_constant_smooth` | 9.956e-05 | 106898 | 0.657335 | 197 / 185 / 192 | **gap** (cause found) |
+
+### Golden gaps
+
+- **Light Falloff: Painterly's `ray_length` is measured from the camera, Cycles' from the near clip plane.** Cycles
+  starts a camera ray on the near clip plane: `projection_orthographic(nearclip, farclip)` (`upstream/scene/camera.cpp:257`)
+  maps raster z = 0 to camera z = nearclip, and the perspective camera starts the ray there
+  (`ray->P += nearclip * ray->D`, `ray->tmin = 0`, `kernel/camera/camera.h:166-169`; the thin-lens branch at
+  `:202-204` does the same for DOF). So on this scene Cycles' `ray_length` is 5.5 - 0.1 = 5.4 (Blender's default
+  `clip_start` 0.1) and Painterly's is 5.5 (`shader_data.h:66`, `isect.t * len(ray.d)` from the camera). The numbers
+  agree with that exactly: Linear is 0.15625 * 5.4 = 0.84375 in Cycles against 0.859375 in Painterly; at Cycles' maximum
+  radiance 0.629517 the ramp colour is 0.629517 / 0.84375 = 0.74610, and 0.74610 * 0.15625 * 0.1 / 255 = 4.572e-5,
+  the measured max. Every earlier golden scene reads no `ray_length`, which is why none missed. **Proposed** (outside
+  this card's paths): `painterly_svm_shader_setup` sets `ray_length` from the near-clip start as Cycles does (the
+  camera's `clip_start` through the camera sync), or the camera ray starts there; either is a SPEC/camera question for
+  Opus. The nodes' evaluation itself is exact (doctest `NODE_LIGHT_FALLOFF`).
+- **Gabor (12-14 band units).** A sum of hashed impulses in 3x3 (2D) or 3x3x3 (3D) cells (`kernel/svm/gabor.h`):
+  Generated's round-off moves the evaluation point and the kernel is steep; this is rulings 1-2's class (hash and steep
+  nodes), for experiment 016. The doctest shows the case equals the vendored functions bit for bit.
+- **Overlay (2.0), Add with Clamp (1.25), Radial Tiling (1.5).** Small multiples of the band, in nodes whose
+  evaluation is exact in the doctests (`NODE_MIX` was already doctested). Like batch 16's HSV/HSL gaps (2.1-2.6 band
+  units), they are candidates for experiment 016's contraction and compile-flag question. Cycles' own lever spread on
+  these scenes (`measure_levers.py`) was not measured.
+
+The seven gap scenes are registered in `golden_scenes.py` so they can be re-measured; their tests are not committed
+(`test_golden_batch_21.py`'s `PASSING_SCENES` holds the four that pass).
+
+### Mutations (each applied and reverted in one shell command, against `tests/blender/test_sync_shader_batch_21.py`)
+
+| mutant | first failing test |
+|---|---|
+| getter: Float Curve `"extrapolate": True` | `test_the_float_curve_range_and_extend_parameters` |
+| getter: Mix (Legacy) `"use_clamp": False` | `test_the_mix_clamp_parameter` |
+| enum: Mix (Legacy) `"mix_type": "mix"` | `test_the_mix_type_parameter[DARKEN]` |
+| getter: Normal `direction` constant (0, 0, 1) | `test_the_normal_direction_parameter` |
+| getter: Radial Tiling `use_normalize` False | `test_the_radial_tiling_normalize_parameter` |
+| enum: Gabor `3D` -> `2D` | `test_every_gabor_type_maps_to_its_node_enum_name` |
+| socket: Float Curve `Factor` -> `Fac` | `test_the_row_is_the_vendored_node_definition[ShaderNodeFloatCurve-...]` |
+| socket: Mix (Legacy) `Color2` -> `Color_2` | `test_the_row_is_the_vendored_node_definition[ShaderNodeMixRGB-...]` |
+| socket: Normal `Dot` -> `Dott` | `...[ShaderNodeNormal-...]` |
+| socket: Radial Tiling `Sides` -> `Side` | `...[ShaderNodeRadialTiling-...]` |
+| socket: Light Falloff `Smooth` -> `Smoothness` | `...[ShaderNodeLightFalloff-...]` |
+| socket: Gabor `Orientation 2D` -> `Orientation2D` | `...[ShaderNodeTexGabor-...]` |
+| socket: Curves Info `Is Strand` -> `IsStrand` | `...[ShaderNodeHairInfo-...]` |
+| socket: Point Info `Radius` -> `Size` | `...[ShaderNodePointInfo-...]` |
+| socket: Volume Info `Flame` -> `Fire` | `...[ShaderNodeVolumeInfo-...]` |
+
+Light Falloff and the three Info nodes have no parameter, so they have no getter or enum mutant. A first run of the
+two getter mutants matched Math's and RGB Curves' identical lines instead and survived; anchored on the batch-21
+lines, both die.
+
+## Verification on the committed tree (2026-11-16, Haiku lane n21)
+
+Run through `.tmp/haiku/make.sh` in worktree `v1x-n21`; each line is the key result.
+
+- `check`: ctest `painterly_tests` 100% passed (87 s, including `test_cycles_svm_batch_21.cpp`); pytest `-m "not slow"` 1187 passed, 3 skipped, 32 deselected; "All checks passed!".
+- `test-blender`: `tests/blender` 379 passed, 3 skipped.
+- `blender-it`: `tests/blender_it -m slow` 25 passed, 6 deselected (the four passing batch-21 scenes among them, `test_golden_batch_21.py`).
+- `vendor-check`: 183 vendored files and 464 fragments match `third_party/cycles/VENDORED.toml`.
+- `audit`: RESULT: PASS.
+- Mutation table below re-run on 2026-11-16 (each mutant applied in place and restored by a runner with a `finally`; `tree clean` after). All 15 die at the test named.
+- The seven gap scenes' numbers above are from the 2026-11-05 measurement; they were not re-measured in this run (they are not in `PASSING_SCENES`, so `blender-it` does not render them).
+
 ## Commit
 
-`V1X-N21: node batch 21: ...`. allowedPaths: batch 17's list with `21` for `17`, plus this file and
+`V1X-N21: node batch 21: Float Curve, Mix (Legacy), Normal, Radial Tiling, Light Falloff, Gabor and the three Info
+nodes`. allowedPaths: batch 16's list with `21` for `16` (`node_table.py`, the guard, the batch's export test, golden
+scenes and golden test, `golden_scenes.py`, `third_party/` through `vendor_sync.py`, `src/cycles/svm_nodes.toml`),
+plus `src/test/test_cycles_svm_batch_21.cpp`, `src/test/CMakeLists.txt`, this file and
 `docs/tasks/V1X/NODES-inventory.md`.

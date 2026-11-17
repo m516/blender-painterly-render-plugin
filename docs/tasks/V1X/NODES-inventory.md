@@ -3,6 +3,9 @@
 Written by the batch-21 worker on 2026-11-05 at `v1x` = `2904f6b`, for Opus to review. It is the map the V1X-NODES
 batches are planned from; batch 21 (`NODES-batch-21.md`) takes the rows marked **21** below.
 
+Updated 2026-11-16, when batch 21 landed: the rows marked **21** are now "done (21)" (or blocked, for Vector Curves),
+with their golden gaps and vendored counts; the "Branches in flight" note and the row counts are unchanged otherwise.
+
 ## How the list was made
 
 1. **bpy probe.** `$MAIN/.venv/bin/python -I probe.py` (the bundled `bpy` 5.2.2 module; no Blender executable was run)
@@ -96,7 +99,7 @@ Branches in flight at the time of writing:
 | `ShaderNodeTexBrick` | `BrickTextureNode` (`brick_texture`) | `NODE_TEX_BRICK` | 4 | 14 | SVM |
 | `ShaderNodeTexMagic` | `MagicTextureNode` (`magic_texture`) | `NODE_TEX_MAGIC` | 4 | 14 | SVM |
 | `ShaderNodeTexWave` | `WaveTextureNode` (`wave_texture`) | `NODE_TEX_WAVE` | 4 | 14 | SVM |
-| `ShaderNodeTexGabor` | `GaborTextureNode` (`gabor_texture`) | `NODE_TEX_GABOR` (`kernel/svm/gabor.h`, not vendored) | 0 | none | SVM: **21** |
+| `ShaderNodeTexGabor` | `GaborTextureNode` (`gabor_texture`) | `NODE_TEX_GABOR` (`kernel/svm/gabor.h`, vendored by 21) | 4 | 21 | done (21; golden gaps: 2D 12.25, 3D 14.00 band units) |
 | `ShaderNodeTexSky` | `SkyTextureNode` (`sky_texture`) | `NODE_TEX_SKY` | 0 | none | **kernel**: host-side sky model (`scene/shader_nodes.cpp` `SkyTextureNode::simplified_sky_precompute` / `sky_model` in `intern/sky`), and the multiple-scattering type bakes an image through `ImageManager` with a `SkyLoader`; the Sun disc reads the sun light. Also the "unsupported" example of `tests/blender/test_sync_shader_export.py:204-212` and `test_sync_node_materials.py:314-326` |
 | `ShaderNodeTexIES` | `IESLightNode` (`ies_light`) | `NODE_IES` | 0 | none | **kernel**: `kernel_data` IES tables written by the light manager |
 
@@ -108,8 +111,8 @@ Branches in flight at the time of writing:
 | `ShaderNodeVectorMath` | `VectorMathNode` (`vector_math`) | `NODE_VECTOR_MATH` | 6 | N1 | done |
 | `ShaderNodeValToRGB` | `RGBRampNode` (`rgb_ramp`) | `NODE_RGB_RAMP` | 5 | N5 | done |
 | `ShaderNodeRGBCurve` | `RGBCurvesNode` (`rgb_curves`) | `NODE_CURVES` | 5 | N5 | done |
-| `ShaderNodeVectorCurve` | `VectorCurvesNode` (`vector_curves`) | `NODE_CURVES` (case present) | 0 | none | SVM: **21** |
-| `ShaderNodeFloatCurve` | `FloatCurveNode` (`float_curve`) | `NODE_FLOAT_CURVE` (case present) | 0 | none | SVM: **21** |
+| `ShaderNodeVectorCurve` | `VectorCurvesNode` (`vector_curves`) | `NODE_CURVES` (case present) | 5 | none | SVM, but blocked (21 vendors 5): its `curves` is a `VECTOR_ARRAY`, which the `add_shader` contract (`_painterly.pyi:66-70`) does not accept; batch 21 proposes the amendment |
+| `ShaderNodeFloatCurve` | `FloatCurveNode` (`float_curve`) | `NODE_FLOAT_CURVE` (case present) | 5 | 21 | done (21) |
 | `ShaderNodeMapping` | `MappingNode` (`mapping`) | `NODE_MAPPING` | 5 | N6 | done |
 | `ShaderNodeClamp` | `ClampNode` (`clamp`) | `NODE_CLAMP` | 5 | 16 | SVM |
 | `ShaderNodeInvert` | `InvertNode` (`invert`) | `NODE_INVERT` | 5 | 16 | SVM |
@@ -120,14 +123,14 @@ Branches in flight at the time of writing:
 | `ShaderNodeSeparateXYZ` / `CombineXYZ` | `SeparateXYZNode` / `CombineXYZNode` | `NODE_SEPARATE_VECTOR` / `NODE_COMBINE_VECTOR` | 5 / 5 | 16 | SVM |
 | `ShaderNodeMix` | `MixColorNode`, `MixFloatNode`, `MixVectorNode`, `MixVectorNonUniformNode` by `data_type`/`factor_mode` (`shader.cpp:461-494`) | `NODE_MIX_COLOR`, `_FLOAT`, `_VECTOR`, `_VECTOR_NON_UNIFORM` | 6 each | 16b (`burst/v1x-mixmaprange`: needs `export._node_spec` to pick the type from parameters) | SVM |
 | `ShaderNodeMapRange` | `MapRangeNode` / `VectorMapRangeNode` by `data_type` (`shader.cpp:518-532`) | `NODE_MAP_RANGE`, `NODE_VECTOR_MAP_RANGE` | 6 / 6 | 16b | SVM |
-| `ShaderNodeMixRGB` (Mix (Legacy)) | `MixNode` (`mix`, `shader.cpp:461-466`) | `NODE_MIX` (case present) | 0 | none | SVM: **21** |
+| `ShaderNodeMixRGB` (Mix (Legacy)) | `MixNode` (`mix`, `shader.cpp:461-466`) | `NODE_MIX` (case present) | 6 | 21 | done (21; golden gaps: Overlay 2.00, Add with Clamp 1.25 band units) |
 | `ShaderNodeRGBToBW` | `RGBToBWNode` (`rgb_to_bw`) | `NODE_CONVERT` | 0 | 17 | SVM |
 | `ShaderNodeBlackbody` | `BlackbodyNode` (`blackbody`) | `NODE_BLACKBODY` | 0 | 17 | SVM |
 | `ShaderNodeWavelength` | `WavelengthNode` (`wavelength`) | `NODE_WAVELENGTH` | 0 | 17 | SVM |
 | `ShaderNodeVectorRotate` | `VectorRotateNode` (`vector_rotate`) | `NODE_VECTOR_ROTATE` | 0 | 17 | SVM |
 | `ShaderNodeVectorTransform` | `VectorTransformNode` (`vector_transform`) | `NODE_VECTOR_TRANSFORM` | 4 | 17 defers it | SVM, but blocked: the refusal example of `src/test/test_cycles_svm_unsupported.cpp:115`, `:241` and `test_cycles_shader_manager.cpp:664` (batch 17's card); needs a ruling |
-| `ShaderNodeNormal` | `NormalNode` (`normal`) | `NODE_NORMAL` (`kernel/svm/normal.h`, not vendored) | 0 | none | SVM: **21** |
-| `ShaderNodeRadialTiling` | `RadialTilingNode` (`radial_tiling`) | `NODE_RADIAL_TILING` (`kernel/svm/radial_tiling.h`, not vendored) | 0 | none | SVM: **21** |
+| `ShaderNodeNormal` | `NormalNode` (`normal`) | `NODE_NORMAL` (`kernel/svm/normal.h`, vendored by 21) | 4 | 21 | done (21) |
+| `ShaderNodeRadialTiling` | `RadialTilingNode` (`radial_tiling`) | `NODE_RADIAL_TILING` (`kernel/svm/radial_tiling.h`, vendored by 21) | 4 | 21 | done (21; golden gap: 1.50 band units) |
 | `ShaderNodeBump` | `BumpNode` (`bump`) | `NODE_SET_BUMP` | 5 | 19 | kernel (`sd->dP`, D8) |
 | `ShaderNodeNormalMap` | `NormalMapNode` (`normal_map`) | `NODE_NORMAL_MAP` | 0 | 19 | SVM (object/world spaces); tangent space needs UV tangents |
 | `ShaderNodeDisplacement` | `DisplacementNode` (`displacement`) | `NODE_DISPLACEMENT` | 0 | 19 | SVM (as bump) |
@@ -150,10 +153,10 @@ Branches in flight at the time of writing:
 | `ShaderNodeUVMap` | `UVMapNode` (`uvmap`) | `NODE_ATTR`, `NODE_TEX_COORD` | 0 | 20 | SVM |
 | `ShaderNodeVertexColor` (Color Attribute) | `VertexColorNode` (`vertex_color`) | `NODE_VERTEX_COLOR` | 0 | 20 (card scope) | **kernel**: colour attributes are not synced |
 | `ShaderNodeTangent` | `TangentNode` (`tangent`) | `NODE_TANGENT` | 0 | 19 | SVM (Radial); UV Map needs UV tangents |
-| `ShaderNodeLightFalloff` | `LightFalloffNode` (`light_falloff`) | `NODE_LIGHT_FALLOFF` (`kernel/svm/light_path.h`, not vendored) | 0 | none | SVM: **21** (reads `sd->ray_length`, set by `src/painterly/kernel/svm/shader_data.h:66`) |
-| `ShaderNodeHairInfo` (Curves Info) | `HairInfoNode` (`hair_info`) | `NODE_HAIR_INFO`, `NODE_ATTR` | 0 | none | SVM on meshes (constant: `PRIMITIVE_CURVE` never set, curve attributes not found): see batch 21 |
-| `ShaderNodePointInfo` | `PointInfoNode` (`point_info`) | `NODE_POINT_INFO`, `NODE_ATTR` | 0 | none | SVM on meshes (constant), see batch 21 |
-| `ShaderNodeVolumeInfo` | `VolumeInfoNode` (`volume_info`): expands into `AttributeNode`s (`shader_nodes.cpp:5105-5134`), no SVM of its own | 0 | none | SVM on meshes (constant zero: volume attributes not found), see batch 21 |
+| `ShaderNodeLightFalloff` | `LightFalloffNode` (`light_falloff`) | `NODE_LIGHT_FALLOFF` (`kernel/svm/light_path.h`, vendored by 21) | 4 | 21 | done (21; reads `sd->ray_length`, `src/painterly/kernel/svm/shader_data.h:66`; golden gap: Painterly measures it from the camera, Cycles from the near clip plane) |
+| `ShaderNodeHairInfo` (Curves Info) | `HairInfoNode` (`hair_info`) | `NODE_HAIR_INFO`, `NODE_ATTR` | 5 | 21 | done (21; constant on meshes: `PRIMITIVE_CURVE` never set, curve attributes not found; export and doctest only) |
+| `ShaderNodePointInfo` | `PointInfoNode` (`point_info`) | `NODE_POINT_INFO`, `NODE_ATTR` | 5 | 21 | done (21; constant on meshes; export and doctest only) |
+| `ShaderNodeVolumeInfo` | `VolumeInfoNode` (`volume_info`): expands into `AttributeNode`s (`shader_nodes.cpp:5105-5134`), no SVM of its own | 6 | 21 | done (21; constant zero on meshes; export and doctest only) |
 | `ShaderNodeParticleInfo` | `ParticleInfoNode` (`particle_info`) | `NODE_PARTICLE_INFO` | 0 | none | **kernel**: `kernel_data_fetch(particles, ...)`; Painterly syncs no particle table |
 | `ShaderNodeWireframe` | `WireframeNode` (`wireframe`) | `NODE_WIREFRAME` | 0 | none | **kernel**: triangle vertices (`triangle_vertices`), and ray differentials for Pixel Size (`shader_data.h:46-49`; batch 18's card) |
 | `ShaderNodeWavelength` | see converters | | | 17 | |
@@ -169,6 +172,7 @@ Branches in flight at the time of writing:
   without a row (Vector Transform in 17, Light Path in 18, Color Attribute in 20). Batch 21 takes the 10 SVM nodes
   nobody claims (Float Curve, Vector Curves, Mix (Legacy), Normal, Radial Tiling, Gabor Texture, Light Falloff,
   Curves Info, Point Info, Volume Info), subject to what its preconditions find.
+  It landed nine of them; Vector Curves waits for a contract amendment (`NODES-batch-21.md`, "Results").
 - Kernel-needed and unclaimed: Sky Texture, IES Texture, Ambient Occlusion, Bevel, Raycast, Wireframe, Particle Info,
   Scene Time, Color Attribute (batch 20's open part), Vector Displacement, Light Path (batch 18 defers it), Vector
   Transform (batch 17 defers it), AOV Output, Light Output.
