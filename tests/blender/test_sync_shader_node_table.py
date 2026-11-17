@@ -154,9 +154,11 @@ def test_the_math_enum_aliases_cover_every_rna_identifier() -> None:
 
 
 def test_the_table_has_only_the_rows_this_card_adds() -> None:
-    """Seventy-two idnames and seventy-one Cycles rows (V1X-SHEENTOON adds the Sheen, Toon and
-    Translucent BSDFs). Before them, sixty-nine idnames and sixty-eight Cycles rows (V1X-LIGHTPATH
-    adds Light Path): B8's four,
+    """Seventy-four idnames and seventy-three Cycles rows (V1X-NODES batch 28 adds the Sky Texture).
+    Before it, seventy-three idnames and seventy-two Cycles rows (counted from the set; the
+    previous docstring's seventy-two and seventy-one were one row short). Before them, V1X-SHEENTOON
+    adds the Sheen, Toon and Translucent BSDFs, and before them, sixty-nine idnames and sixty-eight
+    Cycles rows (V1X-LIGHTPATH adds Light Path): B8's four,
     batch 1's four (N1), batch 5's two (N5), batch 6's one (N6, Mapping), batch 10's one (N10, Image
     Texture), batch 11's six (N11: the six BSDFs; Emission is B8's), batch 12's three (N12: Mix
     Shader, Add Shader and Background), batch 13's three (V1X-N13: Noise, White Noise and Voronoi),
@@ -212,6 +214,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "ShaderNodeTexWave",
         "ShaderNodeNewGeometry",
         "ShaderNodeTexEnvironment",
+        "ShaderNodeTexSky",
         "ShaderNodeClamp",
         "ShaderNodeInvert",
         "ShaderNodeGamma",
@@ -286,6 +289,7 @@ def test_the_table_has_only_the_rows_this_card_adds() -> None:
         "wave_texture",
         "geometry",
         "environment_texture",
+        "sky_texture",
         "clamp",
         "invert",
         "gamma",

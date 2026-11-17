@@ -20,8 +20,9 @@ Fresnel, Layer Weight, Object Info and Camera Data) and batch 19's four (V1X-N19
 Tangent and Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and
 batch 21's nine (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light
 Falloff, Gabor Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row
-(V1X-VECCURVES, N21's deviation 1). The three shaped-closure BSDFs (V1X-SHEENTOON:
-Sheen, Toon and Translucent) are rows too; their types are in the cycles-sampled set (SPEC §4). A
+(V1X-VECCURVES, N21's deviation 1), and batch 28's Sky Texture (V1X-NODES batch 28). The three
+shaped-closure BSDFs (V1X-SHEENTOON: Sheen, Toon and Translucent) are rows too; their types are in
+the cycles-sampled set (SPEC §4). A
 node outside them has no row and :func:`export_graph` reports
 it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
@@ -51,6 +52,7 @@ from dataclasses import dataclass
 from typing import Final, Literal, NamedTuple
 
 import bpy
+import numpy as np
 
 from ..image import alpha_type_of, classify_colorspace, frame_file_of, is_image_animated
 
@@ -515,6 +517,57 @@ def _environment_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
     if image is not None:
         parameters["image"] = image
     return parameters
+
+
+def _normalized_float32(vector) -> tuple[float, float, float]:
+    """Cycles' normalize() of a float3, in float32 (util/math_float3.h, the SSE4.2 branch).
+
+    blender/shader.cpp:1098-1099 normalizes the Sky Texture's sun_direction before it sets it. The
+    SSE4.2 branch divides by sqrt(_mm_dp_ps(a, a, 0x7F)), which sums (x * x + y * y) + z * z in
+    float32 (DPPS); numpy's float32 scalars round each step the same way.
+
+    Args:
+        vector: the three components (unitless).
+
+    Returns:
+        The unit vector as three Python floats, each a float32 value.
+    """
+    x, y, z = (np.float32(component) for component in vector)
+    length = np.sqrt((x * x + y * y) + z * z, dtype=np.float32)
+    return (float(x / length), float(y / length), float(z / length))
+
+
+def _sky_texture_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' SkyTextureNode members (SkyTextureNode.inc) as blender/shader.cpp:1094-1110 sets them
+    (V1X-NODES batch 28).
+
+    Every member is read for every sky_type, as Cycles' sync does: sky_type (the lowercase of the
+    RNA identifier is the NodeEnum name), the normalized sun_direction, turbidity and ground_albedo
+    (Preetham and Hosek-Wilkie read them), and the Nishita members sun_disc, sun_size (radians),
+    sun_intensity, sun_elevation and sun_rotation (radians), altitude (metres), air_density,
+    aerosol_density and ozone_density. texture_mapping is not read, as for the other textures (N10).
+
+    Args:
+        node: a ShaderNodeTexSky.
+
+    Returns:
+        The thirteen members by Cycles member name.
+    """
+    return {
+        "sky_type": enum_name(node.sky_type),
+        "sun_direction": _normalized_float32(node.sun_direction),
+        "turbidity": float(node.turbidity),
+        "ground_albedo": float(node.ground_albedo),
+        "sun_disc": bool(node.sun_disc),
+        "sun_size": float(node.sun_size),
+        "sun_intensity": float(node.sun_intensity),
+        "sun_elevation": float(node.sun_elevation),
+        "sun_rotation": float(node.sun_rotation),
+        "altitude": float(node.altitude),
+        "air_density": float(node.air_density),
+        "aerosol_density": float(node.aerosol_density),
+        "ozone_density": float(node.ozone_density),
+    }
 
 
 def _mapping_parameters(node: bpy.types.Node) -> dict[str, object]:
@@ -1442,6 +1495,11 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     "ShaderNodeTexEnvironment": NodeRow(
         "environment_texture", ("Vector",), ("Color", "Alpha"), _environment_texture_parameters
     ),
+    # SkyTextureNode.inc (V1X-NODES batch 28). One linkable input, `Vector`, and the output `Color`;
+    # every other member is a parameter (`_sky_texture_parameters`). All four types compile through
+    # the vendored SkyTextureNode::compile; batch 28 tests single and multiple scattering, and card
+    # 27 adds the doctests and goldens of Preetham and Hosek-Wilkie.
+    "ShaderNodeTexSky": NodeRow("sky_texture", ("Vector",), ("Color",), _sky_texture_parameters),
     # ClampNode.inc:3-14. `Value`, `Min` and `Max` are floats, the output `Result`; `clamp_type` is
     # a parameter (:6-8), read from Blender's `clamp_type` (shader.cpp:533-536).
     "ShaderNodeClamp": NodeRow("clamp", ("Value", "Min", "Max"), ("Result",), _clamp_parameters),
