@@ -46,6 +46,14 @@ ccl_device_inline double painterly_select_weight(const int bounce, const double3
   return (bounce == BOUNCE_CYCLES) ? painterly_lobe_sample_weight(w) : painterly_luminance(w);
 }
 
+/* The outcome of one lobe selection (SPEC §6): the chosen lobe with its weight already divided
+ * by p, the index of the lobe in the hit's list, and the selection probability p_k. */
+struct PainterlyLobeChoice {
+  KernelPainterlyLobe lobe; /* lobe.weight = w_k / p_k */
+  int index;                /* k, the position of the chosen lobe in `lobes` */
+  double p;                 /* p_k, the selection probability (1 for one lobe) */
+};
+
 /* SPEC §6. One lobe: returned unchanged, with p = 1 and no RNG draw, so it is bit-exact. Several
  * lobes: lobe k is chosen with probability p_k = s(w_k) / sum_j s(w_j), where s is the Rec.709
  * luma in bounce = smallpaint and the closure sample weight in bounce = cycles (SPEC §6), from u =
@@ -53,7 +61,7 @@ ccl_device_inline double painterly_select_weight(const int bounce, const double3
  * The returned weight is w_k / p_k. `lobes` is the hit's lobe list, `num_lobes` >= 1: a constant
  * material's (kg->lobes + lobe_offset) or a node material's, from the SVM at the hit
  * (painterly/kernel/integrator/path.h). kg is read for the seed and for the bounce knob. */
-ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
+ccl_device_inline PainterlyLobeChoice painterly_choose_lobe(PainterlyGlobals kg,
                                                             const KernelPainterlyLobe *lobes,
                                                             const int num_lobes,
                                                             int row,
@@ -62,7 +70,7 @@ ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
                                                             int depth)
 {
   if (num_lobes == 1) {
-    return lobes[0];
+    return PainterlyLobeChoice{lobes[0], 0, 1.0};
   }
 
   /* The total is summed in lobe order, and the cumulative sums below use the same order, so the
@@ -78,11 +86,12 @@ ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
       seed, PURPOSE_CLOSURE, uint(depth), uint(row), uint(col), uint(pass));
 
   KernelPainterlyLobe chosen;
+  int index;
   double p;
   if (total == 0.0) {
     /* Uniform choice. u < 1 (SPEC §2), so floor(u * N) lies in [0, N). */
-    const int k = int(u * num_lobes);
-    chosen = lobes[k];
+    index = int(u * num_lobes);
+    chosen = lobes[index];
     p = 1.0 / num_lobes;
   }
   else {
@@ -98,12 +107,26 @@ ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
         break;
       }
     }
+    index = k;
     chosen = lobes[k];
     p = painterly_select_weight(bounce, chosen.weight) / total;
   }
 
   chosen.weight = chosen.weight / p;
-  return chosen;
+  return PainterlyLobeChoice{chosen, index, p};
+}
+
+/* painterly_choose_lobe without the index and the probability: the lobe with its weight w_k / p_k
+ * (SPEC §6). Callers that need the closure of the chosen lobe use painterly_choose_lobe. */
+ccl_device_inline KernelPainterlyLobe painterly_select_lobe(PainterlyGlobals kg,
+                                                            const KernelPainterlyLobe *lobes,
+                                                            const int num_lobes,
+                                                            int row,
+                                                            int col,
+                                                            int pass,
+                                                            int depth)
+{
+  return painterly_choose_lobe(kg, lobes, num_lobes, row, col, pass, depth).lobe;
 }
 
 CCL_NAMESPACE_END

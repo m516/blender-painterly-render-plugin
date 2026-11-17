@@ -412,19 +412,12 @@ def _seeds(count: int) -> str:
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Golden gap (commit message, 'Golden gaps'): the same rejection occurs with the luma rule "
-        "of 25420a0, so it is not caused by the selection weight. Strict: remove the marker once "
-        "the gap is closed."
-    ),
-)
 def test_cycles_select_matches_cycles_on_a_furnace_sphere(tmp_path: Path) -> None:
     """``bounce = cycles`` lobe selection leaves the furnace sphere's mask mean Cycles-consistent.
 
-    Fails when the key is rejected by compare_ensembles at alpha 0.01. Currently rejected (see the
-    xfail reason); the marker keeps the measurement in the suite without a red run.
+    Fails when the key is rejected by compare_ensembles at alpha 0.01. The specular lobe is a
+    Cycles-sampled GGX lobe (V1X-GLOSSY) in bounce = cycles, so the furnace is no longer a tinted
+    mirror and the key passes; the xfail marker that recorded the old rejection is removed.
     """
     blender = _require_blender()
     zip_path = _require_zip()

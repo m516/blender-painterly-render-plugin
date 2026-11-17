@@ -89,12 +89,6 @@ ccl_device_inline uint64_t painterly_bounce_base(
   return painterly_chain_start(p, row, lane_in_row, pass) + uint64_t(col - j0) * max_depth;
 }
 
-/* The fractional part, x - floor(x), for x >= 0 (SPEC §4, frac()). */
-ccl_device_inline double painterly_frac(double x)
-{
-  return x - std::floor(x);
-}
-
 /* SPEC §4, Cycles-consistent bounce (bounce = cycles). base is painterly_bounce_base of the pixel.
  * Advances *K by one, as smallpaint's draw does, but the draw index k_f = base + depth + 1 ignores
  * *K, so the direction depends only on the pixel, the pass and the depth (a fixed stride). The two
@@ -114,13 +108,8 @@ ccl_device_inline double painterly_cycles_bounce(const KernelPainterlyIntegrator
 {
   *K += 1;
   const uint64_t k_f = base + uint64_t(depth) + 1;
-  const double x = painterly_vdc(k_f);
-  const double a0 = painterly_rng_unit(
-      p.seed, PURPOSE_BOUNCE_SHIFT, uint(depth), 0u, 0u, uint(pass));
-  const double a1 = painterly_rng_unit(
-      p.seed, PURPOSE_BOUNCE_SHIFT, uint(depth), 1u, 0u, uint(pass));
-  const double u1 = painterly_frac(x + a0);
-  const double u2 = painterly_frac(x + a1);
+  const double u1 = painterly_cycles_uniform(p, k_f, pass, depth, 0u);
+  const double u2 = painterly_cycles_uniform(p, k_f, pass, depth, 1u);
 
   /* Uniform on the sphere (SPEC §4): z = 2 u1 - 1, the azimuth 2 pi u2 with smallpaint's PI. */
   const double z = 2.0 * u1 - 1.0;

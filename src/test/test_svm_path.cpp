@@ -772,4 +772,31 @@ TEST_CASE("painterly svm path: a poisoned closure array changes no lobe")
   }
 }
 
+TEST_CASE(
+    "painterly svm path, bounce = cycles: Cycles-sampled glossy vertices draw no K (V1X-GLOSSY)")
+{
+  // The SPEC §9 reference scene with every object but the light a GGX node (a Cycles-sampled
+  // closure, V1X-GLOSSY). The light ends the path (continue_after_emitter false), so no vertex is
+  // diffuse, and only a diffuse vertex may draw from K (SPEC §4, §6). The render is not empty.
+  PainterlyScene scene;
+  std::vector<int> materials = add_reference_materials(scene);
+  const int shader = scene.add_shader(mirror_graph());
+  const int glossy = scene.add_node_material(shader);
+  for (int i = 0; i < REF_NUM_OBJECTS; i++) {
+    if (i != REF_LIGHT) {
+      materials[i] = glossy;
+    }
+  }
+  build_reference_scene(scene, materials, false);
+  scene.integrator.set_bounce(BOUNCE_CYCLES);
+
+  const PainterlyRenderBuffers buffers = render_one_thread(scene);
+  CHECK(any_positive(buffers.combined));
+  uint64_t draws = 0;
+  for (const uint64_t k : buffers.k_consumed) {
+    draws += k;
+  }
+  CHECK(draws == 0);
+}
+
 CCL_NAMESPACE_END

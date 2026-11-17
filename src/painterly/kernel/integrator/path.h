@@ -16,6 +16,7 @@
 #include "painterly/kernel/bvh/bvh.h"
 #include "painterly/kernel/camera/camera.h"
 #include "painterly/kernel/closure/bounce.h"
+#include "painterly/kernel/closure/cycles_sampled.h"
 #include "painterly/kernel/closure/lobe.h"
 #include "painterly/kernel/geom/analytic.h"
 #include "painterly/kernel/geom/triangle.h"
@@ -123,8 +124,9 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
       break;
     }
 
-    const KernelPainterlyLobe lobe = painterly_select_lobe(
+    const PainterlyLobeChoice choice = painterly_choose_lobe(
         kg, hit.lobes, hit.num_lobes, row, col, pass, depth);
+    const KernelPainterlyLobe lobe = choice.lobe;
     bool path_ends = false;
     switch (lobe.kind) {
       case LOBE_DIFFUSE: {
@@ -143,10 +145,36 @@ ccl_device PainterlyPathResult painterly_trace_pixel(
         scratch[n++] = PainterlyPathVertex{VERTEX_DIFFUSE, e_term, cost, lobe.weight};
         break;
       }
-      case LOBE_MIRROR:
-        painterly_mirror_bounce(N, &ray);
-        scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
+      case LOBE_MIRROR: {
+        /* bounce = cycles: a node lobe of the cycles-sampled set is sampled by Cycles' own sampler
+         * of its closure, with the cycles-mode draw (SPEC §4, "Cycles-sampled lobes"). The lobe's
+         * closure is the one at hit.closures[choice.index] in the hit's ShaderData. K is not
+         * advanced (SPEC §6). Every other mirror keeps the mirror bounce. */
+        const bool cycles_sampled = p.bounce == BOUNCE_CYCLES && hit.closures != nullptr &&
+                                    painterly_cycles_sampled(
+                                        sd.closure[hit.closures[choice.index]].type);
+        if (cycles_sampled) {
+          const ccl_private ShaderClosure *sc = &sd.closure[hit.closures[choice.index]];
+          const uint64_t base = painterly_bounce_base(
+              p, kg->data->cam.width, kg->data->cam.height, row, col, pass);
+          double3 color;
+          if (painterly_cycles_sampled_bounce(
+                  kg->cycles, p, &sd, sc, choice.p, base, pass, depth, &ray, &color))
+          {
+            scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, color};
+          }
+          else {
+            /* pdf = 0 or eval = 0 (SPEC §4): the path ends with the hit's emission. */
+            scratch[n++] = PainterlyPathVertex{VERTEX_END, e_term, 0.0, black};
+            path_ends = true;
+          }
+        }
+        else {
+          painterly_mirror_bounce(N, &ray);
+          scratch[n++] = PainterlyPathVertex{VERTEX_TINT, e_term, 0.0, lobe.weight};
+        }
         break;
+      }
       case LOBE_GLASS: {
         /* The glass lobe always gets the unflipped normal (SPEC §6). */
         const double3 N_glass = triangle ?

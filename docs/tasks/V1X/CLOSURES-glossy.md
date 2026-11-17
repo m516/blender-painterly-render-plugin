@@ -112,3 +112,42 @@ V1X-BACKFACE (Cycles' back-face convention).
 
 `V1X-GLOSSY: Cycles-sampled glossy closures in bounce = cycles (SPEC §4, D1, D2)`, with the step 2 table, the mutant
 table, the slow test's ratios and runtime, and step 7's lag profile.
+
+## Results (glossy2, 2026-11-17, on 642e936's code)
+
+Run by the glossy2 worker. No code changed in this pass: lint was clean on the tree as committed.
+
+- Lint: `make.sh build lint` exit 0 (ruff check, ruff format, clang-format). The compiler warnings are not lint.
+- C++: `painterly_tests`, whole binary, 288/288 test cases, 150837/150837 assertions (54 s).
+- Step 2 (selection-probability table): not completed. Open question below.
+- Mutants (scratch apply, build, run, restore with cmp equal; each mutant run from a fresh build):
+
+| # | Mutant | First failing check |
+|---|---|---|
+| 1 | F0 tint reapplied: `eval *= sc->weight` | test_cycles_sampled.cpp:286-288 (exact colour), 192 failed assertions |
+| 2 | u3 uses shift 0 | test_cycles_sampled.cpp:197 (`got.z == want.z`), 69 failed |
+| 3 | colour `sc->weight / p_k` (eval/pdf dropped) | test_cycles_sampled.cpp:286-288, 192 failed |
+| 4 | K advanced at a glossy vertex | test_svm_path.cpp:799 (`draws == 0`), the only failure |
+| 5 | smallpaint mirror colour times 0.9999999999 | no C++ doctest fails; tests/core/test_oracle_parity.py: 49 of 52 cases fail (bit-exact) |
+| 6 | back-face flip removed in the test setup (N = +Z, wi = -Z) | test_cycles_sampled.cpp:294 (`shader_successes > 0`), 3 failed |
+
+- Step 3, slow Blender tests (`extension` and `reference-blend` built first, 31 s):
+  - test_cycles_select.py, xfail removed: FAILED in 13 s. Key sphere.mean rejected, p = 0.00295 (min attainable 1.55e-4). Painterly mean 0.368793, Cycles mean 0.368874 (ratio 0.99978). Variance ratio Painterly over Cycles 159.5 (per-seed means).
+  - test_cycles_glossy.py: FAILED in 27 s. Furnace grid: bounce = cycles rejected on all 8 keys, p = 1.55e-4 each, ratio of means 0.975 to 0.993. bounce = smallpaint rejected on 7 of 8 (ashikhmin.r0.3 p = 0.237). Lag-profile test raised ValueError at lag 16: pair mask empty for the GGX r0.3 sphere (mask 164 px, 200 x 200).
+- Step 4, D9 lag profile of GGX r 0.3, bounce = cycles, 16 renders at 64 passes (from the surviving lag renders, computed with the test's own helpers in a scratch script, not by the test):
+
+| lag | S(l) cycles | S(l) iid control |
+|---|---|---|
+| 1 | 0.2053 | -0.0045 |
+| 2 | -0.0276 | 0.0499 |
+| 4 | -0.0798 | 0.3281 |
+| 8 | -0.1242 | 0.0377 |
+| 16 | undefined (no pixel pairs in the mask) | |
+
+- Step 5, bit-equality: `tests/core/test_oracle_parity.py` 52/52 on the committed code, and 52/52 on d3a6921's painterly sources (base).
+
+Open questions for the coordinator:
+
+1. test_cycles_select.py and test_cycles_glossy.py fail as above. The xfail is not re-added, per the burst brief. The card's acceptance 3 is not met.
+2. Lag 16 cannot be evaluated on the GGX r 0.3 sphere mask at this resolution. The lag list or the scene needs a decision, not a tune.
+3. Step 2 (not done): `painterly_svm_reflection_color` for GENERALIZED_SCHLICK returns `f0 * reflection_tint` (collect.h). With f0 = 0 and f90 > 0 the lobe weight is 0, so its selection weight is 0 while Cycles' eval can be non-zero at grazing angles. If a Principled node reaches that with another lobe present, the lobe is never chosen (a bias). Not checked by a run.

@@ -53,6 +53,10 @@ static_assert((painterly_svm_background_feature_mask & KERNEL_FEATURE_NODE_EMISS
 struct PainterlySvmMaterial {
   /* One lobe per collected closure, in closure order (at most MAX_CLOSURE). */
   KernelPainterlyLobe lobes[MAX_CLOSURE];
+  /* closure[k] is the index into ShaderData::closure of lobe k's ShaderClosure (SPEC §6,
+   * "Cycles-sampled lobes"), so a lobe sampled by Cycles' own sampler finds its closure. -1 for
+   * the fallback lobe, which has no closure. */
+  int closure[MAX_CLOSURE];
   int num_lobes; /* >= 1 */
   /* ShaderData::closure_emission_background if SD_EMISSION is set, else zero. */
   double3 emission;
@@ -204,6 +208,7 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
       continue;
     }
 
+    material->closure[material->num_lobes] = i;
     ccl_private KernelPainterlyLobe *lobe = &material->lobes[material->num_lobes++];
     lobe->kind = kind;
     lobe->ior = 0.0;
@@ -230,6 +235,7 @@ ccl_device void painterly_svm_collect(const ccl_private ShaderData *ccl_restrict
     material->lobes[0].kind = LOBE_DIFFUSE;
     material->lobes[0].weight = make_double3(0.0);
     material->lobes[0].ior = 0.0;
+    material->closure[0] = -1;
     material->num_lobes = 1;
   }
 }
