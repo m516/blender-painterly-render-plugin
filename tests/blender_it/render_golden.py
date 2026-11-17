@@ -325,15 +325,27 @@ def use_centred_sampling(scene) -> None:
     scene["override_pixel_jitter_sample"] = CENTRE_JITTER
 
 
-def painterly_configure(scene) -> None:
-    """Set the scene's Painterly sockets to ``PAINTERLY_KNOBS``, with the engine and the reference
-    scene off (the golden scene is a Blender scene, not SPEC §9)."""
+# The scenes whose paths need more bounces than PAINTERLY_KNOBS allows (V1X-LIGHTPATH): each entry
+# replaces those keys for that scene only. The glossy scene is camera -> mirror -> World, and a
+# path records its World hit only while depth < max_depth (kernel/integrator/path.h), so the
+# World is reached at depth 1 only with max_depth 2; at 1 the reference's band is missed by black.
+SCENE_KNOB_OVERRIDES: dict[str, dict[str, object]] = {"light_path_glossy": {"max_depth": 2}}
+
+
+def painterly_knobs(name: str) -> dict[str, object]:
+    """``PAINTERLY_KNOBS`` with the scene ``name``'s overrides (``SCENE_KNOB_OVERRIDES``)."""
+    return {**PAINTERLY_KNOBS, **SCENE_KNOB_OVERRIDES.get(name, {})}
+
+
+def painterly_configure(scene, knobs: dict[str, object] = PAINTERLY_KNOBS) -> None:
+    """Set the scene's Painterly sockets to ``knobs`` (default ``PAINTERLY_KNOBS``), with the engine
+    and the reference scene off (the golden scene is a Blender scene, not SPEC §9)."""
     scene.render.engine = ENGINE_ID
     settings = scene.painterly
     settings.reference_scene = False
     # Experiment 012's band is in smallpaint units (SPEC §6), so the golden scenes keep them.
     settings.units = "smallpaint"
-    for name, value in PAINTERLY_KNOBS.items():
+    for name, value in knobs.items():
         setattr(settings, name, value)
 
 
@@ -375,13 +387,14 @@ def main(argv: list[str]) -> int:
     scene = bpy.context.scene
     meta["images_after_reopen"] = image_snapshot()
     meta["working_space_after_reopen"] = bpy.data.colorspace.working_space
-    painterly_configure(scene)
+    knobs = painterly_knobs(name)
+    painterly_configure(scene, knobs)
     scene.render.filepath = str(out_dir / f"{name}-painterly-still")
     painterly = render_pixels(out_dir, "painterly", scene, golden.SIZE)
     np.save(out_dir / "painterly.npy", painterly)
 
     meta["painterly_engine"] = ENGINE_ID
-    meta["painterly_knobs"] = PAINTERLY_KNOBS
+    meta["painterly_knobs"] = knobs
     (out_dir / "golden.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     return 0
 

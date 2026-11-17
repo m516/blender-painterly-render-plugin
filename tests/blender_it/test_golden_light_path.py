@@ -167,3 +167,9 @@ def _render_and_decide(tmp_path: Path, scene: str) -> None:
 def test_the_light_path_camera_ray_matches_cycles(tmp_path: Path) -> None:
     """Is Camera Ray (1 on the plane seen directly) times a gradient meets the rule."""
     _render_and_decide(tmp_path, "light_path_camera")
+
+
+@pytest.mark.slow
+def test_the_light_path_glossy_ray_matches_cycles(tmp_path: Path) -> None:
+    """A camera -> mirror -> World path reads Is Glossy Ray 1 at the World and meets the rule."""
+    _render_and_decide(tmp_path, "light_path_glossy")

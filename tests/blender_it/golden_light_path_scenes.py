@@ -8,10 +8,9 @@ exercises the path state a node graph sees:
 
 - ``light_path_camera``: the plane is seen directly, so Is Camera Ray is 1 on every pixel. It scales
   a Generated gradient, which keeps the render non-degenerate, by Is Camera Ray.
-
-The ray-length scene (Ray Length on a perspective plane) and the glossy-mirror scene (a world that
-reads Is Glossy Ray) are not committed: they miss the band, and their numbers are in the commit
-message's Golden gaps table of V1X-LIGHTPATH.
+- ``light_path_ray_length``: Ray Length on a perspective plane (centred references, experiment 019).
+- ``light_path_glossy``: a camera -> sharp mirror -> World path; the World reads Is Glossy Ray. Its
+  Painterly render needs two bounces, which ``render_golden.SCENE_KNOB_OVERRIDES`` gives it.
 
 This module needs ``bpy`` and runs inside Blender only. ``golden_scenes.py`` registers each builder
 lazily by path (``_batch_builder``).
@@ -125,4 +124,48 @@ def light_path_ray_length_scene() -> bpy.types.Scene:
     scale = _math(tree, "ray_length_scale", "MULTIPLY", RAY_LENGTH_SCALE)
     tree.links.new(light.outputs["Ray Length"], scale.inputs[0])
     _emit(tree, scale.outputs["Value"])
+    return scene
+
+
+# The glossy scene: the plane is a sharp mirror (a Glossy BSDF of Roughness 0) tinted by the
+# gradient, so Cycles' camera ray -> mirror -> World path reaches the World on a glossy bounce. The
+# World's Background is WORLD_OFFSET + WORLD_GLOSSY_SCALE * Is Glossy Ray, which is 0.75 on that
+# bounce (0.25 would be the value of a ray that is not glossy); the image is gradient * 0.75, in
+# [0.1875, 0.5625].
+WORLD_GLOSSY_SCALE = 0.5
+WORLD_OFFSET = 0.25
+
+
+def _world_tree(scene: bpy.types.Scene) -> bpy.types.NodeTree:
+    """A new World of ``scene``, with its node tree emptied for this batch's tree."""
+    world = bpy.data.worlds.new("GoldenWorld")
+    world.use_nodes = True
+    scene.world = world
+    tree = world.node_tree
+    for node in list(tree.nodes):
+        tree.nodes.remove(node)
+    return tree
+
+
+def light_path_glossy_scene() -> bpy.types.Scene:
+    """The plane's mirror (tinted by the gradient) reflects a World that reads Is Glossy Ray."""
+    scene = _golden_scenes().build()
+    tree = _empty_tree(scene)
+    gradient = _gradient(tree)
+    output = _node(tree, "ShaderNodeOutputMaterial", "output")
+    mirror = _node(tree, "ShaderNodeBsdfGlossy", "mirror")
+    mirror.inputs["Roughness"].default_value = 0.0
+    tree.links.new(gradient, mirror.inputs["Color"])
+    tree.links.new(mirror.outputs["BSDF"], output.inputs["Surface"])
+
+    world = _world_tree(scene)
+    world_output = _node(world, "ShaderNodeOutputWorld", "world_output")
+    background = _node(world, "ShaderNodeBackground", "background")
+    light = _node(world, "ShaderNodeLightPath", "light")
+    scale = _math(world, "glossy_scale", "MULTIPLY", WORLD_GLOSSY_SCALE)
+    offset = _math(world, "world_offset", "ADD", WORLD_OFFSET)
+    world.links.new(light.outputs["Is Glossy Ray"], scale.inputs[0])
+    world.links.new(scale.outputs["Value"], offset.inputs[0])
+    world.links.new(offset.outputs["Value"], background.inputs["Color"])
+    world.links.new(background.outputs["Background"], world_output.inputs["Surface"])
     return scene
