@@ -69,6 +69,9 @@ NO_FLAGS = SimpleNamespace(
 MOVED = SimpleNamespace(
     is_updated_geometry=False, is_updated_transform=True, is_updated_shading=False
 )
+GEOMETRY = SimpleNamespace(
+    is_updated_geometry=True, is_updated_transform=False, is_updated_shading=False
+)
 
 
 def region(camera_to_world: np.ndarray = CAMERA_TO_WORLD) -> SimpleNamespace:
@@ -129,6 +132,34 @@ def _finish(state: viewport.ViewportSession) -> None:
     state.poll()
 
 
+def _fresh_pixels(scene) -> np.ndarray:
+    """The image of the scene's current content, rendered by a scene built from scratch (as F12)."""
+    depsgraph = _depsgraph()
+    settings = scene.painterly
+    expected_scene = _painterly.Scene()
+    sync.sync_content(expected_scene, depsgraph, settings)
+    viewport.sync_view_camera(expected_scene, settings, WIDTH, HEIGHT, region())
+    expected_scene.set_integrator(**session.integrator_knobs(settings, scene))
+    expected = _painterly.Session(expected_scene, THREADS)
+    expected.start(PASSES, BATCH)
+    expected.wait(None)
+    return session.film_rgba(settings, expected.combined(), PASSES)
+
+
+@pytest.fixture()
+def sync_calls(monkeypatch: pytest.MonkeyPatch) -> list:
+    """Every call of the content sync, which a rebuild makes after ``clear()`` (the spy)."""
+    calls: list = []
+    real = viewport.sync.sync_content
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(viewport.sync, "sync_content", spy)
+    return calls
+
+
 def test_the_engine_has_the_viewport_callbacks(addon: ModuleType) -> None:
     engine_class = bpy.types.RenderEngine.bl_rna_get_subclass_py("PAINTERLY")
     assert "view_update" in vars(engine_class)
@@ -138,7 +169,9 @@ def test_the_engine_has_the_viewport_callbacks(addon: ModuleType) -> None:
 def test_the_update_flags_decide_a_rebuild() -> None:
     assert not viewport.needs_rebuild([NO_FLAGS])
     assert not viewport.needs_rebuild([])
-    assert viewport.needs_rebuild([NO_FLAGS, MOVED])
+    # A transform is an incremental edit, not a rebuild (V1X-VIEWPORTEDITS).
+    assert not viewport.needs_rebuild([NO_FLAGS, MOVED])
+    assert viewport.needs_rebuild([NO_FLAGS, GEOMETRY])
     for flag in ("is_updated_geometry", "is_updated_shading"):
         update = SimpleNamespace(**vars(NO_FLAGS))
         setattr(update, flag, True)
@@ -186,8 +219,8 @@ def test_a_selection_neither_rebuilds_nor_restarts(viewport_scene) -> None:
     assert state.drawn_passes == PASSES
 
 
-def test_a_move_rebuilds_and_restarts(viewport_scene) -> None:
-    _, cube, state = viewport_scene
+def test_a_move_is_one_transform_edit_without_a_rebuild(viewport_scene, sync_calls) -> None:
+    scene, cube, state = viewport_scene
     state.update(_depsgraph(), [])
     _draw(state)
     _finish(state)
@@ -195,13 +228,77 @@ def test_a_move_rebuilds_and_restarts(viewport_scene) -> None:
     cube.location = (0.5, 0.0, 0.0)
     state.update(_depsgraph(), [MOVED])
     _draw(state)
-    assert (state.rebuilds, state.generation) == (2, 2)
+    # No clear() and no sync: the object's transform is replaced, and the render restarts.
+    assert (state.rebuilds, state.generation) == (1, 2)
+    assert len(sync_calls) == 1
     # The restart begins at 0 passes; the last image stays until the first new pass.
     assert state.drawn_passes == 0
     np.testing.assert_array_equal(state.pixels, before)
     _finish(state)
     assert state.drawn_passes == PASSES
     assert not np.array_equal(state.pixels, before)
+    # The moved image is the image of the moved scene, built from scratch (SPEC §3).
+    np.testing.assert_array_equal(state.pixels, _fresh_pixels(scene))
+
+
+def test_a_deleted_object_is_one_removal_without_a_rebuild(viewport_scene, sync_calls) -> None:
+    scene, cube, state = viewport_scene
+    state.update(_depsgraph(), [])
+    _draw(state)
+    _finish(state)
+    before = state.pixels.copy()
+    scene.collection.objects.unlink(cube)
+    state.update(_depsgraph(), [NO_FLAGS])
+    _draw(state)
+    assert (state.rebuilds, state.generation) == (1, 2)
+    assert len(sync_calls) == 1
+    _finish(state)
+    assert not np.array_equal(state.pixels, before)
+    np.testing.assert_array_equal(state.pixels, _fresh_pixels(scene))
+
+
+def test_a_geometry_update_still_rebuilds(viewport_scene, sync_calls) -> None:
+    _, _, state = viewport_scene
+    state.update(_depsgraph(), [])
+    _draw(state)
+    _finish(state)
+    state.update(_depsgraph(), [GEOMETRY])
+    _draw(state)
+    assert (state.rebuilds, state.generation) == (2, 2)
+    assert len(sync_calls) == 2
+
+
+def test_a_moved_light_still_rebuilds(viewport_scene, sync_calls) -> None:
+    # A light is not a mesh object, so the core has no edit for it: its move re-syncs the content.
+    scene, _, state = viewport_scene
+    state.update(_depsgraph(), [])
+    _draw(state)
+    _finish(state)
+    light = scene.objects["V1X viewport light"]
+    light.location = (LIGHT_LOCATION[0] + 1.0, LIGHT_LOCATION[1], LIGHT_LOCATION[2])
+    state.update(_depsgraph(), [MOVED])
+    _draw(state)
+    assert (state.rebuilds, state.generation) == (2, 2)
+    _finish(state)
+    np.testing.assert_array_equal(state.pixels, _fresh_pixels(scene))
+
+
+def test_a_new_object_still_rebuilds(viewport_scene, sync_calls) -> None:
+    # The table has no key for a new object, so the content is re-synced.
+    scene, cube, state = viewport_scene
+    state.update(_depsgraph(), [])
+    _draw(state)
+    _finish(state)
+    copy = cube.copy()
+    scene.collection.objects.link(copy)
+    copy.location = (0.0, 0.0, 2.0)
+    try:
+        state.update(_depsgraph(), [MOVED])
+        _draw(state)
+        assert (state.rebuilds, state.generation) == (2, 2)
+    finally:
+        scene.collection.objects.unlink(copy)
+        bpy.data.objects.remove(copy)
 
 
 def test_a_knob_sets_the_integrator_and_restarts_without_a_rebuild(viewport_scene) -> None:

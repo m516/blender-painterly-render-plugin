@@ -14,12 +14,15 @@ the materials (:mod:`sync.material`).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import _painterly
+import numpy as np
 
 from .camera import sync_camera
-from .geometry import SyncStats, sync_geometry
+from .geometry import GEOMETRY_TYPES, ObjectKey, SyncStats, _visible, object_key, sync_geometry
 from .image import end_sync
-from .light import sync_lights
+from .light import TYPE_LIGHT, sync_lights
 from .material import DEFAULT_GREY, MaterialTable
 from .world import sync_world
 
@@ -84,6 +87,63 @@ def sync_content(scene_core, depsgraph, settings, stats: SyncStats | None = None
         stats=stats,
         images=materials.images,
     )
+
+
+@dataclass
+class SyncedInstance:
+    """One instance of the depsgraph, as a sync put it into the core scene (V1X-VIEWPORTEDITS).
+
+    Attributes:
+        kind: ``"geometry"`` for a mesh object, ``"light"`` for a point, spot, area or sun light.
+        name: the object's name.
+        matrix: the instance's world matrix, a float64 4x4 copy taken during the iteration.
+        index: the core object index of a geometry instance (what ``add_object`` returned), or
+            ``None`` for a light, and for a geometry instance the sync skipped (no mesh data).
+    """
+
+    kind: str
+    name: str
+    matrix: np.ndarray
+    index: int | None
+
+
+def synced_instances(depsgraph, indices: dict[ObjectKey, int] | None = None) -> dict:
+    """The visible geometry and light instances of ``depsgraph``, by :data:`ObjectKey`.
+
+    The same filter as :func:`sync_geometry` and :func:`sync_lights` applies: a geometry object of
+    :data:`GEOMETRY_TYPES` and a light, each visible for the render. Another object type, a hidden
+    instance or a camera is not listed, and a change to it cannot change the core scene's content
+    (the viewport re-syncs the view's camera on its own).
+
+    Args:
+        depsgraph: the evaluated dependency graph the scene was (or is being) synced from.
+        indices: the core object index of each geometry instance, from the sync's
+            :attr:`SyncStats.object_indices`. ``None`` leaves every index ``None``, which is what a
+            snapshot of the current state needs: the indices are the ones recorded at the sync.
+
+    Returns:
+        A dict from :data:`ObjectKey` to :class:`SyncedInstance`.
+
+    Raises:
+        ValueError: as :func:`sync.geometry.object_key` does, for an instance with no parent.
+    """
+    records: dict = {}
+    for inst in depsgraph.object_instances:
+        obj = inst.object
+        if obj.type in GEOMETRY_TYPES:
+            kind = "geometry"
+        elif obj.type == TYPE_LIGHT:
+            kind = "light"
+        else:
+            continue
+        if not _visible(inst, depsgraph):
+            continue
+        key = object_key(inst)
+        index = indices.get(key) if (indices is not None and kind == "geometry") else None
+        records[key] = SyncedInstance(
+            kind, obj.name, np.array(inst.matrix_world, dtype=np.float64), index
+        )
+    return records
 
 
 def provisional_material_index_of(scene_core):

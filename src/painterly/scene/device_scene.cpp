@@ -356,7 +356,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
     cycles_object.numprims = meshes[size_t(object.mesh)].num_triangles();
     new_cycles_objects.push_back(cycles_object);
     new_cycles_object_flag.push_back(0);
-    if (meshes[size_t(object.mesh)].num_triangles() > 0) {
+    if (!object.removed && meshes[size_t(object.mesh)].num_triangles() > 0) {
       /* Throws std::invalid_argument when the 3x3 part is singular, as
        * painterly_embree_scene_create does for an object whose mesh has triangles. */
       painterly_normal_matrix(object.object_to_world, kernel_object.normal_to_world);
@@ -364,7 +364,8 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
     else {
       /* A mesh without triangles cannot be hit, so the kernel never reads this matrix; it stays
        * zero, exactly as painterly_embree_scene_create skips such an object before computing its
-       * own (T3.13 review finding, M3-fixups-reviews.json; Opus ruling, 2026-10-18). */
+       * own (T3.13 review finding, M3-fixups-reviews.json; Opus ruling, 2026-10-18). A removed
+       * object is never hit either (V1X-VIEWPORTEDITS), so its slot stays zero too. */
       for (double &entry : kernel_object.normal_to_world) {
         entry = 0.0;
       }
@@ -449,6 +450,7 @@ void PainterlyScene::device_update(PainterlyDeviceScene &ds)
       PainterlyEmbreeObjectInput input{};
       input.mesh = object.mesh;
       input.object_to_world = object.object_to_world;
+      input.removed = object.removed;
       object_inputs.push_back(input);
     }
     new_bvh.reset(painterly_embree_scene_create(

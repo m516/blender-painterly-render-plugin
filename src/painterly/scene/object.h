@@ -18,6 +18,10 @@ struct PainterlyObject {
   float object_to_world[12] = {
       1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
   int object_id = 0;
+  /* Set by PainterlyScene::remove_object. A removed object keeps its slot in the object list, so
+   * no other index moves; it is not intersected and no device array counts it (V1X-VIEWPORTEDITS).
+   */
+  bool removed = false;
 };
 
 CCL_NAMESPACE_END
