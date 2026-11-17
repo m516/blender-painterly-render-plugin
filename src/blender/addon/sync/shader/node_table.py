@@ -19,7 +19,8 @@ batch 20's two (V1X-N20: Attribute and UV Map), batch 18's four (V1X-N18: Fresne
 Object Info and Camera Data) and batch 19's four (V1X-N19: Bump, Normal Map, Tangent and
 Displacement), batch 16b's three (N16b: Mix, Map Range and the legacy Mix RGB) and batch 21's nine
 (V1X-N21: Float Curve, Mix (Legacy; N16b's row), Normal, Radial Tiling, Light Falloff, Gabor
-Texture, Curves Info, Point Info, Volume Info). A node outside them has no row and
+Texture, Curves Info, Point Info, Volume Info) and the Vector Curves row (V1X-VECCURVES, N21's
+deviation 1). A node outside them has no row and
 :func:`export_graph` reports it. A Geometry output that Painterly's ShaderData does not provide has
 a row like any other, and :data:`UNPROVIDED_OUTPUTS` names it: its links are dropped. Mix and Map
 Range are rows of the N16b batch: their Cycles class depends on the node's settings
@@ -271,24 +272,28 @@ def _color_ramp_parameters(node: bpy.types.Node) -> dict[str, object]:
     }
 
 
-def _curve_range(mapping: bpy.types.CurveMapping) -> tuple[float, float]:
-    """Cycles' ``min_x`` and ``max_x``: the smallest first and the largest last point x of all four
-    curves (``curvemapping_minmax`` with four curves, blender/util.h:152-173, shader.cpp:375).
+def _curve_range(mapping: bpy.types.CurveMapping, count: int = 4) -> tuple[float, float]:
+    """Cycles' ``min_x`` and ``max_x``: the smallest first and the largest last point x of the
+    first ``count`` curves (``curvemapping_minmax``, blender/util.h:152-173). An RGB Curves node
+    has four (shader.cpp:375), a Vector Curves node three (shader.cpp:387).
 
     Args:
-        mapping: a ``CurveMapping`` of a ``ShaderNodeRGBCurve``.
+        mapping: a ``CurveMapping`` of a ``ShaderNodeRGBCurve`` or ``ShaderNodeVectorCurve``.
+        count: how many curves, from curve 0, the range covers.
 
     Returns:
         ``(min_x, max_x)``, unitless.
     """
-    min_x = min(curve.points[0].location[0] for curve in mapping.curves)
-    max_x = max(curve.points[-1].location[0] for curve in mapping.curves)
+    min_x = min(curve.points[0].location[0] for curve in mapping.curves[:count])
+    max_x = max(curve.points[-1].location[0] for curve in mapping.curves[:count])
     return float(min_x), float(max_x)
 
 
 # The index of the combined curve in a CurveMapping's ``curves``: R, G and B are 0, 1 and 2, and the
 # fourth, ``cm[3]``, is the combined curve I that the R, G and B curves follow (blender/util.h:255).
 COMBINED_CURVE: Final = 3
+# The number of curves of a Vector Curves node (shader.cpp:387: X, Y and Z, no combined curve).
+VECTOR_CURVES: Final = 3
 
 
 def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
@@ -318,6 +323,40 @@ def _rgb_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
             )
             for channel in range(3)
         )
+        for t in positions
+    ]
+    return {
+        "curves": tuple(samples),
+        "min_x": min_x,
+        "max_x": max_x,
+        "extrapolate": mapping.extend == "EXTRAPOLATED",
+    }
+
+
+def _vector_curves_parameters(node: bpy.types.Node) -> dict[str, object]:
+    """Cycles' `curves`, `min_x`, `max_x` and `extrapolate`: curves 0-2 sampled at 257 positions.
+
+    ``curvemapping_color_to_array`` with ``rgb_curve = false`` (blender/util.h:218-284, called by
+    shader.cpp:383-386) gives sample ``i`` as ``(X(t), Y(t), Z(t))`` at
+    ``t = min_x + i / 256 * (max_x - min_x)``, each curve evaluated on its own: the combined curve
+    is skipped. ``min_x`` and ``max_x`` are the smallest first and the largest last point x of
+    curves 0-2 only (``curvemapping_minmax`` with three curves, shader.cpp:387).
+    ``extrapolate`` is ``CUMA_EXTEND_EXTRAPOLATE`` (shader.cpp:391). ``update()`` rebuilds the
+    curves' tables first, as the upstream call does (blender/util.h:242).
+
+    Args:
+        node: a ``ShaderNodeVectorCurve``.
+
+    Returns:
+        ``{"curves": 257 RGB-shaped tuples, "min_x": float, "max_x": float, "extrapolate": bool}``.
+        The three channels are the X, Y and Z curves, as Cycles' ``packed_float3`` holds them.
+    """
+    mapping = node.mapping
+    mapping.update()
+    min_x, max_x = _curve_range(mapping, VECTOR_CURVES)
+    positions = (min_x + i / (RAMP_SAMPLES - 1) * (max_x - min_x) for i in range(RAMP_SAMPLES))
+    samples = [
+        tuple(float(mapping.evaluate(mapping.curves[channel], t)) for channel in range(3))
         for t in positions
     ]
     return {
@@ -1503,6 +1542,12 @@ NODE_TABLE: Final[Mapping[str, NodeRow]] = {
     # `Color2`, output `Color`; `mix_type` and `use_clamp` are parameters.
     "ShaderNodeMixRGB": NodeRow(
         "mix", ("Fac", "Color1", "Color2"), ("Color",), _mix_legacy_parameters
+    ),
+    # VectorCurvesNode.inc:1-13. `curves` is a VECTOR_ARRAY parameter (the binding's COLOR_ARRAY
+    # form, python.cpp); `Min X`, `Max X` and `Extrapolate` are scalars; `Fac` and `Vector` are the
+    # linkable inputs and `Vector` the output.
+    "ShaderNodeVectorCurve": NodeRow(
+        "vector_curves", ("Fac", "Vector"), ("Vector",), _vector_curves_parameters
     ),
     # FloatCurveNode.inc:1-16. `Curve` is a FLOAT_ARRAY parameter; `Min X`, `Max X`, `Extrapolate`
     # scalars; `Factor` and `Value` are the linkable inputs and `Value` the output.

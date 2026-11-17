@@ -823,9 +823,10 @@ Transform transform_socket_from_python(nb::handle value, const std::string &what
                         cells[11]);
 }
 
-// The value of one array parameter (N5, card "## Interface"; the two array types of Cycles' node
-// definitions, RGBRampNode.inc:5-6 and RGBCurvesNode.inc:5): a sequence of reals for FLOAT_ARRAY,
-// a sequence of (r, g, b) sequences for COLOR_ARRAY. A str is a sequence too and is refused. Each
+// The value of one array parameter (N5, card "## Interface"; the three array types of Cycles' node
+// definitions, RGBRampNode.inc:5-6, RGBCurvesNode.inc:5 and VectorCurvesNode.inc:5): a sequence of
+// reals for FLOAT_ARRAY, a sequence of (r, g, b) sequences for COLOR_ARRAY and VECTOR_ARRAY (both
+// are array<packed_float3>, graph/node_type.h). A str is a sequence too and is refused. Each
 // element converts as the scalar and COLOR cases convert one. Any other shape is a TypeError.
 void set_array_parameter_from_python(ShaderNode &node,
                                      const SocketType &socket,
@@ -845,7 +846,7 @@ void set_array_parameter_from_python(ShaderNode &node,
     node.set(socket, values);
     return;
   }
-  // COLOR_ARRAY: the caller's dispatch admits no other array type.
+  // COLOR_ARRAY and VECTOR_ARRAY: the caller's dispatch admits no other array type.
   array<packed_float3> values(count);
   for (size_t index = 0; index < count; index++) {
     nb::sequence channels;
@@ -916,6 +917,7 @@ void set_parameter_from_python(ShaderNode &node,
       return;
     case SocketType::FLOAT_ARRAY:
     case SocketType::COLOR_ARRAY:
+    case SocketType::VECTOR_ARRAY:
       set_array_parameter_from_python(node, socket, value, what);
       return;
     default:

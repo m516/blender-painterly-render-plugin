@@ -181,6 +181,26 @@ TEST_CASE("shader graph api: the collector gives the derived lobe list and emiss
   CHECK(svm.emission.z == EMISSION_VALUE);
 }
 
+// Card V1X-VECCURVES step 2: the Vector Curves node's `curves` is a VECTOR_ARRAY
+// (VectorCurvesNode.inc:5), which the binding converts as it converts COLOR_ARRAY (python.cpp).
+TEST_CASE("shader graph api: the vector curves node takes its curves as a VECTOR_ARRAY")
+{
+  painterly_cycles_shader_node_types();
+  const NodeType *type = NodeType::find(ustring("vector_curves"));
+  REQUIRE(type != nullptr);
+  const SocketType *curves = type->find_input(ustring("curves"));
+  REQUIRE(curves != nullptr);
+  CHECK(curves->type == SocketType::VECTOR_ARRAY);
+  unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
+  ShaderNode *node = graph->create_node(type);
+  array<packed_float3> values(2);
+  values[0] = make_float3(0.0f, 0.25f, 0.5f);
+  values[1] = make_float3(1.0f, 0.75f, 0.5f);
+  node->set(*curves, values);
+  CHECK(node->input("Vector") != nullptr);
+  CHECK(node->output("Vector") != nullptr);
+}
+
 TEST_CASE("shader graph api: the graph holds the names the API passes")
 {
   ShaderNode *math = nullptr;

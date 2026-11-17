@@ -263,3 +263,58 @@ def gabor_2d_scene() -> bpy.types.Scene:
 def gabor_3d_scene() -> bpy.types.Scene:
     """Gabor Texture, ``3D``."""
     return _gabor_scene("3D")
+
+
+# Vector Curves (V1X-VECCURVES, N21's deviation 1): the colour is the node's Vector output, and its
+# input is ABSOLUTE(CROSS(Generated, (0, 1, 1))) = (|y - 0.5|, x, x), the chain of rgb_curves_scene
+# (golden_batch_05_scenes.py) with z = 0.5, so every channel varies. The three curves are polylines
+# with VECTOR handles (the table is then the polyline through the points), with x in [0, 1] at both
+# ends of every curve, so min_x = 0 and max_x = 1 for curves 0-2 (curvemapping_minmax with three
+# curves, shader.cpp:387). Each curve's points have y in [0.125, 0.875] and the curve is not
+# monotone, so the curves are not the identity. The Fac input stays at Blender's 1.0.
+VECTOR_CURVES_X_POINTS = ((0.0, 0.125), (0.5, 0.875), (1.0, 0.25))
+VECTOR_CURVES_Y_POINTS = ((0.0, 0.75), (0.25, 0.25), (1.0, 0.875))
+VECTOR_CURVES_Z_POINTS = ((0.0, 0.875), (0.75, 0.125), (1.0, 0.5))
+# The Emission strength of vector_curves_scene: 1.0, so the radiance is the curves' output. Every
+# output is a table sample of a curve whose points lie in [0.125, 0.875]; a polyline's table stays
+# within its points' range up to float32 round-off (float_curve's measured overshoot is 2.1e-7), so
+# the radiance is at most 0.875 + 2^-20 < DOMAIN_MAX.
+VECTOR_CURVES_STRENGTH = 1.0
+
+
+def _set_curve(curve: bpy.types.CurveMap, points: tuple[tuple[float, float], ...]) -> None:
+    """Give ``curve`` the three ``points`` (x ascending) with VECTOR handles; the caller updates."""
+    curve_points = curve.points
+    curve_points[0].location = points[0]
+    curve_points[1].location = points[2]
+    curve_points.new(*points[1])
+    for point in curve_points:
+        point.handle_type = "VECTOR"
+
+
+def vector_curves_scene() -> bpy.types.Scene:
+    """Vector Curves on ABSOLUTE(CROSS(Generated, (0, 1, 1))), its Vector output as the colour.
+
+    Bound: the input is (|y - 0.5|, x, x) with x, y in [0, 1] (the plane's Generated), so each
+    curve's argument lies in [0, 1], and each output lies in [0.125, 0.875] (plus the float32
+    overshoot above), so Cycles' radiance is at most 0.875 + 2^-20 <= DOMAIN_MAX.
+    """
+    scene, tree = _plane_tree()
+    coords = _node(tree, "ShaderNodeTexCoord", "coords")
+    cross = _node(tree, "ShaderNodeVectorMath", "cross")
+    cross.operation = "CROSS_PRODUCT"
+    cross.inputs["Vector_001"].default_value = (0.0, 1.0, 1.0)
+    absolute = _node(tree, "ShaderNodeVectorMath", "absolute")
+    absolute.operation = "ABSOLUTE"
+    curves = _node(tree, "ShaderNodeVectorCurve", "curves")
+    mapping = curves.mapping
+    _set_curve(mapping.curves[0], VECTOR_CURVES_X_POINTS)
+    _set_curve(mapping.curves[1], VECTOR_CURVES_Y_POINTS)
+    _set_curve(mapping.curves[2], VECTOR_CURVES_Z_POINTS)
+    mapping.update()
+    emit = _emit(tree, VECTOR_CURVES_STRENGTH)
+    tree.links.new(coords.outputs["Generated"], cross.inputs["Vector"])
+    tree.links.new(cross.outputs["Vector"], absolute.inputs["Vector"])
+    tree.links.new(absolute.outputs["Vector"], curves.inputs["Vector"])
+    tree.links.new(curves.outputs["Vector"], emit.inputs["Color"])
+    return scene
