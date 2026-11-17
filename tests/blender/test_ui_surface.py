@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import _painterly
 import bpy
@@ -205,9 +205,9 @@ def property_value(settings, name: str):
 
 
 def preset_file() -> Path:
-    """The shipped ``smallpaint_reference`` preset."""
+    """The shipped ``Smallpaint_Reference`` preset (EXACT-06 renamed the file, capital letters)."""
     return (
-        Path(presets.PRESET_PATH) / "presets" / presets.PRESET_SUBDIR / ("smallpaint_reference.py")
+        Path(presets.PRESET_PATH) / "presets" / presets.PRESET_SUBDIR / ("Smallpaint_Reference.py")
     )
 
 
@@ -444,6 +444,32 @@ def test_the_light_preview_panel_is_not_lent(addon: ModuleType) -> None:
 
 
 # --------------------------------------------------------------------------------------------
+# V1X-EXACT-05: the Camera data panel shows the smallpaint camera switch, for cameras only.
+# --------------------------------------------------------------------------------------------
+
+
+def test_the_camera_panel_shows_the_switch_for_cameras_only(addon: ModuleType) -> None:
+    """The panel sits in the Camera data tab; it polls for cameras of our engine."""
+    panel = ui.DATA_PT_painterly_camera
+    assert panel.bl_context == "data"
+    assert {"PAINTERLY"} == panel.COMPAT_ENGINES
+    camera_data = bpy.data.cameras.new("UI camera")
+    try:
+        assert panel.poll(SimpleNamespace(engine="PAINTERLY", camera=camera_data))
+        assert not panel.poll(SimpleNamespace(engine="PAINTERLY", camera=None))
+        assert not panel.poll(SimpleNamespace(engine="CYCLES", camera=camera_data))
+
+        drawn = FakePanel()
+        panel.draw(drawn, SimpleNamespace(camera=camera_data))
+        assert drawn.layout.records.properties == [("smallpaint_camera", True)]
+        assert drawn.layout.records.labels == [
+            ("Ignores lens, sensor, shift and clip; needs a square image", False)
+        ]
+    finally:
+        bpy.data.cameras.remove(camera_data)
+
+
+# --------------------------------------------------------------------------------------------
 # TQ.5 F20: the operator's settings are what Blender 5.2.2 applies to the displayed bytes.
 # --------------------------------------------------------------------------------------------
 
@@ -542,11 +568,23 @@ def test_the_display_settings_operator_runs_through_blender(
 # --------------------------------------------------------------------------------------------
 
 
+# The knobs the shipped Smallpaint Reference preset names (EXACT-06, V1X-EXACT-05).
+PRESET_NAMED_KNOBS = (
+    "chain",
+    "passes",
+    "seed",
+    "reference_scene",
+    "units",
+    "output_mode",
+    "diffuse_gain",
+    "spiral_frame",
+)
+
+
 def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
     addon: ModuleType, settings
 ) -> None:
-    """Applying the shipped preset sets ``chain``, ``reference_scene``, ``units`` and
-    ``output_mode`` (R7), and nothing else.
+    """Applying the shipped preset sets the knobs it names, and nothing else.
 
     The preset panel's ``reset_cb`` runs before the file (Blender 5.2.2
     ``bl_operators/presets.py:299``), so the knobs the file does not name are unset and read their
@@ -577,11 +615,16 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
         menu.bl_label = saved_label
 
     stored = preset_setting_names()
+    # The knobs the file names (SPEC §8 reference configuration, SPEC §1 and §7 spiral frame).
     assert {name for name in stored if settings.is_property_set(name)} == {
         "chain",
+        "passes",
+        "seed",
         "reference_scene",
         "units",
         "output_mode",
+        "diffuse_gain",
+        "spiral_frame",
     }
     assert settings.units == "smallpaint"
     # R7: the preset's output is scene-linear, shown with Blender's Raw view transform, and the
@@ -599,7 +642,8 @@ def test_the_shipped_preset_leaves_every_knob_it_does_not_name_at_its_default(
 
     reflected = {socket["name"]: socket["default"] for socket in _painterly.integrator_sockets()}
     for name in stored:
-        if name in ("chain", "reference_scene", "units", "output_mode"):
+        # The knobs the file names are checked above; the rest must read their generated defaults.
+        if name in PRESET_NAMED_KNOBS:
             continue
         if name in reflected:
             expected = reflected[name]

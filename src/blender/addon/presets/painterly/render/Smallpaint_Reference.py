@@ -27,8 +27,9 @@ painterly.output_mode = "scene_linear"
 # SPEC §8: smallpaint's colour albedo scale for the diffuse bounce. The stored value is float32, the
 # value `reference.apply_reference_knobs()` pins (tests/blender/test_properties.py compares them).
 painterly.diffuse_gain = 0.1
-# SPEC §1: smallpaint's own spiral frame.
-painterly.spiral_frame = "smallpaint"
+# SPEC §1, §7: the camera frame. With the camera object at the origin and unrotated (SPEC §9), it
+# gives F = M_s->cam, which is smallpaint's own frame, F = I, in camera-aligned axes.
+painterly.spiral_frame = "camera"
 # SPEC §9: the scene is built from Blender objects, so the built-in GUI scene is off.
 painterly.reference_scene = False
 

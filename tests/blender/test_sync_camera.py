@@ -17,12 +17,13 @@ which fit string reached ``set_camera_*``.
 
 from __future__ import annotations
 
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import _painterly
 import bpy
 import numpy as np
 import pytest
+from painterly.sync import camera as sync_camera_module
 
 from painterly import sync
 
@@ -111,6 +112,14 @@ class _RecordingScene:
         self.perspective: dict[str, object] | None = None
         self.orthographic: dict[str, object] | None = None
         self.spiral_object: np.ndarray | None = None
+        self.smallpaint: dict[str, object] | None = None
+
+    def set_camera_smallpaint(self, width, height, camera_to_world=None) -> None:
+        self.smallpaint = {
+            "width": width,
+            "height": height,
+            "camera_to_world": camera_to_world,
+        }
 
     def set_camera_perspective(
         self, width, height, raster_to_camera, camera_to_world, fit, clip=(0.0, 1.0e30)
@@ -600,3 +609,121 @@ def test_the_orthographic_corners_match_view_frame_on_a_portrait_image(camera_sc
         ours = camera_point(raster_to_camera, raster_x, raster_y)
         theirs = frame_corner(view_frame, x_sign, y_sign)
         np.testing.assert_allclose(ours[:2], theirs[:2], rtol=CORNER_RTOL, atol=0.0)
+
+
+# --- V1X-EXACT-05: the smallpaint camera follows the camera object (SPEC §7) ----------------------
+
+# The square image of the smallpaint camera, as the card's reference size (SPEC §9: 400 x 400).
+SQUARE_SIDE = 400
+
+
+def _smallpaint_camera_scene(camera_scene) -> None:
+    """Switch the fixture's camera to the smallpaint camera, on the square reference size."""
+    bpy.context.scene.render.resolution_x = SQUARE_SIDE
+    bpy.context.scene.render.resolution_y = SQUARE_SIDE
+    camera_scene["data"].painterly.smallpaint_camera = True
+
+
+def test_the_smallpaint_camera_reaches_the_core_with_the_object_matrix(camera_scene) -> None:
+    """With the flag, ``set_camera_smallpaint`` gets the object's matrix and no perspective is set.
+
+    The location is typed as the card's table values (SPEC §9): each is a float32 in Blender, and
+    the translation must reach the core as the decimal reading of that float32 (V1X-EXACT-01), so
+    1.45 arrives as the double 1.45.
+    """
+    _smallpaint_camera_scene(camera_scene)
+    camera_object = camera_scene["object"]
+    camera_object.location = (1.45, -0.75, 4.4)
+    bpy.context.view_layer.update()
+    recorded = _RecordingScene()
+
+    sync.sync_camera(recorded, _depsgraph(), camera_scene["settings"], SQUARE_SIDE, SQUARE_SIDE)
+
+    assert recorded.perspective is None
+    assert recorded.orthographic is None
+    assert recorded.smallpaint is not None
+    assert recorded.smallpaint["width"] == SQUARE_SIDE
+    assert recorded.smallpaint["height"] == SQUARE_SIDE
+    matrix = recorded.smallpaint["camera_to_world"]
+    # set_camera_* takes float64 C-contiguous arrays (_painterly.pyi), here a (4, 4) affine.
+    assert matrix.dtype == np.float64
+    assert matrix.shape == (4, 4)
+    assert matrix.flags["C_CONTIGUOUS"]
+    assert matrix[:3, 3].tolist() == [1.45, -0.75, 4.4]
+    # The rotation is the matrix's 3x3 part as stored: this camera is unrotated and unscaled.
+    assert np.array_equal(matrix[:3, :3], np.eye(3))
+    assert matrix[3].tolist() == [0.0, 0.0, 0.0, 1.0]
+
+
+def test_the_smallpaint_camera_ignores_the_lens_sensor_shift_and_clip(camera_scene) -> None:
+    """The matrix does not depend on the camera's lens, sensor, shift or clip (SPEC §7)."""
+    _smallpaint_camera_scene(camera_scene)
+    data = camera_scene["data"]
+    first = _RecordingScene()
+    sync.sync_camera(first, _depsgraph(), camera_scene["settings"], SQUARE_SIDE, SQUARE_SIDE)
+
+    data.lens = 50.0
+    data.sensor_width = 20.0
+    data.shift_x = -0.3
+    data.clip_start = 0.5
+    data.clip_end = 50.0
+    second = _RecordingScene()
+    sync.sync_camera(second, _depsgraph(), camera_scene["settings"], SQUARE_SIDE, SQUARE_SIDE)
+
+    assert second.perspective is None
+    assert np.array_equal(first.smallpaint["camera_to_world"], second.smallpaint["camera_to_world"])
+
+
+def test_the_smallpaint_camera_needs_a_square_image(camera_scene) -> None:
+    """A non-square image is refused with the message that names the fix (SPEC §7)."""
+    camera_scene["data"].painterly.smallpaint_camera = True
+    recorded = _RecordingScene()
+
+    # WIDTH x HEIGHT is 320 x 240, not square.
+    with pytest.raises(ValueError, match="needs a square image"):
+        sync.sync_camera(recorded, _depsgraph(), camera_scene["settings"], WIDTH, HEIGHT)
+    assert recorded.smallpaint is None
+    assert recorded.perspective is None
+
+
+def test_the_smallpaint_flag_off_keeps_the_perspective_camera(camera_scene) -> None:
+    """Without the flag the camera is set exactly as before: a perspective, no smallpaint."""
+    assert camera_scene["data"].painterly.smallpaint_camera is False
+    recorded = _RecordingScene()
+
+    sync.sync_camera(recorded, _depsgraph(), camera_scene["settings"], WIDTH, HEIGHT)
+
+    assert recorded.smallpaint is None
+    assert recorded.perspective is not None
+
+
+def test_the_viewport_camera_ignores_the_smallpaint_flag(camera_scene) -> None:
+    """The viewport's camera is the region's own: the flag does not change it (V1X-VIEWPORT)."""
+    _smallpaint_camera_scene(camera_scene)
+    camera_object = camera_scene["object"]
+    depsgraph = _depsgraph()
+    region = SimpleNamespace(
+        window_matrix=np.array(
+            camera_object.calc_matrix_camera(depsgraph, x=SQUARE_SIDE, y=SQUARE_SIDE),
+            dtype=np.float64,
+        ),
+        view_matrix=np.array(camera_object.matrix_world.inverted(), dtype=np.float64),
+        clip=(0.1, 1000.0),
+        camera_view=False,
+    )
+    recorded = _RecordingScene()
+
+    sync_camera_module.sync_view_camera(
+        recorded, camera_scene["settings"], SQUARE_SIDE, SQUARE_SIDE, region
+    )
+
+    assert recorded.smallpaint is None
+    assert recorded.perspective is not None
+
+
+def test_the_smallpaint_camera_builds_a_real_core_scene(camera_scene) -> None:
+    """The binding takes the matrix the sync passes: a real ``_painterly.Scene`` takes it."""
+    _smallpaint_camera_scene(camera_scene)
+    core_scene = _painterly.Scene()
+
+    sync.sync_camera(core_scene, _depsgraph(), camera_scene["settings"], SQUARE_SIDE, SQUARE_SIDE)

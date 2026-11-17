@@ -19,6 +19,7 @@
 
 #include "painterly/kernel/bvh/bvh.h"
 #include "painterly/kernel/camera/camera.h"
+#include "painterly/scene/camera.h"
 
 #include "bitwise.h"
 
@@ -480,6 +481,210 @@ TEST_CASE(
   PainterlyIntersection isect2;
   CHECK_FALSE(painterly_scene_intersect(&kg2, ray2, &isect2, short_t_max));
   CHECK(isect2.kind == HIT_NONE);
+}
+
+namespace {
+
+// SPEC §7: the smallpaint camera that follows the camera object. Its ray is the oracle's direction
+// d_s (camcr and jitter, bitwise as above), mapped to d = R . M_s->cam . d_s, from the translation
+// of camera_to_world. world is a row-major 3x4 affine.
+KernelPainterlyData following_camera_data(const int side, const double world[12])
+{
+  KernelPainterlyData data{};
+  data.cam.type = PAINTERLY_CAMERA_SMALLPAINT;
+  data.cam.width = side;
+  data.cam.height = side;
+  data.cam.jitter = SMALLPAINT_JITTER;
+  data.cam.smallpaint_follows_object = 1;
+  std::memcpy(data.cam.camera_to_world, world, 12 * sizeof(double));
+  data.integrator.seed = BITWISE_TEST_SEED;
+  return data;
+}
+
+// The M_s->cam permutation of SPEC §1 applied to the oracle's direction: (x, y, z) -> (y, -x, z).
+// The -x term is written as a negation, which is how the kernel writes it too.
+void permuted_direction(const double direction[3], double out[3])
+{
+  out[0] = direction[1];
+  out[1] = -direction[0];
+  out[2] = direction[2];
+}
+
+// gamma_3 of Higham for binary64: the relative error bound of three roundings, 3u / (1 - 3u) with
+// u = 2^-53 (the unit roundoff of the format, CLAUDE.md rule 2). A rotated component is a sum of
+// three products r_ij * v_j, each rounded at most once and each sum rounded at most twice, so the
+// kernel's value and the test's value differ by at most 2 gamma_3 sum_j |r_ij| |v_j|. Each row of
+// the rotations used below has one non-zero entry, so their sums are exact and the bound is never
+// used to excuse a difference of signs or values.
+constexpr double FLOAT64_GAMMA_3 = 3.0 * (1.0 / 9007199254740992.0) /
+                                   (1.0 - 3.0 * (1.0 / 9007199254740992.0));
+
+// True when the kernel's rotated direction differs from `expected` by no more than the bound of
+// FLOAT64_GAMMA_3 above, where the bound is 2 gamma_3 * (|R| |v|)_i for the rotation R.
+bool rotated_within_bound(const double actual[3],
+                          const double expected[3],
+                          const double rotation[9],
+                          const double v[3])
+{
+  for (int i = 0; i < 3; i++) {
+    double abs_rv = 0.0;
+    for (int j = 0; j < 3; j++) {
+      abs_rv += std::fabs(rotation[3 * i + j]) * std::fabs(v[j]);
+    }
+    if (std::fabs(actual[i] - expected[i]) > 2.0 * FLOAT64_GAMMA_3 * abs_rv) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Rays of a following smallpaint camera against the oracle, for the 3x4 `world`: the origin is the
+// translation and the direction is R . permuted(oracle direction). Returns the mismatch count over
+// all pixels of a side x side image, passes 0-3 and both jitter cases. Directions compare with ==,
+// which is exact for the non-zero components. A zero component may differ only in its sign (for
+// example -(+0.0) against 0.0 * (-x) + 1.0 * y), and that sign does not change the direction, so
+// == is used here and not memcmp.
+int count_following_mismatches(const int side, const double world[12], const double rotation[9])
+{
+  KernelPainterlyData data = following_camera_data(side, world);
+  PainterlyGlobalsCPU kg;
+  kg.data = &data;
+  const double translation[3] = {world[3], world[7], world[11]};
+
+  int mismatches = 0;
+  for (int pass = 0; pass < BITWISE_TEST_PASSES; pass++) {
+    for (int row = 0; row < side; row++) {
+      for (int col = 0; col < side; col++) {
+        for (const bool jittered : JITTERED_CASES) {
+          const PainterlyRay ray = painterly_camera_generate_ray(&kg, row, col, pass, jittered);
+          double origin[3];
+          double direction[3];
+          smallpaint_camcr_ref::primary_ray(side,
+                                            side,
+                                            BITWISE_TEST_SEED,
+                                            SMALLPAINT_JITTER,
+                                            jittered,
+                                            row,
+                                            col,
+                                            pass,
+                                            origin,
+                                            direction);
+          double permuted[3];
+          permuted_direction(direction, permuted);
+          double expected[3];
+          for (int i = 0; i < 3; i++) {
+            expected[i] = rotation[3 * i + 0] * permuted[0] + rotation[3 * i + 1] * permuted[1] +
+                          rotation[3 * i + 2] * permuted[2];
+          }
+          const double actual_origin[3] = {ray.o.x, ray.o.y, ray.o.z};
+          const double actual_direction[3] = {ray.d.x, ray.d.y, ray.d.z};
+          const bool origin_same = actual_origin[0] == translation[0] &&
+                                   actual_origin[1] == translation[1] &&
+                                   actual_origin[2] == translation[2];
+          const bool direction_same = rotated_within_bound(
+              actual_direction, expected, rotation, permuted);
+          mismatches += !(origin_same && direction_same);
+        }
+      }
+    }
+  }
+  return mismatches;
+}
+
+// Row-major 3x4 with the rotation `rotation` and the translation `t`.
+void affine_from(const double rotation[9], const double t[3], double world[12])
+{
+  for (int r = 0; r < 3; r++) {
+    for (int c = 0; c < 3; c++) {
+      world[4 * r + c] = rotation[3 * r + c];
+    }
+    world[4 * r + 3] = t[r];
+  }
+}
+
+}  // namespace
+
+TEST_CASE("smallpaint camera following an identity camera is the oracle's direction permuted")
+{
+  // SPEC §7 with R = I and t = 0: d = (y, -x, z) of the oracle's d_s, and the origin is (0, 0, 0).
+  // A sign of zero is not told apart here (see count_following_mismatches).
+  const double identity[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+  const double zero[3] = {0.0, 0.0, 0.0};
+  double world[12];
+  affine_from(identity, zero, world);
+  CHECK_EQ(count_following_mismatches(BITWISE_TEST_SIDE_SMALL, world, identity), 0);
+  CHECK_EQ(count_following_mismatches(BITWISE_TEST_SIDE_LARGE, world, identity), 0);
+}
+
+TEST_CASE("smallpaint camera following a translated, rotated camera (SPEC §7)")
+{
+  // The translation is exact in binary, and the origin must equal it bit for bit.
+  const double t[3] = {3.5, -2.0, 7.25};
+  // A 90 degree rotation about Z. Its composition with M_s->cam is the identity, so it alone
+  // would not tell the order of the permutation and the rotation apart: the case below uses X.
+  const double rot_z[9] = {0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0};
+  // A 90 degree rotation about X: R . P and P . R differ, so this case catches a mutant that
+  // applies the rotation before the permutation (the card's mutant 2).
+  const double rot_x[9] = {1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0};
+  for (const double *rotation : {rot_z, rot_x}) {
+    double world[12];
+    affine_from(rotation, t, world);
+    CHECK_EQ(count_following_mismatches(BITWISE_TEST_SIDE_SMALL, world, rotation), 0);
+  }
+}
+
+TEST_CASE("smallpaint camera without the flag ignores camera_to_world (SPEC §7)")
+{
+  // The flag is 0, so a garbage camera_to_world must not reach the rays: they are the oracle's.
+  KernelPainterlyData data{};
+  data.cam.type = PAINTERLY_CAMERA_SMALLPAINT;
+  data.cam.width = BITWISE_TEST_SIDE_SMALL;
+  data.cam.height = BITWISE_TEST_SIDE_SMALL;
+  data.cam.jitter = SMALLPAINT_JITTER;
+  data.cam.smallpaint_follows_object = 0;
+  const double garbage[12] = {2.0, 0.0, 0.0, 9.0, 0.0, 3.0, 0.0, 9.0, 0.0, 0.0, 4.0, 9.0};
+  std::memcpy(data.cam.camera_to_world, garbage, sizeof(garbage));
+  data.integrator.seed = BITWISE_TEST_SEED;
+  PainterlyGlobalsCPU kg;
+  kg.data = &data;
+  const PainterlyRay ray = painterly_camera_generate_ray(&kg, 5, 9, 1, true);
+  double origin[3];
+  double direction[3];
+  smallpaint_camcr_ref::primary_ray(BITWISE_TEST_SIDE_SMALL,
+                                    BITWISE_TEST_SIDE_SMALL,
+                                    BITWISE_TEST_SEED,
+                                    SMALLPAINT_JITTER,
+                                    true,
+                                    5,
+                                    9,
+                                    1,
+                                    origin,
+                                    direction);
+  CHECK(same_bits(ray.o.x, origin[0]));
+  CHECK(same_bits(ray.d.x, direction[0]));
+  CHECK(same_bits(ray.d.y, direction[1]));
+  CHECK(same_bits(ray.d.z, direction[2]));
+}
+
+TEST_CASE("PainterlyCamera stores the camera object's matrix and the flag (SPEC §7)")
+{
+  const double world[12] = {0.0, -1.0, 0.0, 1.5, 1.0, 0.0, 0.0, -2.5, 0.0, 0.0, 1.0, 4.0};
+  PainterlyCamera camera;
+  camera.set_smallpaint(8, 8, world);
+  KernelPainterlyCamera kernel{};
+  camera.device_update(kernel, 0.0);
+  CHECK_EQ(kernel.smallpaint_follows_object, 1);
+  for (int i = 0; i < 12; i++) {
+    CHECK_EQ(kernel.camera_to_world[i], world[i]);
+  }
+
+  // Without a matrix the flag is 0 and the matrix is M_s->cam^T with zero translation again.
+  camera.set_smallpaint(8, 8);
+  camera.device_update(kernel, 0.0);
+  CHECK_EQ(kernel.smallpaint_follows_object, 0);
+  for (int i = 0; i < 12; i++) {
+    CHECK_EQ(kernel.camera_to_world[i], PAINTERLY_M_S_TO_CAM_TRANSPOSE_3X4[size_t(i)]);
+  }
 }
 
 CCL_NAMESPACE_END

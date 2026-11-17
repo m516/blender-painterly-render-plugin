@@ -157,11 +157,13 @@ class PainterlyScene {
   void set_object_transform(int object, const float object_to_world[12]);
   void remove_object(int object);
 
-  /* SPEC §7 cameras. The smallpaint camera has no fit and no matrices (D19). The perspective and
-   * orthographic cameras take the clip (clip_start, clip_end) of SPEC §7 (R8): throws
-   * std::invalid_argument unless 0 <= clip_start < clip_end. The defaults (0, 1e30) clip nothing.
+  /* SPEC §7 cameras. The smallpaint camera has no fit (D19). Without camera_to_world (nullptr) its
+   * rays stay in smallpaint space; with a row-major 3x4 camera_to_world (the camera object's world
+   * transform) they follow the object (SPEC §7). The perspective and orthographic cameras take the
+   * clip (clip_start, clip_end) of SPEC §7 (R8): throws std::invalid_argument unless
+   * 0 <= clip_start < clip_end. The defaults (0, 1e30) clip nothing.
    */
-  void set_camera_smallpaint(int width, int height);
+  void set_camera_smallpaint(int width, int height, const double camera_to_world[12] = nullptr);
   void set_camera_perspective(int width,
                               int height,
                               const double raster_to_camera[16],

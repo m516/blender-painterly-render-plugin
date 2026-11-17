@@ -298,7 +298,40 @@ class PainterlyLightSettings(bpy.types.PropertyGroup):
         del bpy.types.Light.painterly
 
 
-classes = (PainterlyRenderSettings, PainterlyLightSettings)
+class PainterlyCameraSettings(bpy.types.PropertyGroup):
+    """``camera.painterly``: the add-on's settings of one camera (V1X-EXACT-05, SPEC §7).
+
+    ``smallpaint_camera`` makes the render use smallpaint's camera, whose rays follow the camera
+    object. It ignores the lens, sensor, shift and clip, and needs a square image.
+    """
+
+    __slots__ = ()
+
+    smallpaint_camera: BoolProperty(
+        name="Smallpaint Camera",
+        description=(
+            "Render with smallpaint's camera, whose rays follow this camera object (SPEC §7). "
+            "It ignores the lens, sensor, shift and clip, and needs a square image"
+        ),
+        default=False,
+    )
+
+    @classmethod
+    def register(cls) -> None:
+        """Attach the group to every camera datablock as ``camera.painterly``."""
+        bpy.types.Camera.painterly = PointerProperty(
+            name="Painterly Camera Settings",
+            description="Painterly settings of this camera",
+            type=cls,
+        )
+
+    @classmethod
+    def unregister(cls) -> None:
+        """Remove ``camera.painterly``."""
+        del bpy.types.Camera.painterly
+
+
+classes = (PainterlyRenderSettings, PainterlyLightSettings, PainterlyCameraSettings)
 
 
 def register() -> None:

@@ -691,7 +691,9 @@ def test_the_object_preset_sets_the_reference_configuration(settings) -> None:
     assert settings.output_mode == "scene_linear"
     # The stored value is float32 (T3.15), and the reference's knobs pin the same float32 value.
     assert settings.diffuse_gain == reference.apply_reference_knobs()["diffuse_gain"]
-    assert settings.spiral_frame == "smallpaint"
+    # V1X-EXACT-05 (SPEC §1, §8): the camera frame, which is smallpaint's own frame with the camera
+    # object at the origin and unrotated.
+    assert settings.spiral_frame == "camera"
     assert settings.reference_scene is False
     assert (render.resolution_x, render.resolution_y) == (400, 400)
     assert render.resolution_percentage == 100
@@ -835,3 +837,14 @@ def test_unregistering_the_version_handler_removes_it(addon: ModuleType) -> None
     finally:
         version_update.register()
     assert version_update.do_versions in bpy.app.handlers.version_update
+
+
+def test_the_camera_smallpaint_switch_is_off_by_default(addon: ModuleType) -> None:
+    """``camera.painterly.smallpaint_camera`` exists on every camera and defaults to off."""
+    camera_data = bpy.data.cameras.new("EXACT-05 camera")
+    try:
+        assert camera_data.painterly.smallpaint_camera is False
+        camera_data.painterly.smallpaint_camera = True
+        assert camera_data.painterly.smallpaint_camera is True
+    finally:
+        bpy.data.cameras.remove(camera_data)

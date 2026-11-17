@@ -301,8 +301,37 @@ classes = (
     RENDER_PT_painterly_film,
 )
 
+
+class DATA_PT_painterly_camera(bpy.types.Panel):
+    """Camera > Painterly: the smallpaint camera switch (V1X-EXACT-05, SPEC §7).
+
+    The switch is the camera's own ``camera.painterly`` property. The panel is drawn only for
+    cameras, in the Camera data tab, and only while Painterly is the render engine.
+    """
+
+    bl_space_type = "PROPERTIES"
+    bl_region_type = "WINDOW"
+    bl_context = "data"
+    bl_label = "Painterly"
+    COMPAT_ENGINES = {"PAINTERLY"}
+
+    @classmethod
+    def poll(cls, context):
+        return context.engine in cls.COMPAT_ENGINES and context.camera is not None
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.prop(context.camera.painterly, "smallpaint_camera")
+        layout.label(text="Ignores lens, sensor, shift and clip; needs a square image")
+
+
 # The panels of the View Layer properties (V1X-PASSES), registered after the render panels.
 view_layer_classes = (VIEWLAYER_PT_painterly_layer_passes_data,)
+
+# The panels of the Camera data properties (V1X-EXACT-05), registered with the render panels.
+camera_classes = (DATA_PT_painterly_camera,)
 
 # Blender's render panels that Painterly does not use, so it does not lend them to our engine.
 EXCLUDE_PANELS = {
@@ -353,7 +382,7 @@ def register() -> None:
         panel.COMPAT_ENGINES.add("PAINTERLY")
     getattr(bpy.types, PASSES_PARENT_PANEL).COMPAT_ENGINES.add("PAINTERLY")
 
-    for cls in classes + view_layer_classes:
+    for cls in classes + view_layer_classes + camera_classes:
         register_class(cls)
 
 
@@ -361,7 +390,7 @@ def unregister() -> None:
     """Undo :func:`register`."""
     from bpy.utils import unregister_class
 
-    for cls in classes + view_layer_classes:
+    for cls in classes + view_layer_classes + camera_classes:
         unregister_class(cls)
 
     for panel in get_panels():

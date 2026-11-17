@@ -28,6 +28,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import camera_math
+from .decimal import decimal_vector
 
 # The integrator socket value that makes the core read the object's rotation (SPEC §1).
 SPIRAL_FRAME_OBJECT = "object"
@@ -90,6 +91,29 @@ def _camera_matrices(camera_object, depsgraph, render, width: int, height: int):
     return camera_math.raster_to_camera(projection, width, height), camera_to_world
 
 
+def smallpaint_camera_matrix(camera_object) -> np.ndarray:
+    """The camera object's world matrix as the core's smallpaint camera takes it (SPEC §7).
+
+    The rotation is the matrix's 3x3 part as stored (no scale is divided out). The translation is
+    read through :func:`sync.decimal.decimal_vector`, so a location typed as 1.45 reaches the core
+    as the double 1.45 and not as the float32 nearest to it (V1X-EXACT-01).
+
+    Args:
+        camera_object: the evaluated camera ``Object`` (``matrix_world``).
+
+    Returns:
+        The (4, 4) C-contiguous float64 matrix with the row-major 3x4 affine in its first three
+        rows; the core reads the rotation and the translation of that affine.
+    """
+    matrix = camera_object.matrix_world
+    camera_to_world = np.eye(4, dtype=np.float64)
+    for row in range(3):
+        for col in range(3):
+            camera_to_world[row, col] = float(matrix[row][col])
+    camera_to_world[:3, 3] = decimal_vector(matrix.translation)
+    return np.ascontiguousarray(camera_to_world)
+
+
 def spiral_object_rotation(settings) -> np.ndarray:
     """The rotation ``R_obj`` of the spiral object (SPEC §1).
 
@@ -133,6 +157,19 @@ def sync_camera(scene_core, depsgraph, settings, width: int, height: int) -> Non
     """
     render = depsgraph.scene.render
     camera_object = _evaluated_camera(depsgraph)
+    if camera_object.data.painterly.smallpaint_camera:
+        # V1X-EXACT-05 (SPEC §7): the smallpaint camera ignores the lens, sensor, shift and clip,
+        # and its rays follow the camera object. Its camcr() needs a square image.
+        if width != height:
+            raise ValueError(
+                f"Painterly: the smallpaint camera needs a square image, but the render is "
+                f"{width}x{height} px: set Resolution X and Y to the same value in Output "
+                "Properties, or turn off Smallpaint Camera in the camera's data properties"
+            )
+        scene_core.set_camera_smallpaint(width, height, smallpaint_camera_matrix(camera_object))
+        _sync_spiral_object(scene_core, settings)
+        return
+
     raster_to_camera, camera_to_world = _camera_matrices(
         camera_object, depsgraph, render, width, height
     )
