@@ -53,6 +53,7 @@ Conventions:
 | attrs | Named attributes, named UV maps and the Vertex Color node | meshattr | blocked | `ATTRS-named-attributes-vertex-color.md` |
 | normalmap | Tangent-space Normal Map and UV-map Tangent with real tangents | meshattr, lobenormal | blocked | `NORMALMAP-tangent-space.md` |
 | bump | D8: Bump through Cycles' compact ray differentials | lobenormal, steward: SPEC §6 | blocked | `BUMP-ray-differentials.md` |
+| dispbump | Material Output Displacement as Cycles' `bump_from_displacement` (method BUMP; DISPLACEMENT and BOTH warn, v2) | bump, lobenormal, steward: SPEC §6 | blocked | `DISPBUMP-displacement-as-bump.md` |
 | glossy | D1, D2: Cycles-sampled glossy closures in `bounce = cycles` (builds the closure index, `p_k` and the draw helper) | steward: SPEC §4, steward: SPEC §6, select, backface | blocked | `CLOSURES-glossy.md` |
 | transmission | D2: Cycles-sampled glass and refraction | glossy, steward: SPEC §4 | blocked | `CLOSURES-transmission.md` |
 | sheentoon | D4: Cycles-sampled sheen, velvet, toon, translucent, Oren-Nayar | glossy, steward: SPEC §4 | blocked | `CLOSURES-sheen-toon.md` |
