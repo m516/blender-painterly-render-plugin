@@ -557,7 +557,7 @@ PainterlyPathResult trace_one_pixel(PainterlyScene &scene, const int row, const 
   PainterlyDeviceScene ds;
   scene.device_update(ds);
   const PainterlyGlobalsCPU kg = ds.globals();
-  std::vector<PainterlyPathVertex> scratch(MAX_DEPTH);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(kg.data->integrator));
   uint64_t K = painterly_chain_start(kg.data->integrator, row, 0, 0);
   return painterly_trace_pixel(&kg, row, col, 0, &K, scratch.data());
 }

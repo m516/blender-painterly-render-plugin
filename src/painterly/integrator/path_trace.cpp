@@ -110,11 +110,11 @@ PainterlyPathTrace::PainterlyPathTrace(const PainterlyGlobalsCPU &kg,
    * copy it through the allocator, and GCC 13 warns about that copy (-Wstringop-overread). */
   scratch_.resize(size_t(pool.num_threads()));
   for (std::vector<PainterlyPathVertex> &worker_scratch : scratch_) {
-    /* SPEC §6: a path records at most max_depth + max(transparent_max_depth, 1) vertices (path.h).
-     * The max(·, 1) is Cycles' one crossing at a knob of 0 (path_state.h:123). smallpaint mode
-     * uses max_depth of them. */
-    const int transparent_budget = p.transparent_max_depth > 1 ? p.transparent_max_depth : 1;
-    worker_scratch.resize(size_t(p.max_depth) + size_t(transparent_budget));
+    /* SPEC §6: a path records at most max_depth + 1 + max(transparent_max_depth, 1) vertices
+     * (painterly_scratch_vertices, path.h). The max(·, 1) is Cycles' one crossing at a knob of 0
+     * (path_state.h:123). The +1 is the last non-transparent hit's VERTEX_END (bounce = cycles).
+     */
+    worker_scratch.resize(painterly_scratch_vertices(p));
   }
 }
 

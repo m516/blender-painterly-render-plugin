@@ -240,7 +240,7 @@ struct GlassSlabScene : KernelSceneStorage {
 TEST_CASE("painterly path: 100 consecutive pixels of the image chain give finite radiance")
 {
   Fixture fixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH);
-  std::vector<PainterlyPathVertex> scratch(Fixture::MAX_DEPTH);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(fixture.data.integrator));
   uint64_t K = painterly_chain_start(fixture.data.integrator, 0, 0, 0);
 
   for (int i = 0; i < CHAIN_TEST_PIXELS; i++) {
@@ -255,7 +255,7 @@ TEST_CASE("painterly path: 100 consecutive pixels of the image chain give finite
 TEST_CASE("painterly path: K advances by the number of diffuse vertices")
 {
   Fixture fixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH);
-  std::vector<PainterlyPathVertex> scratch(Fixture::MAX_DEPTH);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(fixture.data.integrator));
   uint64_t K = painterly_chain_start(fixture.data.integrator, 0, 0, 0);
 
   uint64_t diffuse_total = 0;
@@ -279,7 +279,7 @@ TEST_CASE(
   Fixture fixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH);
   fixture.data.integrator.max_depth = 1;
   const PainterlyGlobals kg = fixture.kg();
-  std::vector<PainterlyPathVertex> scratch(1);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(fixture.data.integrator));
   const double expected = Fixture::LIGHT_EMISSION * fixture.data.integrator.emission_gain;
 
   int light_pixels = 0;
@@ -311,7 +311,7 @@ TEST_CASE(
   Fixture fixture(CHAIN_IMAGE, IMAGE_LANE_LENGTH);
   fixture.data.integrator.max_depth = 1;
   const PainterlyGlobals kg = fixture.kg();
-  std::vector<PainterlyPathVertex> scratch(1);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(fixture.data.integrator));
   const double expected = Fixture::LIGHT_EMISSION * fixture.data.integrator.emission_gain;
 
   // The axis points from the light's centre to the camera at the origin. The cone has a hard edge
@@ -407,7 +407,7 @@ TEST_CASE("painterly path: two_sided does not change the exit of a glass slab (S
   // The emitter's emission times the gain: a path that exits towards it gives this value.
   const double expected = GlassSlabScene::EMITTER_EMISSION *
                           reference.data.integrator.emission_gain;
-  std::vector<PainterlyPathVertex> scratch(reference.data.integrator.max_depth);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(reference.data.integrator));
   int reached_emitter = 0;
   int exits_elsewhere = 0;
   for (int row = 0; row < Fixture::HEIGHT; row++) {
@@ -444,7 +444,7 @@ TEST_CASE(
   fixture.globals.num_analytic = 0;  // Every ray misses.
   fixture.data.background.radiance = make_double3(1.0, 2.0, 3.0);
   const PainterlyGlobals kg = fixture.kg();
-  std::vector<PainterlyPathVertex> scratch(Fixture::MAX_DEPTH);
+  std::vector<PainterlyPathVertex> scratch(painterly_scratch_vertices(fixture.data.integrator));
   ShaderData sd{};
 
   // No suns: a miss gives 0.0 + background * gain (SPEC §6), so (2, 4, 6).

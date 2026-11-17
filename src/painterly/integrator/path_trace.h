@@ -53,8 +53,9 @@ class PainterlyPathTrace {
    * data-pass flag set it does nothing. */
   void render_data_passes();
 
-  /* The vertices of each worker's path scratch: max_depth + max(transparent_max_depth, 1) (SPEC
-   * §6, "Termination and hits"). Every worker's scratch has this size. */
+  /* The vertices of each worker's path scratch: max_depth + 1 + max(transparent_max_depth, 1)
+   * (SPEC §6, "Termination and hits"; painterly_scratch_vertices). Every worker's scratch has this
+   * size. */
   size_t scratch_vertices() const
   {
     return scratch_.empty() ? 0 : scratch_.front().size();
@@ -68,8 +69,8 @@ class PainterlyPathTrace {
   const PainterlyGlobalsCPU *kg_;
   PainterlyRenderBuffers &buffers_;
   PainterlyThreadPool &pool_;
-  /* Scratch of one path per worker: scratch_[worker] holds max_depth + max(transparent_max_depth,
-   * 1) vertices (SPEC §6). */
+  /* Scratch of one path per worker: scratch_[worker] holds max_depth + 1 +
+   * max(transparent_max_depth, 1) vertices (SPEC §6). */
   std::vector<std::vector<PainterlyPathVertex>> scratch_;
   /* The K of CHAIN_IMAGE, carried across render_passes calls (SPEC §3). */
   uint64_t image_chain_K_ = 0;
