@@ -407,7 +407,7 @@ jx = rng_signed(seed, PURPOSE_JITTER_X, 0, row, col, pass) · jitter;  jy likewi
   `ray.o += clip_start · z_inv · ray.d` with `z_inv = 1 / |normalize(P_cam).z|`
   (`intern/cycles/kernel/camera/camera.h:166-169`), orthographic with the origin at camera depth `clip_start`
   (`camera.h:204-207`; `scene/camera.cpp:257`). The ray ends at depth `clip_end`: `t_max = (clip_end − clip_start) · z_inv`
-  (`camera.h:170`, orthographic `:234`, with `z_inv = 1`; `scene/camera.cpp:496`). The clip applies to camera rays only. Hit distances and `ray_length` are
+  (`camera.h:170`, orthographic `:234`, with `z_inv = 1`; `scene/camera.cpp:496`). The clip applies to the camera path, in both bounce modes: the camera ray and its transparent continuations, which keep the camera's origin and direction and so share its clip, measured from the camera (Cycles keeps the ray's `tmax` and moves only `tmin` past a transparent hit, `kernel/integrator/shade_surface.h:573-576`); after the first non-transparent bounce there is no limit. Hit distances and `ray_length` are
   measured from the near plane, so Light Falloff's Linear and Quadratic outputs and Light Path's Ray Length are
   Cycles' (the golden gap measured in node batch 21). Depth and Position passes are positions, unaffected. The
   smallpaint camera has no clip.
