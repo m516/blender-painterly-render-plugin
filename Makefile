@@ -61,9 +61,11 @@ wheel:
 test-cpp: build
 	ctest --test-dir $(BUILD_DIR) --output-on-failure
 
-# `pytest` with no path runs tests/blender too. Its B11 parity tests need the reference .blend, which only
-# `test-blender` builds: without it they skip with the reason, so `make test` never fetches Blender (CI runs it).
-test-py: build
+# `pytest` with no path runs tests/blender too. Its B11 parity tests need the reference .blend. When the Blender
+# executable is already installed (the wrapper's BLENDER), reference-blend runs first, so they run in a fresh tree
+# too and do not skip in `check`. Without it they skip with the reason, and `make test` never fetches Blender (CI runs it).
+# The guard is evaluated when make parses this file; a prerequisite that is listed is built before the stage, under -j too.
+test-py: build $(if $(wildcard $(BLENDER)),reference-blend)
 	$(VENV)/bin/python -m pytest -m "not slow" -q
 
 test: test-cpp test-py
