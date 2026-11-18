@@ -260,6 +260,16 @@ def _colour_to_float_builder(name: str) -> Callable[[], bpy.types.Scene]:
     return builder
 
 
+def _float_colour_builder(name: str) -> Callable[[], bpy.types.Scene]:
+    """A builder of the V1X-FLOAT-COLOUR scene ``name`` (golden_colour_scenes.py)."""
+
+    def builder() -> bpy.types.Scene:
+        module = _load_beside("golden_colour_scenes.py")
+        return module.build_float_colour_scene(name)
+
+    return builder
+
+
 def _colour_builder(name: str) -> Callable[[], bpy.types.Scene]:
     """A builder of the V1X-COLOUR scene ``name``, loading ``golden_colour_scenes.py`` by path
     when it is called (as :func:`_batch_builder` loads a batch module)."""
@@ -668,6 +678,14 @@ GOLDEN_SCENES: dict[str, Callable[..., bpy.types.Scene]] = {
 # module imports bpy only in its builder, so its table loads here without a cycle.
 GOLDEN_SCENES.update(
     {name: _colour_builder(name) for name in _load_beside("golden_colour_scenes.py").COLOUR_SCENES}
+)
+# V1X-FLOAT-COLOUR: the float image in each colour space under Linear Rec.709
+# (golden_colour_scenes.py).
+GOLDEN_SCENES.update(
+    {
+        name: _float_colour_builder(name)
+        for name in _load_beside("golden_colour_scenes.py").FLOAT_COLOUR_SCENES
+    }
 )
 # V1X-COLOUR-ROWS: the colour-to-float scene under each working space (golden_colour_scenes.py).
 GOLDEN_SCENES.update(

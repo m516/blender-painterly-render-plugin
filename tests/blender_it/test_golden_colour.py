@@ -4,6 +4,10 @@ Each scene of ``golden_colour_scenes.COLOUR_SCENES`` is rendered by both engines
 ``render_golden.py`` and decided by B9's ``golden_rule``, as ``test_golden_batch_10.py`` decides
 N10's byte scene. Nothing here is a tolerance: the band is ``golden_rule.BAND``. It skips exactly
 as ``test_golden.py`` does (``BLENDER`` unset, or no zip from ``make extension``).
+
+The float colour scenes (V1X-FLOAT-COLOUR, ``golden_colour_scenes.FLOAT_COLOUR_SCENES``) are the
+same check for a float image: both engines render the saved file
+(``render_golden.renders_saved_file``).
 """
 
 from __future__ import annotations
@@ -147,5 +151,79 @@ def test_the_image_colour_space_matches_cycles(tmp_path: Path, scene: str) -> No
     difference = rule.max_abs_difference(painterly, cycles)
     assert rule.meets_rule(painterly, cycles), (
         f"the colour scene {scene!r} ({colorspace!r} under {working_space!r}) fails X-golden's "
+        f"rule: max |P - C| = {difference!r} > BAND = {rule.BAND!r}"
+    )
+
+
+# V1X-FLOAT-COLOUR: the float image's expected values, as Blender holds them (exact in float32).
+FLOAT_IMAGE = colour.FLOAT_IMAGE_NAME
+
+
+def _expected_float_pixels() -> np.ndarray:
+    """The float image's values, bottom row first, shape (row, column, 4), alpha 1."""
+    size = colour.IMAGE_SIZE
+    values = np.ones((size, size, RGBA_CHANNELS), dtype=np.float32)
+    for row in range(size):
+        for column in range(size):
+            values[row, column, :COLOUR_CHANNELS] = colour.float_texel(row, column)
+    return values
+
+
+def _check_float_reopen(golden: dict, colorspace: str, working_space: str) -> None:
+    """The float image is float, in its colour space, and its values survive the save and reopen.
+
+    The values are exact dyadic floats (FLOAT_STEP), so the check is bitwise: the pixels set, the
+    pixels after the reopen and the expected values agree (N10's rule for packed floats).
+    """
+    before = golden["images_before_save"]
+    after = golden["images_after_reopen"]
+    cycles_state = golden["images_cycles_state"]
+    assert list(before) == list(after) == list(cycles_state) == [FLOAT_IMAGE]
+    for snapshot in (before, after, cycles_state):
+        assert snapshot[FLOAT_IMAGE]["colorspace"] == colorspace
+        assert snapshot[FLOAT_IMAGE]["is_float"] is True
+    reference = _expected_float_pixels()
+    set_values = np.array(before[FLOAT_IMAGE]["pixels"], dtype=np.float32).reshape(reference.shape)
+    assert np.array_equal(set_values.view(np.uint32), reference.view(np.uint32))
+    # Blender converts a float that is not scene linear when it reads the saved file back, so the
+    # reopened values may differ from the set ones (the render_golden docstring). Cycles and
+    # Painterly render the same reopened file, so their two states must be identical.
+    reopened = np.array(after[FLOAT_IMAGE]["pixels"], dtype=np.float32)
+    rendered = np.array(cycles_state[FLOAT_IMAGE]["pixels"], dtype=np.float32)
+    assert np.array_equal(reopened.view(np.uint32), rendered.view(np.uint32))
+    assert golden["working_space"] == working_space
+    assert golden["working_space_after_reopen"] == working_space
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("scene", sorted(colour.FLOAT_COLOUR_SCENES))
+def test_the_float_image_colour_space_matches_cycles(tmp_path: Path, scene: str) -> None:
+    """Each float colour scene meets the rule: Cycles and Painterly read a float image's pixels the
+    same way whatever its colour space (both take them as scene linear, intern/cycles/blender/
+    image.cpp:72-84; sync/image.py export_image)."""
+    colorspace, working_space = colour.FLOAT_COLOUR_SCENES[scene]
+    out_dir = _render(tmp_path, scene)
+    golden = json.loads((out_dir / "golden.json").read_text(encoding="utf-8"))
+    cycles = np.load(out_dir / "cycles.npy")
+    painterly = np.load(out_dir / "painterly.npy")
+
+    size = golden["size"]
+    assert golden["cycles_engine"] == "CYCLES"
+    assert golden["painterly_engine"] == "PAINTERLY"
+    assert golden["alpha_values"] == [1.0]
+    assert cycles.shape == painterly.shape == (size, size, rule.RGBA_CHANNELS)
+
+    for channel in range(COLOUR_CHANNELS):
+        assert np.unique(cycles[..., channel]).size > 1, (scene, channel)
+
+    _check_float_reopen(golden, colorspace, working_space)
+
+    radiance_max = float(cycles[..., :COLOUR_CHANNELS].max())
+    assert float(cycles[..., :COLOUR_CHANNELS].min()) >= 0.0, scene
+    assert radiance_max <= batch_10.DOMAIN_MAX, (scene, radiance_max)
+
+    difference = rule.max_abs_difference(painterly, cycles)
+    assert rule.meets_rule(painterly, cycles), (
+        f"the float colour scene {scene!r} ({colorspace!r} under {working_space!r}) fails the "
         f"rule: max |P - C| = {difference!r} > BAND = {rule.BAND!r}"
     )

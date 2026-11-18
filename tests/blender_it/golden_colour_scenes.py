@@ -222,3 +222,70 @@ def _byte_image(colorspace: str):
     image.pixels.foreach_set(pixels)
     image.pack()
     return image
+
+
+# V1X-FLOAT-COLOUR: a float image in a colour space, the same emission plane as the byte scenes.
+# Cycles does not convert a float image: it reads Blender's float buffer and calls it scene linear
+# (intern/cycles/blender/image.cpp:72-84, "Float images are already converted on the Blender side").
+# Blender does the conversion when it reads a float that is not scene linear back from a file.
+# Measured on Blender 5.2.2: a packed float tagged sRGB reads 0.25 before the save and 0.0509 after
+# the save and reopen (test_golden_colour.py). Painterly's export takes the buffer as scene linear
+# (sync/image.py export_image). The scenes check that the two engines agree on the reopened file for
+# a float image whose colour space is not scene linear: sRGB, ACEScg, Linear Rec.2020, Non-Color (a
+# data space) and Filmic Log, under Linear Rec.709. The texels are near grey, as the byte image's
+# are, so a wide-gamut space converts inside Rec.709's gamut (a saturated texel gives negative
+# radiance, outside the band's domain). Every value is exact in float32: a multiple of FLOAT_STEP.
+FLOAT_IMAGE_NAME = "golden_colour_float"
+FLOAT_BASE = 0.25
+FLOAT_STEP = 0.0625
+FLOAT_COLOUR_SPACES: tuple[str, ...] = (
+    "sRGB",
+    "ACEScg",
+    "Linear Rec.2020",
+    "Non-Color",
+    "Filmic Log",
+)
+FLOAT_COLOUR_SCENES: dict[str, tuple[str, str]] = {
+    f"float_{_slug(space)}__{_slug(REC709)}": (space, REC709) for space in FLOAT_COLOUR_SPACES
+}
+
+
+def float_texel(row: int, column: int) -> tuple[float, float, float]:
+    """The (R, G, B) floats of the float colour image at (row, column); row 0 is the bottom row.
+
+    Each channel is FLOAT_BASE plus a multiple of FLOAT_STEP (0.25 to 0.4375) and varies on its own,
+    as byte_texel's do.
+    """
+    return (
+        FLOAT_BASE + FLOAT_STEP * column,
+        FLOAT_BASE + FLOAT_STEP * row,
+        FLOAT_BASE + FLOAT_STEP * (IMAGE_SIZE - 1 - column),
+    )
+
+
+def build_float_colour_scene(name: str):
+    """Build the float colour scene ``name`` of :data:`FLOAT_COLOUR_SCENES` and return its scene."""
+    import bpy
+
+    colorspace, working_space = FLOAT_COLOUR_SCENES[name]
+    batch = _batch_10()
+    batch._image_texture_scene(lambda: _float_colour_image(colorspace), batch.BYTE_UV_SCALE)
+    _set_working_space(working_space)
+    return bpy.context.scene
+
+
+def _float_colour_image(colorspace: str):
+    """The FLOAT_IMAGE_NAME float image in ``colorspace``, packed, with the values of
+    :func:`float_texel` (alpha 1)."""
+    import bpy
+
+    image = bpy.data.images.new(FLOAT_IMAGE_NAME, IMAGE_SIZE, IMAGE_SIZE, float_buffer=True)
+    image.colorspace_settings.name = colorspace
+    pixels: list[float] = []
+    for row in range(IMAGE_SIZE):
+        for column in range(IMAGE_SIZE):
+            red, green, blue = float_texel(row, column)
+            pixels.extend((red, green, blue, 1.0))
+    image.pixels.foreach_set(pixels)
+    image.pack()
+    return image

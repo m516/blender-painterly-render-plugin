@@ -113,6 +113,25 @@ def _load_golden_scenes() -> ModuleType:
     return module
 
 
+def renders_saved_file(name: str) -> bool:
+    """True when both engines render the saved ``.blend`` (the file's state), not the built scene.
+
+    A float image that is not in scene linear is converted when Blender reads it back: the packed
+    float is read from the saved file, and Blender converts it to scene linear on load (measured on
+    Blender 5.2.2: 0.25 tagged sRGB reads 0.0509 after the reopen and 0.25 before the save).
+    Painterly always renders the reopened file, so the float colour scenes render the file for
+    Cycles too; otherwise the two engines would read different states of the same image. Byte scenes
+    are bit-identical across the reopen (test_golden_colour.py), so they keep the built scene.
+    """
+    path = Path(__file__).resolve().with_name("golden_colour_scenes.py")
+    spec = importlib.util.spec_from_file_location("golden_colour_scenes", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"no module spec for {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return name in module.FLOAT_COLOUR_SCENES
+
+
 def _load_golden_rule() -> ModuleType:
     """Import ``golden_rule.py`` from this directory by path (its CYCLES_LOG_ARGS)."""
     path = Path(__file__).resolve().with_name("golden_rule.py")
@@ -378,6 +397,12 @@ def main(argv: list[str]) -> int:
     blend_path = out_dir / f"{name}.blend"
     snapshot_before = image_snapshot()
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
+    cycles_state = None
+    if renders_saved_file(name):
+        # The file's state for Cycles too (renders_saved_file); Painterly's reopen is the same.
+        bpy.ops.wm.open_mainfile(filepath=str(blend_path))
+        scene = bpy.context.scene
+        cycles_state = image_snapshot()
     # The still goes next to the other outputs, not into Blender's default directory.
     scene.render.filepath = str(out_dir / f"{name}-still")
 
@@ -392,6 +417,8 @@ def main(argv: list[str]) -> int:
     meta["cycles_override_pixel_jitter_sample"] = list(scene["override_pixel_jitter_sample"])
     meta["alpha_values"] = sorted({float(a) for a in cycles[..., 3].ravel()})
     meta["images_before_save"] = snapshot_before
+    if cycles_state is not None:
+        meta["images_cycles_state"] = cycles_state
     (out_dir / "golden.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     # The extension's check comes after the Cycles half is on disk (acceptance 7).
