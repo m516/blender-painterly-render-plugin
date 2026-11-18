@@ -37,6 +37,7 @@ from .image import begin_sync
 from .shader.export import (
     animated_image_messages,
     batch_19_messages,
+    colourspace_messages,
     deferred_closure_messages,
     eevee_only_messages,
     export_material,
@@ -425,6 +426,7 @@ class MaterialTable:
         try:
             flat = flatten_tree(tree)
             pending = tiled_image_messages(flat, self.images)
+            pending += colourspace_messages(flat, self.images)
             pending += animated_image_messages(flat)
             pending += [
                 f"{message}; material {material.name!r}"

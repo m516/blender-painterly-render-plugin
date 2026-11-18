@@ -30,6 +30,7 @@ from .material import (
 )
 from .shader.export import (
     animated_image_messages,
+    colourspace_messages,
     export_world,
     tiled_image_messages,
     unprovided_output_messages,
@@ -126,6 +127,7 @@ def sync_world(scene_core, scene, world_override=None, stats=None, images=None) 
                 flat = flatten_tree(world.node_tree)
                 pending = (
                     tiled_image_messages(flat, images)
+                    + colourspace_messages(flat, images)
                     + animated_image_messages(flat)
                     + unprovided_output_messages(flat)
                 )

@@ -540,21 +540,22 @@ def test_sync_world_ends_the_sync_so_the_classifier_is_uncached(monkeypatch) -> 
 def test_each_colourspace_name_is_classified_once_in_a_sync(monkeypatch, tmp_path) -> None:
     """ADDON-3: in one sync the classifier runs once per colour-space name, not once per node.
 
-    The material has three Image Texture nodes, two on one sRGB image and one on a Non-Color image,
-    so the classifier would be asked for "sRGB" three times and "Non-Color" once without the cache.
-    The spy is the uncached classifier, which is what the cache saves.
+    The material has three Image Texture nodes, two on one sRGB image and one on a linear image, so
+    the classifier would be asked for "sRGB" twice and "Linear Rec.709" once without the cache. The
+    spy is the uncached classifier, which is what the cache saves. (A data image is not classified
+    at all: test_sync_image_fallback.py.)
     """
     monkeypatch.setattr(sync_image, "_sync_classes", None)
     calls: list[str] = []
 
     def spy(name: str) -> str:
         calls.append(name)
-        return "data" if name == "Non-Color" else "scene_linear_srgb"
+        return "scene_linear" if name == "Linear Rec.709" else "scene_linear_srgb"
 
     monkeypatch.setattr(sync_image, "_classify", spy)
     srgb = bpy.data.images.new("classify srgb", width=1, height=1, alpha=True)
-    data = bpy.data.images.new("classify data", width=1, height=1, alpha=True)
-    data.colorspace_settings.name = "Non-Color"
+    data = bpy.data.images.new("classify linear", width=1, height=1, alpha=True)
+    data.colorspace_settings.name = "Linear Rec.709"
     material = _material("classify material")
     tree = material.node_tree
     output = _node(tree, "ShaderNodeOutputMaterial", "output")
@@ -570,7 +571,7 @@ def test_each_colourspace_name_is_classified_once_in_a_sync(monkeypatch, tmp_pat
     finally:
         bpy.data.images.remove(srgb)
         bpy.data.images.remove(data)
-    assert sorted(calls) == ["Non-Color", "sRGB"]
+    assert sorted(calls) == ["Linear Rec.709", "sRGB"]
 
 
 def test_a_world_fallback_keeps_the_background_radiance_on_the_constant_path() -> None:

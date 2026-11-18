@@ -448,8 +448,10 @@ def _image_colour_parameters(image: bpy.types.Image | None) -> dict[str, object]
     """
     if image is None:
         return {"colorspace": _NO_IMAGE_COLORSPACE, "alpha_type": _NO_IMAGE_ALPHA_TYPE}
+    # A data image is "data" without the configuration, as :func:`~sync.image.image_class` says.
+    colorspace = image.colorspace_settings
     return {
-        "colorspace": classify_colorspace(image.colorspace_settings.name),
+        "colorspace": "data" if colorspace.is_data else classify_colorspace(colorspace.name),
         "alpha_type": alpha_type_of(image),
     }
 

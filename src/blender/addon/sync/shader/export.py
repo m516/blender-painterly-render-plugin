@@ -31,7 +31,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Final
 
-from ..image import TILED_SOURCE, export_image
+from ..image import TILED_SOURCE, export_image, unconfigured_colourspace
 from .flatten import OUTPUT_NODE, FlattenedTree, reached_nodes
 from .node_table import (
     CYCLES_OUTPUT,
@@ -366,6 +366,59 @@ def animated_image_messages(tree: FlattenedTree) -> list[str]:
 
 # The message of a tiled image: only its first tile is exported (ADDON-4).
 TILED_MESSAGE = "Painterly: the image {name!r} is tiled (UDIM); only its first tile is exported"
+
+
+# The message of an image whose colour space Blender's configuration lacks (V1X-OCIO-FALLBACK). The
+# image is read as scene linear, which Blender and Cycles also do in fallback mode (image.py's
+# note).
+COLOURSPACE_FALLBACK_MESSAGE = (
+    "Painterly: the image {name!r} has the colour space {colourspace!r}, which Blender's colour "
+    "configuration does not have: colour management is in fallback mode, so the image is read as "
+    "scene linear, as Blender reads it"
+)
+COLOURSPACE_MISSING_MESSAGE = (
+    "Painterly: the image {name!r} has the colour space {colourspace!r}, which Blender's colour "
+    "configuration does not have, so the image is read as scene linear, as Cycles reads it"
+)
+
+
+def colourspace_messages(
+    tree: FlattenedTree,
+    images: dict[ImageKey, int] | None = None,
+) -> list[str]:
+    """The warnings for the images of ``tree`` whose colour space the configuration lacks.
+
+    Like :func:`tiled_image_messages`, one message per image, in node order, for each image that
+    ``images`` does not hold yet, and recorded by the caller once the export has succeeded. A data
+    image (``is_data``) never gets one: it does not consult the configuration (:func:`image_class`).
+
+    Args:
+        tree: the flattened tree of a material or a world.
+        images: the images added so far in this sync, as ``export_material`` takes them; ``None``
+            when no image is added yet.
+
+    Returns:
+        The messages, each naming the image and its colour space, and saying whether colour
+        management is in fallback mode.
+    """
+    known = {} if images is None else images
+    messages: list[str] = []
+    seen: set[bpy.types.Image] = set()
+    nodes, _ = export_graph(tree)
+    for _, parameters, _ in nodes:
+        image = parameters.get("image")
+        if image is None or image in seen:
+            continue
+        seen.add(image)
+        if any(added[0] == image for added in known):
+            continue
+        found = unconfigured_colourspace(image)
+        if found is None:
+            continue
+        colourspace, fallback = found
+        template = COLOURSPACE_FALLBACK_MESSAGE if fallback else COLOURSPACE_MISSING_MESSAGE
+        messages.append(template.format(name=image.name, colourspace=colourspace))
+    return messages
 
 
 def tiled_image_messages(

@@ -104,6 +104,10 @@ def colour_config():
     ``datafiles/colormanagement/config.ocio``, always says Linear Rec.709, so reading it classified
     an sRGB byte image as ``scene_linear_srgb`` under ACEScg, where Cycles converts it.
 
+    When OCIO cannot give the configuration (``GetCurrentConfig()`` raises, as when ``$OCIO`` names
+    a file it cannot read), the result is :class:`NoConfiguration`, which Cycles' own reading gives:
+    no configuration at all (colorspace.cpp:57-62, 289-296), so every colour space is missing.
+
     Raises:
         RuntimeError: when PyOpenColorIO is not importable, as in painterly's project venv.
     """
@@ -114,7 +118,36 @@ def colour_config():
             "sync.image: PyOpenColorIO is not importable; the image colour space needs Blender's "
             "own Python"
         ) from error
-    return ocio.GetCurrentConfig()
+    try:
+        return ocio.GetCurrentConfig()
+    except ocio.Exception:
+        return NoConfiguration()
+
+
+class NoConfiguration:
+    """The configuration when OCIO gives none: no colour space, no role, and no processor.
+
+    Cycles catches the OCIO error of ``GetCurrentConfig()`` and continues without a configuration
+    (colorspace.cpp:57-62 for the cache, and 289-296 for the colour space, "OCIO config error").
+    Here every colour space is missing (:data:`MISSING_COLOURSPACE_CLASS`), and ``hasRole`` is
+    false, so the scene keeps the textbook colour rows (colour.py's ``xyz_to_scene_linear_rgb``), as
+    a Cycles build without OCIO does (util/colorspace.cpp:739).
+    """
+
+    def getColorSpace(self, name: str):  # noqa: N802 (the PyOpenColorIO name)
+        return None
+
+    def getColorSpaces(self) -> list:  # noqa: N802 (the PyOpenColorIO name)
+        return []
+
+    def getRoleColorSpace(self, role: str) -> str:  # noqa: N802 (the PyOpenColorIO name)
+        return ""
+
+    def hasRole(self, role: str) -> bool:  # noqa: N802 (the PyOpenColorIO name)
+        return False
+
+    def getProcessor(self, source: str, destination: str):  # noqa: N802 (the PyOpenColorIO name)
+        raise ocio_module().Exception(f"no colour configuration: {source!r} to {destination!r}")
 
 
 def _compare_floats(a: np.float32, b: np.float32, abs_diff: np.float32, ulp_diff: int) -> bool:
@@ -214,11 +247,10 @@ def classify_colorspace(colorspace: str) -> ImageColorspace:
         colorspace: a colour-space name of Blender's configuration, such as ``"sRGB"``.
 
     Returns:
-        The class of :func:`_classify`.
+        The class of :func:`_classify`; ``"scene_linear"`` for a name the configuration lacks.
 
     Raises:
         RuntimeError: when PyOpenColorIO is not importable.
-        ValueError: when ``colorspace`` is neither builtin nor in the configuration.
     """
     if _sync_classes is None:
         return _classify(colorspace)
@@ -227,12 +259,32 @@ def classify_colorspace(colorspace: str) -> ImageColorspace:
     return _sync_classes[colorspace]
 
 
+# Colour spaces the configuration lacks (V1X-OCIO-FALLBACK). Blender 5.2.2 in colour-management
+# fallback mode, measured with BLENDER_SYSTEM_DATAFILES pointing at an unreadable config.ocio (the
+# message "Using fallback mode for management"; "[OpenColorIO Info]: Color management disabled"):
+#   - GetCurrentConfig() is OCIO's one-space configuration: "raw" (isData), with no scene_linear
+#     role and no sRGB, Non-Color or Linear space. Blender's colour-space enum still offers
+#     'Linear', 'Non-Color', 'sRGB' and 'scene_linear' (a normal build offers 63 names).
+#   - image.pixels of a byte image is byte / 255 in both modes: 64 reads 0.25098 as sRGB, as
+#     Non-Color and as Linear. A float image reads its stored values in both modes.
+#   - A Cycles render (image texture into an emission, Raw in normal mode and Standard in fallback,
+#     written to EXR) reads a byte sRGB image unconverted, as Non-Color and Linear do: the first
+#     texel is 0.0363, 0.3277, 0.8152 in all three. The normal-mode sRGB render decodes it to
+#     0.0255, 0.0971, 0.6846. A float image renders the same in both modes.
+#   - Cycles logs "Colorspace sRGB not found, using scene linear instead" (WARNING) and reads the
+#     colour space as scene linear (detect_known_colorspace, colorspace.cpp:364).
+# So a colour space the configuration lacks is "scene_linear" here, as Cycles and Blender read it.
+# A data space (is_data) never reaches the configuration (:func:`image_class`).
+MISSING_COLOURSPACE_CLASS: ImageColorspace = "scene_linear"
+
+
 def _classify(colorspace: str) -> ImageColorspace:
     """Return the storage class of ``colorspace`` in Blender's current configuration.
 
     The order is upstream's (``detect_known_colorspace()``, colorspace.cpp:281-383): the builtin
     names, then ``colorspace_is_data()`` (colorspace.cpp:171-206), then ``is_builtin_colorspace()``.
-    A colour space in none of the three classes is ``"converted"``. This scans 256 byte levels on
+    A colour space in none of the three classes is ``"converted"``. A colour space the configuration
+    lacks is :data:`MISSING_COLOURSPACE_CLASS` (see the note above). This scans 256 byte levels on
     each call, so callers go through :func:`classify_colorspace`.
 
     Args:
@@ -240,16 +292,13 @@ def _classify(colorspace: str) -> ImageColorspace:
 
     Raises:
         RuntimeError: when PyOpenColorIO is not importable.
-        ValueError: when ``colorspace`` is neither builtin nor in the configuration.
     """
     if colorspace in _BUILTIN_CLASSES:
         return _BUILTIN_CLASSES[colorspace]
     config = colour_config()
     space = config.getColorSpace(colorspace)
     if space is None:
-        raise ValueError(
-            f"sync.image: colour space {colorspace!r} is not in Blender's configuration"
-        )
+        return MISSING_COLOURSPACE_CLASS
     if space.isData():
         return "data"
     is_scene_linear, is_scene_linear_srgb = _is_builtin_colorspace(config, colorspace)
@@ -268,6 +317,44 @@ _ALPHA_TYPE: dict[str, ImageAlphaType] = {
     "CHANNEL_PACKED": "channel_packed",
     "NONE": "ignore",
 }
+
+
+def image_class(image: bpy.types.Image) -> ImageColorspace:
+    """The class of ``image``'s colour-space setting, before the float rule of :func:`export_image`.
+
+    A setting with ``is_data`` set (Blender's Non-Color and every other data space) is ``"data"``,
+    and the configuration is not consulted: that is what ``is_data`` means, and it lets a data image
+    export with no OCIO at all. Any other setting is :func:`classify_colorspace` of its name.
+    """
+    if image.colorspace_settings.is_data:
+        return "data"
+    return classify_colorspace(image.colorspace_settings.name)
+
+
+def unconfigured_colourspace(image: bpy.types.Image) -> tuple[str, bool] | None:
+    """The colour space of ``image`` when Blender's configuration lacks it, or ``None``.
+
+    The result is ``(name, fallback)``: ``fallback`` is True when the configuration is Blender's
+    fallback configuration (colour management disabled, see the note above
+    :data:`MISSING_COLOURSPACE_CLASS`). A data image, a builtin name, and an image whose
+    configuration is not available (no PyOpenColorIO, as in the project venv) give ``None``: the
+    export reports a missing PyOpenColorIO itself.
+
+    Args:
+        image: a Blender image.
+    """
+    settings = image.colorspace_settings
+    if settings.is_data or settings.name in _BUILTIN_CLASSES:
+        return None
+    try:
+        config = colour_config()
+    except RuntimeError:
+        return None
+    if config.getColorSpace(settings.name) is not None:
+        return None
+    # The fallback configuration's scene_linear role is empty (measured on Blender 5.2.2).
+    fallback = not config.getRoleColorSpace("scene_linear")
+    return settings.name, fallback
 
 
 def alpha_type_of(image: bpy.types.Image) -> ImageAlphaType:
@@ -449,7 +536,7 @@ def export_image(
         if source is not image:
             bpy.data.images.remove(source)
     pixels = buffer.reshape(height, width, 4)
-    setting_class = classify_colorspace(image.colorspace_settings.name)
+    setting_class = image_class(image)
     alpha_type = alpha_type_of(image)
     if is_float:
         # intern/cycles/blender/image.cpp:72-84: a float buffer is data for a data colour space and
