@@ -26,6 +26,7 @@ Rules for every draft:
 
 The M7-M9 revision and cross-check items cite this section.
 - Reviews: `docs/reviews/M7-M9-reviews.json` (T7.1, T7.2) and `docs/reviews/M7-M9-review-2.json` (all ten cards).
-  Panel checks: `docs/reviews/M7-M9-panel-*.json`. Rulings on disputed findings: `docs/reviews/M7-M9-rulings.md`.
+  Panel checks: `docs/reviews/M7-M9-panel-*.json`. Opus's rulings on those panels, which the REVISE-M7/M8/M9 items
+  apply: `docs/reviews/M7-M9-rulings.md`.
 - The experiments inside these cards (T7.3, T7.4, T9.2, T9.3) take the next free number at run time.
 - D39 (macOS is low priority) applies: keep the existing macOS wheel and add nothing macOS-specific.
