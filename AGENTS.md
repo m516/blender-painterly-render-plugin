@@ -65,8 +65,9 @@ Károly Zsolnai-Fehér's `smallpaint_painterly`, a look that comes from a Halton
 - **Scope.** Touch only the files your card and task allow: the card's Create/Modify list, which the task's
   allowedPaths enforce.
   - Never hand-edit `third_party/`. Only `tools/vendor_sync.py` writes it, and only when the card says so.
-  - Never edit `docs/spec.md`, `docs/plan.md`, `CLAUDE.md`, `AGENTS.md`, `BACKLOG.md`, `docs/handoff/`, or any file
-    whose first lines contain `CONTRACT:`, unless your card lists that exact file under Create/Modify.
+  - Never edit `docs/spec.md`, `docs/plan.md`, `CLAUDE.md`, `AGENTS.md`, `BACKLOG.md`, `docs/decisions.md`,
+    `docs/reviews/`, `docs/tasks/drafts/`, `docs/handoff/repro/`, or any file whose first lines contain `CONTRACT:`,
+    unless your card lists that exact file under Create/Modify.
 - **The card is the specification.** If the card is wrong or impossible, or contradicts the code (a symbol, a line, a
   command), call `report_blocked` with the evidence: the command and its output, or file:line. Don't improvise around it.
 - **Contracts.** If a card asks for the contract's signature or behaviour and the contract does not state it, call

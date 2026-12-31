@@ -34,6 +34,10 @@ experiments/  docs/{spec.md, architecture.md, tasks/, artist-guide.md}  .github/
 - `make build`: CMake/Ninja Release build into `build/dev`.
 - `make check`: lint, build and test.
 
+## Contributing
+
+See `CONTRIBUTING.md`: where the specification, decisions, cards and work queue are, and how work flows.
+
 ## Credits
 
 - Károly Zsolnai-Fehér for smallpaint and its painterly bug.

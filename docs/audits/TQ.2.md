@@ -2,7 +2,7 @@
 
 Auditors: read-only Sonnet readers, with every finding below checked by Opus. Tree audited: `f7b633d`, branch
 `claude/clever-johnson-gnso1s`. Scope: the code that DeepSeek workers landed through ds-queue, i.e. the commits whose
-subject starts with `t-` (`d62559c` to `70d1e66`). This is the standing chore of `docs/handoff/queue.md` ("one turn in
+subject starts with `t-` (`d62559c` to `70d1e66`). This is the standing chore of `CONTRIBUTING.md` ("one turn in
 about twelve"), run on 2026-10-18 as part of the friction review Micah asked for while the DeepSeek credit was refilled.
 
 ## Method
@@ -24,7 +24,7 @@ cost. **Low**: consistency or hygiene.
 | F1 | Medium | The `-ffp-contract=off` canary cannot fail in any build the project makes: the tests compile with at most `-msse4.2`, and only `transform_avx2.cpp` gets `-mfma`, so GCC has nothing to contract. Deleting the flag passes every test. | `src/test/test_math_double3.cpp:229`; `src/cycles/CMakeLists.txt:63-65`; `cmake/painterly_embree_config.cmake:40`; t-fix324's mutation M1 compiled by hand with `-mfma -mavx2` | BACKLOG M3-FIX-TQ2-CPP |
 | F2 | Medium | The prebuilt-Embree proof tests never run: they hard-code this machine's source paths and look for an install at `build/embree-install`, which nothing creates, so both slow tests always skip. | `tests/core/test_embree_prebuilt.py:199-212`, `:227`, `:253` | BACKLOG M3-FIX-TQ2-PY |
 | F3 | Medium | `ComparisonReport.identical` is true when neither side has a unit, so `compare-flags` can print "EMBREE FLAGS IDENTICAL: 0 units", the vacuous pass its docstring says it avoids. R11's "149 units" is correct (a reader recounted `compile_commands.json`). | `tools/embree_prebuilt.py:132-136`, docstring `:34-37` | BACKLOG M3-FIX-TQ2-PY |
-| F4 | Low | A bound derivation cites `docs/tasks/M3/T3.21-contract-touchups.md, appendix A`, which does not exist (the appendix is in `docs/handoff/drafts/M3-fixups/`). The sentence "relative errors from 1.0 u to 1.3 u" names no command. | `src/test/test_bvh.cpp:57-58`, `:73` | BACKLOG M3-FIX-TQ2-CPP |
+| F4 | Low | A bound derivation cites `docs/tasks/M3/T3.21-contract-touchups.md, appendix A`, which does not exist (the appendix is in `docs/tasks/drafts/M3-fixups/`). The sentence "relative errors from 1.0 u to 1.3 u" names no command. | `src/test/test_bvh.cpp:57-58`, `:73` | BACKLOG M3-FIX-TQ2-CPP |
 | F5 | Medium | `compare_results` compares leaves with Python `==`, so `true` against `1` counts as identical, although its docstring says a boolean is not a number. A type change in a results file is invisible to EXP-REPRO's `non_numeric_identical`. | `tools/compare_results.py:182-183` | BACKLOG M3-FIX-TQ2-PY |
 | F6 | Medium | Two scene tests cannot see what they claim: `:653` and `:655` compute the same expression (the second is labelled "reference"), and `:280-313` uses only dyadic values, which cannot tell `double(float)` from a decimal round trip. | `src/test/test_scene.cpp:637`, `:653-655`, `:280-313` | BACKLOG M3-FIX-T3.13b |
 | F7 | Low | Duplicates: `make_ray` (identical in two test files), M_s->cam (twice, as transposes), the 3x3 identity (three times). One unused include. | `src/test/test_analytic.cpp:88`, `src/test/test_bounce.cpp:143`; `src/painterly/scene/camera.cpp:6`, `:20`, `device_scene.cpp:45`, `:209`, `scene.h:104`, `scene.cpp:32` | M3-FIX-TQ2-CPP (`make_ray`), M3-FIX-T3.13b (the rest) |

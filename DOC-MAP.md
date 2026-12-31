@@ -13,6 +13,16 @@ whether a hash, test or tool reads it (that text stays exempt and changes only t
   Old ids map through R35's brackets: `S1 [R11 now active]`, `S2 [R17]`, `S3 [R18]`; R16 is AGENTS.md's scratch rule; R19
   is spent.
 - Next: the other docs, by DeepSeek (halve, quiz, grade) once the DeepSeek credit is back.
+- **`docs/handoff/` retired (2026-12-31)**, at the owner's request that handover documents go and the documentation
+  serve new contributors. The handoff rows below record the state of 2026-10-18. What was still useful moved:
+  - pointers, process, pitfalls and standing chores to `CONTRIBUTING.md`;
+  - owner decisions and D1-D39 to `docs/decisions.md` (numbers unchanged);
+  - drafts to `docs/tasks/drafts/`, whose README replaces `drafts/STATUS.md` and `queue.md` §8;
+  - findings to `docs/reviews/`, and the first-light report, condensed, to `docs/reviews/first-light.md`;
+  - research to `docs/research/`.
+  Retired: `README.md`, `queue.md`, `conversation.md`, `drafts/STATUS.md`, `workflows/*.js`, the first-light driver,
+  `M3-run3a-panel-disputed.json` and `case_func.txt`. Stale statements 1 and 2 below went with them.
+  `docs/handoff/repro/` stays until BACKLOG item DOCS-REPRO, because code reads it.
 - Quizzes: `~/.claude/doc-quizzes/43-<doc>.json`, outside the tree the DeepSeek sandbox can read.
 - CLAUDE.md is cut only on Micah's direct word in a 43 session.
 

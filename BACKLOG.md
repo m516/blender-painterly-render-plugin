@@ -29,7 +29,7 @@ first.
 **General rules.**
 - Each item implements exactly one task card, at the path the item names. Follow the card; it is the specification. Its
   Create/Modify list is your allowedPaths. Card defects go to `report_blocked` with evidence.
-- Where an item names review findings (`docs/handoff/findings/*.json`, under the given keys), check them as AGENTS.md
+- Where an item names review findings (`docs/reviews/*.json`, under the given keys), check them as AGENTS.md
   says, and list each one as applied or rejected.
 - Never write to `MAIN`, `.cache/oracle-build` or `.cache/renders`, and never rebuild the experiments' oracle.
 - A card's "Depends on" line describes the original batch order. This backlog's `Depends on:` lines are the ones that
@@ -67,26 +67,26 @@ Outcome:
 allowedPaths: `Makefile`; and, only for GCC 15 compile fixes, `src/painterly/**`, `src/cycles/shim/**`, `src/blender/**`, `src/app/**`, `src/test/**`.
 
 ## M3-FIX-T3.19: zero-length diffuse direction (SPEC §4, D33)
-Card: `docs/handoff/drafts/M3-fixups/T3.19-zero-length-bounce.md`.
-Review findings: `docs/handoff/findings/M3-fixups-reviews.json`, keys `review T3.19 executability` and
+Card: `docs/tasks/drafts/M3-fixups/T3.19-zero-length-bounce.md`.
+Review findings: `docs/reviews/M3-fixups-reviews.json`, keys `review T3.19 executability` and
 `review T3.19 correctness`.
 Depends on: BOOT-0a.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 
 ## M3-FIX-T3.20: scheduler robustness (TQ.1 F1-F8)
-Card: `docs/handoff/drafts/M3-fixups/T3.20-scheduler-robustness.md`.
-Review findings: `docs/handoff/findings/M3-fixups-reviews.json`, keys `review T3.20 executability` and
+Card: `docs/tasks/drafts/M3-fixups/T3.20-scheduler-robustness.md`.
+Review findings: `docs/reviews/M3-fixups-reviews.json`, keys `review T3.20 executability` and
 `review T3.20 correctness`.
 Depends on: M3-FIX-T3.19.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 
 ## M3-FIX-T3.21: contract touch-ups (one normal matrix, no dead kernel arrays, shared layout names, derived Embree bound)
-Card: `docs/handoff/drafts/M3-fixups/T3.21-contract-touchups.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.21-contract-touchups.md`.
 - This card edits `CONTRACT:` headers, and only the ones it lists.
-- Its design decisions (D35-D37 in `docs/handoff/decisions-M3.md`) are final; implement them exactly. If a decision
+- Its design decisions (D35-D37 in `docs/decisions.md`) are final; implement them exactly. If a decision
   turns out to be inconsistent with the code, call `report_blocked`.
 - Opus reviews this diff before it lands in MAIN.
-Review findings: `docs/handoff/findings/M3-fixups-reviews.json`, keys `review T3.21 executability` and
+Review findings: `docs/reviews/M3-fixups-reviews.json`, keys `review T3.21 executability` and
 `review T3.21 correctness`.
 Depends on: M3-FIX-T3.20.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
@@ -117,11 +117,11 @@ Depends on: M3-FIX-T3.21.
 allowedPaths: `src/test/test_math_double3.cpp`, `tests/core/test_verbatim_copies.py`.
 
 ## M3-FIX-T3.22: build hygiene (TQ.1 F9-F11, F13, F15; panel #5, #6, #9, #18)
-Card: `docs/handoff/drafts/M3-fixups/T3.22-build-hygiene.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.22-build-hygiene.md`.
 - BOOT-0a has added `VENV` and `CMAKE_ARGS` to the Makefile. Keep both when the card edits the Makefile.
 - The card's header-only doctest change must keep working with `-DFETCHCONTENT_SOURCE_DIR_DOCTEST=...`, as `CHECK`
   passes it.
-Review findings: `docs/handoff/findings/M3-fixups-reviews.json`, key `review T3.22 executability`.
+Review findings: `docs/reviews/M3-fixups-reviews.json`, key `review T3.22 executability`.
 Depends on: M3-FIX-T3.21.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0. The card's MSVC checks are host-only.
 
@@ -187,12 +187,12 @@ allowedPaths: `CMakeLists.txt`, `cmake/**`, `tools/embree_prebuilt.py`, `tests/c
 Depends on: M3-FIX-T3.22.
 
 ## M3-FIX-T3.23: shared test scaffolding (TQ.1 F14, F16-F18; panel #1)
-Card: `docs/handoff/drafts/M3-fixups/T3.23-shared-test-scaffolding.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.23-shared-test-scaffolding.md`.
 Depends on: M3-FIX-T3.22.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 
 ## M3-FIX-T3.24: kernel test coverage (TQ.1 F19-F21; panel #10-#12)
-Card: `docs/handoff/drafts/M3-fixups/T3.24-kernel-test-coverage.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.24-kernel-test-coverage.md`.
 - Every new test must fail when its branch is deliberately broken.
 - Record each mutation experiment, and its revert, in your answer.
 Depends on: M3-FIX-T3.23.
@@ -241,7 +241,7 @@ Depends on: M3-FIX-T3.22b, M3-FIX-T3.24, BOOT-0b.
 allowedPaths: `src/painterly/kernel/camera/camera.h`, `src/blender/selftest.cpp`, `cmake/painterly_warnings.cmake`.
 
 ## M3-FIX-T3.27: vendor_sync reads the pinned commit's git objects (panel #0)
-Card: `docs/handoff/drafts/M3-fixups/T3.27-vendor-sync-pinned.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.27-vendor-sync-pinned.md`.
 - The tests use a fixture upstream repository under `tmp_path`.
 - Steps that need the real Blender checkout or the network are host-only.
 - The card's dependency on T3.26 is batch order only.
@@ -250,7 +250,7 @@ Outcome: the card's Acceptance, translated; `CHECK` exits 0; `make vendor-check`
 file matching.
 
 ## M3-FIX-T3.28: licences, notices, docs and the wheels path filter (panel #3, #4, #8, #13-#16)
-Card: `docs/handoff/drafts/M3-fixups/T3.28-licences-notices-docs.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.28-licences-notices-docs.md`.
 - `make wheel` and `unzip -l dist/*.whl` are host-only.
 - Instead, check the licence globs with `MAIN/.venv/bin/python -c` against `pyproject.toml`, and say so.
 Depends on: M3-FIX-T3.27.
@@ -300,7 +300,7 @@ Why: `docs/audits/TQ.2.md`, checked by Opus at `f7b633d`.
   instruction set GCC has nothing to contract, so deleting `-ffp-contract=off` (`cmake/painterly_embree_config.cmake:40`)
   passes every test.
 - F4. `src/test/test_bvh.cpp:57-58` cites `docs/tasks/M3/T3.21-contract-touchups.md, appendix A`, which does not exist;
-  the appendix is in `docs/handoff/drafts/M3-fixups/T3.21-contract-touchups.md`.
+  the appendix is in `docs/tasks/drafts/M3-fixups/T3.21-contract-touchups.md`.
 - F7. `PainterlyRay make_ray(const Triple &, const Triple &)` is defined identically in `src/test/test_analytic.cpp:88`
   and `src/test/test_bounce.cpp:143`.
 Do:
@@ -383,7 +383,7 @@ Why:
   normal-orientation line.
 Do:
 - `docs/tasks/M3/T3.17-triangle-path.md`: apply block 1 under "**`docs/tasks/M3/T3.17-triangle-path.md`**" in the section
-  "Edits for later cards" of `docs/handoff/drafts/M3-fixups/T3.21-contract-touchups.md`, verbatim. Its "old" text is one
+  "Edits for later cards" of `docs/tasks/drafts/M3-fixups/T3.21-contract-touchups.md`, verbatim. Its "old" text is one
   line, leading spaces included. Find it by its text, not its line number, and replace that line with the block's "new"
   line. Change nothing else in the card.
 - Create `docs/tasks/M3/AMENDMENTS-fixups.md`, the record M3-PROPAGATE's Outcome asks for. Write one entry per edit:
@@ -901,12 +901,12 @@ allowedPaths: `src/test/test_triangle_diagnostics.cpp`, `tests/core/test_triangl
 Depends on: M3-FIX-T3.17c.
 
 ## XCHK-M7: report-only cross-check of the five revised M7 cards
-Why: `docs/handoff/queue.md` §8 cross-checks the revised M7-M9 drafts before Opus approves them and commits them to
+Why: `docs/tasks/drafts/README.md` ("M7-M9") cross-checks the revised M7-M9 drafts before Opus approves them and commits them to
 `docs/tasks/M7/`. REVISE-M7-a..d revised T7.1-T7.5 from the checked findings, and their verifies check only the clean
 `apply` fixes: "The cross-check item and Opus's approval read the rest."
-Do: read the five drafts in order, `docs/handoff/drafts/M7-M9/T7.1-panels-and-overrides.md`, `T7.2-presets.md`,
+Do: read the five drafts in order, `docs/tasks/drafts/M7-M9/T7.1-panels-and-overrides.md`, `T7.2-presets.md`,
 `T7.3-lane-stagger.md`, `T7.4-exp-animation.md` and `T7.5-artist-guide.md`, and check them as a set.
-- **Rulings applied.** Each ruling of `docs/handoff/findings/M7-M9-rulings.md` that concerns an M7 card ("How to apply
+- **Rulings applied.** Each ruling of `docs/reviews/M7-M9-rulings.md` that concerns an M7 card ("How to apply
   them, per card", the cross-cutting X1, X2, C1-C4 and J1, and the M7a and M7b sections) is applied in the card it
   names. Each object of `M7-M9-panel-check-M7a.json` and `M7-M9-panel-check-M7b.json` whose `ruling` is `apply` or
   `change` is in its draft (for `change`, the object's `change` text), or a later ruling replaces it.
@@ -940,133 +940,133 @@ Do: read the five drafts in order, `docs/handoff/drafts/M7-M9/T7.1-panels-and-ov
   - T7.5:1675: the tool's error message tells whoever runs it to run `make oracle`, which agents never run
     (Micah's rule), and an agent may follow the message.
 
-Write `docs/handoff/findings/M7-xchk.json`: a list with one object per real issue, with exactly the keys `card` (the
+Write `docs/reviews/M7-xchk.json`: a list with one object per real issue, with exactly the keys `card` (the
 draft's file name), `line` (its line number in the draft), `issue`, `evidence` (file:line, or a command and its
 output) and `fix`. `fix` is `{"old": ..., "new": ...}`, where `old` is text that occurs exactly once in that draft, or
 `null` when the choice is Opus's (say why in `issue`). An empty list is a valid result. Change no draft.
 Outcome: the pinned verify prints `XCHK-OK <n>`. It checks that the JSON is a list, that every object has exactly the
 five keys, names one of the five drafts and a line inside it, and that every non-null `fix.old` occurs exactly once in
 that draft.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;D='docs/handoff/drafts/M7-M9/';C=['T7.1-panels-and-overrides.md','T7.2-presets.md','T7.3-lane-stagger.md','T7.4-exp-animation.md','T7.5-artist-guide.md'];T={c:open(D+c).read() for c in C};d=json.load(open('docs/handoff/findings/M7-xchk.json'));assert isinstance(d,list),'not a list';K={'card','line','issue','evidence','fix'};bad=[o for o in d if not isinstance(o,dict) or set(o)!=K or o['card'] not in T or type(o['line']) is not int or not 1<=o['line']<=len(T[o['card']].splitlines()) or not (o['fix'] is None or (isinstance(o['fix'],dict) and set(o['fix'])=={'old','new'} and T[o['card']].count(o['fix']['old'])==1))];assert not bad,bad;print('XCHK-OK',len(d))"`
-allowedPaths: `docs/handoff/findings/M7-xchk.json`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;D='docs/tasks/drafts/M7-M9/';C=['T7.1-panels-and-overrides.md','T7.2-presets.md','T7.3-lane-stagger.md','T7.4-exp-animation.md','T7.5-artist-guide.md'];T={c:open(D+c).read() for c in C};d=json.load(open('docs/reviews/M7-xchk.json'));assert isinstance(d,list),'not a list';K={'card','line','issue','evidence','fix'};bad=[o for o in d if not isinstance(o,dict) or set(o)!=K or o['card'] not in T or type(o['line']) is not int or not 1<=o['line']<=len(T[o['card']].splitlines()) or not (o['fix'] is None or (isinstance(o['fix'],dict) and set(o['fix'])=={'old','new'} and T[o['card']].count(o['fix']['old'])==1))];assert not bad,bad;print('XCHK-OK',len(d))"`
+allowedPaths: `docs/reviews/M7-xchk.json`
 Depends on: REVISE-M7-c, REVISE-M7-d.
 
 ## DRAFT-M6b-B1: draft card B1, kernel globals and the build
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B1-kernel-globals.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B1", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B1-kernel-globals.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B1", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B1-kernel-globals.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B1-kernel-globals.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B1-kernel-globals.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B1-kernel-globals.md`
 
 ## DRAFT-M6b-B2: draft card B2, the shader manager in PainterlyScene::device_update
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B2-shader-manager.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B2", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B2-shader-manager.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B2", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B2-shader-manager.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B2-shader-manager.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B2-shader-manager.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B2-shader-manager.md`
 
 ## DRAFT-M6b-B3: draft card B3, ShaderData from painterly hits, and the mesh's UVs
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B3-shader-data.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B3", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B3-shader-data.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B3", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B3-shader-data.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B3-shader-data.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B3-shader-data.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B3-shader-data.md`
 
 ## DRAFT-M6b-B4: draft card B4, the SVM in painterly_trace_pixel
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B4-svm-trace-pixel.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B4", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B4-svm-trace-pixel.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B4", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B4-svm-trace-pixel.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B4-svm-trace-pixel.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B4-svm-trace-pixel.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B4-svm-trace-pixel.md`
 
 ## DRAFT-M6b-B5: draft card B5, the world shader on misses
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B5-world-shader.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B5", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B5-world-shader.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B5", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B5-world-shader.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B5-world-shader.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B5-world-shader.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B5-world-shader.md`
 
 ## DRAFT-M6b-B6: draft card B6, the _painterly shader-graph API
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B6-shader-graph-api.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B6", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B6-shader-graph-api.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B6", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B6-shader-graph-api.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B6-shader-graph-api.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B6-shader-graph-api.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B6-shader-graph-api.md`
 
 ## DRAFT-M6b-B7: draft card B7, sync/shader/flatten.py
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B7-flatten.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B7", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B7-flatten.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B7", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B7-flatten.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B7-flatten.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B7-flatten.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B7-flatten.md`
 
 ## DRAFT-M6b-B8: draft card B8, sync/shader/node_table.py and export.py
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B8-node-table-export.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B8", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B8-node-table-export.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B8", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B8-node-table-export.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B8-node-table-export.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B8-node-table-export.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B8-node-table-export.md`
 
 ## DRAFT-M6b-B9: draft card B9, the golden-test harness and its pre-registered rule
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B9-golden-harness.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B9", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B9-golden-harness.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B9", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B9-golden-harness.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B9-golden-harness.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B9-golden-harness.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B9-golden-harness.md`
 
 ## DRAFT-M6b-B10: draft card B10, image export and experiment X-colour
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B10-image-export-x-colour.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B10", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B10-image-export-x-colour.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B10", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B10-image-export-x-colour.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B10-image-export-x-colour.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B10-image-export-x-colour.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B10-image-export-x-colour.md`
 
 ## DRAFT-M6b-B11: draft card B11, node-material parity on the reference scene
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/B11-node-material-parity.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "B11", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/B11-node-material-parity.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "B11", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/B11-node-material-parity.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/B11-node-material-parity.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/B11-node-material-parity.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/B11-node-material-parity.md`
 
 ## DRAFT-M6b-N1: draft card N1, node batch 1: Value, RGB, Math, Vector Math (the template)
 Why: the M6b brief (Opus, 2026-10-25) fixes M6b's cards; the queue runs nothing without a card.
 Do:
-- Draft `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md` from `docs/handoff/drafts/M6b/BRIEF.md` section 2, "Node batches", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
-- Use `docs/handoff/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
+- Draft `docs/tasks/drafts/M6b/N1-batch-01-value-rgb-math.md` from `docs/tasks/drafts/M6b/BRIEF.md` section 2, "Node batches", following the brief's section 4 "How the cards are drafted" and its section 1 decisions.
+- Use `docs/tasks/drafts/M6b/FACTS.md` for the current code, and read every file you cite before you cite it.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/N1-batch-01-value-rgb-math.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/N1-batch-01-value-rgb-math.md`
 
 ## DRAFT-M6b-N5: draft the cards of node batches 5, 6, 10, 11 and 12 from batch 1's template
 Why: decision D4 keeps these five core batches in v1, and FOLLOWUPS (2026-10-22) drafts them in one task from batch 1's card.
 Do:
-- Draft `docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md`, `N6-batch-06-texcoord-mapping.md`, `N10-batch-10-image-texture.md`, `N11-batch-11-bsdfs.md` and `N12-batch-12-mix-add-background.md` from the brief's "Node batches" text, in the structure of `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`, following the brief's section 4.
+- Draft `docs/tasks/drafts/M6b/N5-batch-05-ramp-curves.md`, `N6-batch-06-texcoord-mapping.md`, `N10-batch-10-image-texture.md`, `N11-batch-11-bsdfs.md` and `N12-batch-12-mix-add-background.md` from the brief's "Node batches" text, in the structure of `docs/tasks/drafts/M6b/N1-batch-01-value-rgb-math.md`, following the brief's section 4.
 - Each card names its host classes to extract (or says none is missing), its node-table rows and its golden tests.
 Outcome: the pinned verify prints `DRAFT-OK`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md', 'docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md', 'docs/handoff/drafts/M6b/N10-batch-10-image-texture.md', 'docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md', 'docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
-allowedPaths: `docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md`, `docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md`, `docs/handoff/drafts/M6b/N10-batch-10-image-texture.md`, `docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md`, `docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import re,sys;F=['docs/tasks/drafts/M6b/N5-batch-05-ramp-curves.md', 'docs/tasks/drafts/M6b/N6-batch-06-texcoord-mapping.md', 'docs/tasks/drafts/M6b/N10-batch-10-image-texture.md', 'docs/tasks/drafts/M6b/N11-batch-11-bsdfs.md', 'docs/tasks/drafts/M6b/N12-batch-12-mix-add-background.md'];H=['## Goal', '## Read first', '## Create', '## Modify', '## Do not touch', '## Interface', '## Steps', '## Acceptance', '## Commit', '## Open for Opus'];chk=lambda t,i:[h for h in H if not re.search('^'+re.escape(h)+r'[ \t]*(\n|\Z)',t,re.M)]+([] if t.startswith('# '+i+' ') and 'BRIEF.md' in t else ['first line or BRIEF.md']);bad=[(f,c) for f in F for c in [chk(open(f,encoding='utf-8').read(),f.rsplit('/',1)[1].split('-')[0])] if c];print('DRAFT-OK' if not bad else 'DRAFT-BAD',bad);sys.exit(1 if bad else 0)"`
+allowedPaths: `docs/tasks/drafts/M6b/N5-batch-05-ramp-curves.md`, `docs/tasks/drafts/M6b/N6-batch-06-texcoord-mapping.md`, `docs/tasks/drafts/M6b/N10-batch-10-image-texture.md`, `docs/tasks/drafts/M6b/N11-batch-11-bsdfs.md`, `docs/tasks/drafts/M6b/N12-batch-12-mix-add-background.md`
 Depends on: DRAFT-M6b-N1.
 
 ## REVIEW-M6b-a: report-only review of the 11 node-material infrastructure cards
@@ -1083,7 +1083,7 @@ expected literals from scratch prototypes that are not in the repository, so eac
 reproduces it.
 Do: review each of `B1-kernel-globals.md`, `B2-shader-manager.md`, `B3-shader-data.md`, `B4-svm-trace-pixel.md`,
 `B5-world-shader.md`, `B6-shader-graph-api.md`, `B7-flatten.md`, `B8-node-table-export.md`, `B9-golden-harness.md`,
-`B10-image-export-x-colour.md`, `B11-node-material-parity.md` (all in `docs/handoff/drafts/M6b/`) on two lenses, reading
+`B10-image-export-x-colour.md`, `B11-node-material-parity.md` (all in `docs/tasks/drafts/M6b/`) on two lenses, reading
 every file a finding cites at HEAD.
 - **Executability.** Every file, target, binding, socket and test the card uses must be created by it or by an
   earlier card (B1-B11 in order; the node batches after B9). Every acceptance step must be runnable and
@@ -1092,13 +1092,13 @@ every file a finding cites at HEAD.
 - **Design.** The card must serve M6b's goal (Blender node materials render in Painterly and pass the golden tests
   against Cycles) and respect SPEC, the brief's section 1 decisions, the vendored-code rule (`third_party/` only via
   `tools/vendor_sync.py`), and Cycles' layout and naming (CLAUDE.md rule 3).
-Write `docs/handoff/findings/M6b-review-a.json`: a JSON object whose keys are `review <card> <lens>` (card as in the
+Write `docs/reviews/M6b-review-a.json`: a JSON object whose keys are `review <card> <lens>` (card as in the
 list:
 B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11; lens `executability` or `design`), each a list of
 `{severity, issue, evidence, fix}` where evidence cites file:line or a command and its output, and fix is the
 edit to the draft as exact old and new text where you can give one, else null. An empty list is valid. Change no card.
-Outcome: this command prints `REVIEW-OK 22`: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;d=json.load(open('docs/handoff/findings/M6b-review-a.json'));C=['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11'];K={'review '+c+' '+l for c in C for l in ('executability','design')};assert set(d)==K,sorted(set(d)^K);assert all(isinstance(v,list) and all(isinstance(f,dict) and {'severity','issue','evidence','fix'}<=set(f) for f in v) for v in d.values());print('REVIEW-OK',len(d))"`. `git status --porcelain` lists only that file.
-allowedPaths: `docs/handoff/findings/M6b-review-a.json`
+Outcome: this command prints `REVIEW-OK 22`: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;d=json.load(open('docs/reviews/M6b-review-a.json'));C=['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11'];K={'review '+c+' '+l for c in C for l in ('executability','design')};assert set(d)==K,sorted(set(d)^K);assert all(isinstance(v,list) and all(isinstance(f,dict) and {'severity','issue','evidence','fix'}<=set(f) for f in v) for v in d.values());print('REVIEW-OK',len(d))"`. `git status --porcelain` lists only that file.
+allowedPaths: `docs/reviews/M6b-review-a.json`
 Depends on: DRAFT-M6b-B3.
 
 ## REVIEW-M6b-b: report-only review of the six core node-batch cards
@@ -1119,7 +1119,7 @@ BackgroundNode's OSL compile; MixClosureNode's is `:4032`). Re-derive every cite
 and give each fix. Every card's queue text (build/q, PYTHONPATH, host-only markers) belongs in BACKLOG.
 Do: review each of `N1-batch-01-value-rgb-math.md`, `N5-batch-05-ramp-curves.md`, `N6-batch-06-texcoord-mapping.md`,
 `N10-batch-10-image-texture.md`, `N11-batch-11-bsdfs.md`, `N12-batch-12-mix-add-background.md` (all in
-`docs/handoff/drafts/M6b/`) on two lenses, reading every file a finding cites at HEAD.
+`docs/tasks/drafts/M6b/`) on two lenses, reading every file a finding cites at HEAD.
 - **Executability.** Every file, target, binding, socket and test the card uses must be created by it or by an
   earlier card (B1-B11 in order; the node batches after B9). Every acceptance step must be runnable and
   deterministic, with no hand-picked tolerance, and every expected value must be derived from SPEC, from upstream
@@ -1127,13 +1127,13 @@ Do: review each of `N1-batch-01-value-rgb-math.md`, `N5-batch-05-ramp-curves.md`
 - **Design.** The card must serve M6b's goal (Blender node materials render in Painterly and pass the golden tests
   against Cycles) and respect SPEC, the brief's section 1 decisions, the vendored-code rule (`third_party/` only via
   `tools/vendor_sync.py`), and Cycles' layout and naming (CLAUDE.md rule 3).
-Write `docs/handoff/findings/M6b-review-b.json`: a JSON object whose keys are `review <card> <lens>` (card as in the
+Write `docs/reviews/M6b-review-b.json`: a JSON object whose keys are `review <card> <lens>` (card as in the
 list:
 N1, N5, N6, N10, N11, N12; lens `executability` or `design`), each a list of
 `{severity, issue, evidence, fix}` where evidence cites file:line or a command and its output, and fix is the
 edit to the draft as exact old and new text where you can give one, else null. An empty list is valid. Change no card.
-Outcome: this command prints `REVIEW-OK 12`: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;d=json.load(open('docs/handoff/findings/M6b-review-b.json'));C=['N1', 'N5', 'N6', 'N10', 'N11', 'N12'];K={'review '+c+' '+l for c in C for l in ('executability','design')};assert set(d)==K,sorted(set(d)^K);assert all(isinstance(v,list) and all(isinstance(f,dict) and {'severity','issue','evidence','fix'}<=set(f) for f in v) for v in d.values());print('REVIEW-OK',len(d))"`. `git status --porcelain` lists only that file.
-allowedPaths: `docs/handoff/findings/M6b-review-b.json`
+Outcome: this command prints `REVIEW-OK 12`: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;d=json.load(open('docs/reviews/M6b-review-b.json'));C=['N1', 'N5', 'N6', 'N10', 'N11', 'N12'];K={'review '+c+' '+l for c in C for l in ('executability','design')};assert set(d)==K,sorted(set(d)^K);assert all(isinstance(v,list) and all(isinstance(f,dict) and {'severity','issue','evidence','fix'}<=set(f) for f in v) for v in d.values());print('REVIEW-OK',len(d))"`. `git status --porcelain` lists only that file.
+allowedPaths: `docs/reviews/M6b-review-b.json`
 Depends on: DRAFT-M6b-N5.
 
 ## PANEL-M6b-a1: check the review findings on the engine cards B1-B6 (report only)
@@ -1141,23 +1141,23 @@ Why: a review finding is a claim to test, not evidence. The revision item (REVIS
 this panel gives for real defects, and Opus rules at approval on what it does not confirm. This half checks the
 findings on B1-B6 and PANEL-M6b-a2 those on B7-B11, so the two run in parallel.
 Do:
-- Check, each on its own, every finding in `docs/handoff/findings/M6b-review-a.json` whose key names one of B1-B6 (its second word). Open every file it cites, at HEAD, and read the cited lines; never take its quotes or line numbers as read. Re-derive the claim from the drafts, BRIEF.md, FACTS.md, `docs/spec.md`, `docs/plan.md`, `docs/architecture.md`, the committed code and, for Cycles' behaviour, the read-only upstream checkout `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/vendor/blender-v5.2.2/intern/cycles/` (search only there outside your clone).
-- Write `docs/handoff/findings/M6b-panel-a1.json`: a JSON list with one object per finding, in the source's key order,
+- Check, each on its own, every finding in `docs/reviews/M6b-review-a.json` whose key names one of B1-B6 (its second word). Open every file it cites, at HEAD, and read the cited lines; never take its quotes or line numbers as read. Re-derive the claim from the drafts, BRIEF.md, FACTS.md, `docs/spec.md`, `docs/plan.md`, `docs/architecture.md`, the committed code and, for Cycles' behaviour, the read-only upstream checkout `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/vendor/blender-v5.2.2/intern/cycles/` (search only there outside your clone).
+- Write `docs/reviews/M6b-panel-a1.json`: a JSON list with one object per finding, in the source's key order,
   then index. Fields:
   - `source` (`M6b-review-a.json`), `key`, `index` (0-based in that key's list);
   - `verdict`: `confirmed` (real as stated, and its fix removes it), `partly` (real, but the issue or the fix is wrong
   as `note` states), `disputed` (not a defect) or `unknown` (the tree cannot decide it);
   - `evidence`: the spans you read and every command you ran, with its output quoted;
   - `duplicate_of`: `{source, key, index}` of an earlier object stating the same defect, else null;
-  - `fix`: a list of edits `{"file": "docs/handoff/drafts/M6b/<draft>.md", "old": "<exact text>", "new":
+  - `fix`: a list of edits `{"file": "docs/tasks/drafts/M6b/<draft>.md", "old": "<exact text>", "new":
   "<replacement>"}`, where `old` is copied from that draft at HEAD and occurs in it exactly once (widen it until it
-  does), and an edit may touch any draft in `docs/handoff/drafts/M6b/` that exists at HEAD, so one finding can fix every
+  does), and an edit may touch any draft in `docs/tasks/drafts/M6b/` that exists at HEAD, so one finding can fix every
   card it involves. Required for `confirmed`; for `partly`, your corrected edits, or null if you cannot give them; null
   for `disputed` and `unknown`. Do not apply them;
   - `note`: one or two sentences. For `disputed` it says why; for `unknown` it names what is missing.
 - Change no other file.
-Outcome: this command prints `PANEL-OK`, the number of objects and the number of edits: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json,os;d='docs/handoff/findings/';D='docs/handoff/drafts/M6b/';c={'B1', 'B2', 'B3', 'B4', 'B5', 'B6'};w={('M6b-review-a.json',k,i) for k,v in json.load(open(d+'M6b-review-a.json')).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M6b-panel-a1.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and 'duplicate_of' in o for o in p),'fields';assert all((o['fix'] is None and o['verdict']!='confirmed') or (isinstance(o['fix'],list) and o['fix'] and o['verdict'] in ('confirmed','partly')) for o in p),'fix vs verdict';E=[e for o in p for e in (o['fix'] or [])];b=[str(e)[:90] for e in E if not (isinstance(e,dict) and set(e)=={'file','old','new'} and str(e['file']).startswith(D) and os.path.isfile(e['file']) and e['old'] and e['old']!=e['new'] and open(e['file']).read().count(e['old'])==1)];assert not b,b;print('PANEL-OK',len(p),len(E))"`. `git status --porcelain` lists only that file.
-allowedPaths: `docs/handoff/findings/M6b-panel-a1.json`
+Outcome: this command prints `PANEL-OK`, the number of objects and the number of edits: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json,os;d='docs/reviews/';D='docs/tasks/drafts/M6b/';c={'B1', 'B2', 'B3', 'B4', 'B5', 'B6'};w={('M6b-review-a.json',k,i) for k,v in json.load(open(d+'M6b-review-a.json')).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M6b-panel-a1.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and 'duplicate_of' in o for o in p),'fields';assert all((o['fix'] is None and o['verdict']!='confirmed') or (isinstance(o['fix'],list) and o['fix'] and o['verdict'] in ('confirmed','partly')) for o in p),'fix vs verdict';E=[e for o in p for e in (o['fix'] or [])];b=[str(e)[:90] for e in E if not (isinstance(e,dict) and set(e)=={'file','old','new'} and str(e['file']).startswith(D) and os.path.isfile(e['file']) and e['old'] and e['old']!=e['new'] and open(e['file']).read().count(e['old'])==1)];assert not b,b;print('PANEL-OK',len(p),len(E))"`. `git status --porcelain` lists only that file.
+allowedPaths: `docs/reviews/M6b-panel-a1.json`
 Depends on: REVIEW-M6b-a.
 
 ## PANEL-M6b-a2: check the review findings on the sync, harness and parity cards B7-B11 (report only)
@@ -1165,46 +1165,46 @@ Why: a review finding is a claim to test, not evidence. The revision item (REVIS
 this panel gives for real defects, and Opus rules at approval on what it does not confirm. This half checks the
 findings on B7-B11 and PANEL-M6b-a1 those on B1-B6, so the two run in parallel.
 Do:
-- Check, each on its own, every finding in `docs/handoff/findings/M6b-review-a.json` whose key names one of B7-B11 (its second word). Open every file it cites, at HEAD, and read the cited lines; never take its quotes or line numbers as read. Re-derive the claim from the drafts, BRIEF.md, FACTS.md, `docs/spec.md`, `docs/plan.md`, `docs/architecture.md`, the committed code and, for Cycles' behaviour, the read-only upstream checkout `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/vendor/blender-v5.2.2/intern/cycles/` (search only there outside your clone).
-- Write `docs/handoff/findings/M6b-panel-a2.json`: a JSON list with one object per finding, in the source's key order,
+- Check, each on its own, every finding in `docs/reviews/M6b-review-a.json` whose key names one of B7-B11 (its second word). Open every file it cites, at HEAD, and read the cited lines; never take its quotes or line numbers as read. Re-derive the claim from the drafts, BRIEF.md, FACTS.md, `docs/spec.md`, `docs/plan.md`, `docs/architecture.md`, the committed code and, for Cycles' behaviour, the read-only upstream checkout `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/vendor/blender-v5.2.2/intern/cycles/` (search only there outside your clone).
+- Write `docs/reviews/M6b-panel-a2.json`: a JSON list with one object per finding, in the source's key order,
   then index. Fields:
   - `source` (`M6b-review-a.json`), `key`, `index` (0-based in that key's list);
   - `verdict`: `confirmed` (real as stated, and its fix removes it), `partly` (real, but the issue or the fix is wrong
   as `note` states), `disputed` (not a defect) or `unknown` (the tree cannot decide it);
   - `evidence`: the spans you read and every command you ran, with its output quoted;
   - `duplicate_of`: `{source, key, index}` of an earlier object stating the same defect, else null;
-  - `fix`: a list of edits `{"file": "docs/handoff/drafts/M6b/<draft>.md", "old": "<exact text>", "new":
+  - `fix`: a list of edits `{"file": "docs/tasks/drafts/M6b/<draft>.md", "old": "<exact text>", "new":
   "<replacement>"}`, where `old` is copied from that draft at HEAD and occurs in it exactly once (widen it until it
-  does), and an edit may touch any draft in `docs/handoff/drafts/M6b/` that exists at HEAD, so one finding can fix every
+  does), and an edit may touch any draft in `docs/tasks/drafts/M6b/` that exists at HEAD, so one finding can fix every
   card it involves. Required for `confirmed`; for `partly`, your corrected edits, or null if you cannot give them; null
   for `disputed` and `unknown`. Do not apply them;
   - `note`: one or two sentences. For `disputed` it says why; for `unknown` it names what is missing.
 - Change no other file.
-Outcome: this command prints `PANEL-OK`, the number of objects and the number of edits: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json,os;d='docs/handoff/findings/';D='docs/handoff/drafts/M6b/';c={'B7', 'B8', 'B9', 'B10', 'B11'};w={('M6b-review-a.json',k,i) for k,v in json.load(open(d+'M6b-review-a.json')).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M6b-panel-a2.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and 'duplicate_of' in o for o in p),'fields';assert all((o['fix'] is None and o['verdict']!='confirmed') or (isinstance(o['fix'],list) and o['fix'] and o['verdict'] in ('confirmed','partly')) for o in p),'fix vs verdict';E=[e for o in p for e in (o['fix'] or [])];b=[str(e)[:90] for e in E if not (isinstance(e,dict) and set(e)=={'file','old','new'} and str(e['file']).startswith(D) and os.path.isfile(e['file']) and e['old'] and e['old']!=e['new'] and open(e['file']).read().count(e['old'])==1)];assert not b,b;print('PANEL-OK',len(p),len(E))"`. `git status --porcelain` lists only that file.
-allowedPaths: `docs/handoff/findings/M6b-panel-a2.json`
+Outcome: this command prints `PANEL-OK`, the number of objects and the number of edits: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json,os;d='docs/reviews/';D='docs/tasks/drafts/M6b/';c={'B7', 'B8', 'B9', 'B10', 'B11'};w={('M6b-review-a.json',k,i) for k,v in json.load(open(d+'M6b-review-a.json')).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M6b-panel-a2.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and 'duplicate_of' in o for o in p),'fields';assert all((o['fix'] is None and o['verdict']!='confirmed') or (isinstance(o['fix'],list) and o['fix'] and o['verdict'] in ('confirmed','partly')) for o in p),'fix vs verdict';E=[e for o in p for e in (o['fix'] or [])];b=[str(e)[:90] for e in E if not (isinstance(e,dict) and set(e)=={'file','old','new'} and str(e['file']).startswith(D) and os.path.isfile(e['file']) and e['old'] and e['old']!=e['new'] and open(e['file']).read().count(e['old'])==1)];assert not b,b;print('PANEL-OK',len(p),len(E))"`. `git status --porcelain` lists only that file.
+allowedPaths: `docs/reviews/M6b-panel-a2.json`
 Depends on: REVIEW-M6b-a.
 
 ## PANEL-M6b-b: check the review findings on the six core node-batch cards (report only)
 Why: a review finding is a claim to test, not evidence. The revision item (REVISE-M6b) applies the fixes
 this panel gives for real defects, and Opus rules at approval on what it does not confirm.
 Do:
-- Check, each on its own, every finding in `docs/handoff/findings/M6b-review-b.json`. Open every file it cites, at HEAD, and read the cited lines; never take its quotes or line numbers as read. Re-derive the claim from the drafts, BRIEF.md, FACTS.md, `docs/spec.md`, `docs/plan.md`, `docs/architecture.md`, the committed code and, for Cycles' behaviour, the read-only upstream checkout `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/vendor/blender-v5.2.2/intern/cycles/` (search only there outside your clone).
-- Write `docs/handoff/findings/M6b-panel-b.json`: a JSON list with one object per finding, in the source's key order,
+- Check, each on its own, every finding in `docs/reviews/M6b-review-b.json`. Open every file it cites, at HEAD, and read the cited lines; never take its quotes or line numbers as read. Re-derive the claim from the drafts, BRIEF.md, FACTS.md, `docs/spec.md`, `docs/plan.md`, `docs/architecture.md`, the committed code and, for Cycles' behaviour, the read-only upstream checkout `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/vendor/blender-v5.2.2/intern/cycles/` (search only there outside your clone).
+- Write `docs/reviews/M6b-panel-b.json`: a JSON list with one object per finding, in the source's key order,
   then index. Fields:
   - `source` (`M6b-review-b.json`), `key`, `index` (0-based in that key's list);
   - `verdict`: `confirmed` (real as stated, and its fix removes it), `partly` (real, but the issue or the fix is wrong
   as `note` states), `disputed` (not a defect) or `unknown` (the tree cannot decide it);
   - `evidence`: the spans you read and every command you ran, with its output quoted;
   - `duplicate_of`: `{source, key, index}` of an earlier object stating the same defect, else null;
-  - `fix`: a list of edits `{"file": "docs/handoff/drafts/M6b/<draft>.md", "old": "<exact text>", "new":
+  - `fix`: a list of edits `{"file": "docs/tasks/drafts/M6b/<draft>.md", "old": "<exact text>", "new":
   "<replacement>"}`, where `old` is copied from that draft at HEAD and occurs in it exactly once (widen it until it
-  does), and an edit may touch any draft in `docs/handoff/drafts/M6b/` that exists at HEAD, so one finding can fix every
+  does), and an edit may touch any draft in `docs/tasks/drafts/M6b/` that exists at HEAD, so one finding can fix every
   card it involves. Required for `confirmed`; for `partly`, your corrected edits, or null if you cannot give them; null
   for `disputed` and `unknown`. Do not apply them;
   - `note`: one or two sentences. For `disputed` it says why; for `unknown` it names what is missing.
 - Change no other file.
-Outcome: this command prints `PANEL-OK`, the number of objects and the number of edits: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json,os;d='docs/handoff/findings/';D='docs/handoff/drafts/M6b/';c={'N10', 'N5', 'N1', 'N11', 'N12', 'N6'};w={('M6b-review-b.json',k,i) for k,v in json.load(open(d+'M6b-review-b.json')).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M6b-panel-b.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and 'duplicate_of' in o for o in p),'fields';assert all((o['fix'] is None and o['verdict']!='confirmed') or (isinstance(o['fix'],list) and o['fix'] and o['verdict'] in ('confirmed','partly')) for o in p),'fix vs verdict';E=[e for o in p for e in (o['fix'] or [])];b=[str(e)[:90] for e in E if not (isinstance(e,dict) and set(e)=={'file','old','new'} and str(e['file']).startswith(D) and os.path.isfile(e['file']) and e['old'] and e['old']!=e['new'] and open(e['file']).read().count(e['old'])==1)];assert not b,b;print('PANEL-OK',len(p),len(E))"`. `git status --porcelain` lists only that file.
-allowedPaths: `docs/handoff/findings/M6b-panel-b.json`
+Outcome: this command prints `PANEL-OK`, the number of objects and the number of edits: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json,os;d='docs/reviews/';D='docs/tasks/drafts/M6b/';c={'N10', 'N5', 'N1', 'N11', 'N12', 'N6'};w={('M6b-review-b.json',k,i) for k,v in json.load(open(d+'M6b-review-b.json')).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M6b-panel-b.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and 'duplicate_of' in o for o in p),'fields';assert all((o['fix'] is None and o['verdict']!='confirmed') or (isinstance(o['fix'],list) and o['fix'] and o['verdict'] in ('confirmed','partly')) for o in p),'fix vs verdict';E=[e for o in p for e in (o['fix'] or [])];b=[str(e)[:90] for e in E if not (isinstance(e,dict) and set(e)=={'file','old','new'} and str(e['file']).startswith(D) and os.path.isfile(e['file']) and e['old'] and e['old']!=e['new'] and open(e['file']).read().count(e['old'])==1)];assert not b,b;print('PANEL-OK',len(p),len(E))"`. `git status --porcelain` lists only that file.
+allowedPaths: `docs/reviews/M6b-panel-b.json`
 Depends on: REVIEW-M6b-b.
 
 ## REVISE-M6b: apply the checked review findings to the 17 required node-material cards
@@ -1213,34 +1213,34 @@ Why: Micah kept the node-material card review in v1.0 (decision D8's exception, 
 B1-B11 and the six core node-batch cards, so Opus approves revised cards. Opus rules at approval on what the panels did
 not confirm. One task since 2026-10-30 (it was three, one per card group): the edits are exact text replacements.
 Do:
-- Read `docs/handoff/findings/M6b-panel-a1.json`, `M6b-panel-a2.json` and `M6b-panel-b.json` (one directory). An edit is
+- Read `docs/reviews/M6b-panel-a1.json`, `M6b-panel-a2.json` and `M6b-panel-b.json` (one directory). An edit is
   eligible when its object's `verdict` is `confirmed` or `partly`, its `duplicate_of` is null, its `fix` is not null,
   and the edit's `file` is one of this item's drafts: `B1-kernel-globals.md`, `B2-shader-manager.md`,
   `B3-shader-data.md`, `B4-svm-trace-pixel.md`, `B5-world-shader.md`, `B6-shader-graph-api.md`, `B7-flatten.md`,
   `B8-node-table-export.md`, `B9-golden-harness.md`, `B10-image-export-x-colour.md`, `B11-node-material-parity.md`,
   `N1-batch-01-value-rgb-math.md`, `N5-batch-05-ramp-curves.md`, `N6-batch-06-texcoord-mapping.md`,
   `N10-batch-10-image-texture.md`, `N11-batch-11-bsdfs.md`, `N12-batch-12-mix-add-background.md` (all in
-  `docs/handoff/drafts/M6b/`).
+  `docs/tasks/drafts/M6b/`).
 - Apply the eligible edits in order (panel-a1, panel-a2, then panel-b; within a panel its list order, then each `fix`
   list's order), each by replacing its `old` text with its `new` text. Where an earlier edit already changed an edit's
   `old` text, edit the draft so both defects are removed.
 - Change nothing else in the drafts, and keep their structure and style.
-- Write `docs/handoff/findings/M6b-revise.json`: a JSON list with one object per eligible edit: `panel` (the panel's
+- Write `docs/reviews/M6b-revise.json`: a JSON list with one object per eligible edit: `panel` (the panel's
   file name), `key`, `index`, `entry` (the edit's 0-based position in its `fix` list), `file`, `applied` and `note`.
   `applied` is `verbatim` when the finished draft holds the edit's `new` text and no longer holds its `old` text (unless
   `new` contains `old`), else `adapted`; `note` says, for `adapted`, what you changed instead and why, else it is empty.
 - In your answer, list every panel object about one of this item's cards whose verdict is `disputed` or `unknown`, or
   `partly` with a null `fix`, with its note, for Opus's ruling at approval.
-Outcome: this command prints `REVISE-OK`, the number of edits and how many were adapted: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';S=['docs/handoff/drafts/M6b/B1-kernel-globals.md', 'docs/handoff/drafts/M6b/B2-shader-manager.md', 'docs/handoff/drafts/M6b/B3-shader-data.md', 'docs/handoff/drafts/M6b/B4-svm-trace-pixel.md', 'docs/handoff/drafts/M6b/B5-world-shader.md', 'docs/handoff/drafts/M6b/B6-shader-graph-api.md', 'docs/handoff/drafts/M6b/B7-flatten.md', 'docs/handoff/drafts/M6b/B8-node-table-export.md', 'docs/handoff/drafts/M6b/B9-golden-harness.md', 'docs/handoff/drafts/M6b/B10-image-export-x-colour.md', 'docs/handoff/drafts/M6b/B11-node-material-parity.md', 'docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md', 'docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md', 'docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md', 'docs/handoff/drafts/M6b/N10-batch-10-image-texture.md', 'docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md', 'docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md'];n=lambda s:' '.join(s.split());W=[(s,o['key'],o['index'],j,e) for s in ('M6b-panel-a1.json','M6b-panel-a2.json','M6b-panel-b.json') for o in json.load(open(F+s)) if o['verdict'] in ('confirmed','partly') and o['duplicate_of'] is None and o['fix'] for j,e in enumerate(o['fix']) if e['file'] in S];L=json.load(open(F+'M6b-revise.json'));K=[(x['panel'],x['key'],x['index'],x['entry']) for x in L];assert len(K)==len(set(K)) and sorted(K)==sorted(w[:4] for w in W),sorted(set(K)^set(w[:4] for w in W));assert all(x['file'] in S and x['applied'] in ('verbatim','adapted') and (x['applied']=='verbatim' or x['note']) for x in L),'ledger fields';A={k:x['applied'] for k,x in zip(K,L)};T={f:open(f).read() for f in S};b=[w[:4] for w in W if A[w[:4]]=='verbatim' and (n(w[4]['new']) not in n(T[w[4]['file']]) or (w[4]['old'] not in w[4]['new'] and w[4]['old'] in T[w[4]['file']]))];assert not b,b;print('REVISE-OK',len(L),sum(a=='adapted' for a in A.values()))"`. `git status --porcelain` lists only this item's drafts and the ledger.
-allowedPaths: `docs/handoff/drafts/M6b/B1-kernel-globals.md`, `docs/handoff/drafts/M6b/B2-shader-manager.md`,
-`docs/handoff/drafts/M6b/B3-shader-data.md`, `docs/handoff/drafts/M6b/B4-svm-trace-pixel.md`,
-`docs/handoff/drafts/M6b/B5-world-shader.md`, `docs/handoff/drafts/M6b/B6-shader-graph-api.md`,
-`docs/handoff/drafts/M6b/B7-flatten.md`, `docs/handoff/drafts/M6b/B8-node-table-export.md`,
-`docs/handoff/drafts/M6b/B9-golden-harness.md`, `docs/handoff/drafts/M6b/B10-image-export-x-colour.md`,
-`docs/handoff/drafts/M6b/B11-node-material-parity.md`, `docs/handoff/drafts/M6b/N1-batch-01-value-rgb-math.md`,
-`docs/handoff/drafts/M6b/N5-batch-05-ramp-curves.md`, `docs/handoff/drafts/M6b/N6-batch-06-texcoord-mapping.md`,
-`docs/handoff/drafts/M6b/N10-batch-10-image-texture.md`, `docs/handoff/drafts/M6b/N11-batch-11-bsdfs.md`,
-`docs/handoff/drafts/M6b/N12-batch-12-mix-add-background.md`, `docs/handoff/findings/M6b-revise.json`
+Outcome: this command prints `REVISE-OK`, the number of edits and how many were adapted: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';S=['docs/tasks/drafts/M6b/B1-kernel-globals.md', 'docs/tasks/drafts/M6b/B2-shader-manager.md', 'docs/tasks/drafts/M6b/B3-shader-data.md', 'docs/tasks/drafts/M6b/B4-svm-trace-pixel.md', 'docs/tasks/drafts/M6b/B5-world-shader.md', 'docs/tasks/drafts/M6b/B6-shader-graph-api.md', 'docs/tasks/drafts/M6b/B7-flatten.md', 'docs/tasks/drafts/M6b/B8-node-table-export.md', 'docs/tasks/drafts/M6b/B9-golden-harness.md', 'docs/tasks/drafts/M6b/B10-image-export-x-colour.md', 'docs/tasks/drafts/M6b/B11-node-material-parity.md', 'docs/tasks/drafts/M6b/N1-batch-01-value-rgb-math.md', 'docs/tasks/drafts/M6b/N5-batch-05-ramp-curves.md', 'docs/tasks/drafts/M6b/N6-batch-06-texcoord-mapping.md', 'docs/tasks/drafts/M6b/N10-batch-10-image-texture.md', 'docs/tasks/drafts/M6b/N11-batch-11-bsdfs.md', 'docs/tasks/drafts/M6b/N12-batch-12-mix-add-background.md'];n=lambda s:' '.join(s.split());W=[(s,o['key'],o['index'],j,e) for s in ('M6b-panel-a1.json','M6b-panel-a2.json','M6b-panel-b.json') for o in json.load(open(F+s)) if o['verdict'] in ('confirmed','partly') and o['duplicate_of'] is None and o['fix'] for j,e in enumerate(o['fix']) if e['file'] in S];L=json.load(open(F+'M6b-revise.json'));K=[(x['panel'],x['key'],x['index'],x['entry']) for x in L];assert len(K)==len(set(K)) and sorted(K)==sorted(w[:4] for w in W),sorted(set(K)^set(w[:4] for w in W));assert all(x['file'] in S and x['applied'] in ('verbatim','adapted') and (x['applied']=='verbatim' or x['note']) for x in L),'ledger fields';A={k:x['applied'] for k,x in zip(K,L)};T={f:open(f).read() for f in S};b=[w[:4] for w in W if A[w[:4]]=='verbatim' and (n(w[4]['new']) not in n(T[w[4]['file']]) or (w[4]['old'] not in w[4]['new'] and w[4]['old'] in T[w[4]['file']]))];assert not b,b;print('REVISE-OK',len(L),sum(a=='adapted' for a in A.values()))"`. `git status --porcelain` lists only this item's drafts and the ledger.
+allowedPaths: `docs/tasks/drafts/M6b/B1-kernel-globals.md`, `docs/tasks/drafts/M6b/B2-shader-manager.md`,
+`docs/tasks/drafts/M6b/B3-shader-data.md`, `docs/tasks/drafts/M6b/B4-svm-trace-pixel.md`,
+`docs/tasks/drafts/M6b/B5-world-shader.md`, `docs/tasks/drafts/M6b/B6-shader-graph-api.md`,
+`docs/tasks/drafts/M6b/B7-flatten.md`, `docs/tasks/drafts/M6b/B8-node-table-export.md`,
+`docs/tasks/drafts/M6b/B9-golden-harness.md`, `docs/tasks/drafts/M6b/B10-image-export-x-colour.md`,
+`docs/tasks/drafts/M6b/B11-node-material-parity.md`, `docs/tasks/drafts/M6b/N1-batch-01-value-rgb-math.md`,
+`docs/tasks/drafts/M6b/N5-batch-05-ramp-curves.md`, `docs/tasks/drafts/M6b/N6-batch-06-texcoord-mapping.md`,
+`docs/tasks/drafts/M6b/N10-batch-10-image-texture.md`, `docs/tasks/drafts/M6b/N11-batch-11-bsdfs.md`,
+`docs/tasks/drafts/M6b/N12-batch-12-mix-add-background.md`, `docs/reviews/M6b-revise.json`
 Depends on: PANEL-M6b-a1, PANEL-M6b-a2, PANEL-M6b-b.
 
 ## M3-FIX-TQ3d: a session's wait never overflows the clock, and its rollback wakes waiters (landing-5 review)
@@ -1458,7 +1458,7 @@ Do:
   `report_blocked` with the node's outputs and do not weaken it.
 - TQ.5 F2, `ui.py:96-107`. The Film panel draws its group and `reference_scene` only. Add (a)
   `layout.operator(operators.PAINTERLY_OT_apply_display_settings.bl_idname)` after the properties (as the T7.1 draft
-  does, `docs/handoff/drafts/M7-M9/T7.1-panels-and-overrides.md:304-308`); (b) above it a warning row
+  does, `docs/tasks/drafts/M7-M9/T7.1-panels-and-overrides.md:304-308`); (b) above it a warning row
   (`row.alert = True`, a `label` that says why) while `output_mode == "display_referred"` and any setting the operator
   would change differs from its target; (c) `draw_header_preset(self, context)` calling
   `presets.PAINTERLY_PT_render_presets.draw_panel_header(self.layout)`, as Cycles does
@@ -1500,7 +1500,7 @@ Do:
   `session.py:122-130`. Give `PAINTERLY_PT_render_presets` a `reset_cb`, a static method of exactly two parameters
   `(context, filepath)` (`bl_operators/presets.py:36-50` calls it so, `:299` before the file runs; it prints and
   swallows any exception, so test the effect) that unsets every setting of `PRESET_VALUES` on `context.scene.painterly`
-  (the T7.2 draft plans it, `docs/handoff/drafts/M7-M9/T7.2-presets.md:64`, `:186-200`). Keep the preset file's two
+  (the T7.2 draft plans it, `docs/tasks/drafts/M7-M9/T7.2-presets.md:64`, `:186-200`). Keep the preset file's two
   `property_unset` lines: `test_properties.py:452-469` runs it with `exec`, without `reset_cb`. For the size choose one,
   name it: say in the preset's comment that the size and the view settings are the user's (the T7.2 draft leaves them
   so, `T7.2-presets.md:14-17`), or set 400x400 at 100 % (SPEC §9). Make the comment true. Tests, in the new file: set
@@ -2044,7 +2044,7 @@ Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check test-blender blender-it VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1"`
 
 ## M6a-T6.1: vendor Cycles kernel/types.h with a CPU KernelGlobals shim
-Card: `docs/handoff/drafts/M6a/T6.1-vendor-kernel-types.md`. Vendoring runs only through `tools/vendor_sync.py`, as
+Card: `docs/tasks/drafts/M6a/T6.1-vendor-kernel-types.md`. Vendoring runs only through `tools/vendor_sync.py`, as
 the card says.
 Depends on: M3-FIX-T3.28.
 Outcome: the card's Acceptance, translated; `CHECK` exits 0; and `make vendor-check` passes.
@@ -2052,14 +2052,14 @@ Outcome: the card's Acceptance, translated; `CHECK` exits 0; and `make vendor-ch
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest" && build/q/src/test/painterly_tests --test-case='cycles kernel*' | grep -qE '^\[doctest\] test cases: +4 \| +4 passed \| +0 failed \|'`
 
 ## M6a-T6.2: fragment extraction and the generated SVM switch
-Card: `docs/handoff/drafts/M6a/T6.2-fragment-extraction.md`. Depends on: M6a-T6.1.
+Card: `docs/tasks/drafts/M6a/T6.2-fragment-extraction.md`. Depends on: M6a-T6.1.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 - The pin adds R12's PYTHONPATH and R11's prebuilt Embree to the planner's verify, as the other M6a pins have, and
   runs the card's two test files by name, so the verify fails if either is missing or collects nothing.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && PYTHONPATH="$PWD/analysis" PAINTERLY_BUILD_DIR="$PWD/build/q" /run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -m pytest tests/core/test_vendor_fragments.py tests/core/test_gen_svm_switch.py -q`
 
 ## M6a-T6.3: stack-only SVM evaluators and byte-code doctests
-Card: `docs/handoff/drafts/M6a/T6.3-svm-stack-nodes.md`. Depends on: M6a-T6.2.
+Card: `docs/tasks/drafts/M6a/T6.3-svm-stack-nodes.md`. Depends on: M6a-T6.2.
 - The card's "experiment 007" (X-svm probe) is a stale number: 007 is taken.
 - Create it as the next free experiment number at run time, with today's date, following
   `docs/tasks/M1/_experiment_protocol.md`. Its Conclusion is a DRAFT.
@@ -2068,7 +2068,7 @@ Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && build/q/src/test/painterly_tests --test-case='cycles svm stack nodes:*' | grep -qE '^\[doctest\] test cases: +7 \| +7 passed \| +0 failed \|' && build/q/src/test/painterly_tests --test-case='cycles svm stack nodes:*' | grep -qE '^\[doctest\] assertions: +131 \| +131 passed \| +0 failed \|'`
 
 ## M6a-T6.4: vendored shader graph, constant folding, core shader nodes, cycles_scene
-Card: `docs/handoff/drafts/M6a/T6.4-shader-graph.md`. Depends on: M6a-T6.3.
+Card: `docs/tasks/drafts/M6a/T6.4-shader-graph.md`. Depends on: M6a-T6.3.
 - Skip the card's decision 6 (defining `NOMINMAX`). T2.11 already defines it PUBLIC on `cycles_util`, so don't add it
   again.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
@@ -2076,7 +2076,7 @@ Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && build/q/src/test/painterly_tests --test-case='cycles shader graph*' | grep -qE '^\[doctest\] test cases: +7 \| +7 passed \| +0 failed \|' && build/q/src/test/painterly_tests --test-case='cycles shader graph: links use UI names; parameters use member names' | grep -qE '^\[doctest\] test cases: +1 \| +1 passed \| +0 failed \|'`
 
 ## M6a-T6.5: the SVM compiler, PainterlyShaderManager, graph → byte code → evaluation
-Card: `docs/handoff/drafts/M6a/T6.5-svm-compiler.md`. Depends on: M6a-T6.4.
+Card: `docs/tasks/drafts/M6a/T6.5-svm-compiler.md`. Depends on: M6a-T6.4.
 - The card's "experiment 007 part 2" (gate G2-svm) belongs to the experiment M6a-T6.3 created. Use that directory and
   number.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
@@ -2084,8 +2084,8 @@ Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && build/q/src/test/painterly_tests --test-case='cycles svm compiler:*' | grep -qE '^\[doctest\] test cases: +6 \| +6 passed \| +0 failed \|' && build/q/src/test/painterly_tests --test-case='cycles svm compiler:*' | grep -qE '^\[doctest\] assertions: +85 \| +85 passed \| +0 failed \|'`
 
 ## M6a-T6.6: texture and texture-coordinate SVM nodes
-Card: `docs/handoff/drafts/M6a/T6.6-svm-textures.md`.
-Review findings: `docs/handoff/findings/M6a-reviews.json`, keys `review T6.6 executability` and
+Card: `docs/tasks/drafts/M6a/T6.6-svm-textures.md`.
+Review findings: `docs/reviews/M6a-reviews.json`, keys `review T6.6 executability` and
 `review T6.6 verbatim-vendoring`, field `latest`.
 Depends on: M6a-T6.5.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
@@ -2093,8 +2093,8 @@ Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && build/q/src/test/painterly_tests --test-case='cycles svm textures:*' | grep -qE '^\[doctest\] test cases: +12 \| +12 passed \| +0 failed \|' && build/q/src/test/painterly_tests --test-case='cycles svm textures:*' | grep -qE '^\[doctest\] assertions: +36 \| +36 passed \| +0 failed \|' && build/q/src/test/painterly_tests --test-case='cycles texture nodes:*' | grep -qE '^\[doctest\] test cases: +4 \| +4 passed \| +0 failed \|' && build/q/src/test/painterly_tests --test-case='cycles texture nodes:*' | grep -qE '^\[doctest\] assertions: +85 \| +85 passed \| +0 failed \|'`
 
 ## M6a-T6.7: closure SVM nodes and BSDF lookup tables
-Card: `docs/handoff/drafts/M6a/T6.7-svm-closures.md`.
-Review findings: `docs/handoff/findings/M6a-reviews.json`, keys `review T6.7 executability` and
+Card: `docs/tasks/drafts/M6a/T6.7-svm-closures.md`.
+Review findings: `docs/reviews/M6a-reviews.json`, keys `review T6.7 executability` and
 `review T6.7 verbatim-vendoring`, field `latest`.
 Depends on: M6a-T6.6.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
@@ -2102,8 +2102,8 @@ Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && build/q/src/test/painterly_tests --test-case='cycles svm closures:*' | grep -qE '^\[doctest\] test cases: +12 \| +12 passed \| +0 failed \|' && build/q/src/test/painterly_tests --test-case='cycles svm closures:*' | grep -qE '^\[doctest\] assertions: +163 \| +163 passed \| +0 failed \|'`
 
 ## M6a-T6.8: image texture SVM nodes on the CPU and an in-memory ImageManager
-Card: `docs/handoff/drafts/M6a/T6.8-svm-images.md`.
-Review findings: `docs/handoff/findings/M6a-reviews.json`, keys `review T6.8 executability` and
+Card: `docs/tasks/drafts/M6a/T6.8-svm-images.md`.
+Review findings: `docs/reviews/M6a-reviews.json`, keys `review T6.8 executability` and
 `review T6.8 verbatim-vendoring`, field `latest`.
 Depends on: M6a-T6.7.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
@@ -2136,7 +2136,7 @@ Do:
     missing directory is an error.
   - Rewrite the module docstring (`:32-42`): delete the exception for fragments, and say that their bytes come from the
     pinned commit too. Correct the docstrings of `_Sources` (`:902`, `:910`) and `_fragment_source` (`:1408`) the same
-    way. Card T6.2 (`docs/handoff/drafts/M6a/T6.2-fragment-extraction.md:378, 470-471, 868`) names the working tree; this
+    way. Card T6.2 (`docs/tasks/drafts/M6a/T6.2-fragment-extraction.md:378, 470-471, 868`) names the working tree; this
     item replaces that, and the card stays as it is.
 - A2: `_fragment_keys` (`:315-323`) allows `params` only for the kinds in `PARAM_KINDS` (`:125`, `member` and `function`).
   On `svm_case`, `node_define` and `define` it is an unexpected key, reported by the existing message (`:371-375`).
@@ -2785,7 +2785,7 @@ Do:
   `PainterlyShaderManager::bind_kernel_globals` instead of binding by hand, so the compiler tests cover the production binder. Mutation: `svm_nodes.width = 0` in `bind_kernel_globals` now fails `cycles svm compiler:*` (it did not).
   Where the copies differ, keep the stricter one and say what differed.
 - F8, docs. `docs/architecture.md`: an `src/cycles/` layout paragraph that names `shader_node_registry.h`, `fragment_units.toml`, `svm_nodes.toml`, `shim_markers.cpp`, `svm_headers_check.cpp`, `svm_closure_headers_check.cpp`, `svm_eval_check.cpp`, the generators
-  `tools/gen_svm_switch.py` and `tools/gen_fragment_units.py` and the build-tree files they write, the libraries `cycles_kernel`, `cycles_svm` and `cycles_scene`, the definition-set rule (T6.1, `docs/handoff/drafts/M6a/T6.1-vendor-kernel-types.md:80-85`) and
+  `tools/gen_svm_switch.py` and `tools/gen_fragment_units.py` and the build-tree files they write, the libraries `cycles_kernel`, `cycles_svm` and `cycles_scene`, the definition-set rule (T6.1, `docs/tasks/drafts/M6a/T6.1-vendor-kernel-types.md:80-85`) and
   `src/painterly/{kernel,scene}/svm/`; "declared" versus "searched" include order at `:37-38` (declared: shim, third_party, sse2neon, src; searched: shim, src, third_party, as `:39-42` and `src/cycles/CMakeLists.txt:22-23` say). Leave `:61-63`
   to the M6b brief (TQ.4 F3 is card B1's). Rewrite the header comment of `src/cycles/CMakeLists.txt` (`:1-3`, "the static library cycles_util") to list what the file builds now.
 - F9, log shim. `src/cycles/shim/util/log.h`: `LOG_ERROR`, `LOG_WARNING` and `LOG_INFO` are gated by `LOG_IS_ON(LOG_LEVEL_ERROR)`, `LOG_LEVEL_WARNING` and `LOG_LEVEL_INFO`, in the dangling-else-safe form of `LOG_DEBUG` (upstream's go through `LOG_IF(level <= LOG_LEVEL)`,
@@ -2831,33 +2831,33 @@ allowedPaths: `src/test/cycles_scene_fixture.h`, `src/test/cycles_svm_test_suppo
 Depends on: M6a-FIX-TQ4b, M6a-FIX-SVMT, M6a-FIX-VS1.
 
 ## REVIEW-M7-M9: report-only review of the drafted M7-M9 cards
-Why: cards T7.1-T9.3 (`docs/handoff/drafts/M7-M9/`) are drafted, but only T7.1 and T7.2 have been reviewed
-(`docs/handoff/findings/M7-M9-reviews.json`).
+Why: cards T7.1-T9.3 (`docs/tasks/drafts/M7-M9/`) are drafted, but only T7.1 and T7.2 have been reviewed
+(`docs/reviews/M7-M9-reviews.json`).
 Do: review every card on two lenses.
 - **Executability.** Every file, target, socket and test the card uses must be created by it or by an earlier card.
   Every acceptance step must be runnable and deterministic, with no hand-picked tolerance.
 - **Design.** The card must serve the goal (keep the painterly look and make it accessible to artists) and respect SPEC,
   the single-source knob rule, layout and naming, and the experiment protocol.
-Write `docs/handoff/findings/M7-M9-review-2.json`:
+Write `docs/reviews/M7-M9-review-2.json`:
 - one object per (card, lens);
 - each object has `findings: [{severity, issue, evidence, fix}]`, where evidence cites file:line or a command and its
   output.
 Change no card.
 Outcome: the JSON parses, and covers each of the 10 cards on both lenses. The command
-`MAIN/.venv/bin/python -c "import json;d=json.load(open('docs/handoff/findings/M7-M9-review-2.json'));print(len(d))"`
+`MAIN/.venv/bin/python -c "import json;d=json.load(open('docs/reviews/M7-M9-review-2.json'));print(len(d))"`
 prints 20.
-allowedPaths: `docs/handoff/findings/M7-M9-review-2.json`.
+allowedPaths: `docs/reviews/M7-M9-review-2.json`.
 Depends on: BOOT-0a, so that no task is verified against `CHECK` before the knobs exist.
 
 ## PANEL-M7-M9-a: check the review findings on T7.1 (report only)
-Why: `docs/handoff/queue.md` §8 revises the drafts in `docs/handoff/drafts/M7-M9/` from their review findings, and no
+Why: `docs/tasks/drafts/README.md` ("M7-M9") revises the drafts in `docs/tasks/drafts/M7-M9/` from their review findings, and no
 one has checked those findings yet. A finding is a claim to test, not evidence. Opus reads this panel, rules wherever
 the verdict is not `confirmed`, and then plans the revision. The panel runs in five parts, one after another; this
 part covers T7.1.
 Do:
 - Check, each on its own, every finding under the keys `review <card> executability` and `review <card> design` for
-  T7.1, in `docs/handoff/findings/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
-  `docs/handoff/findings/M7-M9-review-2.json`.
+  T7.1, in `docs/reviews/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
+  `docs/reviews/M7-M9-review-2.json`.
   - Open every file the finding cites, at HEAD, and read the cited lines. Never take its quotes or line numbers as read.
   - Re-derive the claim from the draft, any other draft it involves, `docs/spec.md`, `docs/plan.md`,
     `docs/architecture.md` and the committed code.
@@ -2866,7 +2866,7 @@ Do:
     `.../scripts/presets/`. A read-only probe may run
     `MAIN/.cache/blender/blender-5.2.2-linux-x64/blender -b --factory-startup --python-expr '<code>'`; quote the code
     and its output.
-- Write `docs/handoff/findings/M7-M9-panel-T7.1.json`: a JSON list with one object per finding, ordered by source
+- Write `docs/reviews/M7-M9-panel-T7.1.json`: a JSON list with one object per finding, ordered by source
   (`M7-M9-reviews.json` first), then key as in the file, then index. Fields:
   - `source` (the file name), `key`, and `index` (the finding's 0-based position in that key's list);
   - `verdict`: `confirmed` (the defect is real as stated, and its fix removes it), `partly` (real, but the issue or
@@ -2879,20 +2879,20 @@ Do:
 - Change no other file.
 Outcome:
 - This command prints `PANEL-OK` and the number of objects:
-  `MAIN/.venv/bin/python -I -c "import json;d='docs/handoff/findings/';c={'T7.1'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-T7.1.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
-- `git status --porcelain` lists only `docs/handoff/findings/M7-M9-panel-T7.1.json`.
-allowedPaths: `docs/handoff/findings/M7-M9-panel-T7.1.json`
+  `MAIN/.venv/bin/python -I -c "import json;d='docs/reviews/';c={'T7.1'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-T7.1.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
+- `git status --porcelain` lists only `docs/reviews/M7-M9-panel-T7.1.json`.
+allowedPaths: `docs/reviews/M7-M9-panel-T7.1.json`
 Depends on: REVIEW-M7-M9.
 
 ## PANEL-M7-M9-b: check the review findings on T7.2 (report only)
-Why: `docs/handoff/queue.md` §8 revises the drafts in `docs/handoff/drafts/M7-M9/` from their review findings, and no
+Why: `docs/tasks/drafts/README.md` ("M7-M9") revises the drafts in `docs/tasks/drafts/M7-M9/` from their review findings, and no
 one has checked those findings yet. A finding is a claim to test, not evidence. Opus reads this panel, rules wherever
 the verdict is not `confirmed`, and then plans the revision. The panel runs in five parts, one after another; this
 part covers T7.2.
 Do:
 - Check, each on its own, every finding under the keys `review <card> executability` and `review <card> design` for
-  T7.2, in `docs/handoff/findings/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
-  `docs/handoff/findings/M7-M9-review-2.json`.
+  T7.2, in `docs/reviews/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
+  `docs/reviews/M7-M9-review-2.json`.
   - Open every file the finding cites, at HEAD, and read the cited lines. Never take its quotes or line numbers as read.
   - Re-derive the claim from the draft, any other draft it involves, `docs/spec.md`, `docs/plan.md`,
     `docs/architecture.md` and the committed code.
@@ -2901,7 +2901,7 @@ Do:
     `.../scripts/presets/`. A read-only probe may run
     `MAIN/.cache/blender/blender-5.2.2-linux-x64/blender -b --factory-startup --python-expr '<code>'`; quote the code
     and its output.
-- Write `docs/handoff/findings/M7-M9-panel-T7.2.json`: a JSON list with one object per finding, ordered by source
+- Write `docs/reviews/M7-M9-panel-T7.2.json`: a JSON list with one object per finding, ordered by source
   (`M7-M9-reviews.json` first), then key as in the file, then index. Fields:
   - `source` (the file name), `key`, and `index` (the finding's 0-based position in that key's list);
   - `verdict`: `confirmed` (the defect is real as stated, and its fix removes it), `partly` (real, but the issue or
@@ -2914,20 +2914,20 @@ Do:
 - Change no other file.
 Outcome:
 - This command prints `PANEL-OK` and the number of objects:
-  `MAIN/.venv/bin/python -I -c "import json;d='docs/handoff/findings/';c={'T7.2'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-T7.2.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
-- `git status --porcelain` lists only `docs/handoff/findings/M7-M9-panel-T7.2.json`.
-allowedPaths: `docs/handoff/findings/M7-M9-panel-T7.2.json`
+  `MAIN/.venv/bin/python -I -c "import json;d='docs/reviews/';c={'T7.2'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-T7.2.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
+- `git status --porcelain` lists only `docs/reviews/M7-M9-panel-T7.2.json`.
+allowedPaths: `docs/reviews/M7-M9-panel-T7.2.json`
 Depends on: PANEL-M7-M9-a.
 
 ## PANEL-M7-M9-c: check the review findings on T7.3, T7.4 and T7.5 (report only)
-Why: `docs/handoff/queue.md` §8 revises the drafts in `docs/handoff/drafts/M7-M9/` from their review findings, and no
+Why: `docs/tasks/drafts/README.md` ("M7-M9") revises the drafts in `docs/tasks/drafts/M7-M9/` from their review findings, and no
 one has checked those findings yet. A finding is a claim to test, not evidence. Opus reads this panel, rules wherever
 the verdict is not `confirmed`, and then plans the revision. The panel runs in five parts, one after another; this
 part covers T7.3, T7.4 and T7.5.
 Do:
 - Check, each on its own, every finding under the keys `review <card> executability` and `review <card> design` for
-  T7.3, T7.4 and T7.5, in `docs/handoff/findings/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
-  `docs/handoff/findings/M7-M9-review-2.json`.
+  T7.3, T7.4 and T7.5, in `docs/reviews/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
+  `docs/reviews/M7-M9-review-2.json`.
   - Open every file the finding cites, at HEAD, and read the cited lines. Never take its quotes or line numbers as read.
   - Re-derive the claim from the draft, any other draft it involves, `docs/spec.md`, `docs/plan.md`,
     `docs/architecture.md` and the committed code.
@@ -2936,7 +2936,7 @@ Do:
     `.../scripts/presets/`. A read-only probe may run
     `MAIN/.cache/blender/blender-5.2.2-linux-x64/blender -b --factory-startup --python-expr '<code>'`; quote the code
     and its output.
-- Write `docs/handoff/findings/M7-M9-panel-T7.3-T7.5.json`: a JSON list with one object per finding, ordered by source
+- Write `docs/reviews/M7-M9-panel-T7.3-T7.5.json`: a JSON list with one object per finding, ordered by source
   (`M7-M9-reviews.json` first), then key as in the file, then index. Fields:
   - `source` (the file name), `key`, and `index` (the finding's 0-based position in that key's list);
   - `verdict`: `confirmed` (the defect is real as stated, and its fix removes it), `partly` (real, but the issue or
@@ -2949,20 +2949,20 @@ Do:
 - Change no other file.
 Outcome:
 - This command prints `PANEL-OK` and the number of objects:
-  `MAIN/.venv/bin/python -I -c "import json;d='docs/handoff/findings/';c={'T7.3','T7.4','T7.5'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-T7.3-T7.5.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
-- `git status --porcelain` lists only `docs/handoff/findings/M7-M9-panel-T7.3-T7.5.json`.
-allowedPaths: `docs/handoff/findings/M7-M9-panel-T7.3-T7.5.json`
+  `MAIN/.venv/bin/python -I -c "import json;d='docs/reviews/';c={'T7.3','T7.4','T7.5'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-T7.3-T7.5.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
+- `git status --porcelain` lists only `docs/reviews/M7-M9-panel-T7.3-T7.5.json`.
+allowedPaths: `docs/reviews/M7-M9-panel-T7.3-T7.5.json`
 Depends on: PANEL-M7-M9-b.
 
 ## PANEL-M7-M9-d: check the review findings on T8.1 and T8.2 (report only)
-Why: `docs/handoff/queue.md` §8 revises the drafts in `docs/handoff/drafts/M7-M9/` from their review findings, and no
+Why: `docs/tasks/drafts/README.md` ("M7-M9") revises the drafts in `docs/tasks/drafts/M7-M9/` from their review findings, and no
 one has checked those findings yet. A finding is a claim to test, not evidence. Opus reads this panel, rules wherever
 the verdict is not `confirmed`, and then plans the revision. The panel runs in five parts, one after another; this
 part covers T8.1 and T8.2.
 Do:
 - Check, each on its own, every finding under the keys `review <card> executability` and `review <card> design` for
-  T8.1 and T8.2, in `docs/handoff/findings/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
-  `docs/handoff/findings/M7-M9-review-2.json`.
+  T8.1 and T8.2, in `docs/reviews/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
+  `docs/reviews/M7-M9-review-2.json`.
   - Open every file the finding cites, at HEAD, and read the cited lines. Never take its quotes or line numbers as read.
   - Re-derive the claim from the draft, any other draft it involves, `docs/spec.md`, `docs/plan.md`,
     `docs/architecture.md` and the committed code.
@@ -2971,7 +2971,7 @@ Do:
     `.../scripts/presets/`. A read-only probe may run
     `MAIN/.cache/blender/blender-5.2.2-linux-x64/blender -b --factory-startup --python-expr '<code>'`; quote the code
     and its output.
-- Write `docs/handoff/findings/M7-M9-panel-M8.json`: a JSON list with one object per finding, ordered by source
+- Write `docs/reviews/M7-M9-panel-M8.json`: a JSON list with one object per finding, ordered by source
   (`M7-M9-reviews.json` first), then key as in the file, then index. Fields:
   - `source` (the file name), `key`, and `index` (the finding's 0-based position in that key's list);
   - `verdict`: `confirmed` (the defect is real as stated, and its fix removes it), `partly` (real, but the issue or
@@ -2984,20 +2984,20 @@ Do:
 - Change no other file.
 Outcome:
 - This command prints `PANEL-OK` and the number of objects:
-  `MAIN/.venv/bin/python -I -c "import json;d='docs/handoff/findings/';c={'T8.1','T8.2'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-M8.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
-- `git status --porcelain` lists only `docs/handoff/findings/M7-M9-panel-M8.json`.
-allowedPaths: `docs/handoff/findings/M7-M9-panel-M8.json`
+  `MAIN/.venv/bin/python -I -c "import json;d='docs/reviews/';c={'T8.1','T8.2'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-M8.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
+- `git status --porcelain` lists only `docs/reviews/M7-M9-panel-M8.json`.
+allowedPaths: `docs/reviews/M7-M9-panel-M8.json`
 Depends on: PANEL-M7-M9-c.
 
 ## PANEL-M7-M9-e: check the review findings on T9.1, T9.2 and T9.3 (report only)
-Why: `docs/handoff/queue.md` §8 revises the drafts in `docs/handoff/drafts/M7-M9/` from their review findings, and no
+Why: `docs/tasks/drafts/README.md` ("M7-M9") revises the drafts in `docs/tasks/drafts/M7-M9/` from their review findings, and no
 one has checked those findings yet. A finding is a claim to test, not evidence. Opus reads this panel, rules wherever
 the verdict is not `confirmed`, and then plans the revision. The panel runs in five parts, one after another; this
 part covers T9.1, T9.2 and T9.3.
 Do:
 - Check, each on its own, every finding under the keys `review <card> executability` and `review <card> design` for
-  T9.1, T9.2 and T9.3, in `docs/handoff/findings/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
-  `docs/handoff/findings/M7-M9-review-2.json`.
+  T9.1, T9.2 and T9.3, in `docs/reviews/M7-M9-reviews.json` (which has only T7.1 and T7.2) and
+  `docs/reviews/M7-M9-review-2.json`.
   - Open every file the finding cites, at HEAD, and read the cited lines. Never take its quotes or line numbers as read.
   - Re-derive the claim from the draft, any other draft it involves, `docs/spec.md`, `docs/plan.md`,
     `docs/architecture.md` and the committed code.
@@ -3006,7 +3006,7 @@ Do:
     `.../scripts/presets/`. A read-only probe may run
     `MAIN/.cache/blender/blender-5.2.2-linux-x64/blender -b --factory-startup --python-expr '<code>'`; quote the code
     and its output.
-- Write `docs/handoff/findings/M7-M9-panel-M9.json`: a JSON list with one object per finding, ordered by source
+- Write `docs/reviews/M7-M9-panel-M9.json`: a JSON list with one object per finding, ordered by source
   (`M7-M9-reviews.json` first), then key as in the file, then index. Fields:
   - `source` (the file name), `key`, and `index` (the finding's 0-based position in that key's list);
   - `verdict`: `confirmed` (the defect is real as stated, and its fix removes it), `partly` (real, but the issue or
@@ -3019,17 +3019,17 @@ Do:
 - Change no other file.
 Outcome:
 - This command prints `PANEL-OK` and the number of objects:
-  `MAIN/.venv/bin/python -I -c "import json;d='docs/handoff/findings/';c={'T9.1','T9.2','T9.3'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-M9.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
-- `git status --porcelain` lists only `docs/handoff/findings/M7-M9-panel-M9.json`.
-allowedPaths: `docs/handoff/findings/M7-M9-panel-M9.json`
+  `MAIN/.venv/bin/python -I -c "import json;d='docs/reviews/';c={'T9.1','T9.2','T9.3'};w={(s,k,i) for s in ('M7-M9-reviews.json','M7-M9-review-2.json') for k,v in json.load(open(d+s)).items() if k.split()[1] in c for i in range(len(v))};p=json.load(open(d+'M7-M9-panel-M9.json'));g=[(o['source'],o['key'],o['index']) for o in p];assert len(g)==len(set(g)) and set(g)==w,sorted(set(g)^w);assert all(o['verdict'] in ('confirmed','partly','disputed','unknown') and o['evidence'] and o['note'] and (o['verdict']!='confirmed' or o['fix']) for o in p);print('PANEL-OK',len(p))"`
+- `git status --porcelain` lists only `docs/reviews/M7-M9-panel-M9.json`.
+allowedPaths: `docs/reviews/M7-M9-panel-M9.json`
 Depends on: PANEL-M7-M9-d.
 
 ## REVISE-M7-a: apply the checked review findings to the T7.1 draft
-Why: `docs/handoff/queue.md` §8 revises the M7-M9 drafts from their review findings before they become cards. The
-panel checked every finding, Sonnet checked the panel, and Opus ruled: `docs/handoff/findings/M7-M9-rulings.md`.
+Why: `docs/tasks/drafts/README.md` ("M7-M9") revises the M7-M9 drafts from their review findings before they become cards. The
+panel checked every finding, Sonnet checked the panel, and Opus ruled: `docs/reviews/M7-M9-rulings.md`.
 Do:
-- Revise `docs/handoff/drafts/M7-M9/T7.1-panels-and-overrides.md` as `M7-M9-rulings.md` says under "How to apply them,
-  per card". Use the T7.1 objects of `docs/handoff/findings/M7-M9-panel-check-M7a.json`, each with its fix in
+- Revise `docs/tasks/drafts/M7-M9/T7.1-panels-and-overrides.md` as `M7-M9-rulings.md` says under "How to apply them,
+  per card". Use the T7.1 objects of `docs/reviews/M7-M9-panel-check-M7a.json`, each with its fix in
   `M7-M9-panel-T7.1.json`. Then apply the cross-cutting rulings X1 and C4, and the M7a section. C4 is
   `RESEARCH_SOCKETS`; its mechanism is in the M9 section, under T9.1 design#0.
 - Keep the draft's style and structure. Change nothing the rulings don't ask for.
@@ -3039,14 +3039,14 @@ Outcome: the pinned verify prints `REVISE-OK 11`. It checks two things, whitespa
 - the new text of every `apply` fix that overlaps no other fix is in the draft;
 - the draft names `RESEARCH_SOCKETS`.
 The cross-check item and Opus's approval read the rest.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';D='docs/handoff/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.1-panels-and-overrides.md']));W=[('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',0),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',1),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',2),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',3),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',3),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',4),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',5),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',6),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',8),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',10),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',11)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'RESEARCH_SOCKETS' in t,'extra 0';print('REVISE-OK',len(W))"`
-allowedPaths: `docs/handoff/drafts/M7-M9/T7.1-panels-and-overrides.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';D='docs/tasks/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.1-panels-and-overrides.md']));W=[('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',0),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',1),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',2),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 executability',3),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',3),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',4),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',5),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',6),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',8),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',10),('M7-M9-panel-T7.1.json','M7-M9-reviews.json','review T7.1 design',11)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'RESEARCH_SOCKETS' in t,'extra 0';print('REVISE-OK',len(W))"`
+allowedPaths: `docs/tasks/drafts/M7-M9/T7.1-panels-and-overrides.md`
 Depends on: PANEL-M7-M9-c.
 
 ## REVISE-M7-b: apply the checked review findings to the T7.2 draft
 Why: as REVISE-M7-a, for T7.2.
 Do:
-- Revise `docs/handoff/drafts/M7-M9/T7.2-presets.md` as `docs/handoff/findings/M7-M9-rulings.md` says under "How to
+- Revise `docs/tasks/drafts/M7-M9/T7.2-presets.md` as `docs/reviews/M7-M9-rulings.md` says under "How to
   apply them, per card". Use the T7.2 objects of `M7-M9-panel-check-M7a.json`, each with its fix in
   `M7-M9-panel-T7.2.json`. Then apply the cross-cutting rulings X1 and J1, and the M7a section, which gives the
   resolutions of T7.2's eleven overlapping pairs.
@@ -3054,15 +3054,15 @@ Do:
 - Answer as REVISE-M7-a does.
 Outcome: the pinned verify prints `REVISE-OK 2`: the new text of every `apply` fix that overlaps no other fix is in
 the draft, whitespace aside.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';D='docs/handoff/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.2-presets.md']));W=[('M7-M9-panel-T7.2.json','M7-M9-reviews.json','review T7.2 executability',3),('M7-M9-panel-T7.2.json','M7-M9-review-2.json','review T7.2 executability',2)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;print('REVISE-OK',len(W))"`
-allowedPaths: `docs/handoff/drafts/M7-M9/T7.2-presets.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';D='docs/tasks/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.2-presets.md']));W=[('M7-M9-panel-T7.2.json','M7-M9-reviews.json','review T7.2 executability',3),('M7-M9-panel-T7.2.json','M7-M9-review-2.json','review T7.2 executability',2)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;print('REVISE-OK',len(W))"`
+allowedPaths: `docs/tasks/drafts/M7-M9/T7.2-presets.md`
 Depends on: PANEL-M7-M9-c.
 
 ## REVISE-M7-c: apply the checked review findings to the T7.3 and T7.4 drafts
 Why: as REVISE-M7-a, for T7.3 and T7.4.
 Do:
-- Revise `docs/handoff/drafts/M7-M9/T7.3-lane-stagger.md` and `T7.4-exp-animation.md` as
-  `docs/handoff/findings/M7-M9-rulings.md` says under "How to apply them, per card". Use the T7.3 and T7.4 objects of
+- Revise `docs/tasks/drafts/M7-M9/T7.3-lane-stagger.md` and `T7.4-exp-animation.md` as
+  `docs/reviews/M7-M9-rulings.md` says under "How to apply them, per card". Use the T7.3 and T7.4 objects of
   `M7-M9-panel-check-M7b.json`, each with its fix in `M7-M9-panel-T7.3-T7.5.json`. Then apply:
   - the cross-cutting rulings X1 and X2;
   - C1 and C2, which build on T7.1's revised text: read the revised T7.1 draft for it;
@@ -3074,14 +3074,14 @@ Outcome: the pinned verify prints `REVISE-OK 1`. It checks, whitespace aside:
 - the one clean `apply` fix's new text is in the drafts;
 - no "DRAFT (Haiku)" is left;
 - "DRAFT (DeepSeek)" is present.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';D='docs/handoff/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.3-lane-stagger.md', 'T7.4-exp-animation.md']));W=[('M7-M9-panel-T7.3-T7.5.json','M7-M9-review-2.json','review T7.4 design',2)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'DRAFT (Haiku)' not in t,'extra 0';assert 'DRAFT (DeepSeek)' in t,'extra 1';print('REVISE-OK',len(W))"`
-allowedPaths: `docs/handoff/drafts/M7-M9/T7.3-lane-stagger.md`, `docs/handoff/drafts/M7-M9/T7.4-exp-animation.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';D='docs/tasks/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.3-lane-stagger.md', 'T7.4-exp-animation.md']));W=[('M7-M9-panel-T7.3-T7.5.json','M7-M9-review-2.json','review T7.4 design',2)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'DRAFT (Haiku)' not in t,'extra 0';assert 'DRAFT (DeepSeek)' in t,'extra 1';print('REVISE-OK',len(W))"`
+allowedPaths: `docs/tasks/drafts/M7-M9/T7.3-lane-stagger.md`, `docs/tasks/drafts/M7-M9/T7.4-exp-animation.md`
 Depends on: REVISE-M7-a.
 
 ## REVISE-M7-d: apply the checked review findings to the T7.5 draft
 Why: as REVISE-M7-a, for T7.5, after T7.1's and T7.2's revisions, which it follows.
 Do:
-- Revise `docs/handoff/drafts/M7-M9/T7.5-artist-guide.md` as `docs/handoff/findings/M7-M9-rulings.md` says under "How
+- Revise `docs/tasks/drafts/M7-M9/T7.5-artist-guide.md` as `docs/reviews/M7-M9-rulings.md` says under "How
   to apply them, per card". Use the T7.5 objects of `M7-M9-panel-check-M7b.json`, each with its fix in
   `M7-M9-panel-T7.3-T7.5.json`. Then apply:
   - the cross-cutting ruling X1;
@@ -3091,15 +3091,15 @@ Do:
 - Answer as REVISE-M7-a does.
 Outcome: the pinned verify prints `REVISE-OK 0` (this card has no clean `apply` fix) after checking that the draft
 names `RESEARCH_SOCKETS`.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';D='docs/handoff/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.5-artist-guide.md']));W=[];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'RESEARCH_SOCKETS' in t,'extra 0';print('REVISE-OK',len(W))"`
-allowedPaths: `docs/handoff/drafts/M7-M9/T7.5-artist-guide.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';D='docs/tasks/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T7.5-artist-guide.md']));W=[];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'RESEARCH_SOCKETS' in t,'extra 0';print('REVISE-OK',len(W))"`
+allowedPaths: `docs/tasks/drafts/M7-M9/T7.5-artist-guide.md`
 Depends on: REVISE-M7-a, REVISE-M7-b.
 
 ## REVISE-M8: apply the checked review findings to the T8.1 and T8.2 drafts
 Why: as REVISE-M7-a, for T8.1 and T8.2.
 Do:
-- Revise `docs/handoff/drafts/M7-M9/T8.1-release-workflow.md` and `T8.2-repository-index-and-install-docs.md` as
-  `docs/handoff/findings/M7-M9-rulings.md` says under "How to apply them, per card". Use the objects of
+- Revise `docs/tasks/drafts/M7-M9/T8.1-release-workflow.md` and `T8.2-repository-index-and-install-docs.md` as
+  `docs/reviews/M7-M9-rulings.md` says under "How to apply them, per card". Use the objects of
   `M7-M9-panel-check-M8.json`, each with its fix in `M7-M9-panel-M8.json`. Then apply the cross-cutting ruling X1 and
   the M8 section:
   - D39's `INSTALL_PLATFORMS`;
@@ -3114,15 +3114,15 @@ Outcome: the pinned verify prints `REVISE-OK 2`. It checks, whitespace aside:
 - the new text of every `apply` fix that overlaps no other fix is in the drafts;
 - the drafts name `INSTALL_PLATFORMS` and `static.yml`;
 - no `deploy-pages@v4` is left.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';D='docs/handoff/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T8.1-release-workflow.md', 'T8.2-repository-index-and-install-docs.md']));W=[('M7-M9-panel-M8.json','M7-M9-review-2.json','review T8.1 executability',0),('M7-M9-panel-M8.json','M7-M9-review-2.json','review T8.1 design',1)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'INSTALL_PLATFORMS' in t,'extra 0';assert 'deploy-pages@v4' not in t,'extra 1';assert 'static.yml' in t,'extra 2';print('REVISE-OK',len(W))"`
-allowedPaths: `docs/handoff/drafts/M7-M9/T8.1-release-workflow.md`, `docs/handoff/drafts/M7-M9/T8.2-repository-index-and-install-docs.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';D='docs/tasks/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T8.1-release-workflow.md', 'T8.2-repository-index-and-install-docs.md']));W=[('M7-M9-panel-M8.json','M7-M9-review-2.json','review T8.1 executability',0),('M7-M9-panel-M8.json','M7-M9-review-2.json','review T8.1 design',1)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'INSTALL_PLATFORMS' in t,'extra 0';assert 'deploy-pages@v4' not in t,'extra 1';assert 'static.yml' in t,'extra 2';print('REVISE-OK',len(W))"`
+allowedPaths: `docs/tasks/drafts/M7-M9/T8.1-release-workflow.md`, `docs/tasks/drafts/M7-M9/T8.2-repository-index-and-install-docs.md`
 Depends on: PANEL-M7-M9-d.
 
 ## REVISE-M9-a: apply the checked review findings to the T9.1 and T9.2 drafts
 Why: as REVISE-M7-a, for T9.1 and T9.2.
 Do:
-- Revise `docs/handoff/drafts/M7-M9/T9.1-mesh-ghost-candidates.md` and `T9.2-exp-mesh-ghost.md` as
-  `docs/handoff/findings/M7-M9-rulings.md` says under "How to apply them, per card". Use the T9.1 and T9.2 objects of
+- Revise `docs/tasks/drafts/M7-M9/T9.1-mesh-ghost-candidates.md` and `T9.2-exp-mesh-ghost.md` as
+  `docs/reviews/M7-M9-rulings.md` says under "How to apply them, per card". Use the T9.1 and T9.2 objects of
   `M7-M9-panel-check-M9.json`, each with its fix in `M7-M9-panel-M9.json`; those fixes name no file, so each applies to
   its finding's card. Then apply:
   - the cross-cutting rulings X1, X2 and C4 (T9.1 adds `mesh_ghost` to T7.1's `RESEARCH_SOCKETS`; take the name from
@@ -3138,17 +3138,17 @@ Outcome: the pinned verify prints `REVISE-OK 3`. It checks, whitespace aside:
 - the new text of every `apply` fix that overlaps no other fix is in the drafts;
 - the drafts name `RESEARCH_SOCKETS`;
 - no "DRAFT (Haiku)" is left.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';D='docs/handoff/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T9.1-mesh-ghost-candidates.md', 'T9.2-exp-mesh-ghost.md']));W=[('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.1 design',2),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.1 design',3),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.2 executability',1)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'RESEARCH_SOCKETS' in t,'extra 0';assert 'DRAFT (Haiku)' not in t,'extra 1';print('REVISE-OK',len(W))"`
-allowedPaths: `docs/handoff/drafts/M7-M9/T9.1-mesh-ghost-candidates.md`, `docs/handoff/drafts/M7-M9/T9.2-exp-mesh-ghost.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';D='docs/tasks/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T9.1-mesh-ghost-candidates.md', 'T9.2-exp-mesh-ghost.md']));W=[('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.1 design',2),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.1 design',3),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.2 executability',1)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'RESEARCH_SOCKETS' in t,'extra 0';assert 'DRAFT (Haiku)' not in t,'extra 1';print('REVISE-OK',len(W))"`
+allowedPaths: `docs/tasks/drafts/M7-M9/T9.1-mesh-ghost-candidates.md`, `docs/tasks/drafts/M7-M9/T9.2-exp-mesh-ghost.md`
 Depends on: REVISE-M7-a.
 
 ## REVISE-M9-b: apply the checked review findings to the T9.3 draft, and split off T9.3b
 Why: as REVISE-M7-a, for T9.3. Opus's ruling on T9.3 exec#1 splits its Blender half into a new card.
 Do:
-- Revise `docs/handoff/drafts/M7-M9/T9.3-exp-open-scenes.md` as `docs/handoff/findings/M7-M9-rulings.md` says under
+- Revise `docs/tasks/drafts/M7-M9/T9.3-exp-open-scenes.md` as `docs/reviews/M7-M9-rulings.md` says under
   "How to apply them, per card". Use the T9.3 objects of `M7-M9-panel-check-M9.json`, each with its fix in
   `M7-M9-panel-M9.json`. Then apply the cross-cutting rulings X1 and X2 and the M9 section.
-- The split creates `docs/handoff/drafts/M7-M9/T9.3b-exp-open-scenes-blender.md`.
+- The split creates `docs/tasks/drafts/M7-M9/T9.3b-exp-open-scenes-blender.md`.
   - T9.3b holds H6, Appendices D-F, render.py's Blender hook, its own pre-registration and its own smoke run. It
     depends on T9.3, and its Appendix D reads `bl_idname` with `getattr`.
   - T9.3 keeps the native path (H1-H5, H7). H7b becomes a measurement.
@@ -3160,8 +3160,8 @@ Outcome: the pinned verify prints `REVISE-OK 3`. It checks, whitespace aside:
 - both drafts exist;
 - the new text of every `apply` fix that overlaps no other fix is in them;
 - no "DRAFT (Haiku)" is left.
-verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/handoff/findings/';D='docs/handoff/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T9.3-exp-open-scenes.md', 'T9.3b-exp-open-scenes-blender.md']));W=[('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.3 executability',0),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.3 executability',2),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.3 design',2)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'DRAFT (Haiku)' not in t,'extra 0';print('REVISE-OK',len(W))"`
-allowedPaths: `docs/handoff/drafts/M7-M9/T9.3-exp-open-scenes.md`, `docs/handoff/drafts/M7-M9/T9.3b-exp-open-scenes-blender.md`
+verify: `/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -I -c "import json;F='docs/reviews/';D='docs/tasks/drafts/M7-M9/';n=lambda s:' '.join(s.split());t=n(' '.join(open(D+f).read() for f in ['T9.3-exp-open-scenes.md', 'T9.3b-exp-open-scenes-blender.md']));W=[('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.3 executability',0),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.3 executability',2),('M7-M9-panel-M9.json','M7-M9-review-2.json','review T9.3 design',2)];m=[w[1:] for w in W for o in json.load(open(F+w[0])) if (o['source'],o['key'],o['index'])==tuple(w[1:]) for e in (o['fix'] if isinstance(o['fix'],list) else [o['fix']]) if n(e['new']) not in t];assert not m,m;assert 'DRAFT (Haiku)' not in t,'extra 0';print('REVISE-OK',len(W))"`
+allowedPaths: `docs/tasks/drafts/M7-M9/T9.3-exp-open-scenes.md`, `docs/tasks/drafts/M7-M9/T9.3b-exp-open-scenes-blender.md`
 Depends on: PANEL-M7-M9-e.
 
 ## EXP-REPRO: the committed results of experiments 001-006 reproduce on this machine
@@ -3216,7 +3216,7 @@ Depends on: EXP-REPRO.
 allowedPaths: `docs/handoff/repro/host/**`.
 
 ## M3-FIX-T3.25: self-describing oracle renders (TQ.1 F22; panel #17)
-Card: `docs/handoff/drafts/M3-fixups/T3.25-self-describing-oracle.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.25-self-describing-oracle.md`.
 - The card's cache checks read `PAINTERLY_CACHE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache`
   read-only.
 - The card's `.cache/oracle-build` is the experiments' oracle,
@@ -3229,7 +3229,7 @@ Depends on: EXP-REPRO, M3-FIX-T3.24.
 Outcome: the card's Acceptance, translated; and `CHECK` exits 0.
 
 ## M3-FIX-T3.26: analysis constants and runner reuse (TQ.1 F27, F28)
-Card: `docs/handoff/drafts/M3-fixups/T3.26-analysis-constants.md`.
+Card: `docs/tasks/drafts/M3-fixups/T3.26-analysis-constants.md`.
 - Step 2 and A6 (the reproduction check) run in your clone, against MAIN's render cache read-only, not "in the main tree
   only". Save Appendix A as printed, then change exactly these three things in it:
   - `unset PAINTERLY_CACHE` becomes
@@ -3278,3 +3278,54 @@ rules as EXP-007 apply. PLAN's render and disk-preflight steps are already done 
 Depends on: EXP-008.
 Outcome: PLAN.md's Acceptance, translated; and `make lint` with the KNOBS passes.
 allowedPaths: `experiments/009-2026-10-15-scale-limits/README.md`, `experiments/009-2026-10-15-scale-limits/analyze.py`, `experiments/009-2026-10-15-scale-limits/test_analyze.py`, `experiments/009-2026-10-15-scale-limits/results.json`, `experiments/009-2026-10-15-scale-limits/fig_*.png`, `experiments/README.md`, `analysis/painterly_analysis/metrics.py`, `analysis/painterly_analysis/__init__.py`, `analysis/tests/test_scale_metrics.py`.
+
+## DOCS-BVH-CITE: test_bvh.cpp cites T3.21's appendix A at the draft's new path
+Why (Opus, 2026-12-31): `docs/handoff/` was retired, and its drafted cards moved to `docs/tasks/drafts/`. The comment
+at `src/test/test_bvh.cpp:59-60` justifies the test's exact Embree comparison (CLAUDE.md rule 2) with "the script of
+appendix A of docs/handoff/drafts/M3-fixups/T3.21-contract-touchups.md", a path that no longer exists. The appendix is
+now at `docs/tasks/drafts/M3-fixups/T3.21-contract-touchups.md`, "## Appendix A — `t321_exactness.py`".
+Do: in that comment, replace the path with the new one; re-wrap the comment only if `.clang-format` requires it.
+Change nothing outside that comment.
+Outcome:
+- `CHECK` exits 0.
+- `git grep -n 'docs/handoff' -- src` prints nothing, and `git grep -n 'docs/tasks/drafts/M3-fixups/T3.21-contract-touchups.md' -- src/test/test_bvh.cpp` prints one line.
+- `git diff HEAD --stat` lists only `src/test/test_bvh.cpp`, with comment lines only.
+verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && PYTHONPATH="$PWD/analysis" PAINTERLY_BUILD_DIR="$PWD/build/q" /run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -m pytest -q -m slow tests/core/test_triangle_path.py`
+allowedPaths: `src/test/test_bvh.cpp`
+
+## DOCS-REPRO: the EXP-REPRO record moves from `docs/handoff/repro/` to `docs/repro/`
+Why (Opus, 2026-12-31): the owner asked for every handover document to be retired, and for documentation that a new
+contributor finds where they expect it. The rest of `docs/handoff/` went on 2026-12-31: to `CONTRIBUTING.md`,
+`docs/decisions.md`, `docs/reviews/`, `docs/research/` and `docs/tasks/drafts/`. The EXP-REPRO record is not a handover
+document, but it is the last thing in that folder, and code reads it there: `tools/repro_report.py:9` and
+`tests/core/test_repro_report.py` (`HOST_RESULTS_DIR`, `COMMITTED_REPORT_DIR` and four docstrings or messages), and,
+by Amendment 2 of experiments 007-009, their analyses (for example 008's `_check_006_consistency`).
+Depends on: EXP-009. (The analyses of 007-009 read the record at its old path. Moving it under them would break a
+kept proposal or a running item.)
+Do:
+- `git mv docs/handoff/repro docs/repro`. Every moved file stays byte-identical except `docs/repro/host/README.md`,
+  whose own mentions of `docs/handoff/repro/` become `docs/repro/`.
+- In every other file of allowedPaths, every `docs/handoff/repro` path, and every `"docs" / "handoff" / "repro"` path
+  expression, names `docs/repro` instead.
+- `pyproject.toml`: the ruff `extend-exclude` entry `"docs/handoff"` becomes `"docs/repro"`, and its comment line names
+  `docs/repro`.
+- Experiments 007, 008 and 009: do not edit any existing amendment. After the last amendment of each README, add the
+  next amendment, with its number one more than the last one's, exactly as follows (`<n>` is that number):
+  ```text
+  ### Amendment <n> (Opus, 2026-12-31; applied by DOCS-REPRO): the repro record moved
+  The EXP-REPRO record moved, byte for byte, from `docs/handoff/repro/` to `docs/repro/` when `docs/handoff/`
+  was retired. Every `docs/handoff/repro/` path in the amendments above now reads `docs/repro/`. Nothing else
+  changes.
+  ```
+- Name in your answer every file you changed and why.
+- Not yours: the steward retargets `docs/handoff/repro/` in `AGENTS.md` (the guard list), `CONTRIBUTING.md`
+  (the repro row), `BACKLOG.md` and RULINGS (K6, R17) when landing this item.
+Outcome:
+- `CHECK` exits 0; it runs `test_the_committed_report_is_reproduced_byte_for_byte` against `docs/repro/`.
+- `git grep -n -E 'docs/handoff|"handoff"' -- src tools tests analysis experiments pyproject.toml` prints only the
+  amendments' own lines (the old path quoted in Amendment 2 and in the new amendment).
+- `test -d docs/handoff` fails: nothing is left in it.
+- `git diff -M100% --diff-filter=R --name-status HEAD` lists every file of `docs/handoff/repro/` except `host/README.md`
+  as a 100% rename.
+verify: `PYTHONPATH="$PWD/analysis" CMAKE_BUILD_PARALLEL_LEVEL=4 make check VENV=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv BUILD_DIR=build/q BLENDER=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/blender/blender-5.2.2-linux-x64/blender CMAKE_ARGS="-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_EMBREE=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/embree -DFETCHCONTENT_SOURCE_DIR_DOCTEST=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/src/doctest -Dembree_DIR=/run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.cache/embree-prebuilt/install/lib/cmake/embree-4.4.1" && PYTHONPATH="$PWD/analysis" PAINTERLY_BUILD_DIR="$PWD/build/q" /run/media/zeta/scratch/little-puzzles/43-blender-smallpaint/blender-painterly-render-plugin/.venv/bin/python -m pytest -q -m slow tests/core/test_triangle_path.py`
+allowedPaths: `docs/handoff/repro/REPRO.json`, `docs/handoff/repro/REPRO.md`, `docs/handoff/repro/host/README.md`, `docs/handoff/repro/host/*/results.json`, `docs/repro/REPRO.json`, `docs/repro/REPRO.md`, `docs/repro/host/README.md`, `docs/repro/host/*/results.json`, `tools/repro_report.py`, `tests/core/test_repro_report.py`, `pyproject.toml`, `experiments/007-2026-10-15-noise-locking/README.md`, `experiments/007-2026-10-15-noise-locking/*.py`, `experiments/008-2026-10-15-jitter-dose-response/README.md`, `experiments/008-2026-10-15-jitter-dose-response/*.py`, `experiments/009-2026-10-15-scale-limits/README.md`, `experiments/009-2026-10-15-scale-limits/*.py`, `analysis/painterly_analysis/*.py`, `analysis/tests/*.py`

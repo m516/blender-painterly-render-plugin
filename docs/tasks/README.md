@@ -1,8 +1,9 @@
 # Task cards
 
-Every implementation step is a card `docs/tasks/M<milestone>/T<m>.<n>-<slug>.md`. Opus writes the cards and the
-contract headers they reference, and Haiku agents implement them. A card is the agent's whole mandate; anything it does
-not list is out of scope (see `CLAUDE.md` rule 1).
+Every implementation step is a card `docs/tasks/M<milestone>/T<m>.<n>-<slug>.md`. Cards not yet approved live in
+`docs/tasks/drafts/`. Claude sessions write the cards and the contract headers they reference. DeepSeek implements
+them through ds-autopilot, one `BACKLOG.md` item per card (`AGENTS.md`). A card is the implementer's whole mandate;
+anything it does not list is out of scope (`CLAUDE.md` rule 1).
 
 ## Card template
 
@@ -20,12 +21,12 @@ Milestone: Mx · Depends on: <ids> · Parallel-safe: yes|no
 ## Commit          `Tx.y: <title>`
 ```
 
-## Execution protocol (per milestone)
+## How a card is executed
 
-1. Opus writes the cards (and any `CONTRACT:` headers) and commits them.
-2. A Workflow runs the cards in dependency order on Haiku. Each card runs its acceptance commands and makes one commit.
-3. A gate agent re-runs the acceptance commands on a clean checkout of the commit. On failure, the card is retried once
-   with the failure log; a second failure escalates to Opus.
-4. Every 12th card slot is an Opus code-quality audit (`TQ.n`).
-5. Opus reviews each milestone: spec conformance, naming, structure, and whether to reorganize. Its findings become
-   fix-up cards. Then the branch is pushed.
+1. A Claude session reviews the card and approves it. Approval moves it here from `docs/tasks/drafts/` and adds a
+   `BACKLOG.md` item: `Card:`, `Depends on:`, `allowedPaths:` and a machine-checkable outcome.
+2. ds-autopilot runs the item. A DeepSeek worker implements the card, an auditor checks it, and the queue writes the
+   commit.
+3. A Claude session verifies the commit and lands it. About one item in twelve is a code-quality audit
+   (`docs/audits/TQ.<n>.md`).
+4. Each milestone gets a review panel. Its findings go to `docs/reviews/`, and the confirmed ones become fix-up cards.
